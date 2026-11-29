@@ -1021,6 +1021,7 @@ omsättning.
 | Impact Navigator (`lib/ai/impact-analysis.ts`, § 56) | begränsad | Hållbarhetsanalys av BOLAG (väsentlighet, tillräcklighet, slutanalys, uppdatering) via Mistral; människan startar varje steg, granskar väsentligheten och slutanalysen; ingen autopublicering |
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
+| Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, tonalitet, sociala medier, nyhetsbrevsunderlag); människan läser och justerar innan något delas; ingen profilering |
 | `edu_irl_levels` | minimal | Generellt utbildningsmaterial |
 | `template_pitch_deck` | n/a | Statisk mall, ingen AI-inferens |
 
@@ -2589,7 +2590,9 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
 - **Mall-bibliotek (`documents/templates.ts`):** gedigna blueprints
   (investerar-onepager, kvartalsrapport, styrelsedeck, pitch deck,
   portföljöversikt, finansiell sammanställning, bolagsprofil, coach-briefing,
-  status-PM). Agenten väljer `template` → sätter format + accent och styr
+  status-PM, samt Kommunikationsportalens generella mallar § 62: presentation
+  ljus/mörk, rapport, brev, onepager). Agenten väljer `template` → sätter
+  format + accent (+ tema/brevlayout) och styr
   strukturen så varje dokument får ett enhetligt, professionellt uttryck. Detta
   är "rattarna" i förbättrings-loopen (§9.10): justera blueprinten → alla
   framtida dokument blir bättre.
@@ -11883,3 +11886,119 @@ Movexum (admin/incubator_lead/coach). Agenten har inga verktyg här.
 - **Inte verifierat:** AI-anropen är inte körda mot Mistral från byggmiljön.
   Prompterna, tolkningen och likhetslogiken är enhetstestade; kvaliteten på
   förslagen ska bedömas på riktiga lösningar innan de används brett.
+
+---
+
+## 62. Kommunikationsportalen — varumärke, mallar och AI-agenter i Movexums profil (2026-11)
+
+`/kommunikation` (modul `kommunikation`, titel **Kommunikation**, "Innehåll"-
+railen; staff + observer läser) samlar allt personalen behöver för att
+kommunicera i Movexums profil — motsvarigheten till det andra inkubatorer
+bygger som "skills + artefakter" i Claude, men i plattformen och på Mistral
+(EU). En Claude-skill är instruktioner + referensfiler + skript; här är det
+**agentens systemprompt + kunskapsbasen + dokumentmotorn** (§ 9.11, § 17.3,
+§ 26). Mistrals egna skills (beta, `/v2/skills`) används medvetet inte: de
+körs bara i Mistrals agentmiljö med sandlåda och register hos Mistral, medan
+vår chatt har egen agent-loop med RLS, maskning och skrivlager.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/comm-portal.ts` (+ `.test.ts`) | REN: sektioner, märkning (extern/intern), roller, validering av material (metadata, länk, filtyp/storlek), sortering, chattlänken (`chatAgentHref`, `parseChatDeepLink`) |
+| `apps/web/src/lib/communication/agents.ts` (+ `.test.ts`) | Portalens sju AI-agenter (ren data) + `COMM_BRAND_GUIDE` (Movexums ton och grafiska profil, gemensam för alla) |
+| `apps/web/src/lib/communication/data.ts` | Läsväg för material + `loadCommAgents`/`ensureCommAgents` (installerar saknade agenter) |
+| `apps/web/src/lib/actions/communication.ts` | Server actions: installera agenter, spara länk-material, ta bort |
+| `apps/web/src/app/api/kommunikation/resources/route.ts` | Upload av material med fil (route handler, § 18.2) |
+| `apps/web/src/app/api/kommunikation/resources/[id]/file/route.ts` | Tenant-scopad nedladdningsproxy (protected fil, alltid `attachment` + sandbox-CSP) |
+| `apps/web/src/app/kommunikation/**` | Sidan + klientkomponenter |
+| `apps/web/src/lib/tools/versioning.ts` | `snapshotToolVersion` (flyttad ur `actions/tools.ts` så portalen kan versionera sina agenter, § 16.6) |
+| `backend/pocketbase-schema/migrations/1700000226_create_comm_resources.js` | Collection `comm_resources` |
+| `backend/pocketbase-schema/migrations/1700000227_backfill_enabled_modules_kommunikation.js` | Modulen i sparade sidmenyer (§ 36.3) |
+
+### 62.1 Sidan
+
+Fem avsnitt: **Varumärke & grafisk profil** (logotyp att ladda ned i
+SVG/PNG, färgpaletten med kopierbara koder via `var(--movexum-*)`, typsnitten
+Sora/Nunito Sans med TTF-filerna ur `public/fonts`), **Mallar** och **Skriv
+med AI** (agentkort), **Kanaler** (länkar till Kampanjer, anslagstavlan,
+Events, Omvärld — bara moduler användaren når) och **Riktlinjer &
+tonalitet** (länk till Kunskapsbasen). Varje avsnitt har dessutom uppladdat
+material (`comm_resources`).
+
+### 62.2 Mallar = chatten med rätt agent
+
+Ett kort öppnar `/chatt?agent=<id>&q=<påbörjad fråga>`. Chattsidan
+(`app/chatt/page.tsx`) validerar länken: agenten måste finnas i tenanten
+(RLS-läst lista), vara en chattagent och få köras av användaren
+(`canRunTool`, § 9.5) — annars öppnas chatten utan agent, aldrig ett fel.
+Frågan fylls i rutan (`DashboardChat.initialInput`) och **skickas aldrig
+automatiskt** (människa-i-loopen); parametrarna tas bort ur adressfältet.
+`parseChatDeepLink` tar bara ett PocketBase-id och kapar frågan (1 500 tecken).
+
+**Agenterna** (`tools`-rader, nyckel `comm_*`, `ai_system_wide`,
+roller admin/incubator_lead/coach/mentor): Presentation (ljus/mörk PPTX),
+Rapport (PDF/Word), Brev (brevmall), Onepager, Tonalitet, Sociala medier och
+Nyhetsbrevsunderlag (läser plattformen + Vinnova/Almi/Breakit via § 9.8:s
+whitelist). Alla bär `COMM_BRAND_GUIDE`: ton, skrivregler, grafisk profil,
+"hitta aldrig på fakta — skriv [fyll i: …]" och att riktlinjer i
+Kunskapsbasen (`search_knowledge`) går före. **Installation:** saknade
+agenter skapas när admin/incubator_lead öppnar sidan (eller med knappen) —
+idempotent på `(tenant, key)`, en befintlig agent skrivs **aldrig** över, så
+kommunikatören finjusterar systemprompt och kunskapsbas i Verktygslådan.
+Varje skapad agent versioneras (`tool_versions`) och auditeras
+(`agent_actions`, collection `tools`, `source: kommunikationsportalen` →
+feeden "AI-agent installerad"). `buildAgentBlock` bygger nu portföljkontexten
+bara när uppgiftsmallen innehåller `{{portfolio}}`, så skrivagenterna inte
+gör en onödig portföljläsning.
+
+### 62.3 Dokumentmotorn — mörk PowerPoint och brev
+
+- `DocumentSpec.theme` (`light` | `dark`, bara pptx): mörk variant med
+  mörkblå bakgrund och ytor härledda ur mörkblå (`tint`), accentdetaljer i
+  Movexum blå/ljuslila/ljusgrön (`accentOnDark`) så inget blir mörkt på mörkt.
+- `DocumentSpec.letter` (docx/pdf): brevmallen — brevhuvud (wordmark +
+  avsändare, default "Movexum" | ort, datum, vår referens), mottagare,
+  ämnesrad (= `title`), hälsning, brödtext ur `sections`, avslutning och
+  signatur. Inget omslag. Datum default i svensk tid (`letterDate`).
+- Nya mallar: `presentation_light`, `presentation_dark`, `report`, `letter`,
+  `program_onepager`. En mall kan bära `theme`/`letter`; `generate_document`
+  sätter dem om modellen utelämnat dem.
+- **Inget AI-märke (beslut av maintainer 2026-11-29):** genererade filer får
+  ingen synlig AI-badge eller -ikon. Den befintliga textraden i sidfoten
+  ("Genererat av AI – verifiera innan delning", § 9.7) är oförändrad.
+- Kontrastfix: undertitel/sidfot på omslagen (pptx/docx/pdf/xlsx/preview)
+  ritades nästan i accentfärgen på accentytan — nu ljus ton.
+
+### 62.4 Material (`comm_resources`, migration 1700000226)
+
+`section` (varumarke/mallar/kanaler/riktlinjer), `title`, `description`,
+`badge` (extern = får delas utåt / intern), `link_url` (https eller intern
+sökväg, `normalizeCommResourceLink`) och/eller `file` (protected, 50 MB,
+PDF/Office/Office-mallar/bilder inkl. SVG/EPS/ZIP/text), `sort_order`.
+Select- och mime-listor MÅSTE spegla `comm-portal.ts`.
+- **RLS (§ 21.3):** list/view staff/observer i tenanten; createRule pinnar
+  tenant + skapare (§ 21.8); update/delete admin/incubator_lead/coach +
+  flyttlås. Rollen prövas i actions/route. Speglat i `setup-via-api.mjs`
+  (+ `FORCE_CREATE_RULES`), asserterat i `verify-baseline.mjs` (must-exist,
+  `MUST_BE_STAFF_OR_OBSERVER`).
+- **Nedladdning** bara via proxyn: alltid `Content-Disposition: attachment`,
+  `nosniff` och `default-src 'none'; sandbox` — en uppladdad SVG körs aldrig
+  på appens origin.
+- **Audit:** varje skapa/ändra/ta bort i `agent_actions` (rubrik, sektion,
+  märkning, filstorlek — aldrig filnamn eller innehåll) → feeden.
+- **GDPR § 5:** verksamhetsmaterial; UI:t varnar för personuppgifter.
+  Kollektionen är läsbar för chattens `query_collection` (RLS + maskning) så
+  chatten kan svara "var hittar jag logotyperna?" — filinnehållet läses
+  aldrig därifrån. Riskklass n/a för materialet.
+
+### 62.5 Regelefterlevnad
+
+Riskklass för agenterna: **begränsad** (§ 10.1-tabellen) — skrivstöd,
+människan granskar, ingen profilering, Mistral (EU). Transparens: portalens
+panel och agenternas beskrivning anger leverantör; chattens banner gäller.
+Inga nya fält i `lib/ai/context.ts`. Verifierat mot PocketBase 0.23.4 lokalt:
+migrationerna, synken (idempotent ovanpå migrationen), baseline, automatisk
+installation av agenterna, chattlänken, material med länk och fil,
+nedladdning, ändra/ta bort och feeden; dark mode och mobil utan sidscroll.
+**Inte verifierat:** agenternas svar mot Mistral (byggmiljön når inte API:t)
+— prova varje mall på ett riktigt underlag och finjustera prompterna i
+Verktygslådan.

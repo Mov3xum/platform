@@ -214,6 +214,8 @@ async function verifyCollectionsExist() {
     'export_ai_jobs',
     // Användaraktivitet (§ 57, migration 1700000209) — stöd för att hjälpa användare igång.
     'user_activity',
+    // Kommunikationsportalens material (§ 62, migration 1700000226).
+    'comm_resources',
     // SPARK – energimatchning (§ 61, migration 1700000221).
     'spark_actors',
     'spark_interviews',
@@ -764,6 +766,8 @@ const MUST_BE_STAFF_OR_OBSERVER = [
   'archive_versions',
   // Studentprofiler (§ 54, migration 1700000201): privatpersoners uppgifter —
   // bolaget ser dem BARA anonymiserat via kod, aldrig via RLS.
+  // Kommunikationsportalens material (§ 62): intern arbetsyta.
+  'comm_resources',
   // SPARK (§ 61): registret och matchningarna läses bara av Movexum-personal + observer.
   // (spark_interviews läses även av partnern som skapade intervjun — inte här.)
   'spark_actors',

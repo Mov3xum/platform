@@ -26,13 +26,13 @@ export const DEFAULT_MODULES_BY_ROLE: Record<Role, readonly string[]> = {
   admin: [
     'idag', 'mina_moten', 'inkorg', 'mal', 'arshjul', 'filer', 'uppdrag', 'inflode',
     'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare', 'events', 'community',
-    'education', 'howspace', 'rapporter', 'agenter', 'kunskapsbas', 'insights',
+    'education', 'kommunikation', 'howspace', 'rapporter', 'agenter', 'kunskapsbas', 'insights',
     'integrationer', 'diarium', 'onskemal', 'min_profil', 'mina_aktiviteter'
   ],
   incubator_lead: [
     'idag', 'mina_moten', 'inkorg', 'mal', 'arshjul', 'filer', 'uppdrag', 'inflode',
     'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare', 'events', 'community',
-    'education', 'howspace', 'rapporter', 'agenter', 'kunskapsbas', 'insights',
+    'education', 'kommunikation', 'howspace', 'rapporter', 'agenter', 'kunskapsbas', 'insights',
     'integrationer', 'diarium', 'onskemal', 'min_profil', 'mina_aktiviteter'
   ],
   coach: [
@@ -47,7 +47,7 @@ export const DEFAULT_MODULES_BY_ROLE: Record<Role, readonly string[]> = {
   partner: ['idag', 'inkorg', 'filer', 'uppdrag', 'spark', 'investerare', 'community', 'min_profil'],
   observer: [
     'idag', 'inkorg', 'mina_aktiviteter', 'arshjul', 'filer',
-    'mal', 'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'events', 'community', 'howspace', 'diarium', 'onskemal'
+    'mal', 'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'events', 'community', 'kommunikation', 'howspace', 'diarium', 'onskemal'
   ],
   startup_member: ['min_oversikt', 'mina_aktiviteter', 'filer', 'de_minimis', 'impactnavigator', 'exportlab', 'checkar', 'community']
 };

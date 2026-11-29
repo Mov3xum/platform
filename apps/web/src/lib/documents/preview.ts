@@ -1,5 +1,5 @@
 import type { DocumentSpec, KpiSpec, ChartSpec } from './types';
-import { BRAND, accentTheme, svgEscape, tint, CHART_COLORS, trendColor } from './brand';
+import { BRAND, accentTheme, svgEscape, tint, CHART_COLORS, trendColor, WORDMARK } from './brand';
 
 // Kompakt, deterministisk SVG-förhandsgranskning av ett dokuments första sida.
 // Visas inline i chatten (som <img src=data:image/svg+xml…>) så användaren ser
@@ -100,7 +100,7 @@ function miniChart(chart: ChartSpec, x: number, y: number, w: number, h: number)
     .join('');
 }
 
-function bulletLines(bullets: string[], x: number, y: number): string {
+function bulletLines(bullets: string[], x: number, y: number, fg: string = BRAND.inkSoft): string {
   return bullets
     .slice(0, 4)
     .map((b, i) => {
@@ -108,12 +108,46 @@ function bulletLines(bullets: string[], x: number, y: number): string {
       const txt = svgEscape(b.length > 62 ? b.slice(0, 62) + '…' : b);
       return `
         <circle cx="${x + 4}" cy="${ly - 4}" r="3" fill="${BRAND.accent}"/>
-        <text x="${x + 16}" y="${ly}" font-family="Nunito Sans, sans-serif" font-size="13" fill="${BRAND.inkSoft}">${txt}</text>`;
+        <text x="${x + 16}" y="${ly}" font-family="Nunito Sans, sans-serif" font-size="13" fill="${fg}">${txt}</text>`;
     })
     .join('');
 }
 
+/** Brevets förhandsgranskning: brevhuvud, mottagare, ämnesrad, text, signatur. */
+function renderLetterPreview(spec: DocumentSpec): string {
+  const H = 340;
+  const pad = 32;
+  const letter = spec.letter || {};
+  const recipient = (letter.recipient || []).slice(0, 3);
+  const firstPara =
+    spec.sections?.flatMap((s) => [...(s.paragraphs || []), ...(s.bullets || [])]).slice(0, 3) || [];
+  const dateLine = [letter.place, letter.date || new Date().toLocaleDateString('sv-SE')].filter(Boolean).join(' ');
+  const rec = recipient
+    .map((l, i) => `<text x="${pad}" y="${96 + i * 15}" font-family="Nunito Sans, sans-serif" font-size="11" fill="${BRAND.inkSoft}">${svgEscape(l.slice(0, 50))}</text>`)
+    .join('');
+  const subjectY = 96 + Math.max(recipient.length, 1) * 15 + 26;
+  const paras = firstPara
+    .map((p, i) => `<text x="${pad}" y="${subjectY + 26 + i * 17}" font-family="Nunito Sans, sans-serif" font-size="11" fill="${BRAND.inkSoft}">${svgEscape(p.length > 78 ? p.slice(0, 78) + '…' : p)}</text>`)
+    .join('');
+  const sig = letter.signature?.name
+    ? `<text x="${pad}" y="${H - 40}" font-family="Sora, sans-serif" font-size="11" font-weight="700" fill="${BRAND.primary}">${svgEscape(letter.signature.name)}</text>`
+    : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${svgEscape(spec.title)}">
+  <rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="16" fill="#ffffff" stroke="${BRAND.border}"/>
+  <rect x="8" y="8" width="${W - 16}" height="5" fill="${accentTheme(spec.accent).base}"/>
+  <text x="${pad}" y="50" font-family="Sora, sans-serif" font-size="18" font-weight="700" fill="${BRAND.primary}">${WORDMARK}</text>
+  ${rec}
+  <text x="${W - pad}" y="96" text-anchor="end" font-family="Nunito Sans, sans-serif" font-size="11" fill="${BRAND.muted}">${svgEscape(dateLine)}</text>
+  <text x="${pad}" y="${subjectY}" font-family="Sora, sans-serif" font-size="14" font-weight="700" fill="${BRAND.primary}">${svgEscape(spec.title.length > 56 ? spec.title.slice(0, 56) + '…' : spec.title)}</text>
+  ${paras}
+  ${sig}
+</svg>`;
+  return svg.replace(/\n\s*/g, ' ').trim();
+}
+
 export function renderPreviewSvg(spec: DocumentSpec): string {
+  if (spec.letter) return renderLetterPreview(spec);
+  const dark = spec.theme === 'dark';
   const accent = accentTheme(spec.accent);
   const isWide = spec.kind === 'pptx';
   const H = isWide ? 315 : 340;
@@ -125,7 +159,7 @@ export function renderPreviewSvg(spec: DocumentSpec): string {
     .map((l, i) => `<text x="${pad}" y="${bandH - 52 + i * 30}" font-family="Sora, sans-serif" font-size="${isWide ? 28 : 24}" font-weight="700" fill="#ffffff">${svgEscape(l)}</text>`)
     .join('');
   const subtitle = spec.subtitle
-    ? `<text x="${pad}" y="${bandH - 16}" font-family="Nunito Sans, sans-serif" font-size="13" fill="${tint(accent.base, 0.85)}">${svgEscape(spec.subtitle.length > 70 ? spec.subtitle.slice(0, 70) + '…' : spec.subtitle)}</text>`
+    ? `<text x="${pad}" y="${bandH - 16}" font-family="Nunito Sans, sans-serif" font-size="13" fill="${tint(accent.base, 0.25)}">${svgEscape(spec.subtitle.length > 70 ? spec.subtitle.slice(0, 70) + '…' : spec.subtitle)}</text>`
     : '';
 
   // Innehållsglimt.
@@ -139,7 +173,7 @@ export function renderPreviewSvg(spec: DocumentSpec): string {
   } else if (chart) {
     body = miniChart(chart, pad, bodyY, W - pad * 2, H - bodyY - 28);
   } else if (bullets) {
-    body = bulletLines(bullets, pad, bodyY + 8);
+    body = bulletLines(bullets, pad, bodyY + 8, dark ? tint(BRAND.primary, 0.15) : BRAND.inkSoft);
   } else {
     body = [0, 1, 2]
       .map((i) => `<rect x="${pad}" y="${bodyY + i * 22}" width="${(W - pad * 2) * (i === 2 ? 0.6 : 1)}" height="9" rx="4.5" fill="${BRAND.hairline}"/>`)
@@ -153,10 +187,10 @@ export function renderPreviewSvg(spec: DocumentSpec): string {
       <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#16161a" flood-opacity="0.10"/>
     </filter>
   </defs>
-  <rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="16" fill="#ffffff" stroke="${BRAND.border}" filter="url(#sh)"/>
+  <rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="16" fill="${dark ? BRAND.primary : '#ffffff'}" stroke="${BRAND.border}" filter="url(#sh)"/>
   <clipPath id="clip"><rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="16"/></clipPath>
   <g clip-path="url(#clip)">
-    <rect x="8" y="8" width="${W - 16}" height="${bandH}" fill="${accent.base}"/>
+    <rect x="8" y="8" width="${W - 16}" height="${bandH}" fill="${dark ? BRAND.deep : accent.base}"/>
     <circle cx="${W - 40}" cy="30" r="80" fill="${tint(accent.base, 0.18)}" opacity="0.5"/>
     <circle cx="${W - 90}" cy="${bandH - 10}" r="46" fill="#ffffff" opacity="0.06"/>
     <text x="${pad}" y="42" font-family="Sora, sans-serif" font-size="18" font-weight="700" fill="#ffffff">movexum</text>

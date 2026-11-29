@@ -611,6 +611,8 @@ interface Props {
   /** Inloggad användares roller — styr vilka delar hjälp-guiden visar (§ 33.3). */
   userRoles?: Role[];
   greeting?: string;
+  /** Förifylld text i rutan (länk `?q=`, § 62). Skickas aldrig automatiskt. */
+  initialInput?: string;
   // Kontrollerade props (ChattWorkspace äger tillståndet)
   messages: UiMessage[];
   isPending: boolean;
@@ -667,6 +669,7 @@ export default function DashboardChat({
   activities = [],
   userRoles = [],
   greeting,
+  initialInput = '',
   messages,
   isPending,
   error,
@@ -686,7 +689,7 @@ export default function DashboardChat({
   onOpenMeeting,
   onStartMeeting
 }: Props) {
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialInput);
   // Hjälp-guiden ("Vad kan chatten göra?") — rollspecifik, § 33.3.
   const [showGuide, setShowGuide] = useState(false);
   const [includeWebContext, setIncludeWebContext] = useState(false);
@@ -710,6 +713,17 @@ export default function DashboardChat({
   }, []);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Förifylld fråga från en länk: fokusera rutan med markören sist så att
+  // användaren kan justera och skicka direkt.
+  useEffect(() => {
+    if (!initialInput) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    // Bara vid första monteringen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);

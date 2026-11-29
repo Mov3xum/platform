@@ -5670,6 +5670,68 @@ await ensureCollection({
   });
 }
 
+// Migration 1700000226 (§ 62): comm_resources — Kommunikationsportalens
+// material (manualer, logotyper, presskit, Office-mallar, länkar). Fil är
+// protected och serveras bara via den tenant-scopade proxyn. Läses av
+// staff/observer; skrivs av admin/incubator_lead/coach (rollen i koden,
+// createRule pinnar tenant + skapare). Sektion/märkning/mime MÅSTE spegla
+// packages/shared/src/comm-portal.ts.
+{
+  const MANAGE_EACH =
+    '(@request.auth.roles:each ?= "admin" || @request.auth.roles:each ?= "incubator_lead" || @request.auth.roles:each ?= "coach")';
+  await ensureCollection({
+    id: 'comm_resources_collection',
+    name: 'comm_resources',
+    type: 'base',
+    fields: [
+      { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
+      { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
+      { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+      { name: 'section', type: 'select', required: true, maxSelect: 1, values: ['varumarke', 'mallar', 'kanaler', 'riktlinjer'] },
+      { name: 'title', type: 'text', required: true, max: 120 },
+      { name: 'description', type: 'text', required: false, max: 400 },
+      { name: 'badge', type: 'select', required: false, maxSelect: 1, values: ['extern', 'intern'] },
+      { name: 'link_url', type: 'text', required: false, max: 500 },
+      {
+        name: 'file',
+        type: 'file',
+        required: false,
+        maxSelect: 1,
+        maxSize: 52428800,
+        protected: true,
+        mimeTypes: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'application/vnd.openxmlformats-officedocument.presentationml.template',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'image/png',
+          'image/jpeg',
+          'image/webp',
+          'image/svg+xml',
+          'application/postscript',
+          'application/zip',
+          'text/plain',
+          'text/markdown'
+        ]
+      },
+      { name: 'filename', type: 'text', required: false, max: 200 },
+      { name: 'mime', type: 'text', required: false, max: 150 },
+      { name: 'size_bytes', type: 'number', required: false, min: 0 },
+      { name: 'sort_order', type: 'number', required: false, min: 0 },
+      { name: 'created_by', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 1 },
+      { name: 'updated_by', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 1 }
+    ],
+    indexes: ['CREATE INDEX idx_comm_resources_tenant_section ON comm_resources (tenant, section)'],
+    listRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_EACH}`,
+    viewRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_EACH}`,
+    createRule: `${ANY_AUTH} && @request.body.tenant = @request.auth.tenant && @request.body.created_by = @request.auth.id`,
+    updateRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${MANAGE_EACH}`,
+    deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${MANAGE_EACH}`
+  });
+}
+
 // Migration 1700000186 (§ 50): notifications.kind blir TEXT — ersätter de
 // tidigare select-unionerna (1700000158/1700000169). Kan REST inte byta typ
 // (validation_field_type_change) unionas select-värdena i stället, så nya
@@ -6847,6 +6909,8 @@ const FORCE_CREATE_RULES = {
   email_campaigns: `${ANY_AUTH} && @request.body.tenant = @request.auth.tenant && @request.body.created_by = @request.auth.id`,
   email_suppressions: `${ANY_AUTH} && @request.body.tenant = @request.auth.tenant && @request.body.created_by = @request.auth.id`,
   email_media: `${ANY_AUTH} && @request.auth.tenant != "" && @request.body.tenant = @request.auth.tenant`,
+  // Kommunikationsportalens material (§ 62, migration 1700000226) — pinnad skapare.
+  comm_resources: `${ANY_AUTH} && @request.body.tenant = @request.auth.tenant && @request.body.created_by = @request.auth.id`,
   // Önskemål & buggar (§ 49, migration 1700000176) — roll-enforcement i server-actionen.
   feedback_items: `${ANY_AUTH} && @request.auth.tenant != ""`,
   competence_tags: `${ANY_AUTH} && @request.auth.tenant != "" && @request.body.created_by = @request.auth.id && @request.body.status = "suggested" && @request.body.tenant = @request.auth.tenant`,

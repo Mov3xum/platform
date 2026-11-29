@@ -84,14 +84,14 @@ function addSheet(wb: ExcelJS.Workbook, spec: DocumentSpec, sheet: SheetSpec, ac
   ws.mergeCells(2, 1, 2, ncols);
   const subCell = ws.getCell(2, 1);
   subCell.value = spec.subtitle || WORDMARK;
-  subCell.font = { name: FONT_BODY, size: 11, color: { argb: argb(tint(accent.base, 0.85)) } };
+  subCell.font = { name: FONT_BODY, size: 11, color: { argb: argb(tint(accent.base, 0.25)) } };
   subCell.alignment = { vertical: 'middle', indent: 1 };
   ws.getRow(2).height = 18;
 
   ws.mergeCells(3, 1, 3, ncols);
   const discCell = ws.getCell(3, 1);
   discCell.value = generatedFooter();
-  discCell.font = { name: FONT_BODY, size: 9, italic: true, color: { argb: argb(tint(accent.base, 0.85)) } };
+  discCell.font = { name: FONT_BODY, size: 9, italic: true, color: { argb: argb(tint(accent.base, 0.25)) } };
   discCell.alignment = { vertical: 'middle', indent: 1 };
   ws.getRow(3).height = 15;
 

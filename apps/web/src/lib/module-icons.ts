@@ -26,6 +26,7 @@ export const MODULE_ICONS: Record<string, string> = {
   events: 'spark',
   community: 'people',
   education: 'cap',
+  kommunikation: 'send',
   howspace: 'globe',
   rapporter: 'doc',
   agenter: 'bolt',

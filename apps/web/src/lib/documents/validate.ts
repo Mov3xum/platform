@@ -2,6 +2,8 @@ import type {
   DocumentSpec,
   DocumentKind,
   DocumentAccent,
+  DocumentTheme,
+  LetterSpec,
   SlideSpec,
   SheetSpec,
   SectionSpec,
@@ -20,6 +22,9 @@ import type {
 
 const KINDS: DocumentKind[] = ['pptx', 'xlsx', 'docx', 'pdf'];
 const ACCENTS: DocumentAccent[] = ['blue', 'purple', 'teal', 'green'];
+const THEMES: DocumentTheme[] = ['light', 'dark'];
+const MAX_LETTER_LINES = 8;
+const MAX_LETTER_LINE = 160;
 const MAX_TITLE = 200;
 const MAX_SLIDES = 60;
 const MAX_SHEETS = 20;
@@ -215,6 +220,59 @@ function validateSections(raw: unknown): SectionSpec[] {
   });
 }
 
+function lines(raw: unknown): string[] | undefined {
+  // Tillåt både en lista och en sträng med radbrytningar.
+  const arr = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/\r?\n/) : [];
+  const out = arr
+    .map((l) => str(l, MAX_LETTER_LINE).replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, MAX_LETTER_LINES);
+  return out.length ? out : undefined;
+}
+
+function line(raw: unknown, max = MAX_LETTER_LINE): string | undefined {
+  const v = str(raw, max).replace(/\s+/g, ' ').trim();
+  return v || undefined;
+}
+
+/** Brevets fält (§ 62). Tomt objekt ⇒ brevlayout med standardvärden. */
+export function validateLetter(raw: unknown): LetterSpec | undefined {
+  if (raw === true) return {};
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const out: LetterSpec = {};
+  const recipient = lines(o.recipient);
+  if (recipient) out.recipient = recipient;
+  const sender = lines(o.sender);
+  if (sender) out.sender = sender;
+  const place = line(o.place, 80);
+  if (place) out.place = place;
+  const date = line(o.date, 60);
+  if (date) out.date = date;
+  const reference = line(o.reference, 120);
+  if (reference) out.reference = reference;
+  const greeting = line(o.greeting, 200);
+  if (greeting) out.greeting = greeting;
+  const closing = line(o.closing, 120);
+  if (closing) out.closing = closing;
+  if (o.signature && typeof o.signature === 'object') {
+    const sig = o.signature as Record<string, unknown>;
+    const name = line(sig.name, 120);
+    if (name) {
+      out.signature = { name };
+      const title = line(sig.title, 120);
+      if (title) out.signature.title = title;
+      const organization = line(sig.organization, 160);
+      if (organization) out.signature.organization = organization;
+      const email = line(sig.email, 160);
+      if (email) out.signature.email = email;
+      const phone = line(sig.phone, 40);
+      if (phone) out.signature.phone = phone;
+    }
+  }
+  return out;
+}
+
 function sectionIsEmpty(s: SectionSpec): boolean {
   return (
     !s.heading &&
@@ -264,6 +322,12 @@ export function validateDocumentSpec(raw: unknown): ValidateResult {
   if (o.subtitle) spec.subtitle = str(o.subtitle, MAX_TITLE);
   if (o.author) spec.author = str(o.author, 120);
   if (ACCENTS.includes(String(o.accent) as DocumentAccent)) spec.accent = o.accent as DocumentAccent;
+  // Mörk variant finns för PowerPoint; brevlayout för Word/PDF (§ 62).
+  if (kind === 'pptx' && THEMES.includes(String(o.theme) as DocumentTheme)) spec.theme = o.theme as DocumentTheme;
+  if (kind === 'docx' || kind === 'pdf') {
+    const letter = validateLetter(o.letter);
+    if (letter) spec.letter = letter;
+  }
 
   if (kind === 'pptx') {
     const all = validateSlides(o.slides);

@@ -1438,7 +1438,7 @@ export interface ModuleGroup {
 export const RAIL_GROUPS: ModuleGroup[] = [
   { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'filer', 'inflode', 'uppdrag'] },
   { label: 'Portfölj', modules: ['startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare'] },
-  { label: 'Innehåll', modules: ['education', 'howspace', 'rapporter'] },
+  { label: 'Innehåll', modules: ['education', 'kommunikation', 'howspace', 'rapporter'] },
   { label: 'System', modules: ['agenter', 'kunskapsbas', 'diarium', 'onskemal', 'installningar', 'min_profil'] }
 ];
 
@@ -1722,6 +1722,17 @@ export const coreModules: ModuleDefinition[] = [
     description: 'Spår per Sprint X-axel: finansiering, hållbarhet, internationalisering, team.',
     rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor', 'startup_member'],
     route: '/education'
+  },
+  {
+    // Kommunikationsportalen (CLAUDE.md § 62) — varumärke, mallar som öppnar
+    // chatten med rätt agent, kanaler, AI-märkning av bild/PDF och
+    // uppladdat material (comm_resources, staff/observer-RLS).
+    id: 'kommunikation',
+    title: 'Kommunikation',
+    description:
+      'Kommunikationsportalen: grafisk profil, mallar och AI-agenter som skapar presentationer, rapporter, brev och texter i Movexums profil, kanaler och AI-märkning.',
+    rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor', 'observer'],
+    route: '/kommunikation'
   },
   {
     // Howspace (CLAUDE.md § 59) — Movexums workspaces i Howspace samlade på
@@ -2019,3 +2030,4 @@ export * from './program-stages';
 export * from './user-activity';
 export * from './howspace';
 export * from './records-register';
+export * from './comm-portal';
