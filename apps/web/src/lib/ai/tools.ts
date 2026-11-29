@@ -58,6 +58,7 @@ import { renderInlineVisual } from './visuals';
 import { describeStepArgs } from './step-detail';
 import { getTemplate, listTemplateSummaries, TEMPLATE_IDS } from '@/lib/documents/templates';
 import { saveGeneratedFile } from '@/lib/documents/save';
+import { loadBildbankPhotos } from '@/lib/documents/photos.server';
 import {
   agentWritableFields,
   agentCreatableCollections,
@@ -2174,8 +2175,12 @@ export function buildChatTools(
           '(PowerPoint/Excel/Word/PDF) av sammanställd data. VIKTIGT: alla siffror ' +
           'och fakta MÅSTE komma från tidigare query_collection-svar i denna ' +
           'konversation — hitta ALDRIG på data. Systemet renderar filen ' +
-          'deterministiskt med Movexums designspråk (rundade kort, mjuka skuggor, ' +
-          'KPI-kort, callouts, diagram) och sparar den i användarens privata Filer.\n' +
+          'deterministiskt i Movexums formspråk (samma som Movexums sociala kanaler: ' +
+          'foton ur bildbanken med vit text på omslag/sektioner/citat, svart/vitt och EN ' +
+          'accentfärg, Sora-rubriker, versala etiketter, tunna linjer, rundade staplar) ' +
+          'och sparar den i användarens privata Filer. Foton hämtas automatiskt ur ' +
+          'Kommunikationsportalens bildbank — skicka `photo_ids` bara om användaren valt ' +
+          'specifika bilder (id:n ur comm_resources med section = bildbank).\n' +
           'BÖRJA med att välja en `template` som matchar uppgiften och följ dess ' +
           'struktur — det ger ett professionellt resultat. Tillgängliga mallar:\n' +
           listTemplateSummaries() +
@@ -2200,9 +2205,18 @@ export function buildChatTools(
             theme: {
               type: 'string',
               enum: ['light', 'dark'],
-              description: 'PowerPoint: ljus (default) eller mörk variant (mörkblå bakgrund — för scen/storskärm).'
+              description: 'PowerPoint: ljus (default) eller mörk variant (svart bakgrund — för scen/storskärm).'
             },
             title: { type: 'string', description: 'Dokumentets titel (visas på försättssidan; i ett brev = ämnesraden)' },
+            eyebrow: {
+              type: 'string',
+              description: 'Kort etikett i versaler på omslag och sidor, t.ex. "Frukostmöte", "Styrelsemöte", "Kvartalsrapport" (max 3 ord).'
+            },
+            photo_ids: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Valfritt: id:n på foton i bildbanken (comm_resources, section = bildbank) som ska användas, i ordning. Utelämna för automatiskt val.'
+            },
             subtitle: { type: 'string', description: 'Valfri undertitel' },
             letter: {
               type: 'object',
@@ -4027,6 +4041,16 @@ async function runGenerateDocument(
   }
   const v = validateDocumentSpec(args);
   if (!v.ok) return { ok: false, error: v.error };
+  // Foton ur bildbanken till omslag/sektioner/citat (inte Excel, inte brev).
+  let photoNote: string | null = null;
+  if (v.spec.kind !== 'xlsx' && !v.spec.letter) {
+    const preferIds = Array.isArray(args.photo_ids)
+      ? (args.photo_ids as unknown[]).filter((x): x is string => typeof x === 'string' && /^[a-z0-9]{15}$/.test(x)).slice(0, 8)
+      : [];
+    const bank = await loadBildbankPhotos(ctx.pb, ctx.tenantId, { seed: v.spec.title, max: v.spec.kind === 'pptx' ? 4 : 1, preferIds });
+    if (bank.photos.length) v.spec.photos = bank.photos;
+    else if (bank.available === 0) photoNote = 'Bildbanken är tom — omslaget fick en svart yta. Tipsa användaren om att lägga in Movexums foton under Kommunikation → Bildbank.';
+  }
   try {
     const rendered = await renderDocument(v.spec);
     const ref = await saveGeneratedFile({
@@ -4044,7 +4068,10 @@ async function runGenerateDocument(
         user_file_id: ref.user_file_id,
         filename: ref.filename,
         kind: v.spec.kind,
-        note: 'Dokumentet renderades, sparades i användarens privata Filer och bifogades svaret som nedladdning. Säg till användaren att det är klart och kan laddas ned — påstå inte att du klistrat in innehållet i chatten.'
+        photos_used: v.spec.photos?.length ?? 0,
+        note:
+          'Dokumentet renderades, sparades i användarens privata Filer och bifogades svaret som nedladdning. Säg till användaren att det är klart och kan laddas ned — påstå inte att du klistrat in innehållet i chatten.' +
+          (photoNote ? ` ${photoNote}` : '')
       }
     };
   } catch (err) {

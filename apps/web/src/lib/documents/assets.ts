@@ -65,7 +65,7 @@ export interface PdfFontSet {
   regular: Buffer;
   /** Nunito Sans Bold — fetstil i brödtext. */
   bold: Buffer;
-  /** Sora SemiBold — rubriker. */
+  /** Sora Regular — rubriker och stora siffror (normal vikt, som i Movexums kanaler). */
   heading: Buffer;
 }
 
@@ -84,7 +84,7 @@ export async function loadPdfFonts(): Promise<PdfFontSet | null> {
   const [regular, bold, heading] = await Promise.all([
     readFirst('fonts/NunitoSans-Regular.ttf'),
     readFirst('fonts/NunitoSans-Bold.ttf'),
-    readFirst('fonts/Sora-SemiBold.ttf')
+    readFirst('fonts/Sora-Regular.ttf').then((b) => b ?? readFirst('fonts/Sora-SemiBold.ttf'))
   ]);
   if (regular && bold && heading) {
     pdfFontsCache = { regular, bold, heading };

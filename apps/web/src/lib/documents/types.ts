@@ -139,10 +139,24 @@ export interface LetterSpec {
   signature?: LetterSignature;
 }
 
+/**
+ * Foto ur bildbanken (Kommunikationsportalen, § 62) för omslag, sektioner,
+ * citat och avslut. Sätts av servern efter validering — aldrig av modellen.
+ */
+export interface DocumentPhoto {
+  data: Buffer;
+  type: 'jpeg' | 'png';
+  width: number;
+  height: number;
+  alt?: string;
+}
+
 export interface DocumentSpec {
   kind: DocumentKind;
   title: string;
   subtitle?: string;
+  /** Kort versal etikett (t.ex. "Frukostmöte" eller "Kvartalsrapport") på omslag och sidor. */
+  eyebrow?: string;
   author?: string;
   /** Accent-tema (omslag + accentdetaljer). Default 'blue'. */
   accent?: DocumentAccent;
@@ -156,6 +170,8 @@ export interface DocumentSpec {
   sheets?: SheetSpec[];
   /** docx + pdf */
   sections?: SectionSpec[];
+  /** Foton ur bildbanken (server-satta, se DocumentPhoto). */
+  photos?: DocumentPhoto[];
 }
 
 export interface RenderedDocument {

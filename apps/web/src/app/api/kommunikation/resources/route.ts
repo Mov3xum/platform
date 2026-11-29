@@ -11,6 +11,7 @@ import {
   COMM_MANAGE_ROLES,
   COMM_RESOURCE_SECTION_META,
   isRecordId,
+  validateCommPhoto,
   validateCommResourceFile,
   validateCommResourceInput
 } from '@platform/shared';
@@ -69,6 +70,10 @@ export async function POST(request: Request): Promise<Response> {
     sort_order: form.get('sort_order')
   });
   if (!meta.ok) return NextResponse.json({ error: meta.error }, { status: 400 });
+  if (meta.value.section === 'bildbank') {
+    const photo = validateCommPhoto(fileCheck.mime);
+    if (!photo.ok) return NextResponse.json({ error: photo.error }, { status: 400 });
+  }
 
   const pb = await getServerPb();
   const idRaw = String(form.get('id') || '');

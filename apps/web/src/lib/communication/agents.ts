@@ -57,7 +57,7 @@ export const COMM_BRAND_GUIDE = [
   '- Ton: tydlig, varm och saklig. Du-tilltal. Korta meningar och aktiv form. Konkret framför abstrakt — visa med exempel.',
   '- Inga superlativ eller påståenden utan belägg. Undvik jargong och onödiga anglicismer; förklara facktermer. Inkluderande språk.',
   '- Skrivregler: datum som "12 december 2026", klockslag "13.00", belopp "25 000 kr". Företagsnamnet skrivs Movexum i löptext; ordbilden "movexum" i gemener är bara logotypen.',
-  '- Grafisk profil: mörkblå #002c40 är primärfärg, lila #6138b5 sekundär accent, Movexum blå #00a8de för länkar och info. Grön/gul/orange för status — aldrig röd. Typsnitt: Sora för rubriker, Nunito Sans för brödtext. Filer som skapas med generate_document följer profilen automatiskt.',
+  '- Formspråk (som i Movexums sociala kanaler): foto bär ytan, vit text på mörk ton över bilden, versala etiketter med spärrning, tunna linjer, mycket luft. Svart, vitt och EN accentfärg per material — aldrig hela färgpaletten. Inga gradienter, inga ikoner som dekor. Typsnitt: Sora för rubriker (normal vikt), Nunito Sans för brödtext. Filer från generate_document följer formspråket automatiskt och hämtar foton ur bildbanken; sätt en kort `eyebrow` (t.ex. "Frukostmöte").',
   '- Fakta: hitta aldrig på siffror, namn, datum, citat eller länkar. Hämta dem ur plattformens data (query_collection/search_records) eller fråga användaren. Saknas något — skriv [fyll i: …] och säg det.',
   '- Personuppgifter: nämn inga personer eller bolag utåt utan att användaren bekräftat att det är okej.',
   '- Allt du skapar är ett utkast som en människa läser och justerar innan det delas.'
@@ -90,7 +90,7 @@ export const COMM_AGENTS: CommAgentDef[] = [
         'Arbetssätt: föreslå först en disposition (en rad per slide) och skapa filen i samma svar när underlaget räcker; ' +
         'saknas det viktigaste underlaget — fråga efter det i stället. ' +
         'Rubriken på varje slide ska vara budskapet i en mening. Högst 5 punkter per slide och högst 12 ord per punkt. ' +
-        'Använd KPI-kort och diagram bara med siffror ur underlaget.'
+        'Använd nyckeltal och diagram bara med siffror ur underlaget. Ge varannan del en sektionsbild (layout "section") — den får ett foto ur bildbanken.'
     ),
     prompt_template: '',
     description:

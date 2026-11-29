@@ -68,7 +68,9 @@ test('förhandsgranskningen: brev och mörk presentation, utan AI-märke', () =>
   assert.ok(dark.ok);
   if (dark.ok) {
     const svg = renderPreviewSvg(dark.spec);
-    assert.match(svg, /fill="#002c40"/);
+    // Svart omslag och svart yta — samma formspråk som filen (§ 62).
+    assert.match(svg, /fill="#121212"/);
+    assert.doesNotMatch(svg, /<circle/);
     assert.doesNotMatch(svg, /AI-genererat/);
   }
 });

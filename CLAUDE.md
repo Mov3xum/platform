@@ -2567,26 +2567,38 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
   `exceljs`, `docx`, `pdf-lib` + `@pdf-lib/fontkit`, `echarts` (SSR→SVG) — alla
   ren JS, inga native-binärer, inga runtime-nätverksanrop → EU-suveränt, körs
   server-side på UpCloud.
-- **2026-designspråk (`documents/brand.ts` + `documents/render-*.ts`):** ett
-  gemensamt språk över alla fyra format — brandat omslag med accent-panel +
-  geometriska former, **rundade kort med mjuka skuggor**, **KPI-/stat-kort**,
-  **callout-rutor**, **pull-quotes**, **zebra-tabeller med data-barer** och
-  **diagram i alla format**. Färger hämtas från `tokens.ts` (källan-av-sanning)
-  via `accentTheme`/`calloutTheme`. Accent-tema väljs per dokument
-  (`accent: blue|purple|teal|green`). Geometri-primitiver (rundade hörn,
-  skuggor) i `brand.ts` (`roundedRectPath`, `softShadow`). Wordmarken renderas
-  som **text** (Sora) — inget PNG-beroende längre. AI-disclaimer-footer i varje
-  dokument (§9.7 / EU AI Act art. 50).
+- **Formspråket = Movexums sociala kanaler (2026-11-29, `documents/render-*.ts`):**
+  samma uttryck i PowerPoint, PDF och Word. Bindande regler:
+  - **Foto bär feature-ytorna** (omslag, sektioner, citat, avslut): helbild ur
+    bildbanken (§ 62.5) med en jämn mörk ton (svart, 45–55 % täckning — aldrig
+    gradient) och vit text. Utan foton: helsvart yta med samma typografi.
+  - **Svart, vitt och EN accentfärg per dokument** (`accent`, i mörkt tema den
+    ljusa varianten via `accentOnDark`). Aldrig hela paletten — diagramserier
+    är accent + gråskala (`chart-design.ts`, `seriesColors`).
+  - **Typografi:** Sora i normal vikt för rubriker och stora siffror (PDF bäddar
+    in `Sora-Regular.ttf`), Nunito Sans för text, **versala etiketter med
+    spärrning** (`eyebrow`, även en stående etikett med tunn linje på omslag
+    och sektioner), datum i en tunn kontur-pill på omslaget.
+  - **Inga kort, skuggor, ringar, prickar eller gradienter.** Tunna linjer
+    skiljer innehåll; insikter (`callout`) ligger på en mjukt rundad grå yta
+    utan kant; staplar har rundade hörn/ändar.
+  - **Logotypen är den riktiga wordmarken** (`public/brand/movexum-wordmark-{light,dark}.png`,
+    rastrerad av `scripts/render-pwa-icons.mjs`) — aldrig text i ett annat typsnitt.
+  - `DocumentSpec.eyebrow` (≤ 48 tecken, t.ex. "Frukostmöte") är etiketten på
+    omslag och sidor. AI-raden i sidfoten (§ 9.7) är oförändrad.
 - **Primitiver (`documents/types.ts`, validerade i `validate.ts`):** `kpis`
-  (stat-kort), `callout` (variant info/success/warning/accent), `quote`,
-  `chart` (`bar|hbar|line|area|pie|donut`, nu även i docx/pdf), `table`
-  (`emphasizeLastColumn` → data-barer). Slide-layouter utökade med `section`
-  (delare) och `kpi`.
-- **Diagram (`documents/chart.ts`):** PPTX använder nativa, **editerbara**
-  diagram (pptxgenjs) i en skuggad kort-container; **DOCX bäddar in** brandad
-  SVG från `charts/`-ECharts-temat (med transparent PNG-fallback för äldre
-  Word); **PDF ritar nativt** med pdf-lib (`drawSvgPath`) eftersom pdf-lib inte
-  kan bädda SVG utan rastrering. Visuellt konsekvent palett (`CHART_COLORS`).
+  (stora siffror, enheten mindre — `splitKpiValue`), `callout`, `quote`,
+  `chart` (`bar|hbar|line|area|pie|donut`), `table` (`emphasizeLastColumn` →
+  accentfärgad kolumn). Slide-layouter: `content`, `section` (fotobild; en
+  sektion med punkter är en agenda), `kpi`, `chart`, `table`, `quote`
+  (helbild med foto när sliden bara har ett citat).
+- **Diagram (`documents/chart-design.ts`, ren + enhetstestad):** staplar ritas
+  som egna rundade former i PowerPoint (inte nativa diagram — de kan inte
+  rundas och färgade varje stapel olika), linjer/ytor som nativa diagram utan
+  markörer. **Andelar (`pie`/`donut`) ritas som liggande staplar med värde och
+  procent — aldrig cirkel- eller munkdiagram.** Word bäddar in
+  `minimalChartSvg` (samma regler); PDF ritar nativt med pdf-lib. Talformat på
+  svenska (`valueLabel`), enheten som suffix.
 - **Mall-bibliotek (`documents/templates.ts`):** gedigna blueprints
   (investerar-onepager, kvartalsrapport, styrelsedeck, pitch deck,
   portföljöversikt, finansiell sammanställning, bolagsprofil, coach-briefing,
@@ -11950,27 +11962,30 @@ feeden "AI-agent installerad"). `buildAgentBlock` bygger nu portföljkontexten
 bara när uppgiftsmallen innehåller `{{portfolio}}`, så skrivagenterna inte
 gör en onödig portföljläsning.
 
-### 62.3 Dokumentmotorn — mörk PowerPoint och brev
+### 62.3 Dokumentmotorn — formspråk, mörk variant och brev
 
-- `DocumentSpec.theme` (`light` | `dark`, bara pptx): mörk variant med
-  mörkblå bakgrund och ytor härledda ur mörkblå (`tint`), accentdetaljer i
-  Movexum blå/ljuslila/ljusgrön (`accentOnDark`) så inget blir mörkt på mörkt.
+- **Formspråket** (svart/vitt + en accent, foton på feature-ytorna, inga
+  gradienter/ringar/kort) beskrivs i § 17.3 och gäller allt agenterna skapar.
+- `DocumentSpec.theme` (`light` | `dark`, bara pptx): mörk variant på svart
+  (`#121212`) med vit text och accenten i sin ljusa variant (`accentOnDark`).
 - `DocumentSpec.letter` (docx/pdf): brevmallen — brevhuvud (wordmark +
   avsändare, default "Movexum" | ort, datum, vår referens), mottagare,
   ämnesrad (= `title`), hälsning, brödtext ur `sections`, avslutning och
   signatur. Inget omslag. Datum default i svensk tid (`letterDate`).
-- Nya mallar: `presentation_light`, `presentation_dark`, `report`, `letter`,
+- Mallar: `presentation_light`, `presentation_dark`, `report`, `letter`,
   `program_onepager`. En mall kan bära `theme`/`letter`; `generate_document`
   sätter dem om modellen utelämnat dem.
 - **Inget AI-märke (beslut av maintainer 2026-11-29):** genererade filer får
   ingen synlig AI-badge eller -ikon. Den befintliga textraden i sidfoten
   ("Genererat av AI – verifiera innan delning", § 9.7) är oförändrad.
-- Kontrastfix: undertitel/sidfot på omslagen (pptx/docx/pdf/xlsx/preview)
-  ritades nästan i accentfärgen på accentytan — nu ljus ton.
+- Redan installerade portalagenter behåller sin gamla profiltext
+  (installationen skriver aldrig över) — renderingen följer ändå det nya
+  formspråket; uppdatera texten i Verktygslådan vid behov.
 
 ### 62.4 Material (`comm_resources`, migration 1700000226)
 
-`section` (varumarke/mallar/kanaler/riktlinjer), `title`, `description`,
+`section` (varumarke/bildbank/mallar/kanaler/riktlinjer — `bildbank` i
+migration 1700000228), `title`, `description`,
 `badge` (extern = får delas utåt / intern), `link_url` (https eller intern
 sökväg, `normalizeCommResourceLink`) och/eller `file` (protected, 50 MB,
 PDF/Office/Office-mallar/bilder inkl. SVG/EPS/ZIP/text), `sort_order`.
@@ -11990,7 +12005,32 @@ Select- och mime-listor MÅSTE spegla `comm-portal.ts`.
   chatten kan svara "var hittar jag logotyperna?" — filinnehållet läses
   aldrig därifrån. Riskklass n/a för materialet.
 
-### 62.5 Regelefterlevnad
+### 62.5 Bildbanken — foton till genererade dokument (2026-11-29)
+
+Sektionen **Bildbank** i portalen (`comm_resources.section = 'bildbank'`,
+migration **1700000228**, union på select-värdet; speglat i
+`setup-via-api.mjs`, asserterat i `verify-baseline.mjs`
+`REQUIRED_SELECT_VALUES`) håller Movexums foton.
+- **Bara JPEG/PNG** (`validateCommPhoto` i route + action; länkar avvisas),
+  nedskalade i webbläsaren till längsta sida 2 400 px före uppladdning
+  (`resizeImageFile` med `allowWebp: false` — dokumenten kan inte bädda WebP).
+  Kortet visar en miniatyr via den befintliga, tenant-scopade proxyn.
+- **Användning:** `generate_document` hämtar foton (`lib/documents/photos.server.ts`,
+  `loadBildbankPhotos`) med användarens token (RLS staff/observer) och en
+  kortlivad fil-token; foton > 6 MB eller i andra format hoppas över
+  (fail-soft → svart yta). Urvalet är stabilt per titel
+  (`pickCommPhotos`, enhetstestad); `photo_ids` i verktyget väljer bilder
+  uttryckligen. PowerPoint använder upp till fyra (roterar över omslag,
+  sektioner, citat, avslut), PDF/Word ett på omslaget, Excel och brev inga.
+  `DocumentSpec.photos` sätts bara av servern — modellen kan aldrig skicka
+  bilddata. Verktygssvaret säger när bildbanken är tom.
+- **GDPR:** foton på personer är personuppgifter. Ladda bara upp bilder ni har
+  rätt att använda utåt (samtycke/avtal med den som syns, som för
+  Instagram); märk `intern` om de inte får delas. Bildbanken når aldrig
+  AI-modellen (filerna läses bara av renderaren); radering i portalen tar bort
+  fotot från framtida dokument, inte från redan skapade filer.
+
+### 62.6 Regelefterlevnad
 
 Riskklass för agenterna: **begränsad** (§ 10.1-tabellen) — skrivstöd,
 människan granskar, ingen profilering, Mistral (EU). Transparens: portalens

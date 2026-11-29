@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Rastrerar favicon + PWA-ikoner (public/icons/*.png, public/favicon.ico)
-// och den vita wordmark-PNG:n (public/brand/movexum-wordmark-dark.png) från
+// och wordmark-PNG:erna för dokumenten (public/brand/movexum-wordmark-dark.png
+// = vit, movexum-wordmark-light.png = svart #121212) från
 // Sora (self-hosted, public/fonts) via headless Chromium. Ingen
 // npm-dependency — Chromium hittas via CHROME_BIN eller Playwrights
 // standardkatalog.
@@ -60,7 +61,9 @@ const JOBS = [
   { out: join(iconDir, 'favicon-32.png'), w: 32, h: 32, safe: 0.94, bg: BG },
   { out: join(iconDir, 'favicon-16.png'), w: 16, h: 16, safe: 0.96, bg: BG },
   // Transparent wordmark för dokument-renderarna (public/brand/README.md).
-  { out: join(brandDir, 'movexum-wordmark-dark.png'), w: 1200, h: 280, safe: 0.96, bg: null }
+  { out: join(brandDir, 'movexum-wordmark-dark.png'), w: 1200, h: 280, safe: 0.96, bg: null },
+  // Svart wordmark för ljusa ytor i genererade dokument (sidfot, brevhuvud).
+  { out: join(brandDir, 'movexum-wordmark-light.png'), w: 1200, h: 280, safe: 0.96, bg: null, fg: '#121212' }
 ];
 
 function html(job) {
@@ -83,7 +86,7 @@ function html(job) {
   fs = fs * (W * S * ${job.safe}) / m.width;
   ctx.font = '800 ' + fs + 'px "Sora"';
   ctx.letterSpacing = '-0.02em';
-  ctx.fillStyle = '${FG}';
+  ctx.fillStyle = '${job.fg ?? FG}';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   const m2 = ctx.measureText(${JSON.stringify(TEXT)});

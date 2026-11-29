@@ -29,6 +29,7 @@ export const dynamic = 'force-dynamic';
 
 const SECTION_IDS = {
   varumarke: 'varumarke',
+  bildbank: 'bildbank',
   mallar: 'mallar',
   skriv: 'skriv',
   kanaler: 'kanaler',
@@ -71,6 +72,7 @@ const LOGO_FILES = [
 ];
 
 const FONT_FILES = [
+  { label: 'Sora Regular', href: '/fonts/Sora-Regular.ttf' },
   { label: 'Sora SemiBold', href: '/fonts/Sora-SemiBold.ttf' },
   { label: 'Nunito Sans Regular', href: '/fonts/NunitoSans-Regular.ttf' },
   { label: 'Nunito Sans Bold', href: '/fonts/NunitoSans-Bold.ttf' }
@@ -219,6 +221,7 @@ export default async function KommunikationPage() {
 
   const nav: Array<{ id: string; label: string }> = [
     { id: SECTION_IDS.varumarke, label: 'Varumärke' },
+    { id: SECTION_IDS.bildbank, label: 'Bildbank' },
     { id: SECTION_IDS.mallar, label: 'Mallar' },
     { id: SECTION_IDS.skriv, label: 'Skriv' },
     { id: SECTION_IDS.kanaler, label: 'Kanaler' },
@@ -355,6 +358,25 @@ export default async function KommunikationPage() {
             rows={rows('varumarke')}
             canManage={canManage}
             emptyText={canManage ? 'Lägg till grafisk manual, logotypfiler i fler format, presskit och bildbank.' : undefined}
+          />
+        </section>
+
+        {/* Bildbank */}
+        <section className="space-y-4">
+          <SectionHeading
+            id={SECTION_IDS.bildbank}
+            title={COMM_RESOURCE_SECTION_META.bildbank.label}
+            text={COMM_RESOURCE_SECTION_META.bildbank.description}
+          />
+          <ResourceSection
+            section="bildbank"
+            rows={rows('bildbank')}
+            canManage={canManage}
+            emptyText={
+              canManage
+                ? 'Ladda upp foton från era kanaler — människor, bolag, event. Utan foton får omslagen en helsvart yta.'
+                : 'Inga foton än. Utan foton får omslagen en helsvart yta.'
+            }
           />
         </section>
 

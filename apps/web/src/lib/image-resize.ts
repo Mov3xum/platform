@@ -14,6 +14,8 @@ export interface ResizeImageOptions {
   skipBelowBytes?: number;
   /** Kvalitet 0–1 för WebP/JPEG (default 0.86). */
   quality?: number;
+  /** Tillåt WebP som utformat (default true). Dokumentens bildbank kräver JPEG/PNG. */
+  allowWebp?: boolean;
 }
 
 const PASSTHROUGH = new Set(['image/gif', 'image/svg+xml']);
@@ -59,7 +61,7 @@ export async function resizeImageFile(file: File, opts: ResizeImageOptions = {})
     // WebP om webbläsaren kan koda det, annars JPEG. PNG med transparens
     // behålls som PNG (annars blir bakgrunden svart).
     const wantsAlpha = file.type === 'image/png' && hasAlpha(ctx, canvas.width, canvas.height);
-    const mime = wantsAlpha ? 'image/png' : supportsWebp(canvas) ? 'image/webp' : 'image/jpeg';
+    const mime = wantsAlpha ? 'image/png' : opts.allowWebp !== false && supportsWebp(canvas) ? 'image/webp' : 'image/jpeg';
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, mime, mime === 'image/png' ? undefined : quality)
     );
