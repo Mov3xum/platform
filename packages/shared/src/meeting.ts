@@ -527,6 +527,33 @@ export function renameMeetingSpeaker(text: string, from: string, to: string): st
   return text.replace(re, `$1${target}:`);
 }
 
+const ANONYMOUS_SPEAKER = /^(Talare \d+|S\d+)$/;
+
+/**
+ * Byter alla namngivna talaretiketter mot anonyma "Talare N" (redan anonyma
+ * lämnas orörda). Används när transkriptet måste skrivas in i en text som
+ * når AI-kontexten (schemadrift-fallbacken i sparandet, § 34.6) — namnen får
+ * bara finnas i det separata transkriptfältet.
+ */
+export function anonymizeMeetingSpeakers(text: string): string {
+  const speakers = meetingTranscriptSpeakers(text);
+  const used = new Set(
+    speakers
+      .map((sp) => /^Talare (\d+)$/.exec(sp)?.[1])
+      .filter((n): n is string => Boolean(n))
+      .map(Number)
+  );
+  let next = 1;
+  let out = text;
+  for (const sp of speakers) {
+    if (ANONYMOUS_SPEAKER.test(sp)) continue;
+    while (used.has(next)) next += 1;
+    used.add(next);
+    out = renameMeetingSpeaker(out, sp, `Talare ${next}`);
+  }
+  return out;
+}
+
 // ─── Deltagare ─────────────────────────────────────────────────────────────
 
 export const MAX_MEETING_PARTICIPANTS = 20;

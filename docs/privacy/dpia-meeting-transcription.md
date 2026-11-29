@@ -4,7 +4,7 @@
 Movexum-personal och startup-företrädare, med sparande av granskat protokoll
 (+ ev. transkript) som anteckning på bolagskortet. CLAUDE.md § 34.
 
-**Datum:** 2026-09-02, uppdaterad 2026-09-12 (§ 6, Fas 3-diarisering) ·
+**Datum:** 2026-09-02, uppdaterad 2026-09-12 (§ 6, Fas 3-diarisering) och 2026-11-29 (§ 7, deltagare och Mina möten) ·
 **Status:** Levande dokument — uppdateras vid funktionsändringar.
 
 ---
@@ -88,3 +88,16 @@ Utan flaggan skickas ingen sådan parameter och inget ändras mot § 1–5.
 ljudet sparas till mötets slut → bryter § 1 "ljud lagras aldrig" och kräver
 ett nytt DPIA-beslut). Självhostade Whisper-servrar (§ 1, valfri provider)
 saknar diarisering — då lagras inga turer alls.
+
+
+## 7. Tillägg 2026-11-29 — tidsstämplar, deltagarnamn och Mina möten (CLAUDE.md § 34.6)
+
+| Aspekt | Bedömning |
+| --- | --- |
+| Ny behandling | (a) **Tidsstämplar** per avsnitt (sekunder sedan mötets start) — ingen personuppgift. (b) **Deltagarnamn** som coachen frivilligt anger lagras i `meeting_transcripts.participants` (ägaren-bara, högst 20 namn; e-post och sifferkedjor släpps). (c) Namnen skickas till Mistral (samma biträde/DPA) i den isolerade turindelningen, som bara får sätta ett namn där texten själv visar vem som talar. (d) Ett sparat möte **behålls** som kort i Mina möten med protokollkopia (`summary`), deltagare och länk till anteckningen/filen |
+| Rättslig grund | Oförändrad (art. 6.1 f + samtyckesgrinden). Namnen tjänar samma ändamål som transkriptet — att dokumentera vem som sa vad i ett möte som deltagarna informerats om |
+| Dataminimering | Namnen skrivs aldrig i anteckningens text på bolagskortet (`body` når den kurerade AI-kontexten); de finns bara som talaretiketter i `notes.transcript` (fältmaskat för AI, läses inte av `buildStartupContext`) och i coachens egen fil/kort. Schemadrift-fallbacken anonymiserar talarna innan transkriptet bakas in i texten. Äldre anteckningar med inbakat transkript filtreras bort ur AI-kontexten. Protokollprompten får inga namn. Råtranskriptet (`segments`) töms vid sparandet |
+| Lagringstid | Kortet lever tills coachen tar bort det, källan raderas eller kontot raderas: `saved_note`/`saved_file` har cascadeDelete — raderas anteckningen, bolaget (anteckningar kaskadraderas) eller filen försvinner kortet med. Ingen fast gallringsfrist ännu; övervägs i `retention_tick.pb.js` om korten blir många |
+| Radering (art. 17) | "Ta bort ur Mina möten" raderar kortet; anteckningen/filen raderas där de ligger (och tar då kortet med sig). Cascade på `owner`/`tenant` |
+| Biometri (art. 9) | **Behandlas inte.** Ingen röstigenkänning: namn sätts av coachen eller, i turindelningen, ur samtalets text (presentation/tilltal) — aldrig ur rösten |
+| Restrisk | Låg. Riskklass oförändrad (**begränsad**) |

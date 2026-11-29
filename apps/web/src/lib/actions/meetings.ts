@@ -33,6 +33,7 @@ import {
   MAX_MEETING_TITLE,
   MEETING_KIND_LABELS,
   MEETING_NOTE_TRANSCRIPT_HEADING,
+  anonymizeMeetingSpeakers,
   assembleMeetingTranscript,
   formatMeetingDuration,
   isResumableMeetingStatus,
@@ -50,6 +51,7 @@ import {
   type MeetingStatus
 } from '@platform/shared';
 import { createUserFileRecord } from '@/lib/user-files.server';
+import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { indexUserFile } from '@/lib/ai/rag';
 import { logIndexUsage } from '@/lib/ai/usage';
 import type PocketBase from 'pocketbase';
@@ -474,6 +476,29 @@ export async function saveMeetingToStartupAction(
   meetingId: string,
   input: SaveMeetingInput
 ): Promise<SaveMeetingResult> {
+  // Lås per möte: två samtidiga sparanden (två flikar, dubbelklick) får inte
+  // båda läsa `ended` och skapa två anteckningar/filer. Statusen läses om
+  // INNE i låset (`status === 'saved'` ⇒ fel). Inbäddningen av en fil kan ta
+  // tid, därav den längre TTL:en.
+  if (!/^[a-z0-9]{1,30}$/i.test(meetingId)) return { error: 'Mötet hittades inte.' };
+  try {
+    return await withDistributedLock(
+      `meeting-save:${meetingId}`,
+      () => saveMeetingUnlocked(meetingId, input),
+      { ttlMs: 120_000, waitMs: 5_000 }
+    );
+  } catch (err) {
+    if (err instanceof LockTimeoutError) {
+      return { error: 'Mötet sparas redan — vänta en stund och kontrollera Mina möten.' };
+    }
+    return { error: err instanceof Error ? err.message : 'Kunde inte spara mötet.' };
+  }
+}
+
+async function saveMeetingUnlocked(
+  meetingId: string,
+  input: SaveMeetingInput
+): Promise<SaveMeetingResult> {
   try {
     const user = await requireStaff();
     const pb = await getServerPb();
@@ -625,7 +650,8 @@ export async function saveMeetingToStartupAction(
       const legacyBody = [
         header,
         protocol,
-        `${MEETING_NOTE_TRANSCRIPT_HEADING}\n\n${transcriptField}`,
+        // Texten når AI-kontexten — talarnamnen anonymiseras här (§ 34.6).
+        `${MEETING_NOTE_TRANSCRIPT_HEADING}\n\n${anonymizeMeetingSpeakers(transcriptField)}`,
         disclaimer
       ]
         .filter(Boolean)
@@ -639,7 +665,7 @@ export async function saveMeetingToStartupAction(
         /* protokollet är sparat; transkriptet kunde inte läggas till */
       }
       warning =
-        'Transkriptet sparades i anteckningens text (fältet för hopfällt transkript saknas — kör migration 1700000226).';
+        'Transkriptet sparades i anteckningens text med anonyma talare (fältet för hopfällt transkript saknas — kör migration 1700000226).';
     }
 
     // Feed-rad (PII-fri: bolagsnamn + typ — aldrig protokolltext). Fail-soft:

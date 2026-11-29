@@ -6842,9 +6842,15 @@ chatten. Migration **1700000227** backfillar modulen i sparade sidmenyer
 
 **Regelefterlevnad.** `meeting_transcripts` är oförändrat STRIKT
 ägaren-bara och denylistad för AI; korten läses med användarens token.
-Lagring: ett sparat kort lever tills coachen tar bort det eller kontot
-raderas (cascade på `owner`/`tenant`); `summary` är en kopia av protokollet
-som redan finns i anteckningen/filen. Deltagarnamnen är personuppgifter med
+Lagring: ett sparat kort lever tills coachen tar bort det, källan raderas
+(`saved_note`/`saved_file` har cascadeDelete — anteckningen, bolaget eller
+filen tar kortet med sig) eller kontot raderas; `summary` är en kopia av
+protokollet. Sparandet körs under ett lås per möte (ingen dubblett vid två
+samtidiga klick). Schemadrift-fallbacken anonymiserar talarna
+(`anonymizeMeetingSpeakers`) innan transkriptet bakas in i `body`, och
+`buildStartupContext` läser bara protokolldelen av äldre mötesanteckningar
+(`splitMeetingNoteBody`). DPIA: `docs/privacy/dpia-meeting-transcription.md`
+§ 7. Deltagarnamnen är personuppgifter med
 samma rättsliga grund som transkriptet (berättigat intresse,
 mötesdokumentation) och samma samtyckesgrind. Riskklass oförändrad
 (begränsad). **Kvar att göra:** en segmentövergripande talaridentitet

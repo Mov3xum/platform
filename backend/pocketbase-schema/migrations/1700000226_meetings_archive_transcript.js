@@ -8,7 +8,10 @@
 //    talarna), längden och en länk till anteckningen/filen där protokollet
 //    ligger. Råtranskriptet (`segments`) töms vid sparandet som förut — det
 //    finns i anteckningen/filen. Kollektionen är fortsatt STRIKT ägaren-bara
-//    (regler oförändrade) och denylistad för AI.
+//    (regler oförändrade) och denylistad för AI. Länkarna har cascadeDelete:
+//    raderas anteckningen, bolaget (notes kaskadraderas) eller filen följer
+//    kortet med — kopian av protokollet och deltagarnamnen får aldrig överleva
+//    sin källa (GDPR art. 17, art. 5.1 e).
 // 2. `notes.transcript` — mötesanteckningens transkript i ett eget fält i
 //    stället för inbakat i texten, så att bolagskortet kan visa det hopfällt
 //    och så att det aldrig hamnar i den kurerade AI-kontexten (som bara läser
@@ -41,7 +44,7 @@ migrate(
       type: 'relation',
       required: false,
       collectionId: notes.id,
-      cascadeDelete: false,
+      cascadeDelete: true,
       maxSelect: 1
     });
     add({
@@ -49,7 +52,7 @@ migrate(
       type: 'relation',
       required: false,
       collectionId: userFiles.id,
-      cascadeDelete: false,
+      cascadeDelete: true,
       maxSelect: 1
     });
     if (changed) app.save(meetings);

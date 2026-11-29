@@ -237,6 +237,7 @@ import {
   parseMeetingTranscript,
   renameMeetingSpeaker,
   splitMeetingNoteBody,
+  anonymizeMeetingSpeakers,
   MEETING_NOTE_TRANSCRIPT_HEADING
 } from './meeting';
 
@@ -373,4 +374,13 @@ test('splitMeetingNoteBody: äldre anteckning delas i protokoll och transkript',
   assert.ok(main.endsWith('före sparande.'));
   assert.ok(!main.includes('Hej hej'));
   assert.deepEqual(splitMeetingNoteBody('Vanlig anteckning'), { main: 'Vanlig anteckning', transcript: '' });
+});
+
+test('anonymizeMeetingSpeakers: namn blir Talare N, anonyma etiketter behålls', () => {
+  const text = '[0:00] Anna: Hej.\n\n[0:10] Talare 1: Hej Anna.\n\n[0:20] Erik Ek: Tja.\n\nAnna: Igen.';
+  assert.equal(
+    anonymizeMeetingSpeakers(text),
+    '[0:00] Talare 2: Hej.\n\n[0:10] Talare 1: Hej Anna.\n\n[0:20] Talare 3: Tja.\n\nTalare 2: Igen.'
+  );
+  assert.equal(anonymizeMeetingSpeakers('Bara text.'), 'Bara text.');
 });
