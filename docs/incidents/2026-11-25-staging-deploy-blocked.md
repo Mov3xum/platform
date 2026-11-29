@@ -172,6 +172,71 @@ länge loggen stått still och om Coolify svarade 5xx under bygget.
 densamma som för staging (compose-resursen ovan): då byggs bara PB-imagen
 på servern och web hämtas färdigbyggd från GHCR.
 
+## Uppföljning 2026-11-29 — PocketBase-tjänsten kör Coolifys standard-image
+
+**Belägg (skärmdumpar från Coolify + run 46212627660):**
+- PocketBase-tjänsten `movexum-pocketbase-staging` (projektet
+  Movexum-pocketbase) kör imagen `ghcr.io/coollabsio/pocketbase:latest` —
+  Coolifys standard-PocketBase, inte repots image.
+- `COOLIFY_APP_UUID_STAGING` pekar på `platform:staging-kw5cy9…` (projektet
+  Movexum-platform). Bygget av den har fortfarande legacy-Dockerfilens
+  `ARG POCKETBASE_SUPERUSER_PASSWORD` (raderna 11/50/97) och rör aldrig
+  PocketBase-tjänsten. Bygget körs dessutom helt utan cache (`force=true`),
+  vilket tar ~5 minuter vid varje deploy.
+- Därför når repots migrationer och hooks aldrig PocketBase. Schemat kommer
+  ändå på plats via `setup-via-api.mjs`, men datamigrationer körs inte, t.ex.
+  backfill av `users.enabled_modules` för nya moduler (1700000227
+  Kommunikation). Inga hooks körs heller: tenant-vakten är bevisat inaktiv
+  och schemalagda körningar, utskick, påminnelser och gallring är det
+  sannolikt också.
+
+**Åtgärd i repot (CLAUDE.md § 63):** CI bygger repots PocketBase-image och
+pushar den till `ghcr.io/mov3xum/platform-pocketbase:<staging|production>`
+(`build-pocketbase-image.yml`). Steget "Restart PocketBase service" kör
+`pb-service-restart.sh` (Coolify `services/<uuid>/restart?latest=true`), och
+`check-pb-build.mjs` väntar tills den nya imagen faktiskt kör
+(`GET /api/movexum/build` → commit-sha). Varje deploy loggar dessutom vilken
+image och vilken PocketBase-version som kör.
+
+### Byt PocketBase-tjänstens image i Coolify (per miljö)
+
+1. **Kontrollera PocketBase-versionen.** Läs steget "Check PocketBase image" i
+   senaste deployen: *"PocketBase-version live: X · repots Dockerfile:
+   0.23.4"*. Är live-versionen **nyare** än 0.23.4, byt INTE image — en
+   nedgradering kan göra `pb_data` oläsbar. Säg till, så höjs repots
+   PocketBase-version först (separat, testat arbete).
+2. **Ta backup** av PocketBase-datat (Coolify → tjänsten → Backups, eller
+   kopia av volymen).
+3. **Gör imagen hämtbar:** GitHub → Packages → `platform-pocketbase` →
+   Package settings → gör den publik (den innehåller bara kod, ingen data),
+   eller lägg en registry-credential för ghcr.io i Coolify.
+4. **Ändra tjänstens Compose File** (Coolify → movexum-pocketbase-staging →
+   General → Edit Compose File):
+   - `image: ghcr.io/mov3xum/platform-pocketbase:staging`
+     (produktion: `:production`).
+   - Behåll den befintliga volymen, men montera den på **`/pb_data`**: byt
+     högersidan, t.ex. `pocketbase-data:/app/pb_data` →
+     `pocketbase-data:/pb_data`. Ta bort ev. volymer för `pb_migrations` och
+     `pb_hooks`, eftersom de ligger i imagen.
+   - Behåll port 8080 och domänen (t.ex. `SERVICE_FQDN_POCKETBASE_8080`).
+   - Krypterade inställningar: om tjänsten har en krypteringsnyckel satt, sätt
+     samma värde som `POCKETBASE_ENCRYPTION_KEY`.
+   - Valfritt: `MOVEXUM_PB_AUTH_GATE_SECRET` (§ 21.8), när det är satt på
+     web-appen.
+5. **Spara och deploya tjänsten** i Coolify. Kontrollera i Runtime Logs att
+   migrationerna körs utan "Failed to apply migration".
+6. **Lägg secreten** `COOLIFY_PB_SERVICE_UUID_STAGING` (resp.
+   `_PRODUCTION`) = tjänstens UUID (står i adressen:
+   `…/service/<uuid>`). Från och med nu startar varje deploy om
+   PocketBase med den nya imagen och väntar in den, och legacy-bygget körs
+   med cache.
+7. Sätt INTE secreten före steg 4–5. Då skulle omstarten dra Coolifys
+   standard-image `:latest`.
+
+**Kvar efteråt:** legacy-resursen `platform:staging-kw5cy9…` kan stängas av
+när det är bekräftat vilken resurs som serverar webben (en annan resurs,
+`platform:staging-htac3v…`, har domänen). Det är ett eget steg.
+
 ## Lärdomar
 
 - Merga aldrig en PR med rött typecheck till `staging` — deployen är samma

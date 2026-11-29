@@ -28,6 +28,16 @@ jobs:
     with:
       image_tag: production
 
+  # CLAUDE.md § 63: repots PocketBase-image (migrationer + hooks) till GHCR.
+  # Coolifys PocketBase-tjänst kör den och startas om i sync-pocketbase.
+  build-pocketbase-image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-pocketbase-image.yml
+    with:
+      image_tag: production
+
   typecheck:
     needs: build-image
     runs-on: ubuntu-latest
@@ -54,7 +64,10 @@ jobs:
   sync-pocketbase:
     needs:
       - build-image
+      - build-pocketbase-image
       - typecheck
     uses: ./.github/workflows/sync-pocketbase-production.yml
+    with:
+      pb_build: ${{ github.sha }}
     secrets: inherit
 

@@ -16,6 +16,12 @@ name: Sync PocketBase schema (production)
 
 on:
   workflow_call:
+    inputs:
+      pb_build:
+        description: 'Commit-sha som PocketBase-imagen byggdes från (§ 63). Tom = vilken repo-image som helst.'
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 # Serialisera mot produktionsdeployen BARA när denna workflow körs fristående
@@ -31,10 +37,26 @@ jobs:
   redeploy-stack:
     name: Trigger Coolify stack redeploy (production)
     runs-on: ubuntu-latest
+    outputs:
+      pb_restarted: ${{ steps.pb_restart.outputs.restarted }}
     steps:
       # Jobbet körde tidigare utan checkout och kunde därför inte hitta
       # repo-skript. Delat, testat skript: .github/scripts/coolify-deploy.sh.
       - uses: actions/checkout@v4
+
+      # CLAUDE.md § 63: starta om PocketBase-TJÄNSTEN med repots image
+      # (ghcr.io/<owner>/platform-pocketbase:production, byggd av
+      # build-pocketbase-image.yml). Körs FÖRE stack-redeployen så omstarten
+      # sker medan den väntas in. Utan secreten startas inget om (varning).
+      - name: Restart PocketBase service (repots image)
+        id: pb_restart
+        env:
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          COOLIFY_PB_SERVICE_UUID: ${{ secrets.COOLIFY_PB_SERVICE_UUID_PRODUCTION }}
+          COOLIFY_TARGET_LABEL: PocketBase production
+          COOLIFY_UUID_SECRET_NAME: COOLIFY_PB_SERVICE_UUID_PRODUCTION
+        run: bash .github/scripts/pb-service-restart.sh
 
       - name: Trigger Coolify stack redeploy (production)
         env:
@@ -44,7 +66,9 @@ jobs:
           COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK_PRODUCTION }}
           COOLIFY_TARGET_LABEL: production stack
           COOLIFY_UUID_SECRET_NAME: COOLIFY_APP_UUID_PRODUCTION
-          COOLIFY_FORCE: 'true'
+          # Ombygget utan cache fanns för att baka in PB-migrationer — onödigt
+          # när PB-tjänsten kör repots image (§ 63), då räcker cache.
+          COOLIFY_FORCE: ${{ secrets.COOLIFY_PB_SERVICE_UUID_PRODUCTION != '' && 'false' || 'true' }}
           # Vänta tills ombygget är KLART: api-sync + verify-baseline nedan
           # kör annars mot den gamla PB-containern (utan nya hooks/migrations)
           # medan Coolify fortfarande bygger — incident 2026-11-19
@@ -141,6 +165,21 @@ jobs:
           echo "::error::PocketBase auth-endpoint blev inte redo efter ${max_attempts} försök."
           echo "::error::Kolla PB-containerns hälsa på servern och kör om workflowen när den är uppe."
           exit 1
+
+      # CLAUDE.md § 63: vilken PocketBase-image kör? Efter en omstart väntar
+      # steget (max 10 min) tills den nya imagen kör och fäller jobbet om den
+      # inte gör det. Utan omstart rapporterar det bara läget (varning).
+      - name: Check PocketBase image
+        id: pb_image
+        env:
+          PB_URL: ${{ steps.pb_ready.outputs.selected_url }}
+          PB_SU_EMAIL: ${{ secrets.PB_SU_EMAIL_PRODUCTION || 'hampus@movexum.se' }}
+          PB_SU_PASSWORD: ${{ secrets.PB_SU_PASSWORD_PRODUCTION }}
+          PB_BUILD_EXPECTED: ${{ inputs.pb_build }}
+          PB_BUILD_WAIT_MS: ${{ needs.redeploy-stack.outputs.pb_restarted == 'true' && '600000' || '0' }}
+          PB_BUILD_REQUIRE: ${{ needs.redeploy-stack.outputs.pb_restarted == 'true' && 'true' || 'false' }}
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
+        run: node backend/pocketbase-schema/scripts/check-pb-build.mjs
 
       - name: Kör setup-via-api.mjs mot PocketBase
         env:

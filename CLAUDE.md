@@ -12002,3 +12002,52 @@ nedladdning, ändra/ta bort och feeden; dark mode och mobil utan sidscroll.
 **Inte verifierat:** agenternas svar mot Mistral (byggmiljön når inte API:t)
 — prova varje mall på ett riktigt underlag och finjustera prompterna i
 Verktygslådan.
+
+---
+
+## 63. PocketBase-imagen — byggs i CI, körs av Coolify-tjänsten (2026-11)
+
+**Incident 2026-11-25/29.** Staging- och produktions-PocketBase körde Coolifys
+standard-image (`ghcr.io/coollabsio/pocketbase:latest`). CI byggde om en
+legacy-resurs (`COOLIFY_APP_UUID_*`, egen Dockerfile sparad i Coolify) som
+aldrig rörde PocketBase-tjänsten. Repots migrationer och hooks nådde därför
+aldrig PB, trots att deployerna var gröna. Schemat kom på plats via
+`setup-via-api.mjs`, men datamigrationer och hooks gjorde det inte:
+tenant-vakten (§ 21.8), schemalagda körningar (§ 12), utskick (§ 47.5/§ 55),
+påminnelser, gallring och backfill av sidomenyer för nya moduler (§ 36.3).
+Runbook: `docs/incidents/2026-11-25-staging-deploy-blocked.md`.
+
+| Fil | Syfte |
+|-----|-------|
+| `.github/workflows/build-pocketbase-image.yml` | Bygger `backend/pocketbase-schema/Dockerfile` → `ghcr.io/<owner>/platform-pocketbase:<staging\|production>` + `:sha-<commit>`; anropas av `deploy.yml`/`deploy-production.yml` |
+| `backend/pocketbase-schema/hooks/build_info.pb.js` | `GET /api/movexum/build` (superuser) → `{ image, build, pocketbase }`; 404 = inte repots image |
+| `backend/pocketbase-schema/scripts/check-pb-build.mjs` (+ `lib/pb-build.mjs`, `pb-build.test.mjs`) | Läser markören och admin-UI:ts PB-version; väntar efter omstart; skriver `repo_image` till `$GITHUB_OUTPUT` |
+| `.github/scripts/pb-service-restart.sh` (+ `.test.mjs`) | `GET /api/v1/services/<uuid>/restart?latest=true` med `COOLIFY_PB_SERVICE_UUID_<MILJÖ>` |
+
+**Flödet per deploy (sync-pocketbase*.yml):**
+1. Startar om PB-tjänsten med senaste imagen, före stack-redeployen. Utan
+   secreten görs ingen omstart (varning).
+2. Stack-redeployen körs som förut. `force` (bygge utan cache) bara när
+   PB-tjänsten inte är konfigurerad.
+3. Steget "Check PocketBase image" kontrollerar markören:
+   - Efter en omstart väntar steget upp till 10 minuter på rätt commit
+     (`pb_build`-input = `github.sha`) och fäller jobbet om den inte kommer.
+   - Annars rapporterar steget bara vilken image och PB-version som kör.
+   - Varning om live-PB är nyare än repots `PB_VERSION`: en nedgradering
+     kan göra `pb_data` oläsbar.
+4. Väntan på migrationsskapade kollektioner hoppas över när PB bevisat
+   inte kör repots image, eftersom den väntan aldrig kan lyckas.
+
+**Regler:**
+- **Sätt `COOLIFY_PB_SERVICE_UUID_<MILJÖ>` först när tjänstens Compose File
+  pekar på `platform-pocketbase`.** Annars drar omstarten Coolifys `:latest`.
+- **Data ligger i `/pb_data`.** Tjänstens volym monteras där. Migrationer och
+  hooks ligger i imagen och monteras aldrig som volymer.
+- **`--encryptionEnv=POCKETBASE_ENCRYPTION_KEY`:** krypterade PB-inställningar
+  kräver samma nyckel på tjänsten. Tom nyckel betyder ingen kryptering.
+- **Höjning av `PB_VERSION`** i Dockerfilen är ett eget, testat arbete:
+  migrationerna och regel-mönstren (§ 21.3) är skrivna mot 0.23.4.
+- GHCR-paketet innehåller bara kod (PB-binär, migrationer, hooks), ingen
+  data (§ 10.2). Det görs publikt eller får en registry-credential i Coolify.
+- Riskklass n/a; ingen ny dataväg. Markören visar commit och PB-version och
+  kräver superuser.

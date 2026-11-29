@@ -27,6 +27,16 @@ jobs:
     with:
       image_tag: staging
 
+  # CLAUDE.md § 63: repots PocketBase-image (migrationer + hooks) till GHCR.
+  # Coolifys PocketBase-tjänst kör den och startas om i sync-pocketbase.
+  build-pocketbase-image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-pocketbase-image.yml
+    with:
+      image_tag: staging
+
   detect-pocketbase-changes:
     runs-on: ubuntu-latest
     outputs:
@@ -54,6 +64,8 @@ jobs:
               backend/pocketbase-schema \
               infra/coolify.yml \
               .github/scripts/coolify-deploy.sh \
+              .github/scripts/pb-service-restart.sh \
+              .github/workflows/build-pocketbase-image.yml \
               .github/workflows/deploy.yml \
               .github/workflows/sync-pocketbase.yml)
             schema_changed=false
@@ -94,10 +106,13 @@ jobs:
   sync-pocketbase:
     needs:
       - build-image
+      - build-pocketbase-image
       - detect-pocketbase-changes
       - typecheck
     if: needs.detect-pocketbase-changes.outputs.schema_changed == 'true'
     uses: ./.github/workflows/sync-pocketbase.yml
+    with:
+      pb_build: ${{ github.sha }}
     secrets: inherit
 
   deploy:
