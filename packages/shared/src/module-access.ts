@@ -24,25 +24,25 @@ import type { Role } from './index';
  */
 export const DEFAULT_MODULES_BY_ROLE: Record<Role, readonly string[]> = {
   admin: [
-    'idag', 'inkorg', 'mal', 'arshjul', 'filer', 'uppdrag', 'inflode',
+    'idag', 'mina_moten', 'inkorg', 'mal', 'arshjul', 'filer', 'uppdrag', 'inflode',
     'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare', 'events', 'community',
     'education', 'kommunikation', 'howspace', 'rapporter', 'agenter', 'kunskapsbas', 'insights',
     'integrationer', 'diarium', 'onskemal', 'min_profil', 'mina_aktiviteter'
   ],
   incubator_lead: [
-    'idag', 'inkorg', 'mal', 'arshjul', 'filer', 'uppdrag', 'inflode',
+    'idag', 'mina_moten', 'inkorg', 'mal', 'arshjul', 'filer', 'uppdrag', 'inflode',
     'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare', 'events', 'community',
     'education', 'kommunikation', 'howspace', 'rapporter', 'agenter', 'kunskapsbas', 'insights',
     'integrationer', 'diarium', 'onskemal', 'min_profil', 'mina_aktiviteter'
   ],
   coach: [
-    'idag', 'inkorg', 'mina_aktiviteter', 'arshjul', 'filer',
-    'mal', 'uppdrag', 'inflode', 'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'events', 'education', 'kommunikation', 'howspace',
+    'idag', 'mina_moten', 'inkorg', 'mina_aktiviteter', 'arshjul', 'filer',
+    'mal', 'uppdrag', 'inflode', 'startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'events', 'education', 'howspace',
     'agenter', 'kunskapsbas', 'diarium', 'onskemal', 'min_profil'
   ],
   mentor: [
-    'idag', 'inkorg', 'mina_aktiviteter', 'filer', 'uppdrag',
-    'mal', 'startups', 'kontakter', 'talang', 'de_minimis', 'impactnavigator', 'exportlab', 'checkar', 'education', 'kommunikation', 'howspace', 'agenter', 'kunskapsbas', 'onskemal', 'min_profil'
+    'idag', 'mina_moten', 'inkorg', 'mina_aktiviteter', 'filer', 'uppdrag',
+    'mal', 'startups', 'kontakter', 'talang', 'de_minimis', 'impactnavigator', 'exportlab', 'checkar', 'education', 'howspace', 'agenter', 'kunskapsbas', 'onskemal', 'min_profil'
   ],
   partner: ['idag', 'inkorg', 'filer', 'uppdrag', 'spark', 'investerare', 'community', 'min_profil'],
   observer: [

@@ -1413,6 +1413,9 @@ async function verifyHealthEndpoint() {
  * obligatoriskt i schemat → varje create svarar 400.
  */
 const REQUIRED_APP_FIELDS = [
+  // Mötesläget (§ 34.6, migration 1700000226): transkriptet i eget fält så
+  // bolagskortet kan fälla ihop det. Utan fältet bakas det in i texten igen.
+  { collection: 'notes', fields: ['transcript'] },
   // Startupkompassen (§ 23.12, migration 1700000215): hemsida + övrig info —
   // utan fälten "sparas" besökarens uppgifter tyst bort.
   { collection: 'compass_leads', fields: ['website', 'other_info'] },

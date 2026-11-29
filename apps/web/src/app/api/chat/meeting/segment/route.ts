@@ -90,6 +90,16 @@ export async function POST(request: Request): Promise<Response> {
   // luck-markören inte felaktigt sätts) utan Voxtral-anrop. Ett falskt
   // "tyst" från en klient ger bara ett tomt segment — ingen behörighetsväg.
   const clientSilent = String(form.get('silent') || '') === '1';
+  // Segmentets plats i mötet (sekunder sedan start, räknat på ljudsamples i
+  // klienten) — bara för tidsstämplarna i transkriptet. Orimliga värden
+  // släpps av normalizeMeetingSegments.
+  // Saknat fält (en flik från före tidsstämplingen) ⇒ ingen tid, aldrig 0.
+  const readSeconds = (key: string): number => {
+    const raw = form.get(key);
+    return typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  };
+  const startSeconds = readSeconds('startSeconds');
+  const durationSeconds = readSeconds('durationSeconds');
   if (!meetingId) {
     return NextResponse.json({ error: 'meetingId saknas.' }, { status: 400 });
   }
@@ -167,7 +177,11 @@ export async function POST(request: Request): Promise<Response> {
       language = result.language;
       // Talarturer (diarisering på): personnummer-saneras per tur, som texten.
       if (result.turns && result.turns.length > 1) {
-        turns = result.turns.map((t) => ({ speaker: t.speaker, text: sanitizePersonnummer(t.text) }));
+        turns = result.turns.map((t) => ({
+          speaker: t.speaker,
+          text: sanitizePersonnummer(t.text),
+          ...(t.start !== undefined ? { start: t.start } : {})
+        }));
       }
       model = result.model || model;
       await logAiUsage(pb, {
@@ -227,7 +241,13 @@ export async function POST(request: Request): Promise<Response> {
   };
   if (language) segment.language = language;
   if (turns) segment.turns = turns;
-  const updated = [...existing.filter((s) => s.index !== segmentIndex), segment];
+  if (Number.isFinite(startSeconds) && startSeconds >= 0) segment.start = startSeconds;
+  if (Number.isFinite(durationSeconds) && durationSeconds > 0) segment.duration = durationSeconds;
+  // Normalisera hela listan (dedupe på index, tak/rimlighet för tiderna).
+  const updated = normalizeMeetingSegments([
+    ...existing.filter((s) => s.index !== segmentIndex),
+    segment
+  ]);
 
   try {
     // Superuser-fallback vid tyst regel-nekande (400/403/404, § 21.3) — utan

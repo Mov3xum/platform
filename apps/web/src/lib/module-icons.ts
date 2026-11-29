@@ -2,6 +2,7 @@
 export const MODULE_ICONS: Record<string, string> = {
   hem: 'home',
   idag: 'message',
+  mina_moten: 'mic',
   min_oversikt: 'home',
   mina_aktiviteter: 'flow',
   inkorg: 'inbox',

@@ -223,3 +223,164 @@ test('isStaleMeeting: äldre än purge-fönstret ⇒ true, färsk/ogiltig ⇒ fa
   assert.equal(isStaleMeeting(undefined, now), false);
   assert.equal(isStaleMeeting('inte-ett-datum', now), false);
 });
+
+// ─── Tidsstämplar, tolkning, deltagare, Mina möten (2026-11) ───────────────
+
+import {
+  formatMeetingDuration,
+  meetingProtocolCounts,
+  meetingProtocolSummary,
+  meetingSegmentsDuration,
+  meetingTranscriptSpeakers,
+  meetingWallDuration,
+  normalizeMeetingParticipants,
+  parseMeetingTranscript,
+  renameMeetingSpeaker,
+  splitMeetingNoteBody,
+  anonymizeMeetingSpeakers,
+  MEETING_NOTE_TRANSCRIPT_HEADING
+} from './meeting';
+
+test('tidsstämplar: varje segment blir ett eget stycke med tid sedan mötets start', () => {
+  const out = assembleMeetingTranscript(
+    [
+      { index: 0, text: 'Välkomna allihop.', start: 0, duration: 18 },
+      { index: 1, text: 'Vi börjar med budgeten.', start: 18, duration: 75 },
+      { index: 3, text: 'Avslutningsvis.', start: 3700, duration: 40 }
+    ],
+    { timestamps: true }
+  );
+  assert.equal(
+    out,
+    `[0:00] Välkomna allihop.\n\n[0:18] Vi börjar med budgeten.\n\n${MEETING_GAP_MARKER}\n\n[1:01:40] Avslutningsvis.`
+  );
+});
+
+test('tidsstämplar: utan start får segmentet ingen tid (gissas aldrig)', () => {
+  const out = assembleMeetingTranscript([{ index: 0, text: 'Hej.' }], { timestamps: true });
+  assert.equal(out, 'Hej.');
+});
+
+test('tidsstämplar: talarturer får segmentets start + turens egen start', () => {
+  const out = assembleMeetingTranscript(
+    [
+      {
+        index: 0,
+        text: 'x',
+        start: 60,
+        turns: [
+          { speaker: 'S1', text: 'Fråga?', start: 0 },
+          { speaker: 'S2', text: 'Svar.', start: 12.4 }
+        ]
+      }
+    ],
+    { timestamps: true }
+  );
+  assert.equal(out, '[1:00] – Fråga?\n\n[1:12] – Svar.');
+});
+
+test('normalizeMeetingSegments behåller giltiga start/duration och släpper skräp', () => {
+  const [a, b] = normalizeMeetingSegments([
+    { index: 0, text: 'a', start: 12.34, duration: 60 },
+    { index: 1, text: 'b', start: -5, duration: 'x' }
+  ]);
+  assert.equal(a.start, 12.3);
+  assert.equal(a.duration, 60);
+  assert.equal(b.start, undefined);
+  assert.equal(b.duration, undefined);
+});
+
+test('längd: ur segmenten och ur väggklockan', () => {
+  assert.equal(meetingSegmentsDuration([{ index: 0, text: '', start: 0, duration: 20 }, { index: 1, text: '', start: 20, duration: 80 }]), 100);
+  assert.equal(meetingSegmentsDuration([{ index: 0, text: 'x' }]), null);
+  assert.equal(meetingWallDuration('2026-11-01T10:00:00Z', '2026-11-01T10:45:00Z'), 2700);
+  assert.equal(meetingWallDuration('2026-11-01T10:00:00Z', '2026-11-01T09:00:00Z'), null);
+  assert.equal(formatMeetingDuration(2700), '45 min');
+  assert.equal(formatMeetingDuration(3900), '1 h 05 min');
+  assert.equal(formatMeetingDuration(20), 'under 1 min');
+  assert.equal(formatMeetingDuration(null), '');
+});
+
+test('parseMeetingTranscript: tid, talare, talstreck, lucka och fortsättningsrader', () => {
+  const text = [
+    '[0:00] Talare 1: Välkomna.',
+    'Det här fortsätter repliken.',
+    '',
+    '[0:18] Anna-Karin Ek: Tack!',
+    '',
+    MEETING_GAP_MARKER,
+    '',
+    '[1:02:03] – En replik från ljudet.',
+    '',
+    'vi pratade om: budgeten och annat'
+  ].join('\n');
+  const rows = parseMeetingTranscript(text);
+  assert.equal(rows.length, 5);
+  assert.deepEqual(rows[0], { kind: 'line', time: '0:00', seconds: 0, speaker: 'Talare 1', text: 'Välkomna. Det här fortsätter repliken.' });
+  assert.equal(rows[1].speaker, 'Anna-Karin Ek');
+  assert.equal(rows[1].seconds, 18);
+  assert.equal(rows[2].kind, 'gap');
+  assert.equal(rows[3].turn, true);
+  assert.equal(rows[3].seconds, 3723);
+  // Löptext med kolon tolkas inte som en talare.
+  assert.equal(rows[4].speaker, undefined);
+  assert.equal(rows[4].text, 'vi pratade om: budgeten och annat');
+});
+
+test('talare: lista och namnbyte bara först på raden', () => {
+  const text = '[0:00] Talare 1: Hej Talare 2: inget byte här.\n\n[0:10] Talare 2: Hej.\n\nTalare 1: Igen.';
+  assert.deepEqual(meetingTranscriptSpeakers(text), ['Talare 1', 'Talare 2']);
+  const renamed = renameMeetingSpeaker(text, 'Talare 1', 'Anna');
+  assert.equal(
+    renamed,
+    '[0:00] Anna: Hej Talare 2: inget byte här.\n\n[0:10] Talare 2: Hej.\n\nAnna: Igen.'
+  );
+  assert.equal(renameMeetingSpeaker(text, 'Talare 1', '  '), text);
+  // Kolon i namnet tas bort (skulle annars bryta tolkningen).
+  assert.ok(renameMeetingSpeaker(text, 'Talare 2', 'Erik: VD').includes('[0:10] Erik VD: Hej.'));
+});
+
+test('deltagare: namn ur text eller lista, utan e-post/sifferkedjor, dedupe', () => {
+  assert.deepEqual(normalizeMeetingParticipants('Anna, Erik;  anna \n kalle@x.se, 19900101-1234, Lisa'), [
+    'Anna',
+    'Erik',
+    'Lisa'
+  ]);
+  assert.deepEqual(normalizeMeetingParticipants(['Anna', 3, '']), ['Anna']);
+  assert.equal(normalizeMeetingParticipants(Array.from({ length: 40 }, (_, i) => `P${String.fromCharCode(65 + (i % 26))}${i}`)).length, 20);
+});
+
+test('protokollutdrag: sammanfattning och räkning av beslut/åtgärder', () => {
+  const protocol =
+    'Sammanfattning:\nVi gick igenom budgeten och pilotkunden.\nNästa steg diskuterades.\n\n' +
+    'Beslut:\n- Budgeten fastställdes\n- Pilot startar i december\n\n' +
+    'Åtgärdspunkter:\n- Coachen bokar möte\n';
+  assert.equal(meetingProtocolSummary(protocol), 'Vi gick igenom budgeten och pilotkunden. Nästa steg diskuterades.');
+  assert.deepEqual(meetingProtocolCounts(protocol), { decisions: 2, actions: 1 });
+  assert.deepEqual(meetingProtocolCounts('Beslut:\n- Inga formella beslut.\n\nÅtgärdspunkter:\n- Inga åtgärdspunkter.'), {
+    decisions: 0,
+    actions: 0
+  });
+  assert.equal(meetingProtocolSummary('Fri text utan rubriker.\n\nMer.'), 'Fri text utan rubriker.');
+  const long = meetingProtocolSummary(`Sammanfattning:\n${'ord '.repeat(200)}`, 50);
+  assert.ok(long.length <= 51 && long.endsWith('…'));
+});
+
+test('splitMeetingNoteBody: äldre anteckning delas i protokoll och transkript', () => {
+  const body = `Mötesanteckning (2026-11-01)\n\nSammanfattning:\nX\n\n${MEETING_NOTE_TRANSCRIPT_HEADING}\n\nHej hej.\n\nGenererat med stöd av AI (Voxtral/Mistral, EU) – verifierat av coach före sparande.`;
+  const { main, transcript } = splitMeetingNoteBody(body);
+  assert.equal(transcript, 'Hej hej.');
+  assert.ok(main.startsWith('Mötesanteckning'));
+  assert.ok(main.endsWith('före sparande.'));
+  assert.ok(!main.includes('Hej hej'));
+  assert.deepEqual(splitMeetingNoteBody('Vanlig anteckning'), { main: 'Vanlig anteckning', transcript: '' });
+});
+
+test('anonymizeMeetingSpeakers: namn blir Talare N, anonyma etiketter behålls', () => {
+  const text = '[0:00] Anna: Hej.\n\n[0:10] Talare 1: Hej Anna.\n\n[0:20] Erik Ek: Tja.\n\nAnna: Igen.';
+  assert.equal(
+    anonymizeMeetingSpeakers(text),
+    '[0:00] Talare 2: Hej.\n\n[0:10] Talare 1: Hej Anna.\n\n[0:20] Talare 3: Tja.\n\nTalare 2: Igen.'
+  );
+  assert.equal(anonymizeMeetingSpeakers('Bara text.'), 'Bara text.');
+});

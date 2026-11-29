@@ -175,6 +175,8 @@ export function isResumableMeetingStatus(status: string): boolean {
 export interface MeetingTurn {
   speaker: string;
   text: string;
+  /** Sekunder från SEGMENTETS början när turen började (från API:et, valfri). */
+  start?: number;
 }
 
 export const MAX_MEETING_TURNS_PER_SEGMENT = 200;
@@ -200,6 +202,14 @@ export interface MeetingSegment {
   turns?: MeetingTurn[];
   /** Språkkod modellen rapporterade för segmentet (diagnostik, PII-fri). */
   language?: string;
+  /**
+   * Sekunder från MÖTETS början när segmentet började (räknat på ljud-
+   * samples i klienten — exakt, oberoende av uppladdningstid). Saknas för
+   * segment inspelade före tidsstämplingen; då visas ingen tid för dem.
+   */
+  start?: number;
+  /** Segmentets längd i sekunder. */
+  duration?: number;
 }
 
 export interface MeetingTranscriptRecord {
@@ -231,7 +241,10 @@ export function normalizeMeetingTurns(raw: unknown): MeetingTurn[] {
     const text = typeof rec.text === 'string' ? rec.text.replace(/\s+/g, ' ').trim() : '';
     if (!text) continue;
     const speaker = typeof rec.speaker === 'string' && rec.speaker.trim() ? rec.speaker.trim() : '?';
-    out.push({ speaker, text });
+    const turn: MeetingTurn = { speaker, text };
+    const start = normalizeSeconds(rec.start, MEETING_SEGMENT_SECONDS * 4);
+    if (start !== undefined) turn.start = start;
+    out.push(turn);
     if (out.length >= MAX_MEETING_TURNS_PER_SEGMENT) break;
   }
   return out;
@@ -253,6 +266,10 @@ export function normalizeMeetingSegments(raw: unknown): MeetingSegment[] {
     if (typeof rec.language === 'string' && /^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(rec.language)) {
       seg.language = rec.language.toLowerCase();
     }
+    const start = normalizeSeconds(rec.start, MAX_MEETING_SECONDS + 600);
+    if (start !== undefined) seg.start = start;
+    const duration = normalizeSeconds(rec.duration, MEETING_SEGMENT_SECONDS * 4);
+    if (duration !== undefined) seg.duration = duration;
     const turns = normalizeMeetingTurns(rec.turns);
     if (turns.length > 0) seg.turns = turns;
     // Sista skrivningen för ett index vinner (retry-uppladdningar).
@@ -261,17 +278,42 @@ export function normalizeMeetingSegments(raw: unknown): MeetingSegment[] {
   return Array.from(byIndex.values()).sort((a, b) => a.index - b.index);
 }
 
+/** Ett sekundvärde (0..max, avrundat till tiondelar), annars undefined. */
+function normalizeSeconds(raw: unknown, max: number): number | undefined {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+  if (!Number.isFinite(n) || n < 0 || n > max) return undefined;
+  return Math.round(n * 10) / 10;
+}
+
+export interface AssembleMeetingTranscriptOptions {
+  /**
+   * Sätt en tidsstämpel (`[12:30]`, tid sedan mötets start) först i varje
+   * avsnitt/replik. Varje segment blir då ett eget stycke. Avstängt ger det
+   * kompakta formatet (löptext) som protokollgenereringen läser.
+   */
+  timestamps?: boolean;
+}
+
+/** Tidsstämpel i transkriptet: `[m:ss]` eller `[h:mm:ss]`. */
+export function formatMeetingTimestamp(seconds: number): string {
+  return `[${formatMeetingClock(seconds)}]`;
+}
+
 /**
  * Sätter ihop segmenten till ett läsbart transkript. Saknade index (segment
  * vars uppladdning föll) blir en tydlig lucka-markör i stället för att texten
  * tyst hoppar — coachen ska aldrig luras tro att transkriptet är komplett.
  * Sammanhängande luckor markeras EN gång.
  */
-export function assembleMeetingTranscript(raw: unknown): string {
+export function assembleMeetingTranscript(
+  raw: unknown,
+  options: AssembleMeetingTranscriptOptions = {}
+): string {
   const segments = normalizeMeetingSegments(raw);
   if (segments.length === 0) return '';
   const maxIndex = segments[segments.length - 1].index;
   const byIndex = new Map(segments.map((s) => [s.index, s]));
+  const stamped = options.timestamps === true;
 
   const parts: string[] = [];
   let buffer: string[] = [];
@@ -281,6 +323,8 @@ export function assembleMeetingTranscript(raw: unknown): string {
     if (text) parts.push(text);
     buffer = [];
   };
+  const stamp = (seconds: number | undefined) =>
+    stamped && seconds !== undefined ? `${formatMeetingTimestamp(seconds)} ` : '';
 
   for (let i = 0; i <= maxIndex; i++) {
     const seg = byIndex.get(i);
@@ -298,18 +342,324 @@ export function assembleMeetingTranscript(raw: unknown): string {
     // segmentlokala, se MeetingTurn). En enda tur är bara vanlig text.
     if (seg.turns && seg.turns.length >= 2) {
       flush();
-      for (const turn of seg.turns) {
-        parts.push(`${MEETING_TURN_PREFIX}${turn.text}`);
-      }
+      seg.turns.forEach((turn, n) => {
+        const at =
+          seg.start !== undefined
+            ? turn.start !== undefined
+              ? seg.start + turn.start
+              : n === 0
+                ? seg.start
+                : undefined
+            : undefined;
+        parts.push(`${stamp(at)}${MEETING_TURN_PREFIX}${turn.text}`);
+      });
       continue;
     }
     const clean = seg.text.replace(/\s+/g, ' ').trim();
-    if (clean) {
-      buffer.push(seg.speaker ? `${seg.speaker}: ${clean}` : clean);
+    if (!clean) continue;
+    const line = seg.speaker ? `${seg.speaker}: ${clean}` : clean;
+    if (stamped) {
+      // Med tidsstämplar är varje segment ett eget stycke — annars går det
+      // inte att se var i mötet något sades.
+      flush();
+      parts.push(`${stamp(seg.start)}${line}`);
+    } else {
+      buffer.push(line);
     }
   }
   flush();
   return parts.join('\n\n');
+}
+
+/**
+ * Mötets längd i sekunder ur segmenten (sista segmentets start + längd).
+ * null när segmenten saknar tidsstämplar.
+ */
+export function meetingSegmentsDuration(raw: unknown): number | null {
+  const segments = normalizeMeetingSegments(raw);
+  let end: number | null = null;
+  for (const s of segments) {
+    if (s.start === undefined) continue;
+    const segEnd = s.start + (s.duration ?? 0);
+    if (end === null || segEnd > end) end = segEnd;
+  }
+  return end === null ? null : Math.round(end);
+}
+
+/** Mötets längd i sekunder ur start-/sluttid (null när någon saknas eller är orimlig). */
+export function meetingWallDuration(startedAt?: string, endedAt?: string): number | null {
+  if (!startedAt || !endedAt) return null;
+  const a = new Date(startedAt).getTime();
+  const b = new Date(endedAt).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
+  const sec = Math.round((b - a) / 1000);
+  return sec > MAX_MEETING_SECONDS + 3600 ? null : sec;
+}
+
+/** "45 min", "1 h 05 min", "under 1 min". */
+export function formatMeetingDuration(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '';
+  const min = Math.round(seconds / 60);
+  if (min < 1) return 'under 1 min';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return `${h} h ${String(min % 60).padStart(2, '0')} min`;
+}
+
+// ─── Tolkning av ett (redigerat) transkript för visning ────────────────────
+
+/** En rad i det tolkade transkriptet. */
+export interface MeetingTranscriptEntry {
+  kind: 'line' | 'gap';
+  /** Tidsstämpeln som den står (`12:30`), när raden har en. */
+  time?: string;
+  /** Samma tid i sekunder. */
+  seconds?: number;
+  /** Talaretikett ("Talare 1", "Anna") — saknas för löptext. */
+  speaker?: string;
+  /** Raden är en replik markerad med talstreck (talarbyte upptäckt i ljudet). */
+  turn?: boolean;
+  text: string;
+}
+
+const TIMESTAMP_LINE = /^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*(.*)$/;
+// Talaretikett först på raden: 1–4 ord som vart och ett börjar med VERSAL eller
+// är ett tal ("Talare 1", "Anna-Karin Ek", "S2"), högst 40 tecken. Kravet på
+// versal gör att löptext med kolon ("vi pratade om: budgeten") inte tolkas
+// som en talare.
+const SPEAKER_LINE = /^(\p{Lu}[\p{L}\p{N}.'-]*(?: (?:\p{Lu}[\p{L}\p{N}.'-]*|\p{N}+)){0,3}):\s+(\S.*)$/u;
+
+function timestampSeconds(time: string): number {
+  const parts = time.split(':').map(Number);
+  return parts.reduce((sum, n) => sum * 60 + n, 0);
+}
+
+/**
+ * Tolkar ett transkript (som det sparats, även redigerat för hand) till
+ * rader med tid, talare och text — för tabellvisningen på bolagskortet och i
+ * Mina möten. Tålig: stycken utan tid/talare blir löptext, en rad utan egen
+ * markering inne i ett stycke fortsätter föregående rad.
+ */
+export function parseMeetingTranscript(text: string): MeetingTranscriptEntry[] {
+  const out: MeetingTranscriptEntry[] = [];
+  const blocks = String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split(/\n\s*\n/);
+  for (const block of blocks) {
+    let current: MeetingTranscriptEntry | null = null;
+    for (const rawLine of block.split('\n')) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line === MEETING_GAP_MARKER) {
+        out.push({ kind: 'gap', text: line });
+        current = null;
+        continue;
+      }
+      let rest = line;
+      let time: string | undefined;
+      const ts = TIMESTAMP_LINE.exec(rest);
+      if (ts) {
+        time = ts[1];
+        rest = ts[2].trim();
+      }
+      let speaker: string | undefined;
+      let turn = false;
+      if (rest.startsWith(MEETING_TURN_PREFIX.trim())) {
+        turn = true;
+        rest = rest.slice(MEETING_TURN_PREFIX.trim().length).trim();
+      } else {
+        const sp = SPEAKER_LINE.exec(rest);
+        if (sp && sp[1].length <= 40) {
+          speaker = sp[1];
+          rest = sp[2].trim();
+        }
+      }
+      const starts = time !== undefined || speaker !== undefined || turn || !current;
+      if (!starts && current) {
+        current.text = `${current.text} ${rest}`.trim();
+        continue;
+      }
+      const entry: MeetingTranscriptEntry = { kind: 'line', text: rest };
+      if (time !== undefined) {
+        entry.time = time;
+        entry.seconds = timestampSeconds(time);
+      }
+      if (speaker) entry.speaker = speaker;
+      if (turn) entry.turn = true;
+      out.push(entry);
+      current = entry;
+    }
+  }
+  return out.filter((e) => e.kind === 'gap' || e.text);
+}
+
+/** Talaretiketterna som förekommer i transkriptet, i ordning. */
+export function meetingTranscriptSpeakers(text: string): string[] {
+  const seen: string[] = [];
+  for (const e of parseMeetingTranscript(text)) {
+    if (e.speaker && !seen.includes(e.speaker)) seen.push(e.speaker);
+  }
+  return seen;
+}
+
+/** Tak för ett talarnamn som coachen anger. */
+export const MAX_MEETING_SPEAKER_NAME = 60;
+
+function cleanSpeakerName(raw: string): string {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u001f:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_MEETING_SPEAKER_NAME);
+}
+
+/**
+ * Byter en talaretikett ("Talare 1") mot ett namn i hela transkriptet — bara
+ * där etiketten står först på raden (efter en ev. tidsstämpel), aldrig inne i
+ * texten. Tomt/ogiltigt nytt namn ⇒ transkriptet oförändrat.
+ */
+export function renameMeetingSpeaker(text: string, from: string, to: string): string {
+  const target = cleanSpeakerName(to);
+  const source = String(from ?? '').trim();
+  if (!target || !source || target === source) return text;
+  const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^(\\s*(?:\\[\\d{1,2}:\\d{2}(?::\\d{2})?\\]\\s*)?)${escaped}:`, 'gm');
+  return text.replace(re, `$1${target}:`);
+}
+
+const ANONYMOUS_SPEAKER = /^(Talare \d+|S\d+)$/;
+
+/**
+ * Byter alla namngivna talaretiketter mot anonyma "Talare N" (redan anonyma
+ * lämnas orörda). Används när transkriptet måste skrivas in i en text som
+ * når AI-kontexten (schemadrift-fallbacken i sparandet, § 34.6) — namnen får
+ * bara finnas i det separata transkriptfältet.
+ */
+export function anonymizeMeetingSpeakers(text: string): string {
+  const speakers = meetingTranscriptSpeakers(text);
+  const used = new Set(
+    speakers
+      .map((sp) => /^Talare (\d+)$/.exec(sp)?.[1])
+      .filter((n): n is string => Boolean(n))
+      .map(Number)
+  );
+  let next = 1;
+  let out = text;
+  for (const sp of speakers) {
+    if (ANONYMOUS_SPEAKER.test(sp)) continue;
+    while (used.has(next)) next += 1;
+    used.add(next);
+    out = renameMeetingSpeaker(out, sp, `Talare ${next}`);
+  }
+  return out;
+}
+
+// ─── Deltagare ─────────────────────────────────────────────────────────────
+
+export const MAX_MEETING_PARTICIPANTS = 20;
+export const MAX_MEETING_PARTICIPANT_NAME = 80;
+
+/**
+ * Normaliserar deltagarlistan som coachen anger (namn, kommaseparerat eller
+ * lista). E-postadresser och sifferkedjor (personnummer, telefon) släpps —
+ * listan är bara namn att döpa talarna med. Dubbletter tas bort.
+ */
+export function normalizeMeetingParticipants(raw: unknown): string[] {
+  const items: unknown[] = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(/[,;\n]/)
+      : [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (typeof item !== 'string') continue;
+    const name = item
+      .replace(/[\u0000-\u001f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_MEETING_PARTICIPANT_NAME);
+    if (!name || name.includes('@') || /\d{4,}/.test(name)) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+    if (out.length >= MAX_MEETING_PARTICIPANTS) break;
+  }
+  return out;
+}
+
+// ─── Protokollet: utdrag för korten i Mina möten ───────────────────────────
+
+const PROTOCOL_HEADINGS = /^(sammanfattning|beslut|åtgärdspunkter|åtgärder)\s*:?\s*$/i;
+
+function protocolSection(protocol: string, heading: RegExp): string[] {
+  const lines = String(protocol ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out: string[] = [];
+  let inside = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (PROTOCOL_HEADINGS.test(line.replace(/^#+\s*/, ''))) {
+      inside = heading.test(line.replace(/^#+\s*/, ''));
+      continue;
+    }
+    if (inside && line) out.push(line);
+  }
+  return out;
+}
+
+/**
+ * Kort sammanfattning för mötets kort: avsnittet "Sammanfattning:" i
+ * protokollet, annars första stycket. Kapad vid `max` tecken på ordgräns.
+ */
+export function meetingProtocolSummary(protocol: string, max = 360): string {
+  const section = protocolSection(protocol, /^sammanfattning/i);
+  let text = section.join(' ');
+  if (!text) {
+    const first = String(protocol ?? '')
+      .split(/\n\s*\n/)
+      .map((b) => b.trim())
+      .find((b) => b && !PROTOCOL_HEADINGS.test(b));
+    text = first ?? '';
+  }
+  text = text.replace(/\s+/g, ' ').trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trim()}…`;
+}
+
+/** Antal beslut och åtgärdspunkter i protokollet ("Inga …"-rader räknas inte). */
+export function meetingProtocolCounts(protocol: string): { decisions: number; actions: number } {
+  const count = (lines: string[]) =>
+    lines.filter((l) => /^[-•*]\s+/.test(l) && !/^[-•*]\s+inga\b/i.test(l)).length;
+  return {
+    decisions: count(protocolSection(protocol, /^beslut/i)),
+    actions: count(protocolSection(protocol, /^åtgärd/i))
+  };
+}
+
+// ─── Anteckningen på bolagskortet ──────────────────────────────────────────
+
+/** Rubriken som äldre mötesanteckningar bar transkriptet under, i själva texten. */
+export const MEETING_NOTE_TRANSCRIPT_HEADING = 'Transkript (AI-transkriberat, Voxtral):';
+
+/**
+ * Delar en ÄLDRE mötesanteckning (transkriptet inbakat i texten, före
+ * `notes.transcript`) i protokoll och transkript så att transkriptet kan
+ * fällas ihop även där. Utan rubriken ⇒ hela texten är anteckningen.
+ */
+export function splitMeetingNoteBody(body: string): { main: string; transcript: string } {
+  const text = String(body ?? '');
+  const at = text.indexOf(MEETING_NOTE_TRANSCRIPT_HEADING);
+  if (at < 0) return { main: text, transcript: '' };
+  const after = text.slice(at + MEETING_NOTE_TRANSCRIPT_HEADING.length);
+  // Disclaimer-raden sist hör till anteckningen, inte transkriptet.
+  const disclaimerAt = after.lastIndexOf('\n\nGenererat med stöd av AI');
+  const transcript = (disclaimerAt >= 0 ? after.slice(0, disclaimerAt) : after).trim();
+  const tail = disclaimerAt >= 0 ? after.slice(disclaimerAt).trim() : '';
+  const main = [text.slice(0, at).trim(), tail].filter(Boolean).join('\n\n');
+  return { main, transcript };
 }
 
 /** Sammanlagd textlängd (för tak-kontroller och UI-visning). */

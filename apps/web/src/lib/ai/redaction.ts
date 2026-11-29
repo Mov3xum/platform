@@ -181,7 +181,10 @@ export const PII_FIELD_PATTERNS: readonly string[] = [
   // Startupkompassen (§ 23.11): övriga teammedlemmars namn + e-post i fritext
   // (compass_leads.team_members) — tredjeparts-PII, fältmaskas som helhet.
   // Kön på grundare (compass_leads.founder_gender) fångas av `gender` ovan.
-  'team_members'
+  'team_members',
+  // Mötesläget (§ 34.6): mötestranskript (notes.transcript) — allt som sades
+  // i mötet, även om tredje part. Protokollet (`body`) är fortsatt läsbart.
+  'transcript'
 ];
 
 /** Är kollektionen helt utestängd från agentens query-verktyg? */

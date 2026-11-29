@@ -435,6 +435,8 @@ export interface TranscriptTurn {
   /** Segmentlokal, anonym etikett (S1, S2 …) — ALDRIG en identitet. */
   speaker: string;
   text: string;
+  /** Sekunder från klippets början när turen började (när API:et anger det). */
+  start?: number;
 }
 
 export interface TranscriptionResult {
@@ -462,6 +464,7 @@ interface RawSegment {
   text?: unknown;
   speaker_id?: unknown;
   speaker?: unknown;
+  start?: unknown;
 }
 
 /**
@@ -496,7 +499,11 @@ export function turnsFromSegments(raw: unknown): TranscriptTurn[] | undefined {
     if (last && last.speaker === label) {
       last.text = `${last.text} ${text}`;
     } else {
-      turns.push({ speaker: label, text });
+      const turn: TranscriptTurn = { speaker: label, text };
+      if (typeof item.start === 'number' && Number.isFinite(item.start) && item.start >= 0) {
+        turn.start = Math.round(item.start * 10) / 10;
+      }
+      turns.push(turn);
     }
   }
   if (!sawSpeaker || turns.length === 0) return undefined;

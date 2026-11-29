@@ -2,6 +2,7 @@ import 'server-only';
 import type PocketBase from 'pocketbase';
 import { sanitizePersonnummer } from '@/lib/import/crm-excel';
 import { escFilter } from '@/lib/pb-filter';
+import { splitMeetingNoteBody } from '@platform/shared';
 
 // Whitelist av startup-fält som får skickas till AI-prompten. Allt utanför
 // listan måste vägras (CLAUDE.md § 9.3, § 10.2).
@@ -356,8 +357,11 @@ export async function buildStartupContext(
     description: stripHtml(a.description as string | undefined)
   }));
 
+  // Äldre mötesanteckningar har transkriptet inbakat i texten — bara
+  // protokollet ingår i kontexten (§ 34.6; transkriptet är allt som sades,
+  // även om tredje part).
   const notes: NoteEntry[] = notesResult.items.map((n) => ({
-    body: stripHtml(n.body as string),
+    body: stripHtml(splitMeetingNoteBody(String(n.body ?? '')).main),
     created: n.created as string
   }));
 

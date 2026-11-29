@@ -14,10 +14,15 @@ import {
   MEETING_MIN_SEGMENT_SECONDS,
   MEETING_SEGMENT_SECONDS,
   formatMeetingClock,
+  formatMeetingTimestamp,
   isEffectivelySilent,
+  meetingTranscriptSpeakers,
+  normalizeMeetingParticipants,
+  renameMeetingSpeaker,
   type AudioLevel
 } from '@platform/shared';
 import { Icon } from '@/components/proto/Icon';
+import { MeetingTranscriptView } from './MeetingTranscriptView';
 import {
   PcmRecorder,
   createCaptureContext,
@@ -87,6 +92,8 @@ type Phase = 'setup' | 'recording' | 'finishing' | 'review' | 'saving' | 'saved'
 interface LiveSegment {
   index: number;
   text: string;
+  /** Sekunder sedan mötets start när avsnittet började. */
+  start?: number;
   status: 'pending' | 'done' | 'failed';
   /** Servern mätte segmentet som effektivt tyst (ingen kostnad, ingen text). */
   silent?: boolean;
@@ -132,6 +139,11 @@ interface WakeLockSentinelLike {
 // Så många avsnitt (à högst ~2,9 MB WAV) hålls kvar i minnet för nya försök.
 const MAX_RETAINED_SEGMENTS = 24;
 
+interface SegmentTiming {
+  start: number;
+  duration: number;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -145,6 +157,10 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const [startupId, setStartupId] = useState(initial?.startupId || '');
   const [title, setTitle] = useState(initial?.title || '');
   const [consent, setConsent] = useState(false);
+  // Deltagarnas namn (valfritt, kommaseparerat) — bara för att döpa talarna i
+  // transkriptet. Ingen röstigenkänning: namnen sätts av AI:n bara när
+  // samtalet självt visar vem som talar, annars av coachen (§ 34.4).
+  const [participantsText, setParticipantsText] = useState('');
   const [prefillNote, setPrefillNote] = useState<string | null>(null);
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
 
@@ -162,7 +178,11 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   // (aldrig på disk, aldrig på servern) så de kan försökas igen när tjänsten
   // svarar — ett tillfälligt avbrott hos AI-tjänsten ska inte kosta en del av
   // mötet. Töms när mötet avslutas, kastas eller startas om.
-  const retainedRef = useRef<Map<number, { blob: Blob; mime: string }>>(new Map());
+  const retainedRef = useRef<Map<number, { blob: Blob; mime: string; timing: SegmentTiming }>>(new Map());
+  // Var i mötet nästa segment börjar (sekunder, summerat på segmentens
+  // faktiska ljudlängd — exakt även när uppladdningen dröjer).
+  const offsetRef = useRef(0);
+  const startedAtRef = useRef(0);
   const retryingRef = useRef(false);
   // Segment som kom tillbaka TOMMA: tysta (ingen ljudnivå) respektive med ljud
   // men utan tolkbart tal — avgör vilken förklaring granskningen ska ge när
@@ -180,6 +200,9 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const [protocol, setProtocol] = useState('');
   const [aiBusy, setAiBusy] = useState<null | 'protocol' | 'turns'>(null);
   const [includeTranscript, setIncludeTranscript] = useState(true);
+  const [transcriptView, setTranscriptView] = useState<'edit' | 'preview'>('preview');
+  const [renameFrom, setRenameFrom] = useState('');
+  const [renameTo, setRenameTo] = useState('');
   const [confidential, setConfidential] = useState(false);
   const [savedInfo, setSavedInfo] = useState<{
     kind: MeetingKind;
@@ -187,6 +210,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     startupId?: string;
     fileId?: string;
     filename?: string;
+    meetingId?: string;
+    warning?: string;
   } | null>(null);
 
   const meetingIdRef = useRef<string | null>(null);
@@ -262,6 +287,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       setCounterpart(res.meeting.counterpart);
       setStartupId(res.meeting.startupId);
       setTranscript(res.meeting.transcript);
+      if (res.meeting.participants.length > 0) setParticipantsText(res.meeting.participants.join(', '));
       setPhase('review');
       // Protokollet persisteras inte i mötesraden — ta fram ett nytt utkast
       // direkt vid återupptagen granskning (samma auto-flöde som vid avslut).
@@ -372,6 +398,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     blob: Blob | null,
     mime: string,
     index: number,
+    timing: SegmentTiming,
     attempt = 0
   ): Promise<boolean> {
     const meetingId = meetingIdRef.current;
@@ -380,6 +407,9 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       const form = new FormData();
       form.append('meetingId', meetingId);
       form.append('segmentIndex', String(index));
+      // Var i mötet avsnittet ligger — ger tidsstämplarna i transkriptet.
+      form.append('startSeconds', timing.start.toFixed(1));
+      form.append('durationSeconds', timing.duration.toFixed(1));
       if (blob) {
         form.append('audio', new File([blob], `segment-${index}`, { type: mime }));
       } else {
@@ -419,7 +449,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     } catch (err) {
       if (attempt === 0 && !discardedRef.current) {
         await sleep(1500);
-        return uploadSegment(blob, mime, index, 1);
+        return uploadSegment(blob, mime, index, timing, 1);
       }
       // Avsnittet gick inte att transkribera just nu. Ljudet hålls kvar i
       // minnet och försöks igen (`retryRetained`); går det inte heller då
@@ -436,7 +466,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
         !retainedRef.current.has(index) &&
         retainedRef.current.size < MAX_RETAINED_SEGMENTS
       ) {
-        retainedRef.current.set(index, { blob, mime });
+        retainedRef.current.set(index, { blob, mime, timing });
       }
       setSegmentError(message);
       updateSegment(index, { status: 'failed' });
@@ -458,7 +488,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
         const kept = retainedRef.current.get(index);
         if (!kept || discardedRef.current) continue;
         updateSegment(index, { status: 'pending' });
-        const ok = await uploadSegment(kept.blob, kept.mime, index, 1);
+        const ok = await uploadSegment(kept.blob, kept.mime, index, kept.timing, 1);
         if (!ok) break;
       }
     } finally {
@@ -473,18 +503,25 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
    */
   function enqueueSegment(segment: PcmSegment) {
     if (discardedRef.current || segment.index >= MAX_MEETING_SEGMENTS) return;
-    setSegments((prev) => [...prev, { index: segment.index, text: '', status: 'pending' }]);
+    // Segmenten levereras i inspelningsordning — summan av tidigare segments
+    // längd är exakt var det här börjar.
+    const timing: SegmentTiming = { start: offsetRef.current, duration: segment.seconds };
+    offsetRef.current += segment.seconds;
+    setSegments((prev) => [
+      ...prev,
+      { index: segment.index, text: '', status: 'pending', start: timing.start }
+    ]);
     uploadChainRef.current = uploadChainRef.current.then(async () => {
       if (isEffectivelySilent(segment.level)) {
-        await uploadSegment(null, VOICE_WAV_MIME, segment.index);
+        await uploadSegment(null, VOICE_WAV_MIME, segment.index, timing);
         return;
       }
       const converted = await renderSamplesToWavDetailed(segment.samples, segment.sampleRate);
       if (isEffectivelySilent(converted.level)) {
-        await uploadSegment(null, VOICE_WAV_MIME, segment.index);
+        await uploadSegment(null, VOICE_WAV_MIME, segment.index, timing);
         return;
       }
-      const ok = await uploadSegment(converted.wav, VOICE_WAV_MIME, segment.index);
+      const ok = await uploadSegment(converted.wav, VOICE_WAV_MIME, segment.index, timing);
       // Tjänsten svarar igen — ta igen avsnitt som föll bort tidigare.
       if (ok && retainedRef.current.size > 0) await retryRetained();
     });
@@ -538,6 +575,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       startupId: kind === 'startup' ? startupId || null : null,
       counterpart: kind === 'startup' ? null : counterpart || null,
       title: title || null,
+      participants: normalizeMeetingParticipants(participantsText),
       consentConfirmed: consent
     });
     if (started.error || !started.meetingId) {
@@ -553,6 +591,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     discardedRef.current = false;
     recordingRef.current = true;
     elapsedRef.current = 0;
+    offsetRef.current = 0;
+    startedAtRef.current = Date.now();
     segmentErrorRef.current = null;
     failedIdxRef.current.clear();
     retainedRef.current.clear();
@@ -575,7 +615,9 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     recorder.start();
 
     tickRef.current = setInterval(() => {
-      elapsedRef.current += 1;
+      // Väggklockan, inte antal tick: en dold flik får sina timers strypta av
+      // webbläsaren, och då skulle timern (och 3-timmarstaket) släpa efter.
+      elapsedRef.current = Math.floor((Date.now() - startedAtRef.current) / 1000);
       setElapsed(elapsedRef.current);
       if (elapsedRef.current >= MAX_MEETING_SECONDS) void finishMeeting();
     }, 1000);
@@ -700,7 +742,9 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     setError(null);
     setAiBusy('turns');
     try {
-      const res = await structureMeetingTranscriptAction(meetingId);
+      const res = await structureMeetingTranscriptAction(meetingId, {
+        participants: normalizeMeetingParticipants(participantsText)
+      });
       if (res.error) setError(res.error);
       else if (res.transcript) setTranscript(res.transcript);
     } finally {
@@ -726,7 +770,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       confidential: kind === 'startup' ? confidential : false,
       includeTranscript,
       protocolText: protocol,
-      transcriptText: includeTranscript ? transcript : undefined
+      transcriptText: includeTranscript ? transcript : undefined,
+      participants: normalizeMeetingParticipants(participantsText)
     });
     if (res.error || (!res.startupId && !res.fileId)) {
       setError(res.error || 'Kunde inte spara mötet.');
@@ -738,7 +783,9 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       subject: res.subject || res.startupName || counterpart || 'mötet',
       startupId: res.startupId,
       fileId: res.fileId,
-      filename: res.filename
+      filename: res.filename,
+      meetingId: res.meetingId,
+      warning: res.warning
     });
     setPhase('saved');
   }
@@ -765,6 +812,16 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const hasLiveText = doneSegments.some((s) => s.text);
   const silentDone = doneSegments.filter((s) => s.silent).length;
   const emptyWithAudioDone = doneSegments.filter((s) => !s.text && !s.silent).length;
+  const participantList = normalizeMeetingParticipants(participantsText);
+  const transcriptSpeakers = meetingTranscriptSpeakers(transcript);
+
+  function applyRename() {
+    if (!renameFrom || !renameTo.trim()) return;
+    setTranscript((cur) => renameMeetingSpeaker(cur, renameFrom, renameTo));
+    setRenameFrom('');
+    setRenameTo('');
+  }
+
   const foreignLanguages = Array.from(
     new Set(doneSegments.map((s) => s.language).filter((l): l is string => !!l && l !== 'sv'))
   );
@@ -913,6 +970,24 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 </label>
               )}
 
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
+                  Deltagare (valfritt)
+                </span>
+                <input
+                  type="text"
+                  value={participantsText}
+                  onChange={(e) => setParticipantsText(e.target.value)}
+                  maxLength={800}
+                  placeholder="T.ex. Anna, Erik, Lisa"
+                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                />
+                <span className="text-[11.5px] text-foreground-subtle">
+                  Används för att sätta namn på talarna i transkriptet efter mötet. Rösterna känns inte
+                  igen — namn sätts bara där samtalet visar vem som talar, resten väljer du själv.
+                </span>
+              </label>
+
               <label className="flex items-start gap-2.5 rounded-xl border border-default bg-canvas-subtle p-3">
                 <input
                   type="checkbox"
@@ -1006,6 +1081,11 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     {doneSegments.map((s) =>
                       s.text ? (
                         <p key={s.index} className="text-[13.5px] leading-relaxed text-foreground">
+                          {s.start !== undefined && (
+                            <span className="mr-2 text-[11.5px] tabular-nums text-foreground-subtle">
+                              {formatMeetingTimestamp(s.start)}
+                            </span>
+                          )}
                           {s.text}
                         </p>
                       ) : s.silent ? (
@@ -1075,9 +1155,43 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
           {(phase === 'review' || phase === 'saving') && (
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
-                    Transkript (redigerbart)
+                <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
+                  Deltagare
+                </span>
+                <input
+                  type="text"
+                  value={participantsText}
+                  onChange={(e) => setParticipantsText(e.target.value)}
+                  maxLength={800}
+                  placeholder="T.ex. Anna, Erik, Lisa — används när talarna döps"
+                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-2">
+                    <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
+                      Transkript
+                    </span>
+                    <span className="inline-flex rounded-lg border border-default p-0.5" role="tablist" aria-label="Visa transkriptet">
+                      {(['preview', 'edit'] as const).map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          role="tab"
+                          aria-selected={transcriptView === v}
+                          onClick={() => setTranscriptView(v)}
+                          className={`rounded-md px-2 py-0.5 text-[11.5px] font-medium transition ${
+                            transcriptView === v
+                              ? 'bg-canvas-muted text-foreground'
+                              : 'text-foreground-subtle hover:text-foreground'
+                          }`}
+                        >
+                          {v === 'preview' ? 'Läsvy' : 'Redigera'}
+                        </button>
+                      ))}
+                    </span>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <button
@@ -1085,7 +1199,11 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                       onClick={runTurnSplit}
                       disabled={aiBusy !== null || !transcript.trim()}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-default px-2.5 py-1 text-[12px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground disabled:opacity-40"
-                      title='Dela upp texten i anonyma repliker ("Talare 1/2") — en språklig gissning, ingen röstanalys. Du kan döpa talarna själv efteråt.'
+                      title={
+                        participantList.length > 0
+                          ? 'Dela upp texten i repliker. Deltagarnas namn används bara där samtalet självt visar vem som talar — annars "Talare 1/2". Ingen röstanalys.'
+                          : 'Dela upp texten i anonyma repliker ("Talare 1/2") — en språklig gissning, ingen röstanalys. Döp talarna själv efteråt.'
+                      }
                     >
                       {aiBusy === 'turns' ? (
                         <span className="h-3 w-3 animate-spin rounded-full border border-foreground-subtle border-t-transparent" aria-hidden />
@@ -1105,13 +1223,77 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     </button>
                   </span>
                 </div>
-                <textarea
-                  value={transcript}
-                  onChange={(e) => setTranscript(e.target.value)}
-                  rows={8}
-                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
-                  placeholder="Tomt transkript — ingen text kunde höras i mötet."
-                />
+                {transcriptView === 'preview' ? (
+                  <div className="max-h-72 overflow-y-auto rounded-xl border border-default bg-canvas px-3">
+                    {transcript.trim() ? (
+                      <MeetingTranscriptView transcript={transcript} />
+                    ) : (
+                      <p className="py-2 text-[13px] text-foreground-subtle">
+                        Tomt transkript — ingen text kunde höras i mötet.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <textarea
+                    value={transcript}
+                    onChange={(e) => setTranscript(e.target.value)}
+                    rows={8}
+                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                    placeholder="Tomt transkript — ingen text kunde höras i mötet."
+                  />
+                )}
+                <p className="text-[11.5px] text-foreground-subtle">
+                  Tiden står först i varje avsnitt ([m:ss] från mötets start). Skriv
+                  &quot;Namn: &quot; först på en rad för att ange talare.
+                </p>
+                {transcriptSpeakers.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-default bg-canvas-subtle px-3 py-2">
+                    <span className="text-[12px] font-medium text-foreground">Döp talare</span>
+                    <select
+                      value={renameFrom}
+                      onChange={(e) => setRenameFrom(e.target.value)}
+                      aria-label="Talare att byta namn på"
+                      className="rounded-lg border border-default bg-canvas px-2 py-1 text-[12.5px] text-foreground"
+                    >
+                      <option value="">Välj talare</option>
+                      {transcriptSpeakers.map((sp) => (
+                        <option key={sp} value={sp}>
+                          {sp}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-[12px] text-foreground-subtle">är</span>
+                    <input
+                      type="text"
+                      list="mx-meeting-participants"
+                      value={renameTo}
+                      onChange={(e) => setRenameTo(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          applyRename();
+                        }
+                      }}
+                      maxLength={60}
+                      placeholder="Namn"
+                      aria-label="Nytt namn på talaren"
+                      className="w-36 rounded-lg border border-default bg-canvas px-2 py-1 text-[12.5px] text-foreground placeholder:text-foreground-subtle"
+                    />
+                    <datalist id="mx-meeting-participants">
+                      {participantList.map((n) => (
+                        <option key={n} value={n} />
+                      ))}
+                    </datalist>
+                    <button
+                      type="button"
+                      onClick={applyRename}
+                      disabled={!renameFrom || !renameTo.trim()}
+                      className="rounded-lg border border-default px-2.5 py-1 text-[12px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground disabled:opacity-40"
+                    >
+                      Byt i hela transkriptet
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -1188,7 +1370,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     onChange={(e) => setIncludeTranscript(e.target.checked)}
                     className="h-4 w-4 accent-[var(--color-brand)]"
                   />
-                  Bifoga hela transkriptet i anteckningen (annars sparas bara protokollet)
+                  Bifoga hela transkriptet (visas hopfällt under protokollet)
                 </label>
                 {kind === 'startup' && (
                   <label className="flex items-center gap-2 text-[13px] text-foreground">
@@ -1204,9 +1386,10 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
               </div>
 
               <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12px] text-movexum-morkgul">
-                När du sparar raderas råtranskriptet permanent —{' '}
+                När du sparar raderas råtranskriptet —{' '}
                 {kind === 'startup' ? 'anteckningen på bolagskortet' : 'filen i dina Filer'} blir
-                den enda kopian. Osparade möten raderas automatiskt efter 7 dagar.
+                kopian, och mötet läggs som kort under Mina möten. Osparade möten raderas
+                automatiskt efter 7 dagar.
               </p>
 
               <div className="flex items-center justify-end gap-2">
@@ -1232,7 +1415,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   ) : (
                     <>
                       <Icon name="check" size={13} />
-                      Spara på bolagskortet
+                      {kind === 'startup' ? 'Spara på bolagskortet' : 'Spara i Filer'}
                     </>
                   )}
                 </button>
@@ -1250,7 +1433,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     <a href={`/startups/${savedInfo.startupId}`} className="font-medium text-link underline">
                       {savedInfo.subject}
                     </a>{' '}
-                    och syns i aktivitetsfeeden. Råtranskriptet är raderat.
+                    och syns i aktivitetsfeeden. Transkriptet ligger hopfällt under protokollet.
                   </>
                 ) : (
                   <>
@@ -1262,7 +1445,21 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   </>
                 )}
               </p>
+              {savedInfo.warning && (
+                <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">
+                  {savedInfo.warning}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-2">
+                {savedInfo.meetingId && (
+                  <a
+                    href={`/mina-moten/${savedInfo.meetingId}`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-default px-4 py-2 text-[13px] font-medium text-foreground transition hover:border-strong"
+                  >
+                    <Icon name="mic" size={13} />
+                    Visa i Mina möten
+                  </a>
+                )}
                 {onSendToChat && (protocol.trim() || transcript.trim()) && (
                   <button
                     type="button"

@@ -272,10 +272,11 @@ test('turnsFromSegments slår ihop efterföljande segment med samma talare', () 
     { text: '   ', speaker_id: 'speaker_1', start: 3, end: 4 },
     { text: 'Nästa steg?', speaker_id: 'speaker_0', start: 4, end: 5 }
   ]);
+  // Turens start = första API-segmentets start (för tidsstämplarna, § 34.6).
   assert.deepEqual(turns, [
-    { speaker: 'S1', text: 'Hur går försäljningen?' },
-    { speaker: 'S2', text: 'Bra.' },
-    { speaker: 'S1', text: 'Nästa steg?' }
+    { speaker: 'S1', text: 'Hur går försäljningen?', start: 0 },
+    { speaker: 'S2', text: 'Bra.', start: 2 },
+    { speaker: 'S1', text: 'Nästa steg?', start: 4 }
   ]);
 });
 

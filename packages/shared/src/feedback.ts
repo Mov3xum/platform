@@ -91,6 +91,7 @@ export interface FeedbackArea {
 export const FEEDBACK_AREAS: readonly FeedbackArea[] = [
   { id: 'hem', module: 'hem', label: 'Översikt (startsidan)', route: '/hem' },
   { id: 'idag', module: 'idag', label: 'Chatt / AI-agent', route: '/chatt' },
+  { id: 'mina_moten', module: 'mina_moten', label: 'Mina möten', route: '/mina-moten' },
   { id: 'inkorg', module: 'inkorg', label: 'Mina uppgifter', route: '/inkorg' },
   { id: 'mal', module: 'mal', label: 'Måluppföljning', route: '/mal' },
   { id: 'arshjul', module: 'arshjul', label: 'Årshjul', route: '/arshjul' },

@@ -6608,8 +6608,9 @@ bara körs när PB-imagen byggs om. `speaker`-fältet är reserverat från dag 1
 för Fas 3 (talarindelning) så framtida diarisering inte kräver
 datamodelländring.
 
-**Raden är inte arkiv:** när protokollet sparats på bolagskortet **purgas
-råtranskriptet** (anteckningen är arkivet); osparade möten purgas efter
+**Råtranskriptet är inte arkiv:** när protokollet sparats **töms
+`segments`** (anteckningen/filen är arkivet) och raden blir ett kort i Mina
+möten (status `saved`, § 34.6); osparade möten purgas efter
 `MEETING_STALE_DAYS = 7` dagar (lazy, vid list-/startanrop). Ljud lagras
 ALDRIG — varken hos oss eller Mistral (§ 31-dataflödet oförändrat per
 segment).
@@ -6777,6 +6778,89 @@ persisterad/loggad, når aldrig AI-kontexten. Fail-soft utan koppling.
   segment, chunk-antal och turindelningsstorlek.
 
 ---
+
+### 34.6 Tidsstämplar, deltagare, hopfällt transkript & Mina möten (2026-11)
+
+**Tidsstämplar.** Klienten skickar varje segments plats i mötet
+(`startSeconds`/`durationSeconds`, summerat på segmentens faktiska
+ljudlängd — exakt även när uppladdningen dröjer) och servern lagrar dem som
+`MeetingSegment.start`/`duration`; Voxtrals diariserade turer bär sin egen
+`start` (`TranscriptTurn.start`). `assembleMeetingTranscript(segments,
+{ timestamps: true })` ger varje avsnitt/replik ett eget stycke med
+`[m:ss]`/`[h:mm:ss]` sedan mötets start — granskning, turindelning och det
+sparade transkriptet använder det; protokollgenereringen läser fortfarande
+det kompakta formatet. Segment utan `start` (inspelade före ändringen) får
+ingen tid — den gissas aldrig. `parseMeetingTranscript` (ren, enhetstestad)
+tolkar ett sparat, även handredigerat, transkript till rader med tid ·
+talare · text; talaretikett = 1–4 ord med versal eller tal först på raden
+(löptext med kolon tolkas inte som talare). `MeetingTranscriptView` visar
+raderna som tabell; `MeetingTranscriptDetails` lägger dem bakom en
+utfällning. Mötestimern räknar på väggklockan (en dold flik får sina timers
+strypta, och 3-timmarstaket hängde på antal tick).
+
+**Deltagare och namn på talare — fortfarande ingen röstigenkänning
+(§ 34.4).** Coachen kan ange deltagarnas namn (valfritt, vid start eller i
+granskningen; `normalizeMeetingParticipants` släpper e-post och
+sifferkedjor, tak 20). Namnen används på två sätt: (1) turindelningen
+("Dela upp i repliker") får dem och får byta "Talare N" mot ett namn
+**bara** när texten själv visar vem som talar (presentation, tilltal) —
+aldrig utifrån röst, ämne eller roll; (2) **Döp talare** i granskningen
+byter en etikett mot ett namn i hela transkriptet (`renameMeetingSpeaker`,
+bara först på raden). Namnen följer med till coachens egen Markdown-fil och
+till Mina möten, men skrivs **inte** i anteckningens text på bolagskortet
+(`body` når den kurerade AI-kontexten, § 9.3) — där finns de bara som
+talaretiketter i transkriptet. Protokollprompten får inga namn.
+
+**Transkriptet bakom en utfällning (migration 1700000226).**
+`notes.transcript` (text ≤ 150 000) bär mötesanteckningens transkript; `body`
+bär rubrik (titel, datum, längd), protokoll och AI-raden. Bolagskortet visar
+transkriptet hopfällt under protokollet (`NoteItem`); äldre
+mötesanteckningar med transkriptet inbakat delas upp vid visning
+(`splitMeetingNoteBody` på rubriken `MEETING_NOTE_TRANSCRIPT_HEADING`).
+Fältet läses inte av `buildStartupContext` (bara `body`), fältmaskas för
+chattens `query_collection` (mönstret `transcript` i `redaction.ts`) och
+hämtas inte till bolagskortets kunskapskällor. Saknas fältet (schemadrift)
+bakas transkriptet in i texten som förut och sparandet varnar. Speglat i
+`setup-via-api.mjs`, asserterat i `verify-baseline.mjs`.
+
+**Mina möten (`/mina-moten`, modul `mina_moten`, Översikt-railen;
+admin/incubator_lead/coach/mentor).** När ett möte sparas behålls
+mötesraden (`status = saved`) med `summary` (protokollet), `participants`,
+`duration_seconds`, `saved_at` och länk `saved_note`/`saved_file`
+(`archiveSavedMeeting`); `segments` töms. Saknas fälten raderas raden som
+förut och sparandet varnar. Sidan (`lib/meetings/archive.server.ts`) visar
+korten per månad: typ, datum, titel, bolag/motpart, längd, antal deltagare,
+sammanfattningen (`meetingProtocolSummary`: avsnittet "Sammanfattning:") och
+antal beslut/åtgärder (`meetingProtocolCounts`), med filter per mötestyp och
+sökning. Möten sparade före arkivet visas också — coachens egna
+mötesanteckningar på bolagskort och mötesfiler i Filer, igenkända på
+rubriken "Mötesanteckning" — märkta "Tidigare sparat" och länkade direkt
+till anteckningen/filen. Detaljvyn `/mina-moten/<id>` visar protokoll,
+deltagare och transkriptet (läst ur anteckningen/filen — det lagras inte två
+gånger). "Ta bort ur Mina möten" (`deleteSavedMeetingAction`) raderar bara
+kortet; anteckningen/filen finns kvar. Ett redan sparat möte kan inte sparas
+igen (ingen dubblett). Osparade möten visas som banner med länk till
+chatten. Migration **1700000227** backfillar modulen i sparade sidmenyer
+(§ 36.3).
+
+**Regelefterlevnad.** `meeting_transcripts` är oförändrat STRIKT
+ägaren-bara och denylistad för AI; korten läses med användarens token.
+Lagring: ett sparat kort lever tills coachen tar bort det, källan raderas
+(`saved_note`/`saved_file` har cascadeDelete — anteckningen, bolaget eller
+filen tar kortet med sig) eller kontot raderas; `summary` är en kopia av
+protokollet. Sparandet körs under ett lås per möte (ingen dubblett vid två
+samtidiga klick). Schemadrift-fallbacken anonymiserar talarna
+(`anonymizeMeetingSpeakers`) innan transkriptet bakas in i `body`, och
+`buildStartupContext` läser bara protokolldelen av äldre mötesanteckningar
+(`splitMeetingNoteBody`). DPIA: `docs/privacy/dpia-meeting-transcription.md`
+§ 7. Deltagarnamnen är personuppgifter med
+samma rättsliga grund som transkriptet (berättigat intresse,
+mötesdokumentation) och samma samtyckesgrind. Riskklass oförändrad
+(begränsad). **Kvar att göra:** en segmentövergripande talaridentitet
+(samma person i hela mötet) kräver antingen att ljudet sparas till mötets
+slut eller röstavtryck — båda bryter § 34.2/§ 34.4 och byggs inte; Teams-
+möten där plattformen vet vem som talar via kontot är vägen dit (Klang-
+botten, § 31.2).
 
 ## 35. Mobil app-läge — PWA (hemskärm), bottom-meny & mobilpolish
 
