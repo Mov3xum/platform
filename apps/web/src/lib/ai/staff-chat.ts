@@ -241,7 +241,14 @@ export async function buildAgentBlock(
         /* fail-soft */
       }
     }
-    if (t.category === 'ai_system_wide' && t.requires_startup === false) {
+    // Portföljkontexten byggs bara när mallen faktiskt använder den — en
+    // skrivagent (t.ex. Kommunikationsportalens, § 62) ska inte betala för
+    // en portföljläsning den aldrig ser.
+    if (
+      t.category === 'ai_system_wide' &&
+      t.requires_startup === false &&
+      /\{\{\s*portfolio/.test(t.prompt_template || '')
+    ) {
       try {
         ctx.portfolio = (await buildPortfolioContext(pb, user.tenant)).portfolio;
       } catch {

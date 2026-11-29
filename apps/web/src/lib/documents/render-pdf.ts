@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import type { DocumentSpec, SectionSpec, TableSpec, ChartSpec, KpiSpec, CalloutSpec, QuoteSpec } from './types';
+import type { DocumentSpec, SectionSpec, TableSpec, ChartSpec, KpiSpec, CalloutSpec, QuoteSpec, LetterSpec } from './types';
 import {
   BRAND,
   rgb01,
@@ -12,7 +12,9 @@ import {
   tint,
   roundedRectPath,
   CHART_COLORS,
-  type AccentTheme
+  type AccentTheme,
+  LETTER_DEFAULT_SENDER,
+  letterDate
 } from './brand';
 import { loadPdfFonts } from './assets';
 
@@ -595,6 +597,46 @@ function drawSection(ctx: Ctx, s: SectionSpec) {
   if (s.table && (s.table.columns.length > 0 || s.table.rows.length > 0)) drawTable(ctx, s.table);
 }
 
+/** Brevmallen (§ 62): brevhuvud, mottagare, ämnesrad, text, signatur. */
+function drawLetter(ctx: Ctx, spec: DocumentSpec, letter: LetterSpec) {
+  const page = ctx.page;
+  const top = ctx.height;
+  page.drawRectangle({ x: 0, y: top - 5, width: A4[0], height: 5, color: col(rgb01(ctx.accent.base)) });
+  page.drawText(clean(ctx, WORDMARK), { x: MARGIN, y: top - 62, size: 22, font: ctx.heading, color: col(rgb01(ctx.accent.base)) });
+
+  let sy = top - 80;
+  for (const l of letter.sender && letter.sender.length ? letter.sender : LETTER_DEFAULT_SENDER) {
+    page.drawText(clean(ctx, l), { x: MARGIN, y: sy, size: 8.5, font: ctx.body, color: col(MUTED) });
+    sy -= 12;
+  }
+  const right = (text: string, y: number, size: number, color: RGB) => {
+    const t = clean(ctx, text);
+    const w = ctx.body.widthOfTextAtSize(t, size);
+    page.drawText(t, { x: A4[0] - MARGIN - w, y, size, font: ctx.body, color: col(color) });
+  };
+  right([letter.place, letter.date || letterDate()].filter(Boolean).join(' '), top - 80, 9.5, INK_SOFT);
+  if (letter.reference) right(`Vår referens: ${letter.reference}`, top - 93, 8.5, MUTED);
+
+  const lineY = Math.min(sy, top - 100) - 6;
+  page.drawLine({ start: { x: MARGIN, y: lineY }, end: { x: A4[0] - MARGIN, y: lineY }, thickness: 1, color: col(rgb01(ctx.accent.base)) });
+
+  ctx.y = lineY - 40;
+  for (const l of letter.recipient || []) drawLines(ctx, l, { size: 10.5, color: INK, lh: 1.35 });
+  ctx.y -= letter.recipient && letter.recipient.length ? 30 : 10;
+  drawLines(ctx, spec.title, { size: 15, font: 'heading', color: rgb01(BRAND.primary), gap: 12 });
+  if (letter.greeting) drawLines(ctx, letter.greeting, { size: 10.5, color: INK_SOFT, gap: 8 });
+  for (const s of spec.sections || []) drawSection(ctx, s);
+  ctx.y -= 10;
+  drawLines(ctx, letter.closing || 'Med vänliga hälsningar', { size: 10.5, color: INK_SOFT, gap: 26 });
+  const sig = letter.signature;
+  if (sig) {
+    drawLines(ctx, sig.name, { size: 11, font: 'heading', color: rgb01(BRAND.primary), lh: 1.4 });
+    for (const l of [sig.title, sig.organization, sig.email, sig.phone].filter(Boolean) as string[]) {
+      drawLines(ctx, l, { size: 9.5, color: INK_SOFT, lh: 1.35 });
+    }
+  }
+}
+
 export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
@@ -639,6 +681,11 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
     height: A4[1]
   };
 
+  if (spec.letter) {
+    drawLetter(ctx, spec, spec.letter);
+    return finishPdf(pdf, ctx, true);
+  }
+
   // ── Omslag: accent-panel + geometriska former ─────────────────────────
   const bandH = 360;
   const bandTop = A4[1];
@@ -666,7 +713,7 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
   cy -= 22;
   if (spec.subtitle) {
     for (const ln of wrap(clean(ctx, spec.subtitle), body, 13, ctx.width - 20)) {
-      cover.drawText(ln, { x: MARGIN, y: cy - 13, size: 13, font: body, color: col(rgb01(tint(accent.base, 0.78))) });
+      cover.drawText(ln, { x: MARGIN, y: cy - 13, size: 13, font: body, color: col(rgb01(tint(accent.base, 0.25))) });
       cy -= 19;
     }
   }
@@ -681,12 +728,17 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
 
   for (const s of spec.sections || []) drawSection(ctx, s);
 
-  // ── Footer + sidnummer (efter paginering) ─────────────────────────────
+  return finishPdf(pdf, ctx, false);
+}
+
+// ── Footer + sidnummer (efter paginering) ─────────────────────────────────
+async function finishPdf(pdf: PDFDocument, ctx: Ctx, footerOnFirst: boolean): Promise<Buffer> {
+  const body = ctx.body;
   const pages = pdf.getPages();
   const total = pages.length;
   const disclaimer = clean(ctx, generatedFooter());
   pages.forEach((p, i) => {
-    if (i === 0) return;
+    if (i === 0 && !footerOnFirst) return;
     p.drawLine({ start: { x: MARGIN, y: MARGIN - 6 }, end: { x: A4[0] - MARGIN, y: MARGIN - 6 }, thickness: 0.5, color: col(BORDER) });
     p.drawText(disclaimer, { x: MARGIN, y: MARGIN - 20, size: 8, font: body, color: col(MUTED) });
     const pageLabel = `${i + 1} / ${total}`;

@@ -13,6 +13,10 @@ export type DocumentKind = 'pptx' | 'xlsx' | 'docx' | 'pdf';
 // (Movexum mörkblå). Påverkar bara accentdetaljer — inte brödtext/ytor.
 export type DocumentAccent = 'blue' | 'purple' | 'teal' | 'green';
 
+// Ljus eller mörk variant (Kommunikationsportalen, § 62). Gäller PowerPoint:
+// 'dark' ger mörkblå bakgrund med ljus text på alla slides. Default 'light'.
+export type DocumentTheme = 'light' | 'dark';
+
 export interface TableSpec {
   columns: string[];
   rows: Array<Array<string | number>>;
@@ -105,6 +109,36 @@ export interface SectionSpec {
   chart?: ChartSpec;
 }
 
+// ── Brev (DOCX / PDF) ───────────────────────────────────────────────────
+// När `letter` är satt renderas dokumentet som ett brev i Movexums brevmall:
+// brevhuvud med wordmark, avsändare, mottagare, ort/datum, ämnesrad (= title),
+// brödtext ur `sections`, hälsning och signatur — inget omslag.
+export interface LetterSignature {
+  name: string;
+  title?: string;
+  organization?: string;
+  email?: string;
+  phone?: string;
+}
+
+export interface LetterSpec {
+  /** Mottagarens adressrader (namn, organisation, adress). */
+  recipient?: string[];
+  /** Avsändarens rader i brevhuvudet. Default: Movexum. */
+  sender?: string[];
+  /** Ort, t.ex. "Gävle". */
+  place?: string;
+  /** Datum som text. Default: dagens datum. */
+  date?: string;
+  /** Vår referens / diarienummer. */
+  reference?: string;
+  /** Inledande hälsning, t.ex. "Hej Anna,". */
+  greeting?: string;
+  /** Avslutning, t.ex. "Med vänliga hälsningar". */
+  closing?: string;
+  signature?: LetterSignature;
+}
+
 export interface DocumentSpec {
   kind: DocumentKind;
   title: string;
@@ -112,6 +146,10 @@ export interface DocumentSpec {
   author?: string;
   /** Accent-tema (omslag + accentdetaljer). Default 'blue'. */
   accent?: DocumentAccent;
+  /** pptx: ljus eller mörk variant. Default 'light'. */
+  theme?: DocumentTheme;
+  /** docx + pdf: rendera som brev (brevmall) i stället för rapport med omslag. */
+  letter?: LetterSpec;
   /** pptx */
   slides?: SlideSpec[];
   /** xlsx */

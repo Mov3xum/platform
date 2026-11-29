@@ -1253,6 +1253,32 @@ function mapRow(
       };
     }
 
+    // Kommunikationsportalen (§ 62): material och installerade AI-agenter.
+    case 'comm_resources': {
+      const title = str(after.title) || 'material';
+      if (after.deleted === true) {
+        return { title: `Kommunikationsportalen: "${title}" togs bort`, href: '/kommunikation', icon: 'trash' };
+      }
+      return {
+        title:
+          action === 'create'
+            ? `Kommunikationsportalen: "${title}" lades till`
+            : `Kommunikationsportalen: "${title}" ${changedVerb}`,
+        detail: str(after.section_label) || undefined,
+        href: '/kommunikation',
+        icon: action === 'create' ? 'upload' : 'pencil'
+      };
+    }
+    case 'tools': {
+      if (str(after.source) !== 'kommunikationsportalen') return null;
+      return {
+        title: `AI-agent installerad: ${str(after.name) || 'kommunikationsagent'}`,
+        detail: 'Kommunikationsportalen',
+        href: row.record_id ? `/toolbox/${row.record_id}` : '/kommunikation',
+        icon: 'bolt'
+      };
+    }
+
     // 'activities' (dubblett av feedens egna rader) och okända kollektioner
     // hoppas över — nya kollektioner läggs till medvetet med etikett + länk.
     default:
