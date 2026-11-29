@@ -106,6 +106,7 @@ test('PII-mönstren täcker direkt-PII, GDPR art. 9 och pseudonym-PII', () => {
     'street_address',
     'postal_code',
     'ip_hash',
+    'transcript', // § 34.6 — mötestranskript på anteckningar
     'team_members' // § 23.11 — övriga teammedlemmar (namn + e-post) på compass_leads
   ]) {
     assert.ok(PII_FIELD_PATTERNS.includes(p), `mönstret '${p}' saknas`);

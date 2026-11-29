@@ -16,6 +16,8 @@ import { Empty, PillLink, Section, TabPage, formatDate, relDays, stripHtml } fro
 interface NoteRecord {
   id: string;
   body: string;
+  /** Mötesanteckningens transkript (§ 34.6) — saknas på vanliga anteckningar. */
+  transcript?: string;
   author: string;
   confidential: boolean;
   created: string;
@@ -82,7 +84,7 @@ export default async function StartupOverviewPage({
         filter: byStartup,
         sort: '-created',
         expand: 'author',
-        fields: 'id,body,author,confidential,created,expand.author.id,expand.author.display_name'
+        fields: 'id,body,transcript,author,confidential,created,expand.author.id,expand.author.display_name'
       })
       .then((r) => ({ ok: true as const, r }), () => ({ ok: false as const })),
     pb
@@ -338,7 +340,13 @@ export default async function StartupOverviewPage({
                         </span>
                       ) : null}
                     </div>
-                    <NoteItem noteId={n.id} body={n.body} confidential={n.confidential} isAuthor={n.author === user.id} />
+                    <NoteItem
+                      noteId={n.id}
+                      body={n.body}
+                      transcript={n.transcript}
+                      confidential={n.confidential}
+                      isAuthor={n.author === user.id}
+                    />
                   </li>
                 ))}
               </ul>

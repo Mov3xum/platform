@@ -38,6 +38,14 @@ export interface MeetingRow {
   consent_confirmed_at?: string;
   started_at?: string;
   ended_at?: string;
+  /** Mina möten (§ 34.6, migration 1700000226) — bara på sparade möten. */
+  participants?: unknown;
+  summary?: string;
+  saved_at?: string;
+  saved_note?: string;
+  saved_file?: string;
+  duration_seconds?: number;
+  created?: string;
   updated: string;
 }
 

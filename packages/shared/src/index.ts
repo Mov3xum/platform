@@ -1436,7 +1436,7 @@ export interface ModuleGroup {
 }
 
 export const RAIL_GROUPS: ModuleGroup[] = [
-  { label: 'Översikt', modules: ['hem', 'idag', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'filer', 'inflode', 'uppdrag'] },
+  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'filer', 'inflode', 'uppdrag'] },
   { label: 'Portfölj', modules: ['startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare'] },
   { label: 'Innehåll', modules: ['education', 'howspace', 'rapporter'] },
   { label: 'System', modules: ['agenter', 'kunskapsbas', 'diarium', 'onskemal', 'installningar', 'min_profil'] }
@@ -1515,6 +1515,14 @@ export const coreModules: ModuleDefinition[] = [
     description: 'AI-dashboardchatt — fråga, sammanställ och delegera till agenter och connectors.',
     rolesAllowed: ALL_ROLES,
     route: '/chatt'
+  },
+  {
+    id: 'mina_moten',
+    title: 'Mina möten',
+    description:
+      'Möten du spelat in i chatten — sammanfattning, beslut och åtgärder som små kort, med protokoll och transkript ett klick bort.',
+    rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor'],
+    route: '/mina-moten'
   },
   {
     id: 'min_oversikt',

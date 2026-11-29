@@ -1020,7 +1020,9 @@ await ensureCollection({
     { name: 'startup', type: 'relation', required: true, collectionId: 'startups_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
     { name: 'author', type: 'relation', required: true, collectionId: usersId, cascadeDelete: false, minSelect: 1, maxSelect: 1 },
     { name: 'body', type: 'editor', required: true },
-    { name: 'confidential', type: 'bool', required: false }
+    { name: 'confidential', type: 'bool', required: false },
+    // Mötesanteckningens transkript (§ 34.6, migration 1700000226).
+    { name: 'transcript', type: 'text', required: false, max: 150000 }
   ],
   indexes: [
     'CREATE INDEX idx_notes_startup ON notes (startup)',

@@ -78,7 +78,10 @@ export default async function StartupLayout({
   const [notesRes, milestonesRes, toolsRes, runsRes, activitiesRes] = await Promise.allSettled([
     pb.collection('notes').getList<NoteRow>(1, 12, {
       filter: `startup = "${escFilter(id)}" && confidential = false`,
-      sort: '-created'
+      sort: '-created',
+      // Bara protokolltexten — mötesanteckningarnas transkript (§ 34.6) hör
+      // inte till kunskapskällorna och kan vara stort.
+      fields: 'id,body,confidential,created'
     }),
     pb.collection('milestones').getList<MilestoneRow>(1, 6, {
       filter: `startup = "${escFilter(id)}"`,

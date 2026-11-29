@@ -2,16 +2,20 @@
 
 import { useActionState, useEffect, useState } from 'react';
 import { updateNoteAction, deleteNoteFormAction, type NoteFormState } from '@/lib/actions/notes';
+import { splitMeetingNoteBody } from '@platform/shared';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
+import { MeetingTranscriptDetails } from './meeting/MeetingTranscriptView';
 
 interface Props {
   noteId: string;
   body: string;
+  /** Mötesanteckningens transkript (`notes.transcript`, § 34.6) — visas hopfällt. */
+  transcript?: string;
   confidential: boolean;
   isAuthor: boolean;
 }
 
-export function NoteItem({ noteId, body, confidential, isAuthor }: Props) {
+export function NoteItem({ noteId, body, transcript, confidential, isAuthor }: Props) {
   const [editing, setEditing] = useState(false);
   const boundAction = updateNoteAction.bind(null, noteId);
   const [state, formAction, pending] = useActionState(boundAction, {} as NoteFormState);
@@ -23,9 +27,13 @@ export function NoteItem({ noteId, body, confidential, isAuthor }: Props) {
   }, [state, pending, editing]);
 
   if (!editing) {
+    // Äldre mötesanteckningar har transkriptet inbakat i texten — dela upp
+    // dem så att transkriptet hamnar i utfällningen även där.
+    const split = transcript?.trim() ? { main: body, transcript } : splitMeetingNoteBody(body);
     return (
       <div className="space-y-2">
-        <div className="whitespace-pre-wrap text-sm text-foreground-muted">{body}</div>
+        <div className="whitespace-pre-wrap text-sm text-foreground-muted">{split.main}</div>
+        {split.transcript ? <MeetingTranscriptDetails transcript={split.transcript} /> : null}
         {isAuthor ? (
           <div className="flex items-center gap-2">
             <button

@@ -32,8 +32,13 @@ import {
   MAX_MEETING_NOTE_CHARS,
   MAX_MEETING_TITLE,
   MEETING_KIND_LABELS,
+  MEETING_NOTE_TRANSCRIPT_HEADING,
   assembleMeetingTranscript,
+  formatMeetingDuration,
   isResumableMeetingStatus,
+  meetingSegmentsDuration,
+  meetingWallDuration,
+  normalizeMeetingParticipants,
   isStaleMeeting,
   meetingProtocolFilename,
   meetingSubjectLabel,
@@ -92,7 +97,12 @@ export interface MeetingDto {
   startupId: string;
   startupName: string;
   segments: MeetingSegment[];
+  /** Transkriptet med tidsstämplar (`[12:30]`) per avsnitt/replik. */
   transcript: string;
+  /** Deltagarnas namn som coachen angav (för att döpa talarna). */
+  participants: string[];
+  /** Mötets längd i sekunder (ur segmenten, annars väggklockan). */
+  durationSeconds: number | null;
   startedAt?: string;
   endedAt?: string;
 }
@@ -126,7 +136,10 @@ function toDto(row: MeetingRow, resolvedStartupName: string): MeetingDto {
     startupId: row.startup || '',
     startupName: resolvedStartupName,
     segments: normalizeMeetingSegments(row.segments),
-    transcript: assembleMeetingTranscript(row.segments),
+    transcript: assembleMeetingTranscript(row.segments, { timestamps: true }),
+    participants: normalizeMeetingParticipants(row.participants),
+    durationSeconds:
+      meetingSegmentsDuration(row.segments) ?? meetingWallDuration(row.started_at, row.ended_at),
     startedAt: row.started_at,
     endedAt: row.ended_at
   };
@@ -134,19 +147,22 @@ function toDto(row: MeetingRow, resolvedStartupName: string): MeetingDto {
 
 /**
  * Purgar ägarens gamla mötesrader (lagringsminimering, GDPR § 5): osparade
- * möten äldre än MEETING_STALE_DAYS raderas. Best-effort — får aldrig fälla
+ * möten äldre än MEETING_STALE_DAYS och kastade möten raderas. SPARADE möten
+ * (status `saved`) är arkivet i Mina möten (§ 34.6) och rörs inte — deras
+ * råtranskript tömdes redan vid sparandet. Best-effort — får aldrig fälla
  * anropande flöde.
  */
 async function purgeStaleMeetings(pb: PocketBase, userId: string): Promise<void> {
   try {
     const rows = await pb.collection(COLLECTION).getList<MeetingRow>(1, 50, {
-      filter: `owner = "${escFilter(userId)}"`,
+      filter: `owner = "${escFilter(userId)}" && status != "saved"`,
       fields: 'id,status,updated',
       sort: 'updated'
     });
     for (const row of rows.items) {
+      if (row.status === 'saved') continue;
       const stale = isStaleMeeting(row.updated);
-      const leftover = row.status === 'saved' || row.status === 'discarded';
+      const leftover = row.status === 'discarded';
       if (stale || leftover) {
         await meetingWriteWithFallback(pb, (client) =>
           client.collection(COLLECTION).delete(row.id)
@@ -186,6 +202,8 @@ export interface StartMeetingInput {
   /** Motpart för internt/externt möte (fritext: organisation/forum, inga personnamn). */
   counterpart?: string | null;
   title?: string | null;
+  /** Deltagarnas namn (valfritt) — bara för att döpa talarna i transkriptet. */
+  participants?: string[] | string | null;
   /** Coachens bekräftelse av samtyckesgrinden (MEETING_CONSENT_TEXT). */
   consentConfirmed: boolean;
 }
@@ -234,6 +252,11 @@ export async function startMeetingAction(
           .trim()
           .slice(0, MAX_MEETING_TITLE),
         segments: [],
+        // Saknas fältet (migration 1700000226 ej körd) släpper PB det tyst —
+        // deltagarna följer ändå med klienten till granskningen.
+        participants: normalizeMeetingParticipants(input.participants).map((n) =>
+          sanitizePersonnummer(n)
+        ),
         consent_confirmed_at: nowIso,
         started_at: nowIso
       })
@@ -376,15 +399,22 @@ export async function generateMeetingProtocolAction(
  * granskningsvyn där coachen redigerar och ev. döper talarna själv.
  */
 export async function structureMeetingTranscriptAction(
-  meetingId: string
+  meetingId: string,
+  options: { participants?: string[] } = {}
 ): Promise<{ error?: string; transcript?: string }> {
   try {
     const user = await requireStaff();
     const pb = await getServerPb();
     const row = await loadOwnedMeeting(pb, meetingId, user);
     if (!row) return { error: 'Mötet hittades inte.' };
-    const transcript = assembleMeetingTranscript(row.segments);
-    const res = await structureMeetingTranscript(pb, user, transcript);
+    const transcript = assembleMeetingTranscript(row.segments, { timestamps: true });
+    // Namnen används bara om det TYDLIGT framgår av samtalet vem som talar
+    // (tilltal, presentation) — modellen gissar aldrig, och ingen röstanalys
+    // görs (§ 34.4). De följer bara med till den isolerade turindelningen.
+    const participants = normalizeMeetingParticipants(
+      options.participants ?? row.participants
+    ).map((n) => sanitizePersonnummer(n));
+    const res = await structureMeetingTranscript(pb, user, transcript, { participants });
     if (!res.ok) return { error: res.error };
     return { transcript: res.text };
   } catch (err) {
@@ -403,6 +433,8 @@ export interface SaveMeetingInput {
   protocolText: string;
   /** Ev. redigerat transkript (default: det sammansatta ur segmenten). */
   transcriptText?: string;
+  /** Deltagarna (namn) — sparas med mötet i Mina möten, inte på bolagskortet. */
+  participants?: string[];
 }
 
 /**
@@ -423,6 +455,10 @@ export interface SaveMeetingResult {
   filename?: string;
   /** Läsbar etikett för vem/vad mötet gällde. */
   subject?: string;
+  /** Mötet i Mina möten (saknas när arkiveringen inte kunde göras). */
+  meetingId?: string;
+  /** Icke-blockerande varning (t.ex. schemadrift). */
+  warning?: string;
 }
 
 /**
@@ -443,6 +479,9 @@ export async function saveMeetingToStartupAction(
     const pb = await getServerPb();
     const row = await loadOwnedMeeting(pb, meetingId, user);
     if (!row) return { error: 'Mötet hittades inte.' };
+    // Ett sparat möte ligger kvar i Mina möten — ett andra sparande skulle
+    // skapa en dubblett av anteckningen/filen.
+    if (row.status === 'saved') return { error: 'Mötet är redan sparat — se Mina möten.' };
 
     const kind = normalizeMeetingKind(row.kind);
     const counterpart = normalizeMeetingCounterpart(row.counterpart);
@@ -450,9 +489,17 @@ export async function saveMeetingToStartupAction(
     const protocol = sanitizePersonnummer(String(input.protocolText || '').trim());
     const transcript = input.includeTranscript
       ? sanitizePersonnummer(
-          String(input.transcriptText ?? '').trim() || assembleMeetingTranscript(row.segments)
+          String(input.transcriptText ?? '').trim() ||
+            assembleMeetingTranscript(row.segments, { timestamps: true })
         )
       : '';
+    const participants = normalizeMeetingParticipants(
+      input.participants ?? row.participants
+    ).map((n) => sanitizePersonnummer(n));
+    const durationSeconds =
+      meetingSegmentsDuration(row.segments) ??
+      meetingWallDuration(row.started_at, row.ended_at || new Date().toISOString());
+    const durationLabel = formatMeetingDuration(durationSeconds);
     if (!protocol && !transcript) {
       return { error: 'Det finns inget protokoll eller transkript att spara.' };
     }
@@ -466,7 +513,9 @@ export async function saveMeetingToStartupAction(
       const subject = meetingSubjectLabel({ kind, counterpart });
       const md: string[] = [];
       md.push(`# Mötesanteckning — ${subject}${title ? ` — ${title}` : ''}`);
-      md.push(`${MEETING_KIND_LABELS[kind]} · ${dateLabel}`);
+      md.push([MEETING_KIND_LABELS[kind], dateLabel, durationLabel].filter(Boolean).join(' · '));
+      // Filen är coachens egen (ägaren-bara) — deltagarna får stå här.
+      if (participants.length > 0) md.push(`Deltagare: ${participants.join(', ')}`);
       if (protocol) md.push(protocol);
       if (transcript) md.push(`## Transkript (AI-transkriberat, Voxtral)\n\n${transcript}`);
       md.push('_Genererat med stöd av AI (Voxtral/Mistral, EU) – verifierat av coach före sparande._');
@@ -513,13 +562,24 @@ export async function saveMeetingToStartupAction(
         /* fail-soft */
       }
 
-      await meetingWriteWithFallback(pb, (client) =>
-        client.collection(COLLECTION).delete(row.id)
-      ).catch(() => undefined);
+      const archived = await archiveSavedMeeting(pb, row.id, {
+        summary: protocol,
+        participants,
+        durationSeconds,
+        savedFile: file.id
+      });
 
       revalidatePath('/filer');
       revalidatePath('/chatt');
-      return { kind, fileId: file.id, filename, subject };
+      revalidatePath('/mina-moten');
+      return {
+        kind,
+        fileId: file.id,
+        filename,
+        subject,
+        meetingId: archived.ok ? row.id : undefined,
+        warning: archived.warning
+      };
     }
 
     // ── Bolagsmöte: anteckning på bolagskortet ───────────────────────────
@@ -528,20 +588,27 @@ export async function saveMeetingToStartupAction(
     const name = await startupName(pb, user.tenant, startupId);
     if (!name) return { error: 'Bolaget hittades inte i din organisation.' };
 
-    const parts: string[] = [];
-    parts.push(`Mötesanteckning${title ? ` — ${title}` : ''} (${dateLabel})`);
-    if (protocol) parts.push(protocol);
-    if (transcript) parts.push(`Transkript (AI-transkriberat, Voxtral):\n\n${transcript}`);
-    parts.push('Genererat med stöd av AI (Voxtral/Mistral, EU) – verifierat av coach före sparande.');
-    const body = parts.join('\n\n').slice(0, MAX_MEETING_NOTE_CHARS);
+    // Protokollet i texten, transkriptet i ett eget fält (§ 34.6) så
+    // bolagskortet kan fälla ihop det och så det aldrig hamnar i den kurerade
+    // AI-kontexten (som bara läser `body`). Deltagarnas namn skrivs INTE i
+    // texten — den når AI-kontexten; namnen finns bara i transkriptets
+    // talaretiketter och i Mina möten.
+    const disclaimer =
+      'Genererat med stöd av AI (Voxtral/Mistral, EU) – verifierat av coach före sparande.';
+    const header =
+      `Mötesanteckning${title ? ` — ${title}` : ''} (${dateLabel}` +
+      `${durationLabel ? `, ${durationLabel}` : ''})`;
+    const body = [header, protocol, disclaimer].filter(Boolean).join('\n\n').slice(0, MAX_MEETING_NOTE_CHARS);
+    const transcriptField = transcript.slice(0, MAX_MEETING_NOTE_CHARS);
 
-    let note: { id: string };
+    let note: { id: string; transcript?: unknown };
     try {
       note = await writeWithFallback(pb, (client) =>
-        client.collection('notes').create<{ id: string }>({
+        client.collection('notes').create<{ id: string; transcript?: unknown }>({
           startup: startupId,
           author: user.id,
           body,
+          transcript: transcriptField,
           confidential: Boolean(input.confidential)
         })
       );
@@ -549,6 +616,30 @@ export async function saveMeetingToStartupAction(
       return {
         error: err instanceof Error ? err.message : 'Kunde inte spara anteckningen.'
       };
+    }
+
+    // Schemadrift (§ 24.4): utan `notes.transcript` släpper PB fältet tyst —
+    // baka då in transkriptet i texten som förut så att inget går förlorat.
+    let warning: string | undefined;
+    if (transcriptField && typeof note.transcript !== 'string') {
+      const legacyBody = [
+        header,
+        protocol,
+        `${MEETING_NOTE_TRANSCRIPT_HEADING}\n\n${transcriptField}`,
+        disclaimer
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+        .slice(0, MAX_MEETING_NOTE_CHARS);
+      try {
+        await writeWithFallback(pb, (client) =>
+          client.collection('notes').update(note.id, { body: legacyBody })
+        );
+      } catch {
+        /* protokollet är sparat; transkriptet kunde inte läggas till */
+      }
+      warning =
+        'Transkriptet sparades i anteckningens text (fältet för hopfällt transkript saknas — kör migration 1700000226).';
     }
 
     // Feed-rad (PII-fri: bolagsnamn + typ — aldrig protokolltext). Fail-soft:
@@ -569,17 +660,100 @@ export async function saveMeetingToStartupAction(
       /* fail-soft */
     }
 
-    // Purge: anteckningen är arkivet — råtranskriptet raderas (GDPR § 5).
-    await meetingWriteWithFallback(pb, (client) =>
-      client.collection(COLLECTION).delete(row.id)
-    ).catch(() => undefined);
+    // Råtranskriptet töms (GDPR § 5 — anteckningen är arkivet); raden blir
+    // kortet i Mina möten.
+    const archived = await archiveSavedMeeting(pb, row.id, {
+      summary: protocol,
+      participants,
+      durationSeconds,
+      savedNote: note.id,
+      startupId
+    });
 
     revalidatePath(`/startups/${startupId}`);
     revalidatePath('/aktivitet');
     revalidatePath('/chatt');
-    return { kind, noteId: note.id, startupId, startupName: name, subject: name };
+    revalidatePath('/mina-moten');
+    return {
+      kind,
+      noteId: note.id,
+      startupId,
+      startupName: name,
+      subject: name,
+      meetingId: archived.ok ? row.id : undefined,
+      warning: [warning, archived.warning].filter(Boolean).join(' ') || undefined
+    };
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Kunde inte spara mötet.' };
+  }
+}
+
+/**
+ * Gör den sparade mötesraden till ett kort i Mina möten (§ 34.6): status
+ * `saved`, protokollet som sammanfattning, länken till anteckningen/filen —
+ * och TÖMMER råtranskriptet (det finns i anteckningen/filen, GDPR § 5).
+ * Saknas arkivfälten (migration 1700000226 ej körd) raderas raden som förut,
+ * så inget råtranskript blir liggande.
+ */
+async function archiveSavedMeeting(
+  pb: PocketBase,
+  meetingId: string,
+  input: {
+    summary: string;
+    participants: string[];
+    durationSeconds: number | null;
+    savedNote?: string;
+    savedFile?: string;
+    startupId?: string;
+  }
+): Promise<{ ok: boolean; warning?: string }> {
+  const nowIso = new Date().toISOString();
+  try {
+    const updated = await meetingWriteWithFallback(pb, (client) =>
+      client.collection(COLLECTION).update<{ saved_at?: string }>(meetingId, {
+        status: 'saved',
+        segments: [],
+        summary: input.summary.slice(0, 20000),
+        participants: input.participants,
+        duration_seconds: input.durationSeconds ?? null,
+        saved_at: nowIso,
+        saved_note: input.savedNote ?? null,
+        saved_file: input.savedFile ?? null,
+        ...(input.startupId ? { startup: input.startupId } : {}),
+        ended_at: nowIso
+      })
+    );
+    if (updated.saved_at) return { ok: true };
+  } catch {
+    /* faller igenom till radering nedan */
+  }
+  await meetingWriteWithFallback(pb, (client) =>
+    client.collection(COLLECTION).delete(meetingId)
+  ).catch(() => undefined);
+  return {
+    ok: false,
+    warning: 'Mötet kunde inte läggas i Mina möten (kör migration 1700000226) — protokollet är sparat.'
+  };
+}
+
+/**
+ * Tar bort ett sparat möte ur Mina möten. Bara kortet raderas — anteckningen
+ * på bolagskortet och filen i Filer finns kvar (de tas bort där).
+ */
+export async function deleteSavedMeetingAction(meetingId: string): Promise<{ error?: string }> {
+  try {
+    const user = await requireStaff();
+    const pb = await getServerPb();
+    const row = await loadOwnedMeeting(pb, meetingId, user);
+    if (!row) return {};
+    if (row.status !== 'saved') {
+      return { error: 'Bara sparade möten kan tas bort här — granska eller kasta mötet i chatten.' };
+    }
+    await meetingWriteWithFallback(pb, (client) => client.collection(COLLECTION).delete(row.id));
+    revalidatePath('/mina-moten');
+    return {};
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Kunde inte ta bort mötet.' };
   }
 }
 
