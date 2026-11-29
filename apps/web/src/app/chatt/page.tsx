@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getServerPb, requireUser } from '@/lib/auth.server';
-import { hasRole } from '@/lib/rbac';
+import { canRunTool, hasRole } from '@/lib/rbac';
 import {
   type DashboardAgent,
   type DashboardConnector,
@@ -12,13 +12,16 @@ import { PageShell } from '@/components/PageShell';
 import { getBuiltin } from '@/lib/ai/builtins';
 import { listActiveConnectors } from '@/lib/ai/connectors';
 import { loadPersonalActivityFeed } from '@/lib/feed/activity-feed';
-import { swedishGreeting } from '@platform/shared';
+import { parseChatDeepLink, swedishGreeting } from '@platform/shared';
 
 interface ToolRow {
   id: string;
   name: string;
   category: string;
   description?: string;
+  active?: boolean;
+  roles_allowed?: string[];
+  requires_startup?: boolean;
 }
 
 interface RunRow {
@@ -34,8 +37,15 @@ interface PinnedConnectorRow {
   label?: string;
 }
 
-export default async function ChattPage() {
+export default async function ChattPage({
+  searchParams
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await requireUser();
+  // Länk från t.ex. Kommunikationsportalen (§ 62): `?agent=<id>&q=<fråga>`
+  // väljer agenten och fyller rutan — frågan skickas aldrig automatiskt.
+  const deepLink = parseChatDeepLink(await searchParams);
 
   const isStaff = hasRole(user.roles, ['admin', 'incubator_lead', 'coach', 'mentor']);
   if (!isStaff && hasRole(user.roles, ['startup_member'])) {
@@ -105,17 +115,39 @@ export default async function ChattPage() {
   const runCount = new Map<string, number>();
   for (const r of runs) runCount.set(r.tool, (runCount.get(r.tool) || 0) + 1);
 
+  const toAgent = (t: ToolRow): DashboardAgent => ({
+    id: t.id,
+    name: t.name,
+    description: t.description,
+    category: t.category,
+    runs: runCount.get(t.id) || 0
+  });
+  const isChatAgent = (t: ToolRow) => t.category === 'ai_per_startup' || t.category === 'ai_system_wide';
   const agents: DashboardAgent[] = tools
-    .filter((t) => t.category === 'ai_per_startup' || t.category === 'ai_system_wide')
-    .map((t) => ({
-      id: t.id,
-      name: t.name,
-      description: t.description,
-      category: t.category,
-      runs: runCount.get(t.id) || 0
-    }))
+    .filter(isChatAgent)
+    .map(toAgent)
     .sort((a, b) => (b.runs || 0) - (a.runs || 0))
     .slice(0, 9);
+
+  // Den länkade agenten måste finnas i tenanten (listan är tenant-filtrerad
+  // och RLS-läst), vara en chattagent och få köras av användaren (§ 9.5).
+  // Annars öppnas chatten utan agent — aldrig ett fel.
+  let initialAgentId: string | null = null;
+  if (deepLink.agentId) {
+    const linked = tools.find((t) => t.id === deepLink.agentId);
+    if (
+      linked &&
+      isChatAgent(linked) &&
+      canRunTool(user.roles, {
+        active: linked.active !== false,
+        roles_allowed: (linked.roles_allowed || []) as never,
+        requires_startup: Boolean(linked.requires_startup)
+      })
+    ) {
+      initialAgentId = linked.id;
+      if (!agents.some((a) => a.id === linked.id)) agents.unshift(toAgent(linked));
+    }
+  }
 
   const firstName = user.name.split(' ')[0] || user.email;
   // Hälsningen följer svensk tid (Europe/Stockholm), inte serverns UTC-klocka.
@@ -132,6 +164,8 @@ export default async function ChattPage() {
         activities={activities}
         userRoles={user.roles}
         initialThreads={initialThreads}
+        initialAgentId={initialAgentId}
+        initialPrompt={deepLink.prompt}
       />
     </PageShell>
   );

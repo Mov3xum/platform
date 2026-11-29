@@ -1,0 +1,277 @@
+// Kommunikationsportalen (CLAUDE.md § 62) — REN modul utan IO, delad av
+// portalens sida (förvalidering i webbläsaren), upload-routen och server-
+// actions (säkerhetsgränsen).
+//
+// Portalen samlar allt personalen behöver för att kommunicera i Movexums
+// profil: varumärkesmaterial, mallar som öppnar chatten med rätt agent och
+// kanaler.
+// Materialet (manualer, presskit, Office-mallar, signaturer) laddas upp som
+// rader i `comm_resources`; agenterna är vanliga `tools`-rader (§ 9.11).
+
+// ─── Roller ─────────────────────────────────────────────────────────────────
+
+/** Läser portalen (samma krets som modulens rolesAllowed). */
+export const COMM_READ_ROLES = ['admin', 'incubator_lead', 'coach', 'mentor', 'observer'] as const;
+/** Lägger till, ändrar och tar bort material. Speglar update/delete-regeln i migration 1700000226. */
+export const COMM_MANAGE_ROLES = ['admin', 'incubator_lead', 'coach'] as const;
+/** Installerar portalens AI-agenter (samma krets som skapar agenter i Verktygslådan, § 9.11). */
+export const COMM_AGENT_ADMIN_ROLES = ['admin', 'incubator_lead'] as const;
+
+// ─── Material i portalen ────────────────────────────────────────────────────
+
+/** Sektioner i portalen. MÅSTE spegla select-värdena i migration 1700000226. */
+export const COMM_RESOURCE_SECTIONS = ['varumarke', 'mallar', 'kanaler', 'riktlinjer'] as const;
+export type CommResourceSection = (typeof COMM_RESOURCE_SECTIONS)[number];
+
+export const COMM_RESOURCE_SECTION_META: Record<CommResourceSection, { label: string; description: string }> = {
+  varumarke: {
+    label: 'Varumärke & grafisk profil',
+    description: 'Så ser Movexum ut i alla kanaler: logotyper, färger, typsnitt och bildspråk.'
+  },
+  mallar: {
+    label: 'Mallar',
+    description: 'Färdiga mallar och AI-agenter som skapar material i Movexums profil.'
+  },
+  kanaler: {
+    label: 'Kanaler',
+    description: 'Var vi kommunicerar och hur — nyhetsbrev, anslagstavla, event och sociala medier.'
+  },
+  riktlinjer: {
+    label: 'Riktlinjer & tonalitet',
+    description: 'Hur vi skriver: tonalitetsguide, ordlista och exempeltexter.'
+  }
+};
+
+/** Märkning av materialet: får det användas utåt, eller bara internt? */
+export const COMM_RESOURCE_BADGES = ['extern', 'intern'] as const;
+export type CommResourceBadge = (typeof COMM_RESOURCE_BADGES)[number];
+
+export const COMM_RESOURCE_BADGE_LABEL: Record<CommResourceBadge, string> = {
+  extern: 'Extern',
+  intern: 'Intern'
+};
+
+export const COMM_RESOURCE_TITLE_MAX = 120;
+export const COMM_RESOURCE_DESCRIPTION_MAX = 400;
+export const COMM_RESOURCE_URL_MAX = 500;
+
+/** Filtaket per material. MÅSTE spegla maxSize i migration 1700000226. */
+export const COMM_RESOURCE_MAX_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Tillåtna filtyper. MÅSTE spegla mimeTypes i migration 1700000226.
+ * Filerna serveras ALLTID som nedladdning (Content-Disposition: attachment)
+ * via den tenant-scopade proxyn — en SVG körs därför aldrig på appens origin.
+ */
+export const COMM_RESOURCE_MIMES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.presentationml.template',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/svg+xml',
+  'application/postscript',
+  'application/zip',
+  'text/plain',
+  'text/markdown'
+] as const;
+export type CommResourceMime = (typeof COMM_RESOURCE_MIMES)[number];
+
+const EXT_TO_MIME: Record<string, CommResourceMime> = {
+  pdf: 'application/pdf',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  eps: 'application/postscript',
+  ai: 'application/postscript',
+  zip: 'application/zip',
+  txt: 'text/plain',
+  md: 'text/markdown'
+};
+
+/** Kort etikett för filtypen (visas på kortet). */
+export function commResourceKindLabel(mime: string | undefined, filename?: string): string {
+  const ext = (filename || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '';
+  if (ext) return ext.toUpperCase();
+  const hit = Object.entries(EXT_TO_MIME).find(([, m]) => m === mime);
+  return hit ? hit[0].toUpperCase() : 'FIL';
+}
+
+/** Mime ur webbläsarens typ, med filändelsen som reserv (Windows rapporterar ofta ingen typ). */
+export function resolveCommResourceMime(type: string, name?: string): CommResourceMime | null {
+  const t = (type || '').toLowerCase().split(';')[0].trim();
+  const ext = (name || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '';
+  // Ändelsen vinner för de format webbläsare ofta märker fel (zip, eps, md, potx/dotx).
+  if (ext && EXT_TO_MIME[ext] && (t === '' || t === 'application/octet-stream' || !(COMM_RESOURCE_MIMES as readonly string[]).includes(t))) {
+    return EXT_TO_MIME[ext];
+  }
+  if ((COMM_RESOURCE_MIMES as readonly string[]).includes(t)) return t as CommResourceMime;
+  if (t === 'application/x-zip-compressed') return 'application/zip';
+  return null;
+}
+
+export type CommResourceFileValidation = { ok: true; mime: CommResourceMime } | { ok: false; error: string };
+
+export function validateCommResourceFile(file: { type: string; size: number; name?: string }): CommResourceFileValidation {
+  const mime = resolveCommResourceMime(file.type, file.name);
+  if (!mime) {
+    return {
+      ok: false,
+      error: 'Filtypen stöds inte. Välj PDF, PowerPoint, Word, Excel, bild (PNG/JPG/WEBP/SVG), EPS, ZIP eller text.'
+    };
+  }
+  if (!Number.isFinite(file.size) || file.size <= 0) return { ok: false, error: 'Filen verkar vara tom.' };
+  if (file.size > COMM_RESOURCE_MAX_BYTES) {
+    return { ok: false, error: `Filen är för stor (max ${Math.round(COMM_RESOURCE_MAX_BYTES / (1024 * 1024))} MB).` };
+  }
+  return { ok: true, mime };
+}
+
+/**
+ * Normaliserar en länk till ett material: intern sökväg (`/…`, aldrig `//…`)
+ * eller https utan inloggningsuppgifter. Allt annat (http, javascript:,
+ * data:, mailto:) ⇒ null.
+ */
+export function normalizeCommResourceLink(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s || s.length > COMM_RESOURCE_URL_MAX) return null;
+  if (/[\s\u0000-\u001f\\]/.test(s)) return null;
+  if (s.startsWith('/')) return s.startsWith('//') ? null : s;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  if (url.username || url.password) return null;
+  if (!url.hostname.includes('.')) return null;
+  return url.toString();
+}
+
+function cleanLine(raw: unknown, max: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+export interface CommResourceInput {
+  title?: unknown;
+  description?: unknown;
+  section?: unknown;
+  badge?: unknown;
+  link_url?: unknown;
+  sort_order?: unknown;
+}
+
+export interface CleanCommResource {
+  title: string;
+  description: string;
+  section: CommResourceSection;
+  badge: CommResourceBadge | '';
+  link_url: string;
+  sort_order: number;
+}
+
+export type CommResourceValidation = { ok: true; value: CleanCommResource } | { ok: false; error: string };
+
+/**
+ * Validerar metadata för ett material. Länken är frivillig här — anroparen
+ * kräver länk ELLER fil (en fil laddas upp i samma steg via routen).
+ */
+export function validateCommResourceInput(input: CommResourceInput): CommResourceValidation {
+  const title = cleanLine(input.title, COMM_RESOURCE_TITLE_MAX);
+  if (!title) return { ok: false, error: 'Ange en rubrik.' };
+  const section = typeof input.section === 'string' ? input.section : '';
+  if (!(COMM_RESOURCE_SECTIONS as readonly string[]).includes(section)) {
+    return { ok: false, error: 'Välj en sektion.' };
+  }
+  const badgeRaw = typeof input.badge === 'string' ? input.badge : '';
+  const badge = (COMM_RESOURCE_BADGES as readonly string[]).includes(badgeRaw) ? (badgeRaw as CommResourceBadge) : '';
+  const linkRaw = typeof input.link_url === 'string' ? input.link_url.trim() : '';
+  const link = linkRaw ? normalizeCommResourceLink(linkRaw) : '';
+  if (linkRaw && !link) {
+    return { ok: false, error: 'Länken måste vara en https-adress eller en sökväg i plattformen (börjar med /).' };
+  }
+  const sortRaw = Number(input.sort_order);
+  const sort_order = Number.isFinite(sortRaw) ? Math.max(0, Math.min(9999, Math.round(sortRaw))) : 100;
+  return {
+    ok: true,
+    value: {
+      title,
+      description: cleanLine(input.description, COMM_RESOURCE_DESCRIPTION_MAX),
+      section: section as CommResourceSection,
+      badge,
+      link_url: link || '',
+      sort_order
+    }
+  };
+}
+
+export interface SortableCommResource {
+  sort_order?: number;
+  title?: string;
+}
+
+/** Sorterar materialet: sort_order, sedan rubrik (svensk ordning). */
+export function sortCommResources<T extends SortableCommResource>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const sa = Number.isFinite(a.sort_order) ? (a.sort_order as number) : 100;
+    const sb = Number.isFinite(b.sort_order) ? (b.sort_order as number) : 100;
+    if (sa !== sb) return sa - sb;
+    return (a.title || '').localeCompare(b.title || '', 'sv');
+  });
+}
+
+// ─── Länk till chatten med rätt agent ───────────────────────────────────────
+
+/** Taket på en förifylld fråga i chattlänken. */
+export const CHAT_PREFILL_MAX = 1500;
+
+const RECORD_ID_RE = /^[a-z0-9]{15}$/;
+
+/** Är värdet ett PocketBase-id (15 tecken a–z/0–9)? */
+export function isRecordId(value: unknown): value is string {
+  return typeof value === 'string' && RECORD_ID_RE.test(value);
+}
+
+/**
+ * Bygger länken som öppnar chatten med en agent förvald och (valfritt) en
+ * fråga förifylld i rutan. Frågan SKICKAS aldrig automatiskt — användaren
+ * läser, justerar och skickar själv (människa-i-loopen).
+ */
+export function chatAgentHref(agentId: string, prompt?: string): string {
+  const params = new URLSearchParams();
+  if (isRecordId(agentId)) params.set('agent', agentId);
+  // Ledande blanksteg bort, avslutande behålls ("Skriv ett brev till ") så
+  // att användaren kan skriva vidare direkt.
+  const q = (prompt || '').replace(/^\s+/, '').slice(0, CHAT_PREFILL_MAX);
+  if (q.trim()) params.set('q', q);
+  const qs = params.toString();
+  return qs ? `/chatt?${qs}` : '/chatt';
+}
+
+/** Tolkar chattlänkens parametrar (sidan är gränsen — allt annat släpps). */
+export function parseChatDeepLink(params: { agent?: unknown; q?: unknown }): { agentId: string | null; prompt: string } {
+  const agent = Array.isArray(params.agent) ? params.agent[0] : params.agent;
+  const q = Array.isArray(params.q) ? params.q[0] : params.q;
+  return {
+    agentId: isRecordId(agent) ? agent : null,
+    prompt:
+      typeof q === 'string' && q.trim()
+        ? q.replace(/\u0000/g, '').replace(/^\s+/, '').slice(0, CHAT_PREFILL_MAX)
+        : ''
+  };
+}

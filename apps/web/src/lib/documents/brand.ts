@@ -105,6 +105,31 @@ export function pngDataUri(buf: Buffer): string {
 // EU AI Act art. 50 / CLAUDE.md § 9.7 — transparensmärkning i varje dokument.
 export const AI_DISCLAIMER = 'Genererat av AI – verifiera innan delning';
 
+/** Avsändare i brevhuvudet när brevet inte anger någon (§ 62). */
+export const LETTER_DEFAULT_SENDER = ['Movexum'];
+
+/** Dagens datum som i ett brev: "29 november 2026" (svensk tid, § 38). */
+export function letterDate(now: Date = new Date()): string {
+  return now.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' });
+}
+
+/**
+ * Accentfärg som syns på MÖRK yta: mörkblå/djupblå accent blir Movexum blå,
+ * lila blir ljuslila, grön blir ljusgrön (dark mode-mappningen i § 3.2).
+ */
+export function accentOnDark(accent?: DocumentAccent): string {
+  switch (accent) {
+    case 'purple':
+      return movexumPalette.ljuslila;
+    case 'green':
+      return movexumPalette.ljusgron;
+    case 'teal':
+    case 'blue':
+    default:
+      return movexumPalette.bla;
+  }
+}
+
 /** "#002c40" → "002C40" (pptxgenjs/docx vill ha hex utan #). */
 export function hex(c: string): string {
   return c.replace(/^#/, '').toUpperCase();

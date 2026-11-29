@@ -19,6 +19,7 @@ import {
 } from 'docx';
 import type {
   DocumentSpec,
+  LetterSpec,
   SectionSpec,
   TableSpec,
   KpiSpec,
@@ -37,7 +38,9 @@ import {
   calloutTheme,
   trendColor,
   tint,
-  type AccentTheme
+  type AccentTheme,
+  LETTER_DEFAULT_SENDER,
+  letterDate
 } from './brand';
 import { TRANSPARENT_PNG } from './assets';
 import { chartToSvg } from './chart';
@@ -250,7 +253,112 @@ function buildSection(s: SectionSpec, accent: AccentTheme): Array<Paragraph | Ta
   return out;
 }
 
+function buildFooter(): Footer {
+  return new Footer({
+    children: [
+      new Paragraph({
+        border: { top: { style: BorderStyle.SINGLE, size: 4, color: BORDER, space: 6 } },
+        tabStops: [{ type: TabStopType.RIGHT, position: 9026 }],
+        children: [
+          new TextRun({ text: generatedFooter(), font: FONT_BODY, size: 14, color: MUTED }),
+          new TextRun({ text: '\t', font: FONT_BODY }),
+          new TextRun({ text: 'Sida ', font: FONT_BODY, size: 14, color: MUTED }),
+          new TextRun({ children: [PageNumber.CURRENT], font: FONT_BODY, size: 14, color: MUTED }),
+          new TextRun({ text: ' / ', font: FONT_BODY, size: 14, color: MUTED }),
+          new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FONT_BODY, size: 14, color: MUTED })
+        ]
+      })
+    ]
+  });
+}
+
+function docStyles() {
+  return {
+    default: { document: { run: { font: FONT_BODY, size: 21, color: INK } } },
+    paragraphStyles: [
+      { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 32, bold: true, color: PRIMARY }, paragraph: { spacing: { before: 320, after: 120 } } },
+      { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 25, bold: true, color: PRIMARY }, paragraph: { spacing: { before: 260, after: 100 } } },
+      { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 21, bold: true, color: INK_SOFT }, paragraph: { spacing: { before: 200, after: 80 } } }
+    ]
+  };
+}
+
+const plain = (text: string, opts: { bold?: boolean; color?: string; size?: number; font?: string } = {}) =>
+  new TextRun({ text, font: opts.font ?? FONT_BODY, bold: opts.bold, color: opts.color ?? INK, size: opts.size ?? 21 });
+
+/**
+ * Brevmallen (§ 62): brevhuvud (wordmark + avsändare | ort/datum +
+ * referens), mottagare, ämnesrad (= title), hälsning, brödtext ur sections,
+ * avslutning och signatur. Inget omslag.
+ */
+async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec): Promise<Buffer> {
+  const accent = accentTheme(spec.accent);
+  const sender = letter.sender && letter.sender.length ? letter.sender : LETTER_DEFAULT_SENDER;
+  const dateLine = [letter.place, letter.date || letterDate()].filter(Boolean).join(' ');
+
+  const cell = (children: Paragraph[]) =>
+    new TableCell({
+      width: { size: 50, type: WidthType.PERCENTAGE },
+      borders: { top: NONE, bottom: NONE, left: NONE, right: NONE },
+      verticalAlign: VerticalAlign.TOP,
+      children
+    });
+
+  const left: Paragraph[] = [
+    new Paragraph({ children: [new TextRun({ text: WORDMARK, font: FONT_HEADING, bold: true, size: 40, color: hex(accent.base) })] }),
+    ...sender.map((l) => new Paragraph({ spacing: { after: 0 }, children: [plain(l, { color: MUTED, size: 17 })] }))
+  ];
+  const right: Paragraph[] = [
+    new Paragraph({ alignment: AlignmentType.RIGHT, children: [plain(dateLine, { color: INK_SOFT, size: 19 })] }),
+    ...(letter.reference
+      ? [new Paragraph({ alignment: AlignmentType.RIGHT, children: [plain(`Vår referens: ${letter.reference}`, { color: MUTED, size: 17 })] })]
+      : [])
+  ];
+  const head = fullWidthTable([
+    new TableRow({ children: [cell(left), cell(right)] })
+  ]);
+
+  const body: Array<Paragraph | Table> = [
+    head,
+    new Paragraph({
+      spacing: { before: 120, after: 0 },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(accent.base), space: 4 } },
+      children: []
+    })
+  ];
+  const recipient = letter.recipient || [];
+  recipient.forEach((l, i) =>
+    body.push(new Paragraph({ spacing: { before: i === 0 ? 520 : 0, after: 0 }, children: [plain(l)] }))
+  );
+  body.push(
+    new Paragraph({
+      spacing: { before: recipient.length ? 520 : 400, after: 240 },
+      children: [new TextRun({ text: spec.title, font: FONT_HEADING, bold: true, size: 28, color: PRIMARY })]
+    })
+  );
+  if (letter.greeting) body.push(new Paragraph({ spacing: { after: 180 }, children: [plain(letter.greeting)] }));
+  for (const s of spec.sections || []) body.push(...buildSection(s, accent));
+  body.push(new Paragraph({ spacing: { before: 280, after: 0 }, children: [plain(letter.closing || 'Med vänliga hälsningar')] }));
+  const sig = letter.signature;
+  if (sig) {
+    body.push(new Paragraph({ spacing: { before: 520, after: 0 }, children: [new TextRun({ text: sig.name, font: FONT_HEADING, bold: true, size: 22, color: PRIMARY })] }));
+    for (const l of [sig.title, sig.organization, sig.email, sig.phone].filter(Boolean) as string[]) {
+      body.push(new Paragraph({ spacing: { after: 0 }, children: [plain(l, { color: INK_SOFT, size: 19 })] }));
+    }
+  }
+
+  const doc = new Document({
+    creator: spec.author || sig?.name || 'Movexum OS',
+    title: spec.title,
+    description: generatedFooter(),
+    styles: docStyles(),
+    sections: [{ properties: {}, footers: { default: buildFooter() }, children: body }]
+  });
+  return Packer.toBuffer(doc);
+}
+
 export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
+  if (spec.letter) return renderLetterDocx(spec, spec.letter);
   const accent = accentTheme(spec.accent);
   const accentHex = hex(accent.base);
 
@@ -266,7 +374,7 @@ export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
           children: [
             new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: WORDMARK, font: FONT_HEADING, bold: true, size: 40, color: 'FFFFFF' })] }),
             new Paragraph({ spacing: { before: 200, after: 100 }, children: [new TextRun({ text: spec.title, font: FONT_HEADING, bold: true, size: 56, color: 'FFFFFF' })] }),
-            ...(spec.subtitle ? [new Paragraph({ children: [new TextRun({ text: spec.subtitle, font: FONT_BODY, size: 26, color: hex(tint(accent.base, 0.85)) })] })] : [])
+            ...(spec.subtitle ? [new Paragraph({ children: [new TextRun({ text: spec.subtitle, font: FONT_BODY, size: 26, color: hex(tint(accent.base, 0.25)) })] })] : [])
           ]
         })
       ]
@@ -285,35 +393,13 @@ export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
   const body: Array<Paragraph | Table> = [];
   for (const s of spec.sections || []) body.push(...buildSection(s, accent));
 
-  const footer = new Footer({
-    children: [
-      new Paragraph({
-        border: { top: { style: BorderStyle.SINGLE, size: 4, color: BORDER, space: 6 } },
-        tabStops: [{ type: TabStopType.RIGHT, position: 9026 }],
-        children: [
-          new TextRun({ text: generatedFooter(), font: FONT_BODY, size: 14, color: MUTED }),
-          new TextRun({ text: '\t', font: FONT_BODY }),
-          new TextRun({ text: 'Sida ', font: FONT_BODY, size: 14, color: MUTED }),
-          new TextRun({ children: [PageNumber.CURRENT], font: FONT_BODY, size: 14, color: MUTED }),
-          new TextRun({ text: ' / ', font: FONT_BODY, size: 14, color: MUTED }),
-          new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FONT_BODY, size: 14, color: MUTED })
-        ]
-      })
-    ]
-  });
+  const footer = buildFooter();
 
   const doc = new Document({
     creator: spec.author || 'Movexum OS',
     title: spec.title,
     description: generatedFooter(),
-    styles: {
-      default: { document: { run: { font: FONT_BODY, size: 21, color: INK } } },
-      paragraphStyles: [
-        { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 32, bold: true, color: PRIMARY }, paragraph: { spacing: { before: 320, after: 120 } } },
-        { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 25, bold: true, color: PRIMARY }, paragraph: { spacing: { before: 260, after: 100 } } },
-        { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 21, bold: true, color: INK_SOFT }, paragraph: { spacing: { before: 200, after: 80 } } }
-      ]
-    },
+    styles: docStyles(),
     sections: [
       { properties: {}, children: cover },
       { properties: {}, footers: { default: footer }, children: body }

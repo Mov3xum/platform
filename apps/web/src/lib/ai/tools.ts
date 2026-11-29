@@ -2197,8 +2197,39 @@ export function buildChatTools(
               enum: ['blue', 'purple', 'teal', 'green'],
               description: 'Accenttema (signaturfärg). Default blue (Movexum mörkblå).'
             },
-            title: { type: 'string', description: 'Dokumentets titel (visas på försättssidan)' },
+            theme: {
+              type: 'string',
+              enum: ['light', 'dark'],
+              description: 'PowerPoint: ljus (default) eller mörk variant (mörkblå bakgrund — för scen/storskärm).'
+            },
+            title: { type: 'string', description: 'Dokumentets titel (visas på försättssidan; i ett brev = ämnesraden)' },
             subtitle: { type: 'string', description: 'Valfri undertitel' },
+            letter: {
+              type: 'object',
+              description:
+                'Word/PDF: rendera som brev i Movexums brevmall (inget omslag). Brödtexten läggs i `sections`. ' +
+                'Hitta aldrig på mottagare eller signatur — fråga användaren om de saknas.',
+              properties: {
+                recipient: { type: 'array', items: { type: 'string' }, description: 'Mottagarens rader (namn, organisation, adress).' },
+                sender: { type: 'array', items: { type: 'string' }, description: 'Avsändarrader i brevhuvudet. Default "Movexum".' },
+                place: { type: 'string', description: 'Ort, t.ex. "Gävle".' },
+                date: { type: 'string', description: 'Datum som text. Default dagens datum.' },
+                reference: { type: 'string', description: 'Vår referens / diarienummer.' },
+                greeting: { type: 'string', description: 'Inledande hälsning, t.ex. "Hej Anna,".' },
+                closing: { type: 'string', description: 'Avslutning. Default "Med vänliga hälsningar".' },
+                signature: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' },
+                    title: { type: 'string' },
+                    organization: { type: 'string' },
+                    email: { type: 'string' },
+                    phone: { type: 'string' }
+                  },
+                  required: ['name']
+                }
+              }
+            },
             slides: {
               type: 'array',
               description: 'PPTX: en post per slide.',
@@ -3990,6 +4021,9 @@ async function runGenerateDocument(
   if (tpl) {
     if (!args.accent) args.accent = tpl.accent;
     if (!args.kind) args.kind = tpl.kind;
+    if (tpl.theme && !args.theme) args.theme = tpl.theme;
+    // Brevmallen: brevlayout även om modellen glömt `letter`-objektet.
+    if (tpl.letter && !args.letter) args.letter = {};
   }
   const v = validateDocumentSpec(args);
   if (!v.ok) return { ok: false, error: v.error };

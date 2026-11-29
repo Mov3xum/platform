@@ -47,6 +47,10 @@ interface Props {
   /** Inloggad användares roller — hjälp-guiden är rollspecifik (§ 33.3). */
   userRoles: Role[];
   initialThreads: ThreadListResult;
+  /** Förvald agent från en länk (`/chatt?agent=<id>`, § 62). Validerad på servern. */
+  initialAgentId?: string | null;
+  /** Förifylld fråga från en länk (`?q=`). Skickas aldrig automatiskt. */
+  initialPrompt?: string;
 }
 
 type SubmitOpts = { includeWebContext: boolean; attachments: ChatAttachment[]; model?: string };
@@ -165,14 +169,36 @@ function toUiMessages(messages: ToolRunMessage[]): UiMessage[] {
     }));
 }
 
-export default function ChattWorkspace({ greeting, agents, connectors, activities, userRoles, initialThreads }: Props) {
+export default function ChattWorkspace({
+  greeting,
+  agents,
+  connectors,
+  activities,
+  userRoles,
+  initialThreads,
+  initialAgentId = null,
+  initialPrompt = ''
+}: Props) {
   const [threads, setThreads] = useState<ThreadListResult>(initialThreads);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   // Alla konversationers körtillstånd, nycklat på tråd-id (eller DRAFT_KEY).
   // `convsRef` är sanningen (synkron åtkomst i körnings-callbacks som löper
   // parallellt); state speglar den för rendering.
   const [convs, setConvs] = useState<Record<string, ConvState>>({});
-  const [activeAgent, setActiveAgent] = useState<DashboardAgent | null>(null);
+  const [activeAgent, setActiveAgent] = useState<DashboardAgent | null>(
+    () => (initialAgentId ? agents.find((a) => a.id === initialAgentId) || null : null)
+  );
+
+  // Länkens parametrar har gjort sitt (agent vald, rutan ifylld) — ta bort dem
+  // ur adressfältet så att en omladdning eller ett bokmärke inte fyller rutan igen.
+  useEffect(() => {
+    if (!initialAgentId && !initialPrompt) return;
+    try {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    } catch {
+      /* ignoreras — påverkar bara adressfältet */
+    }
+  }, [initialAgentId, initialPrompt]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [rightOpen, setRightOpen] = useState(true);
   // Valt modell-id ('' = Auto). Läses från localStorage EFTER mount så servern
@@ -807,6 +833,7 @@ export default function ChattWorkspace({ greeting, agents, connectors, activitie
           connectors={connectors}
           activities={activities}
           userRoles={userRoles}
+          initialInput={initialPrompt}
           messages={activeConv?.messages ?? []}
           isPending={streaming || starting}
           error={activeConv?.error ?? null}

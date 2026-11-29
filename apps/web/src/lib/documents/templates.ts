@@ -1,4 +1,4 @@
-import type { DocumentKind, DocumentAccent } from './types';
+import type { DocumentKind, DocumentAccent, DocumentTheme } from './types';
 
 // Mall-bibliotek för genererade dokument. Varje mall är en BLUEPRINT: den
 // beskriver hur ett professionellt dokument av en viss typ ska struktureras
@@ -20,6 +20,10 @@ export interface DocumentTemplate {
   kind: DocumentKind;
   /** Standard-accenttema. */
   accent: DocumentAccent;
+  /** pptx: ljus eller mörk variant (Kommunikationsportalen, § 62). */
+  theme?: DocumentTheme;
+  /** docx/pdf: rendera som brev (brevmallen, § 62). */
+  letter?: boolean;
   /** Steg-för-steg-struktur (sektioner/slides) som modellen ska följa. */
   outline: string[];
 }
@@ -151,6 +155,84 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
       'Sektion "Status": bullets.',
       'Sektion "Nästa steg": bullets.'
     ]
+  },
+  // ── Kommunikationsportalen (§ 62): generella mallar i Movexums profil ──
+  {
+    id: 'presentation_light',
+    label: 'Presentation (ljus)',
+    description: 'Generell presentation i Movexums profil på ljus bakgrund: omslag, agenda, budskap, fakta, avslut.',
+    kind: 'pptx',
+    accent: 'blue',
+    theme: 'light',
+    outline: [
+      'Slide "section" "Agenda" med 3–5 punkter i subheading.',
+      'En slide "content" per huvudbudskap: rubrik som ÄR budskapet (en mening), 3–5 korta bullets, ev. callout.',
+      'Slide "kpi" när det finns siffror att visa (max 4 KPI-kort, bara siffror ur underlaget).',
+      'Slide "chart" eller "table" när data visas — föredra diagram.',
+      'Slide "quote" om det finns ett citat från en kund/partner/bolag.',
+      'Avsluta med slide "content" "Nästa steg" eller "Kontakt" (bullets).'
+    ]
+  },
+  {
+    id: 'presentation_dark',
+    label: 'Presentation (mörk)',
+    description: 'Samma presentation på mörkblå bakgrund — för scen, event och storskärm.',
+    kind: 'pptx',
+    accent: 'blue',
+    theme: 'dark',
+    outline: [
+      'Slide "section" "Agenda" med 3–5 punkter i subheading.',
+      'En slide "content" per huvudbudskap: rubrik som ÄR budskapet (en mening), 3–5 korta bullets, ev. callout.',
+      'Slide "kpi" när det finns siffror att visa (max 4 KPI-kort, bara siffror ur underlaget).',
+      'Slide "chart" eller "table" när data visas — föredra diagram.',
+      'Slide "quote" om det finns ett citat.',
+      'Avsluta med slide "content" "Nästa steg" eller "Kontakt".'
+    ]
+  },
+  {
+    id: 'report',
+    label: 'Rapport',
+    description: 'Generell rapport i Movexums profil (PDF): sammanfattning, bakgrund, resultat, analys, slutsatser.',
+    kind: 'pdf',
+    accent: 'blue',
+    outline: [
+      'Sektion "Sammanfattning": callout (variant info) med rapportens viktigaste slutsats i 2–3 meningar + ev. 3–4 KPI-kort.',
+      'Sektion "Bakgrund och syfte": 1–2 paragrafer.',
+      'Sektion "Genomförande": paragraf + bullets.',
+      'Sektion "Resultat": diagram och/eller tabell + paragrafer som tolkar dem.',
+      'Sektion "Analys": paragrafer, ev. callout (variant accent) med insikt.',
+      'Sektion "Slutsatser och rekommendationer": numrerade bullets.',
+      'Sektion "Nästa steg": bullets med vem som gör vad.'
+    ]
+  },
+  {
+    id: 'letter',
+    label: 'Brev',
+    description: 'Brev i Movexums brevmall (Word): brevhuvud, mottagare, ort och datum, ämnesrad, brödtext, hälsning och signatur.',
+    kind: 'docx',
+    accent: 'blue',
+    letter: true,
+    outline: [
+      'Sätt `title` till brevets ämnesrad (kort, utan "Angående").',
+      'Fyll `letter`: recipient (adressrader), place + date, greeting ("Hej <förnamn>,"), closing ("Med vänliga hälsningar") och signature (namn, titel, organisation — fråga användaren om det saknas).',
+      'Brödtexten i `sections`: en sektion utan rubrik med 2–5 korta paragrafer. Rubriker bara om brevet är långt.',
+      'Inga KPI-kort eller diagram i brev.'
+    ]
+  },
+  {
+    id: 'program_onepager',
+    label: 'Onepager (projekt, program, event)',
+    description: 'En-sidare i Movexums profil för ett projekt, program eller event: vad, för vem, varför, hur, när, kontakt.',
+    kind: 'pdf',
+    accent: 'blue',
+    outline: [
+      'Sektion "I korthet": callout (variant info) med en mening om vad det är och för vem.',
+      'Sektion "Varför": 1 kort paragraf.',
+      'Sektion "Det här får du": 3–5 bullets.',
+      'Sektion "Upplägg och tider": tabell (t.ex. datum, moment, plats) eller bullets.',
+      'Sektion "Så kommer du med / Kontakt": bullets med anmälan, kontaktperson och länk.',
+      'Håll allt på EN sida: korta texter, max ett element per sektion utöver text.'
+    ]
   }
 ];
 
@@ -169,7 +251,7 @@ export function templateOutlineText(id: string): string {
   const t = getTemplate(id);
   if (!t) return '';
   return [
-    `Mall: ${t.label} (${t.id}), format ${t.kind}, accent ${t.accent}.`,
+    `Mall: ${t.label} (${t.id}), format ${t.kind}, accent ${t.accent}${t.theme ? `, tema ${t.theme}` : ''}${t.letter ? ', brevlayout' : ''}.`,
     'Följ denna struktur:',
     ...t.outline.map((o, i) => `${i + 1}. ${o}`)
   ].join('\n');
