@@ -13,9 +13,11 @@
  * en omstart av PB-tjänsten). Med PB_BUILD_REQUIRE=true är allt annat än
  * `current` ett fel (exit 1); annars en varning (exit 0).
  *
- * Skriver `repo_image=true|false` och `pb_version=<x.y.z>` till $GITHUB_OUTPUT
- * så workflowen kan hoppa över väntan på migrationsskapade kollektioner när PB
- * bevisat inte kör repots image (den väntan kan då aldrig lyckas).
+ * Skriver `repo_image=true|false`, `pb_version=<x.y.z>` och
+ * `pb_migrations=on|off|unknown` till $GITHUB_OUTPUT så workflowen kan hoppa
+ * över väntan på migrationsskapade kollektioner när PB inte kör repots
+ * migrationer (standard-imagen, eller repots image i hooks-läge) — den väntan
+ * kan då aldrig lyckas.
  *
  * Env: PB_URL, PB_SU_EMAIL, PB_SU_PASSWORD, PB_BUILD_EXPECTED (commit-sha),
  *      PB_BUILD_WAIT_MS (default 0), PB_BUILD_REQUIRE (default false).
@@ -122,6 +124,9 @@ async function main() {
   console.log(`PocketBase-version live: ${live || 'okänd'} · repots Dockerfile: ${wanted || 'okänd'}`);
   output('repo_image', repoImage ? 'true' : 'false');
   output('pb_version', live || '');
+  // Repots image utan fältet = före hooks-läget, då kördes migrationerna alltid.
+  const migrations = repoImage ? result.migrations || 'on' : 'unknown';
+  output('pb_migrations', migrations);
 
   if (!repoImage && live && wanted && compareVersions(live, wanted) > 0) {
     console.log(

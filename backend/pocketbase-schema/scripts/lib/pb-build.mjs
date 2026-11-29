@@ -13,7 +13,7 @@
 /**
  * @param {{ status: number, body?: unknown }} response svaret från /api/movexum/build
  * @param {string} [expected] commit-sha som deployen förväntar sig ('' = vilken som helst)
- * @returns {{ state: PbBuildState, build: string|null, pocketbase: string|null }}
+ * @returns {{ state: PbBuildState, build: string|null, pocketbase: string|null, migrations: 'on'|'off'|null }}
  */
 export function classifyPbBuild(response, expected = '') {
   const status = Number(response?.status || 0);
@@ -21,13 +21,16 @@ export function classifyPbBuild(response, expected = '') {
   const build = typeof body.build === 'string' && body.build.trim() ? body.build.trim() : null;
   const pocketbase =
     typeof body.pocketbase === 'string' && body.pocketbase.trim() ? body.pocketbase.trim() : null;
+  // Migrationsläget (docker-entrypoint.sh). Saknas fältet är det en image
+  // från före hooks-läget: den körde alltid migrationerna.
+  const migrations = body.migrations === 'on' || body.migrations === 'off' ? body.migrations : null;
 
-  if (status === 404) return { state: 'stock', build: null, pocketbase: null };
-  if (status !== 200 || body.image !== 'movexum') return { state: 'unreachable', build, pocketbase };
-  if (!build || build === 'local') return { state: 'unmarked', build, pocketbase };
+  if (status === 404) return { state: 'stock', build: null, pocketbase: null, migrations: null };
+  if (status !== 200 || body.image !== 'movexum') return { state: 'unreachable', build, pocketbase, migrations };
+  if (!build || build === 'local') return { state: 'unmarked', build, pocketbase, migrations };
   const want = String(expected || '').trim();
-  if (!want || sameCommit(build, want)) return { state: 'current', build, pocketbase };
-  return { state: 'older', build, pocketbase };
+  if (!want || sameCommit(build, want)) return { state: 'current', build, pocketbase, migrations };
+  return { state: 'older', build, pocketbase, migrations };
 }
 
 /** Två commit-referenser är samma om den kortare är prefix till den längre (minst 7 tecken). */
@@ -65,7 +68,7 @@ export function compareVersions(a, b) {
 export function describePbBuild(result, expected = '') {
   switch (result.state) {
     case 'current':
-      return `PocketBase kör repots image (commit ${short(result.build)}, PocketBase ${result.pocketbase || '?'}).`;
+      return `PocketBase kör repots image (commit ${short(result.build)}, PocketBase ${result.pocketbase || '?'}, ${migrationsLabel(result.migrations)}).`;
     case 'older':
       return `PocketBase kör repots image men en äldre commit (${short(result.build)}, väntade ${short(expected)}).`;
     case 'unmarked':
@@ -83,4 +86,11 @@ export function describePbBuild(result, expected = '') {
 function short(sha) {
   const s = String(sha || '');
   return s ? s.slice(0, 7) : '?';
+}
+
+/** Läsbar etikett för migrationsläget. */
+export function migrationsLabel(migrations) {
+  if (migrations === 'off') return 'migrationer av — bara hooks';
+  if (migrations === 'on') return 'migrationer på';
+  return 'migrationsläge okänt';
 }

@@ -213,8 +213,9 @@ jobs:
         run: node backend/pocketbase-schema/scripts/check-pb-build.mjs
 
       - name: Wait for migration-created PocketBase schema
-        # Väntan kan aldrig lyckas när PB bevisat inte kör repots image (§ 63).
-        if: steps.pb_image.outputs.repo_image != 'false'
+        # Väntan kan aldrig lyckas när PB inte kör repots migrationer (§ 63):
+        # standard-imagen, eller repots image i hooks-läge (migrationer av).
+        if: steps.pb_image.outputs.repo_image != 'false' && steps.pb_image.outputs.pb_migrations != 'off'
         env:
           PB_URL: ${{ steps.pb_ready.outputs.selected_url }}
           PB_SU_EMAIL: ${{ secrets.PB_SU_EMAIL_STAGING || secrets.PB_SU_EMAIL }}
