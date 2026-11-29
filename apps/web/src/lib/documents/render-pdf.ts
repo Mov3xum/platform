@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, StandardFonts, LineCapStyle, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import type { DocumentSpec, SectionSpec, TableSpec, ChartSpec, KpiSpec, CalloutSpec, QuoteSpec, LetterSpec } from './types';
 import {
@@ -7,16 +7,18 @@ import {
   generatedFooter,
   WORDMARK,
   accentTheme,
-  calloutTheme,
   trendColor,
   tint,
   roundedRectPath,
-  CHART_COLORS,
   type AccentTheme,
   LETTER_DEFAULT_SENDER,
-  letterDate
+  letterDate,
+  LOGO_RATIO,
+  AI_DISCLAIMER
 } from './brand';
-import { loadPdfFonts } from './assets';
+import { loadPdfFonts, loadLogoPng } from './assets';
+import { splitKpiValue, formatChartValue } from './deck-layout';
+import { seriesColors, shareRows, chartDecimals } from './chart-design';
 
 // PDF-renderare (pdf-lib, ren JS — ingen headless browser). Egen layout-motor
 // med 2026-designspråk: omslag med accent-panel + geometriska former, rundade
@@ -34,8 +36,9 @@ const INK_SOFT = rgb01(BRAND.inkSoft);
 const MUTED = rgb01(BRAND.muted);
 const BORDER = rgb01(BRAND.border);
 const HAIRLINE = rgb01(BRAND.hairline);
-const SURFACE = rgb01(BRAND.surface);
 const WHITE = rgb(1, 1, 1);
+/** Mjukt rundad, diskret yta för insikter (ingen kant, ingen skugga). */
+const PANEL = rgb01('#f4f4f5');
 
 type RGB = { r: number; g: number; b: number };
 const col = (c: RGB) => rgb(c.r, c.g, c.b);
@@ -59,6 +62,11 @@ interface Ctx {
   heading: PDFFont;
   unicode: boolean;
   accent: AccentTheme;
+  /** Riktig wordmark (svart resp. vit PNG) — null om filen saknas. */
+  logoLight: PDFImage | null;
+  logoDark: PDFImage | null;
+  /** Dokumentets titel — löpande rubrik i sidhuvudet. */
+  runningTitle: string;
   y: number;
   width: number;
   height: number;
@@ -108,36 +116,6 @@ function card(
   });
 }
 
-function softShadow(page: PDFPage, x: number, topY: number, w: number, h: number, r: number) {
-  const layers = [
-    { dy: 5, a: 0.035 },
-    { dy: 3, a: 0.05 },
-    { dy: 1.5, a: 0.06 }
-  ];
-  for (const l of layers) {
-    page.drawSvgPath(roundedRectPath(w, h, r), {
-      x: x + 0.5,
-      y: topY - l.dy,
-      color: col(INK),
-      opacity: l.a
-    });
-  }
-}
-
-function shadowedCard(
-  page: PDFPage,
-  x: number,
-  topY: number,
-  w: number,
-  h: number,
-  r: number,
-  fill: RGB = { r: 1, g: 1, b: 1 },
-  border: RGB = BORDER
-) {
-  softShadow(page, x, topY, w, h, r);
-  card(page, x, topY, w, h, r, { fill, border, borderW: 1 });
-}
-
 function fitCell(ctx: Ctx, font: PDFFont, text: string, size: number, maxW: number): string {
   let shown = clean(ctx, text);
   if (font.widthOfTextAtSize(shown, size) <= maxW) return shown;
@@ -145,21 +123,45 @@ function fitCell(ctx: Ctx, font: PDFFont, text: string, size: number, maxW: numb
   return shown ? `${shown}…` : '';
 }
 
+/** Versaler med spärrning (pdf-lib saknar teckenavstånd — tecken för tecken). */
+function drawSpaced(ctx: Ctx, page: PDFPage, text: string, x: number, y: number, size: number, color: RGB, spacing = size * 0.22): number {
+  let cx = x;
+  for (const ch of clean(ctx, text.toUpperCase())) {
+    page.drawText(ch, { x: cx, y, size, font: ctx.body, color: col(color) });
+    cx += ctx.body.widthOfTextAtSize(ch, size) + spacing;
+  }
+  return cx - x;
+}
+
+function spacedWidth(ctx: Ctx, text: string, size: number, spacing = size * 0.22): number {
+  let w = 0;
+  for (const ch of clean(ctx, text.toUpperCase())) w += ctx.body.widthOfTextAtSize(ch, size) + spacing;
+  return w;
+}
+
+function drawWordmark(ctx: Ctx, page: PDFPage, x: number, y: number, h: number, dark: boolean) {
+  const img = dark ? ctx.logoDark : ctx.logoLight;
+  if (img) {
+    page.drawImage(img, { x, y, width: h * LOGO_RATIO, height: h });
+  } else {
+    page.drawText(clean(ctx, WORDMARK), { x, y: y + h * 0.15, size: h * 1.05, font: ctx.heading, color: dark ? WHITE : col(INK) });
+  }
+}
+
 function drawHeader(ctx: Ctx, page: PDFPage) {
-  page.drawRectangle({ x: 0, y: ctx.height - 3, width: A4[0], height: 3, color: col(rgb01(ctx.accent.base)) });
-  page.drawText(clean(ctx, WORDMARK), {
-    x: MARGIN,
-    y: ctx.height - 26,
-    size: 11,
-    font: ctx.heading,
-    color: col(rgb01(ctx.accent.base))
-  });
+  // Sidhuvud: wordmark till vänster, dokumentets titel till höger, hårlinje.
+  drawWordmark(ctx, page, MARGIN, ctx.height - 34, 10, false);
+  let t = ctx.runningTitle;
+  while (t.length > 4 && spacedWidth(ctx, t, 6.5) > ctx.width * 0.6) t = t.slice(0, -2);
+  if (t !== ctx.runningTitle) t = `${t.trimEnd()}…`;
+  drawSpaced(ctx, page, t, A4[0] - MARGIN - spacedWidth(ctx, t, 6.5), ctx.height - 32, 6.5, MUTED);
+  page.drawLine({ start: { x: MARGIN, y: ctx.height - 42 }, end: { x: A4[0] - MARGIN, y: ctx.height - 42 }, thickness: 0.5, color: col(BORDER) });
 }
 
 function newPage(ctx: Ctx) {
   ctx.page = ctx.pdf.addPage(A4);
   drawHeader(ctx, ctx.page);
-  ctx.y = ctx.height - 58;
+  ctx.y = ctx.height - 66;
 }
 
 function ensure(ctx: Ctx, needed: number) {
@@ -184,61 +186,66 @@ function drawLines(
   if (opts.gap) ctx.y -= opts.gap;
 }
 
-// ── KPI-/stat-kort ──────────────────────────────────────────────────────
+// ── Nyckeltal: stora siffror i kolumner med hårlinjer (inga kort) ───────
 function drawKpis(ctx: Ctx, kpis: KpiSpec[]) {
-  const items = kpis.slice(0, 4);
-  const n = items.length;
-  if (n === 0) return;
-  const gap = 12;
-  const h = 78;
-  const cardW = (ctx.width - gap * (n - 1)) / n;
-  ensure(ctx, h + 16);
-  ctx.y -= 4;
-  const top = ctx.y;
-  items.forEach((k, i) => {
-    const x = MARGIN + i * (cardW + gap);
-    shadowedCard(ctx.page, x, top, cardW, h, 12, { r: 1, g: 1, b: 1 }, BORDER);
-    // Accent-tab till vänster.
-    ctx.page.drawSvgPath(roundedRectPath(4, h - 20, 2), { x: x + 12, y: top - 10, color: col(rgb01(ctx.accent.base)) });
-    const pad = x + 26;
-    ctx.page.drawText(fitCell(ctx, ctx.bold, k.label.toUpperCase(), 8, cardW - 40), {
-      x: pad,
-      y: top - 22,
-      size: 8,
-      font: ctx.bold,
-      color: col(MUTED)
-    });
-    ctx.page.drawText(fitCell(ctx, ctx.heading, k.value, 22, cardW - 40), {
-      x: pad,
-      y: top - 48,
-      size: 22,
-      font: ctx.heading,
-      color: col(rgb01(BRAND.primary))
-    });
-    let metaX = pad;
-    if (k.delta) {
-      const dc = rgb01(trendColor(k.trend));
-      const arrow = k.trend === 'up' ? '▲ ' : k.trend === 'down' ? '▼ ' : '';
-      const dtxt = clean(ctx, `${arrow}${k.delta}`);
-      ctx.page.drawText(dtxt, { x: metaX, y: top - 64, size: 9, font: ctx.bold, color: col(dc) });
-      metaX += ctx.bold.widthOfTextAtSize(dtxt, 9) + 6;
-    }
-    if (k.caption) {
-      ctx.page.drawText(fitCell(ctx, ctx.body, k.caption, 8.5, x + cardW - 14 - metaX), {
-        x: metaX,
-        y: top - 64,
-        size: 8.5,
-        font: ctx.body,
-        color: col(MUTED)
+  const perRow = kpis.length <= 4 ? kpis.length : Math.ceil(kpis.length / 2);
+  if (perRow === 0) return;
+  const colW = ctx.width / perRow;
+  const pad = 12;
+  const primary = col(INK);
+  const parts = kpis.map((k) => splitKpiValue(k.value));
+  // Samma siffergrad i hela gruppen: den bredaste siffran bestämmer.
+  let size = 34;
+  const widthAt = (sz: number, i: number) =>
+    ctx.heading.widthOfTextAtSize(clean(ctx, parts[i].number), sz) +
+    (parts[i].suffix ? ctx.heading.widthOfTextAtSize(clean(ctx, ` ${parts[i].suffix}`), sz * 0.5) : 0);
+  while (size > 15 && kpis.some((_, i) => widthAt(size, i) > colW - pad * 2)) size -= 1;
+  for (let r = 0; r < kpis.length; r += perRow) {
+    const row = kpis.slice(r, r + perRow);
+    const capLines = row.map((k) => (k.caption || k.delta ? wrap(clean(ctx, [k.delta, k.caption].filter(Boolean).join('  ')), ctx.body, 8.5, colW - pad * 2).slice(0, 2) : []));
+    const labelLines = row.map((k) => wrap(clean(ctx, k.label.toUpperCase()), ctx.bold, 8.6, colW - pad * 2).slice(0, 2));
+    const labH = Math.max(...labelLines.map((l) => l.length)) * 10;
+    const capH = Math.max(0, ...capLines.map((l) => l.length)) * 12;
+    const h = 14 + labH + size + 8 + capH + 6;
+    ensure(ctx, h + 10);
+    const top = ctx.y;
+    row.forEach((k, i) => {
+      const x0 = MARGIN + i * colW;
+      const tx = i === 0 ? x0 : x0 + pad;
+      if (i > 0) ctx.page.drawLine({ start: { x: x0, y: top }, end: { x: x0, y: top - h }, thickness: 0.5, color: col(BORDER) });
+      let yy = top - 6;
+      for (const ln of labelLines[i]) {
+        drawSpaced(ctx, ctx.page, ln, tx, yy - 7, 6.5, MUTED);
+        yy -= 10;
+      }
+      yy -= size + 2;
+      const p = parts[r + i];
+      const num = clean(ctx, p.number);
+      ctx.page.drawText(num, { x: tx, y: yy, size, font: ctx.heading, color: primary });
+      if (p.suffix) {
+        ctx.page.drawText(clean(ctx, ` ${p.suffix}`), { x: tx + ctx.heading.widthOfTextAtSize(num, size), y: yy, size: size * 0.5, font: ctx.heading, color: primary });
+      }
+      yy -= 14;
+      capLines[i].forEach((ln, li) => {
+        // Förändringen (delta) i trendfärg, bildtexten dämpad.
+        const isDelta = li === 0 && !!k.delta;
+        if (isDelta) {
+          const d = clean(ctx, k.delta || '');
+          ctx.page.drawText(d, { x: tx, y: yy, size: 8.5, font: ctx.bold, color: col(k.trend === 'down' ? rgb01(trendColor('down')) : rgb01(ctx.accent.base)) });
+          const rest = ln.slice(d.length).trimStart();
+          if (rest) ctx.page.drawText(rest, { x: tx + ctx.bold.widthOfTextAtSize(d, 8.5) + 5, y: yy, size: 8.5, font: ctx.body, color: col(INK_SOFT) });
+        } else {
+          ctx.page.drawText(ln, { x: tx, y: yy, size: 8.5, font: ctx.body, color: col(INK_SOFT) });
+        }
+        yy -= 12;
       });
-    }
-  });
-  ctx.y = top - h - 14;
+    });
+    ctx.y = top - h - 14;
+  }
 }
 
 // ── Callout-ruta ──────────────────────────────────────────────────────────
 function drawCallout(ctx: Ctx, c: CalloutSpec) {
-  const t = calloutTheme(c.variant);
   const pad = 14;
   const innerW = ctx.width - pad * 2 - 6;
   const titleLines = c.title ? wrap(clean(ctx, c.title), ctx.bold, 11, innerW) : [];
@@ -246,39 +253,36 @@ function drawCallout(ctx: Ctx, c: CalloutSpec) {
   const h = pad * 2 + titleLines.length * 16 + bodyLines.length * 15 + (titleLines.length ? 3 : 0);
   ensure(ctx, h + 12);
   const top = ctx.y;
-  card(ctx.page, MARGIN, top, ctx.width, h, 10, { fill: rgb01(t.bg) });
-  // Accent-stapel vänster.
-  ctx.page.drawSvgPath(roundedRectPath(4, h - 16, 2), { x: MARGIN + 8, y: top - 8, color: col(rgb01(t.bar)) });
+  card(ctx.page, MARGIN, top, ctx.width, h, 10, { fill: PANEL });
+
   let yy = top - pad;
-  const textX = MARGIN + pad + 6;
+  const textX = MARGIN + pad + 4;
   for (const ln of titleLines) {
-    ctx.page.drawText(ln, { x: textX, y: yy - 11, size: 11, font: ctx.bold, color: col(rgb01(t.ink)) });
+    drawSpaced(ctx, ctx.page, ln, textX, yy - 9, 7, MUTED);
     yy -= 16;
   }
   if (titleLines.length) yy -= 3;
   for (const ln of bodyLines) {
-    ctx.page.drawText(ln, { x: textX, y: yy - 10.5, size: 10.5, font: ctx.body, color: col(INK_SOFT) });
+    ctx.page.drawText(ln, { x: textX, y: yy - 10.5, size: 10.5, font: ctx.body, color: col(INK) });
     yy -= 15;
   }
   ctx.y = top - h - 12;
 }
 
-// ── Pull-quote ──────────────────────────────────────────────────────────
+// ── Citat: stor text i Sora, attribution i spärrade versaler ───────────────
 function drawQuote(ctx: Ctx, q: QuoteSpec) {
-  const innerW = ctx.width - 30;
-  const lines = wrap(clean(ctx, q.text), ctx.heading, 15, innerW);
-  const attr = q.attribution ? clean(ctx, `— ${q.attribution}`) : '';
-  const h = 16 + lines.length * 22 + (attr ? 20 : 0);
+  const lines = wrap(clean(ctx, `“${q.text}”`), ctx.heading, 17, ctx.width - 20);
+  const h = 8 + lines.length * 24 + (q.attribution ? 22 : 0);
   ensure(ctx, h + 14);
   const top = ctx.y;
-  ctx.page.drawSvgPath(roundedRectPath(4, h, 2), { x: MARGIN, y: top, color: col(rgb01(ctx.accent.base)) });
-  let yy = top - 6;
+  let yy = top - 4;
   for (const ln of lines) {
-    ctx.page.drawText(ln, { x: MARGIN + 18, y: yy - 15, size: 15, font: ctx.heading, color: col(rgb01(BRAND.primary)) });
-    yy -= 22;
+    ctx.page.drawText(ln, { x: MARGIN, y: yy - 17, size: 17, font: ctx.heading, color: col(INK) });
+    yy -= 24;
   }
-  if (attr) {
-    ctx.page.drawText(attr, { x: MARGIN + 18, y: yy - 11, size: 10.5, font: ctx.body, color: col(MUTED) });
+  if (q.attribution) {
+    ctx.page.drawLine({ start: { x: MARGIN, y: yy - 6 }, end: { x: MARGIN + 18, y: yy - 6 }, thickness: 0.75, color: col(INK) });
+    drawSpaced(ctx, ctx.page, q.attribution, MARGIN + 26, yy - 9, 6.5, MUTED);
   }
   ctx.y = top - h - 14;
 }
@@ -304,50 +308,43 @@ function drawTable(ctx: Ctx, table: TableSpec) {
 
   ensure(ctx, headH + rowH);
   const top = ctx.y;
-  // Header (rundad ovankant) i accent.
-  ctx.page.drawSvgPath(roundedRectPath(ctx.width, headH, 8), { x: MARGIN, y: top, color: col(rgb01(ctx.accent.base)) });
+  // Rubrikrad: versaler i dämpad ton över en kraftig linje (inga fyllda block).
   table.columns.forEach((c, i) => {
-    ctx.page.drawText(fitCell(ctx, ctx.bold, String(c), size, colW - pad * 2), {
-      x: MARGIN + i * colW + pad,
-      y: top - headH + 9,
-      size,
-      font: ctx.bold,
-      color: WHITE
-    });
+    drawSpaced(ctx, ctx.page, fitCell(ctx, ctx.bold, String(c), 6.5, (colW - pad * 2) * 0.75), MARGIN + i * colW + (i === 0 ? 0 : pad), top - headH + 9, 6.5, MUTED);
   });
+  ctx.page.drawLine({ start: { x: MARGIN, y: top - headH + 2 }, end: { x: MARGIN + ctx.width, y: top - headH + 2 }, thickness: 1.2, color: col(INK) });
   ctx.y = top - headH;
 
   table.rows.forEach((r, ri) => {
     ensure(ctx, rowH);
     const ry = ctx.y;
-    if (ri % 2 === 1) {
-      ctx.page.drawRectangle({ x: MARGIN, y: ry - rowH, width: ctx.width, height: rowH, color: col(SURFACE) });
-    }
     r.slice(0, cols).forEach((cell, i) => {
-      if (i === emphCol && maxVal > 0 && Number.isFinite(Number(cell))) {
-        // Data-bar bakom värdet.
-        const frac = Math.min(1, Math.abs(Number(cell)) / maxVal);
-        const barW = (colW - pad * 2) * frac;
-        ctx.page.drawSvgPath(roundedRectPath(Math.max(2, barW), 6, 3), {
-          x: MARGIN + i * colW + pad,
-          y: ry - rowH + 16,
-          color: col(rgb01(tint(ctx.accent.base, 0.45)))
-        });
+      const cx = MARGIN + i * colW + (i === 0 ? 0 : pad);
+      const raw = typeof cell === 'number' ? formatChartValue(cell, Number.isInteger(cell) ? 0 : 1) : String(cell);
+      const emph = i === emphCol;
+      const font = emph || i === 0 ? ctx.bold : ctx.body;
+      const shown = fitCell(ctx, font, raw, size, colW - pad * 2);
+      ctx.page.drawText(shown, { x: cx, y: ry - rowH + 8, size, font, color: col(emph ? rgb01(ctx.accent.base) : INK) });
+      if (emph && maxVal > 0 && Number.isFinite(Number(cell))) {
+        // Data-bar EFTER värdet — aldrig under texten.
+        const tw = font.widthOfTextAtSize(shown, size) + 6;
+        const room = colW - pad * 2 - tw;
+        if (room > 12) {
+          const barW = room * Math.min(1, Math.abs(Number(cell)) / maxVal);
+          ctx.page.drawSvgPath(roundedRectPath(Math.max(2, barW), 4, 2), {
+            x: cx + tw,
+            y: ry - rowH + 13,
+            color: col(rgb01(tint(ctx.accent.base, 0.55)))
+          });
+        }
       }
-      ctx.page.drawText(fitCell(ctx, ctx.body, String(cell), size, colW - pad * 2), {
-        x: MARGIN + i * colW + pad,
-        y: ry - rowH + 8,
-        size,
-        font: i === emphCol ? ctx.bold : ctx.body,
-        color: col(INK)
-      });
     });
     // Radlinje.
     ctx.page.drawLine({
       start: { x: MARGIN, y: ry - rowH },
       end: { x: MARGIN + ctx.width, y: ry - rowH },
       thickness: 0.5,
-      color: col(HAIRLINE)
+      color: col(BORDER)
     });
     ctx.y -= rowH;
   });
@@ -358,47 +355,52 @@ function drawTable(ctx: Ctx, table: TableSpec) {
 function drawChart(ctx: Ctx, chart: ChartSpec) {
   const plotH = 196;
   const titleH = chart.title ? 22 : 0;
-  const legendH = chart.series.length > 1 || chart.type === 'pie' || chart.type === 'donut' ? 22 : 0;
-  const cardH = 20 + titleH + plotH + legendH + 16;
+  const isPie = chart.type === 'pie' || chart.type === 'donut';
+  const legendH = chart.series.length > 1 && !isPie ? 22 : 0;
+  const cardH = 6 + titleH + plotH + legendH + 6;
   ensure(ctx, cardH + 14);
   const top = ctx.y;
-  shadowedCard(ctx.page, MARGIN, top, ctx.width, cardH, 12);
 
-  let innerTop = top - 18;
+  // Inget kort: rubrik som liten etikett, diagrammet direkt på papperet.
+  let innerTop = top - 4;
   if (chart.title) {
-    ctx.page.drawText(fitCell(ctx, ctx.heading, chart.title, 13, ctx.width - 32), {
-      x: MARGIN + 16,
-      y: innerTop - 13,
-      size: 13,
-      font: ctx.heading,
-      color: col(rgb01(BRAND.primary))
+    ctx.page.drawText(fitCell(ctx, ctx.bold, chart.title, 9.5, ctx.width), {
+      x: MARGIN,
+      y: innerTop - 10,
+      size: 9.5,
+      font: ctx.bold,
+      color: col(INK_SOFT)
     });
     innerTop -= titleH;
   }
 
-  const px = MARGIN + 16;
-  const pw = ctx.width - 32;
+  const px = MARGIN;
+  const pw = ctx.width;
   const pyTop = innerTop;
   const pyBot = pyTop - plotH;
 
   if (chart.type === 'pie' || chart.type === 'donut') {
-    drawPie(ctx, chart, px, pyTop, pw, plotH);
+    drawShares(ctx, chart, px, pyTop, pw, plotH);
   } else if (chart.type === 'line' || chart.type === 'area') {
     drawLineChart(ctx, chart, px, pyTop, pw, plotH);
   } else {
     drawBarChart(ctx, chart, px, pyTop, pw, plotH);
   }
 
-  // Legend.
-  if (legendH > 0) {
-    const labels =
-      chart.type === 'pie' || chart.type === 'donut'
-        ? chart.categories
-        : chart.series.map((s) => s.name);
-    drawLegend(ctx, labels, px, pyBot - 4, pw);
-  }
+  // Förklaring (cirkeldiagram har sin egen bredvid diagrammet).
+  if (legendH > 0) drawLegend(ctx, chart.series.map((s) => s.name), px, pyBot - 4, pw);
 
   ctx.y = top - cardH - 14;
+}
+
+/** Seriefärg: första serien i dokumentets accent, sedan Movexums palett. */
+function seriesColor(ctx: Ctx, i: number): RGB {
+  // Svart, vitt och EN accent: första serien i accenten, sedan gråskala.
+  return rgb01(seriesColors(ctx.accent.base, i + 1)[i]);
+}
+
+function unitSuffix(chart: ChartSpec): string {
+  return chart.unit ? ` ${chart.unit}` : '';
 }
 
 function niceMax(v: number): number {
@@ -425,27 +427,24 @@ function drawBarChart(ctx: Ctx, chart: ChartSpec, x: number, top: number, w: num
   max = niceMax(max);
   const axisGap = 30;
 
+  const decimals = series.some((s) => s.values.some((v) => !Number.isInteger(v))) ? 1 : 0;
+  const valueText = (v: number) => clean(ctx, formatChartValue(v, decimals) + unitSuffix(chart));
   if (horizontal) {
-    const plotX = x + 70;
-    const plotW = w - 70;
+    const labelW = Math.min(w * 0.34, Math.max(40, ...cats.map((c) => ctx.body.widthOfTextAtSize(clean(ctx, c), 9))) + 8);
+    const plotX = x + labelW;
+    const valW = Math.max(...(series[0]?.values ?? [0]).map((v) => ctx.bold.widthOfTextAtSize(valueText(v), 8.5))) + 8;
+    const plotW = w - labelW - valW;
     const bandH = (h - 4) / Math.max(1, cats.length);
+    let rawMax = 0;
+    for (const v of series[0]?.values ?? []) rawMax = Math.max(rawMax, Math.abs(v));
     cats.forEach((cat, ci) => {
       const cy = top - ci * bandH - bandH / 2;
-      ctx.page.drawText(fitCell(ctx, ctx.body, cat, 8.5, 64), {
-        x,
-        y: cy - 3,
-        size: 8.5,
-        font: ctx.body,
-        color: col(MUTED)
-      });
+      ctx.page.drawText(fitCell(ctx, ctx.body, cat, 9, labelW - 8), { x, y: cy - 3, size: 9, font: ctx.body, color: col(INK_SOFT) });
       const val = series[0]?.values[ci] ?? 0;
-      const barW = (Math.abs(val) / max) * plotW;
-      const bh = Math.min(16, bandH * 0.5);
-      ctx.page.drawSvgPath(roundedRectPath(Math.max(2, barW), bh, 3), {
-        x: plotX,
-        y: cy + bh / 2,
-        color: col(rgb01(CHART_COLORS[0]))
-      });
+      const barW = rawMax > 0 ? (Math.abs(val) / rawMax) * plotW : 0;
+      const bh = Math.min(10, bandH * 0.45);
+      ctx.page.drawSvgPath(roundedRectPath(Math.max(bh, barW), bh, bh / 2), { x: plotX, y: cy + bh / 2, color: col(seriesColor(ctx, 0)) });
+      ctx.page.drawText(valueText(val), { x: plotX + barW + 5, y: cy - 3, size: 8.5, font: ctx.bold, color: col(INK) });
     });
     return;
   }
@@ -468,11 +467,16 @@ function drawBarChart(ctx: Ctx, chart: ChartSpec, x: number, top: number, w: num
     series.forEach((s, si) => {
       const val = Math.abs(s.values[ci] ?? 0);
       const bh = (val / max) * plotH;
-      ctx.page.drawSvgPath(roundedRectPath(Math.max(2, barW - 3), Math.max(1, bh), 3), {
+      ctx.page.drawSvgPath(roundedRectPath(Math.max(2, barW - 3), Math.max(1, bh), Math.min(5, (barW - 3) / 2, bh / 2)), {
         x: bx + si * barW,
         y: plotBottom + bh,
-        color: col(rgb01(CHART_COLORS[si % CHART_COLORS.length]))
+        color: col(seriesColor(ctx, si))
       });
+      if (ns === 1 && cats.length <= 12) {
+        const t = valueText(s.values[ci] ?? 0);
+        const tw = ctx.bold.widthOfTextAtSize(t, 8);
+        ctx.page.drawText(t, { x: bx + (barW - 3) / 2 - tw / 2, y: plotBottom + bh + 4, size: 8, font: ctx.bold, color: col(INK) });
+      }
     });
     ctx.page.drawText(fitCell(ctx, ctx.body, cat, 8, bandW - 2), {
       x: x + axisGap + ci * bandW + 2,
@@ -502,17 +506,15 @@ function drawLineChart(ctx: Ctx, chart: ChartSpec, x: number, top: number, w: nu
   }
   const n = Math.max(1, cats.length - 1);
   series.forEach((s, si) => {
-    const c = rgb01(CHART_COLORS[si % CHART_COLORS.length]);
+    const c = seriesColor(ctx, si);
     const pts = s.values.map((v, i) => ({
       x: x + axisGap + (plotW * i) / n,
       y: plotBottom + (Math.abs(v) / max) * plotH
     }));
     for (let i = 1; i < pts.length; i++) {
-      ctx.page.drawLine({ start: pts[i - 1], end: pts[i], thickness: 2, color: col(c) });
+      ctx.page.drawLine({ start: pts[i - 1], end: pts[i], thickness: 2.2, color: col(c), lineCap: LineCapStyle.Round });
     }
-    for (const p of pts) {
-      ctx.page.drawCircle({ x: p.x, y: p.y, size: 2.6, color: col(c) });
-    }
+
   });
   cats.forEach((cat, ci) => {
     ctx.page.drawText(fitCell(ctx, ctx.body, cat, 8, plotW / Math.max(1, cats.length)), {
@@ -525,31 +527,29 @@ function drawLineChart(ctx: Ctx, chart: ChartSpec, x: number, top: number, w: nu
   });
 }
 
-function drawPie(ctx: Ctx, chart: ChartSpec, x: number, top: number, w: number, h: number) {
-  const values = chart.categories.map((_, i) => Math.abs(chart.series[0]?.values[i] ?? 0));
-  const total = values.reduce((a, b) => a + b, 0) || 1;
-  const cx = x + w / 2;
-  const cy = top - h / 2;
-  const rO = Math.min(w, h) / 2 - 8;
-  const rI = chart.type === 'donut' ? rO * 0.58 : rO * 0.001;
-  let a0 = -Math.PI / 2;
-  values.forEach((v, i) => {
-    const frac = v / total;
-    const a1 = a0 + frac * Math.PI * 2;
-    const large = a1 - a0 > Math.PI ? 1 : 0;
-    // svg-space (y nedåt) relativt center; drawSvgPath anchoras vid {cx, cy}.
-    const p = (ang: number, r: number) => `${(Math.cos(ang) * r).toFixed(2)} ${(Math.sin(ang) * r).toFixed(2)}`;
-    const path =
-      `M ${p(a0, rO)} A ${rO} ${rO} 0 ${large} 1 ${p(a1, rO)} ` +
-      `L ${p(a1, rI)} A ${rI} ${rI} 0 ${large} 0 ${p(a0, rI)} Z`;
-    ctx.page.drawSvgPath(path, {
-      x: cx,
-      y: cy,
-      color: col(rgb01(CHART_COLORS[i % CHART_COLORS.length])),
-      borderColor: WHITE,
-      borderWidth: 1.5
-    });
-    a0 = a1;
+/** Andelar som rundade staplar med värde och procent — inga ringar. */
+function drawShares(ctx: Ctx, chart: ChartSpec, x: number, top: number, w: number, h: number) {
+  const { rows, total } = shareRows(chart);
+  const dec = chartDecimals([...rows.map((r) => r.value), total]);
+  const sumT = clean(ctx, formatChartValue(total, dec));
+  ctx.page.drawText(sumT, { x, y: top - 26, size: 26, font: ctx.heading, color: col(INK) });
+  const unitT = clean(ctx, `${chart.unit ? `${chart.unit} ` : ''}totalt`);
+  ctx.page.drawText(unitT, { x: x + ctx.heading.widthOfTextAtSize(sumT, 26) + 6, y: top - 26, size: 9, font: ctx.body, color: col(MUTED) });
+  const startY = top - 46;
+  const rowH = Math.min(26, (h - 46) / Math.max(1, rows.length));
+  const labelW = Math.min(w * 0.36, 180);
+  const valW = 110;
+  const barW = w - labelW - valW - 12;
+  rows.forEach((r, i) => {
+    const cy = startY - i * rowH - rowH / 2;
+    ctx.page.drawText(fitCell(ctx, ctx.body, r.label, 9.5, labelW - 8), { x, y: cy - 3.5, size: 9.5, font: ctx.body, color: col(INK) });
+    ctx.page.drawSvgPath(roundedRectPath(barW, 6, 3), { x: x + labelW, y: cy + 3, color: col(rgb01('#e4e4e7')) });
+    ctx.page.drawSvgPath(roundedRectPath(Math.max(6, barW * r.share), 6, 3), { x: x + labelW, y: cy + 3, color: col(rgb01(ctx.accent.base)) });
+    const v = clean(ctx, `${formatChartValue(r.value, dec)}${unitSuffix(chart)}`);
+    const pct = clean(ctx, `${r.pct} %`);
+    const pw = ctx.body.widthOfTextAtSize(pct, 9);
+    ctx.page.drawText(pct, { x: x + w - pw, y: cy - 3.5, size: 9, font: ctx.body, color: col(MUTED) });
+    ctx.page.drawText(v, { x: x + w - pw - 10 - ctx.heading.widthOfTextAtSize(v, 9.5), y: cy - 3.5, size: 9.5, font: ctx.heading, color: col(INK) });
   });
 }
 
@@ -558,14 +558,14 @@ function drawLegend(ctx: Ctx, labels: string[], x: number, y: number, w: number)
   const size = 8.5;
   for (let i = 0; i < labels.length; i++) {
     const label = clean(ctx, labels[i]);
-    const lw = 14 + ctx.body.widthOfTextAtSize(label, size) + 14;
+    const lw = 17 + ctx.body.widthOfTextAtSize(label, size) + 14;
     if (lx + lw > x + w) break;
-    ctx.page.drawSvgPath(roundedRectPath(9, 9, 2.5), {
+    ctx.page.drawSvgPath(roundedRectPath(12, 3.5, 1.75), {
       x: lx,
-      y: y + 1,
-      color: col(rgb01(CHART_COLORS[i % CHART_COLORS.length]))
+      y: y - 2,
+      color: col(seriesColor(ctx, i))
     });
-    ctx.page.drawText(label, { x: lx + 13, y: y - 7, size, font: ctx.body, color: col(MUTED) });
+    ctx.page.drawText(label, { x: lx + 17, y: y - 7, size, font: ctx.body, color: col(INK_SOFT) });
     lx += lw;
   }
 }
@@ -573,21 +573,20 @@ function drawLegend(ctx: Ctx, labels: string[], x: number, y: number, w: number)
 // ── Sektion ───────────────────────────────────────────────────────────────
 function drawSection(ctx: Ctx, s: SectionSpec) {
   if (s.heading) {
-    const size = s.level === 3 ? 13 : s.level === 2 ? 16 : 21;
+    const size = s.level === 3 ? 13 : s.level === 2 ? 16 : 22;
     ctx.y -= 10;
-    ensure(ctx, size * 2);
+    // Rubriken får aldrig bli ensam sist på en sida: kräv plats för några rader till.
+    ensure(ctx, size * 2 + 70);
     if (!s.level || s.level === 1) {
-      // Accent-prick före nivå-1-rubriker.
-      ctx.page.drawCircle({ x: MARGIN + 4, y: ctx.y - size + 6, size: 4, color: col(rgb01(ctx.accent.base)) });
-      drawLines(ctx, s.heading, { size, font: 'heading', color: rgb01(BRAND.primary), gap: 6, indent: 16 });
+      drawLines(ctx, s.heading, { size, font: 'heading', color: INK, gap: 6, lh: 1.25 });
     } else {
-      drawLines(ctx, s.heading, { size, font: 'heading', color: s.level === 3 ? INK_SOFT : rgb01(BRAND.primary), gap: 4 });
+      drawLines(ctx, s.heading, { size, font: 'heading', color: s.level === 3 ? INK_SOFT : INK, gap: 4 });
     }
   }
   for (const p of s.paragraphs || []) drawLines(ctx, p, { size: 10.5, color: INK_SOFT, gap: 8 });
   for (const b of s.bullets || []) {
     ensure(ctx, 16);
-    ctx.page.drawCircle({ x: MARGIN + 4, y: ctx.y - 7, size: 2, color: col(rgb01(ctx.accent.base)) });
+    ctx.page.drawLine({ start: { x: MARGIN, y: ctx.y - 7 }, end: { x: MARGIN + 7, y: ctx.y - 7 }, thickness: 0.9, color: col(INK) });
     drawLines(ctx, b, { size: 10.5, color: INK_SOFT, indent: 14, gap: 4 });
   }
   if (s.kpis && s.kpis.length) drawKpis(ctx, s.kpis);
@@ -601,8 +600,7 @@ function drawSection(ctx: Ctx, s: SectionSpec) {
 function drawLetter(ctx: Ctx, spec: DocumentSpec, letter: LetterSpec) {
   const page = ctx.page;
   const top = ctx.height;
-  page.drawRectangle({ x: 0, y: top - 5, width: A4[0], height: 5, color: col(rgb01(ctx.accent.base)) });
-  page.drawText(clean(ctx, WORDMARK), { x: MARGIN, y: top - 62, size: 22, font: ctx.heading, color: col(rgb01(ctx.accent.base)) });
+  drawWordmark(ctx, page, MARGIN, top - 64, 20, false);
 
   let sy = top - 80;
   for (const l of letter.sender && letter.sender.length ? letter.sender : LETTER_DEFAULT_SENDER) {
@@ -618,19 +616,19 @@ function drawLetter(ctx: Ctx, spec: DocumentSpec, letter: LetterSpec) {
   if (letter.reference) right(`Vår referens: ${letter.reference}`, top - 93, 8.5, MUTED);
 
   const lineY = Math.min(sy, top - 100) - 6;
-  page.drawLine({ start: { x: MARGIN, y: lineY }, end: { x: A4[0] - MARGIN, y: lineY }, thickness: 1, color: col(rgb01(ctx.accent.base)) });
+  page.drawLine({ start: { x: MARGIN, y: lineY }, end: { x: A4[0] - MARGIN, y: lineY }, thickness: 0.75, color: col(BORDER) });
 
   ctx.y = lineY - 40;
   for (const l of letter.recipient || []) drawLines(ctx, l, { size: 10.5, color: INK, lh: 1.35 });
   ctx.y -= letter.recipient && letter.recipient.length ? 30 : 10;
-  drawLines(ctx, spec.title, { size: 15, font: 'heading', color: rgb01(BRAND.primary), gap: 12 });
+  drawLines(ctx, spec.title, { size: 15, font: 'heading', color: INK, gap: 12 });
   if (letter.greeting) drawLines(ctx, letter.greeting, { size: 10.5, color: INK_SOFT, gap: 8 });
   for (const s of spec.sections || []) drawSection(ctx, s);
   ctx.y -= 10;
   drawLines(ctx, letter.closing || 'Med vänliga hälsningar', { size: 10.5, color: INK_SOFT, gap: 26 });
   const sig = letter.signature;
   if (sig) {
-    drawLines(ctx, sig.name, { size: 11, font: 'heading', color: rgb01(BRAND.primary), lh: 1.4 });
+    drawLines(ctx, sig.name, { size: 11, font: 'heading', color: INK, lh: 1.4 });
     for (const l of [sig.title, sig.organization, sig.email, sig.phone].filter(Boolean) as string[]) {
       drawLines(ctx, l, { size: 9.5, color: INK_SOFT, lh: 1.35 });
     }
@@ -667,6 +665,15 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
   }
 
   const accent = accentTheme(spec.accent);
+  const [logoLightBuf, logoDarkBuf] = await Promise.all([loadLogoPng('light'), loadLogoPng('dark')]);
+  const embedPng = async (b: Buffer | null) => {
+    try {
+      return b ? await pdf.embedPng(b) : null;
+    } catch {
+      return null;
+    }
+  };
+  const [logoLight, logoDark] = await Promise.all([embedPng(logoLightBuf), embedPng(logoDarkBuf)]);
   const cover = pdf.addPage(A4);
   const ctx: Ctx = {
     pdf,
@@ -676,6 +683,9 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
     heading,
     unicode,
     accent,
+    logoLight,
+    logoDark,
+    runningTitle: spec.title,
     y: A4[1] - MARGIN,
     width: A4[0] - MARGIN * 2,
     height: A4[1]
@@ -686,45 +696,50 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
     return finishPdf(pdf, ctx, true);
   }
 
-  // ── Omslag: accent-panel + geometriska former ─────────────────────────
-  const bandH = 360;
-  const bandTop = A4[1];
-  cover.drawRectangle({ x: 0, y: bandTop - bandH, width: A4[0], height: bandH, color: col(rgb01(accent.base)) });
-  // Mjuka geometriska cirklar (tint) för djup.
-  cover.drawCircle({ x: A4[0] - 40, y: bandTop - 70, size: 150, color: col(rgb01(tint(accent.base, 0.18))), opacity: 0.5 });
-  cover.drawCircle({ x: A4[0] - 110, y: bandTop - bandH + 60, size: 90, color: WHITE, opacity: 0.05 });
-  // Diskret djupblå fot.
-  cover.drawRectangle({ x: 0, y: bandTop - bandH, width: A4[0], height: 6, color: col(rgb01(BRAND.deep)) });
-
-  // Wordmark (vit) + kind-pill.
-  cover.drawText(clean(ctx, WORDMARK), { x: MARGIN, y: bandTop - 60, size: 24, font: heading, color: WHITE });
-  const pill = spec.kind.toUpperCase();
-  const pillW = bold.widthOfTextAtSize(pill, 8) + 20;
-  cover.drawSvgPath(roundedRectPath(pillW, 18, 9), { x: MARGIN, y: bandTop - 80, color: WHITE, opacity: 0.16 });
-  cover.drawText(pill, { x: MARGIN + 10, y: bandTop - 93, size: 8, font: bold, color: WHITE });
-
-  // Titel (vit) i bandets nedre del.
-  let cy = bandTop - 150;
-  for (const ln of wrap(clean(ctx, spec.title), heading, 30, ctx.width - 20)) {
-    cover.drawText(ln, { x: MARGIN, y: cy - 30, size: 30, font: heading, color: WHITE });
-    cy -= 38;
-  }
-  cover.drawSvgPath(roundedRectPath(64, 4, 2), { x: MARGIN, y: cy - 6, color: col(rgb01(BRAND.accent === accent.base ? BRAND.info : BRAND.accent)) });
-  cy -= 22;
-  if (spec.subtitle) {
-    for (const ln of wrap(clean(ctx, spec.subtitle), body, 13, ctx.width - 20)) {
-      cover.drawText(ln, { x: MARGIN, y: cy - 13, size: 13, font: body, color: col(rgb01(tint(accent.base, 0.25))) });
-      cy -= 19;
+  // ── Omslag: helsida som Movexums inlägg — foto med mörk ton (bildbanken)
+  // eller helsvart, vit wordmark, spärrad etikett, rubrik i Sora, datum i
+  // en tunn kontur-pill. Inga gradienter, ingen färgpalett.
+  cover.drawRectangle({ x: 0, y: 0, width: A4[0], height: A4[1], color: col(rgb01('#121212')) });
+  const photo = spec.photos?.[0];
+  if (photo) {
+    try {
+      const img = photo.type === 'png' ? await pdf.embedPng(photo.data) : await pdf.embedJpg(photo.data);
+      // Fyll sidan utan förvrängning (sidkanten beskär överskottet).
+      const scale = Math.max(A4[0] / img.width, A4[1] / img.height);
+      const iw = img.width * scale;
+      const ih = img.height * scale;
+      cover.drawImage(img, { x: (A4[0] - iw) / 2, y: A4[1] - ih + (ih - A4[1]) * 0.35, width: iw, height: ih });
+      cover.drawRectangle({ x: 0, y: 0, width: A4[0], height: A4[1], color: col(rgb01('#121212')), opacity: 0.5 });
+    } catch {
+      /* svart yta räcker */
     }
   }
+  drawWordmark(ctx, cover, MARGIN, A4[1] - MARGIN - 14, 16, true);
+  const label = spec.eyebrow || 'Movexum';
+  drawSpaced(ctx, cover, label, A4[0] - MARGIN - spacedWidth(ctx, label, 7.5), A4[1] - MARGIN - 9, 7.5, rgb01('#e4e4e7'));
 
-  // Meta under bandet.
-  ctx.y = bandTop - bandH - 30;
-  const meta = clean(ctx, [spec.author, new Date().toLocaleDateString('sv-SE')].filter(Boolean).join('  ·  '));
-  cover.drawText(meta, { x: MARGIN, y: ctx.y, size: 10, font: bold, color: col(rgb01(BRAND.primary)) });
-  ctx.y -= 16;
-  cover.drawText(clean(ctx, generatedFooter()), { x: MARGIN, y: ctx.y, size: 8.5, font: body, color: col(MUTED) });
-  ctx.y -= 30;
+  const titleSize = spec.title.length > 60 ? 30 : 38;
+  const titleLines = wrap(clean(ctx, spec.title), heading, titleSize, ctx.width - 20);
+  const subLines = spec.subtitle ? wrap(clean(ctx, spec.subtitle), body, 13, ctx.width - 40) : [];
+  let cy = 210 + subLines.length * 19 + (subLines.length ? 16 : 0) + titleLines.length * titleSize * 1.1;
+  for (const ln of titleLines) {
+    cover.drawText(ln, { x: MARGIN, y: cy - titleSize, size: titleSize, font: heading, color: WHITE });
+    cy -= titleSize * 1.1;
+  }
+  cy -= 16;
+  for (const ln of subLines) {
+    cover.drawText(ln, { x: MARGIN, y: cy - 13, size: 13, font: body, color: col(rgb01('#e4e4e7')) });
+    cy -= 19;
+  }
+  const dateT = letterDate();
+  const pillW = spacedWidth(ctx, dateT, 7) + 24;
+  cover.drawSvgPath(roundedRectPath(pillW, 20, 10), { x: MARGIN, y: 150, borderColor: WHITE, borderWidth: 0.75 });
+  drawSpaced(ctx, cover, dateT, MARGIN + 12, 137, 7, rgb01('#ffffff'));
+  if (spec.author) cover.drawText(clean(ctx, spec.author), { x: MARGIN + pillW + 12, y: 137, size: 9, font: body, color: col(rgb01('#e4e4e7')) });
+  cover.drawText(clean(ctx, AI_DISCLAIMER), { x: MARGIN, y: MARGIN - 20, size: 8, font: body, color: col(rgb01('#c8c8cc')) });
+
+  // Innehållet börjar på en egen sida.
+  newPage(ctx);
 
   for (const s of spec.sections || []) drawSection(ctx, s);
 

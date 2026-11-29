@@ -320,6 +320,7 @@ export function validateDocumentSpec(raw: unknown): ValidateResult {
 
   const spec: DocumentSpec = { kind, title };
   if (o.subtitle) spec.subtitle = str(o.subtitle, MAX_TITLE);
+  if (typeof o.eyebrow === 'string' && o.eyebrow.trim()) spec.eyebrow = str(o.eyebrow.replace(/\s+/g, ' ').trim(), 48);
   if (o.author) spec.author = str(o.author, 120);
   if (ACCENTS.includes(String(o.accent) as DocumentAccent)) spec.accent = o.accent as DocumentAccent;
   // Mörk variant finns för PowerPoint; brevlayout för Word/PDF (§ 62).

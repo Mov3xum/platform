@@ -166,17 +166,19 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     theme: 'light',
     outline: [
       'Slide "section" "Agenda" med 3–5 punkter i subheading.',
+      'Sätt `eyebrow` till en kort etikett (t.ex. "Frukostmöte", "Styrelsemöte").',
       'En slide "content" per huvudbudskap: rubrik som ÄR budskapet (en mening), 3–5 korta bullets, ev. callout.',
-      'Slide "kpi" när det finns siffror att visa (max 4 KPI-kort, bara siffror ur underlaget).',
-      'Slide "chart" eller "table" när data visas — föredra diagram.',
-      'Slide "quote" om det finns ett citat från en kund/partner/bolag.',
+      'Dela upp i 2–4 delar med slide "section" (får ett foto ur bildbanken och vit text).',
+      'Slide "kpi" när det finns siffror att visa (max 4 nyckeltal, bara siffror ur underlaget).',
+      'Slide "chart" eller "table" när data visas — föredra diagram (andelar som "pie" blir liggande staplar).',
+      'Slide "quote" om det finns ett citat från en kund/partner/bolag (helbild med foto).',
       'Avsluta med slide "content" "Nästa steg" eller "Kontakt" (bullets).'
     ]
   },
   {
     id: 'presentation_dark',
     label: 'Presentation (mörk)',
-    description: 'Samma presentation på mörkblå bakgrund — för scen, event och storskärm.',
+    description: 'Samma presentation på svart bakgrund — för scen, event och storskärm.',
     kind: 'pptx',
     accent: 'blue',
     theme: 'dark',

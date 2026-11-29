@@ -14,9 +14,9 @@ Movexum-wordmark för UI **och** för genererade dokument (PPTX/XLSX/DOCX/PDF).
 
 Dokument-renderarna (`apps/web/src/lib/documents/`) kan **inte** bädda in SVG —
 office-format och pdf-lib kräver raster. PNG-versioner med **transparent
-bakgrund** ligger här. `movexum-wordmark-dark.png` (1200×280) genereras av
+bakgrund** ligger här. Båda (1200×280) genereras av
 `apps/web/scripts/render-pwa-icons.mjs` (samma resurs som favicon/app-ikonerna,
-CLAUDE.md § 35.4); `movexum-wordmark-light.png` saknas ännu:
+CLAUDE.md § 35.4) — kör om skriptet om wordmarken ändras:
 
 | Fil | Innehåll | Används på |
 | --- | --- | --- |

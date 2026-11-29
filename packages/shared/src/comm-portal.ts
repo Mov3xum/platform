@@ -19,14 +19,22 @@ export const COMM_AGENT_ADMIN_ROLES = ['admin', 'incubator_lead'] as const;
 
 // ─── Material i portalen ────────────────────────────────────────────────────
 
-/** Sektioner i portalen. MÅSTE spegla select-värdena i migration 1700000226. */
-export const COMM_RESOURCE_SECTIONS = ['varumarke', 'mallar', 'kanaler', 'riktlinjer'] as const;
+/**
+ * Sektioner i portalen. MÅSTE spegla select-värdena i migration 1700000226
+ * (+ `bildbank`, migration 1700000228).
+ */
+export const COMM_RESOURCE_SECTIONS = ['varumarke', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] as const;
 export type CommResourceSection = (typeof COMM_RESOURCE_SECTIONS)[number];
 
 export const COMM_RESOURCE_SECTION_META: Record<CommResourceSection, { label: string; description: string }> = {
   varumarke: {
     label: 'Varumärke & grafisk profil',
     description: 'Så ser Movexum ut i alla kanaler: logotyper, färger, typsnitt och bildspråk.'
+  },
+  bildbank: {
+    label: 'Bildbank',
+    description:
+      'Movexums foton. Genererade presentationer, rapporter och dokument använder dem på omslag, sektioner och citat — ladda upp bilder ni har rätt att använda utåt.'
   },
   mallar: {
     label: 'Mallar',
@@ -136,6 +144,44 @@ export function validateCommResourceFile(file: { type: string; size: number; nam
     return { ok: false, error: `Filen är för stor (max ${Math.round(COMM_RESOURCE_MAX_BYTES / (1024 * 1024))} MB).` };
   }
   return { ok: true, mime };
+}
+
+/** Bildbanken tar bara foton som dokumenten kan bädda in (JPEG/PNG). */
+export const COMM_PHOTO_MIMES = ['image/jpeg', 'image/png'] as const;
+
+/** Längsta sida som bildbanksfoton skalas ned till i webbläsaren före uppladdning. */
+export const COMM_PHOTO_MAX_EDGE = 2400;
+
+/** Foton större än så här bäddas inte in i genererade dokument (filstorleken skenar). */
+export const COMM_PHOTO_EMBED_MAX_BYTES = 6 * 1024 * 1024;
+
+/** Validerar att ett material i bildbanken är ett foto (JPEG/PNG). */
+export function validateCommPhoto(mime: string): { ok: true } | { ok: false; error: string } {
+  return (COMM_PHOTO_MIMES as readonly string[]).includes(mime)
+    ? { ok: true }
+    : { ok: false, error: 'Bildbanken tar bara foton i JPEG eller PNG.' };
+}
+
+/**
+ * Väljer foton ur bildbanken till ett dokument: uttryckligt valda först (i
+ * vald ordning), annars en stabil rotation utifrån dokumentets titel — samma
+ * titel ger samma bilder, olika dokument får olika.
+ */
+export function pickCommPhotos<T extends { id: string }>(photos: T[], seed: string, max: number, preferIds: string[] = []): T[] {
+  if (!photos.length || max <= 0) return [];
+  const byId = new Map(photos.map((p) => [p.id, p]));
+  const chosen: T[] = [];
+  for (const id of preferIds) {
+    const p = byId.get(id);
+    if (p && !chosen.includes(p)) chosen.push(p);
+  }
+  if (chosen.length) return chosen.slice(0, max);
+  let h = 2166136261;
+  for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const start = (h >>> 0) % photos.length;
+  const out: T[] = [];
+  for (let i = 0; i < Math.min(max, photos.length); i++) out.push(photos[(start + i) % photos.length]);
+  return out;
 }
 
 /**

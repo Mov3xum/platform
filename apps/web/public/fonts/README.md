@@ -27,7 +27,8 @@ används.
 
 | Fil | Typsnitt | Roll i PDF |
 | --- | --- | --- |
-| `Sora-SemiBold.ttf` | Sora SemiBold (600) | Rubriker |
+| `Sora-Regular.ttf` | Sora Regular (400) | Rubriker och stora siffror (normal vikt — Movexums formspråk, § 17.3) |
+| `Sora-SemiBold.ttf` | Sora SemiBold (600) | Reserv om Regular saknas |
 | `NunitoSans-Regular.ttf` | Nunito Sans Regular (400) | Brödtext |
 | `NunitoSans-Bold.ttf` | Nunito Sans Bold (700) | Fetstil i brödtext |
 

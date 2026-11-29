@@ -79,3 +79,19 @@ test('chattlänken: bara giltiga id:n, frågan kapas och skickas aldrig själv',
   assert.deepEqual(parseChatDeepLink({ agent: '"><script>', q: 3 }), { agentId: null, prompt: '' });
   assert.equal(parseChatDeepLink({ agent: ['abc123def456ghi'], q: ['hej'] }).prompt, 'hej');
 });
+
+test('bildbanken: bara JPEG/PNG och stabilt fotourval', async () => {
+  const { validateCommPhoto, pickCommPhotos, COMM_RESOURCE_SECTIONS } = await import('./comm-portal.ts');
+  assert.ok(COMM_RESOURCE_SECTIONS.includes('bildbank'));
+  assert.equal(validateCommPhoto('image/jpeg').ok, true);
+  assert.equal(validateCommPhoto('image/png').ok, true);
+  assert.equal(validateCommPhoto('image/webp').ok, false);
+  assert.equal(validateCommPhoto('image/svg+xml').ok, false);
+  const photos = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
+  const first = pickCommPhotos(photos, 'Styrelsemöte', 2);
+  assert.equal(first.length, 2);
+  assert.deepEqual(pickCommPhotos(photos, 'Styrelsemöte', 2), first);
+  assert.deepEqual(pickCommPhotos(photos, 'x', 3, ['d', 'zz', 'b']).map((p) => p.id), ['d', 'b']);
+  assert.deepEqual(pickCommPhotos([], 'x', 3), []);
+  assert.equal(pickCommPhotos(photos, 'x', 9).length, 4);
+});

@@ -1552,7 +1552,9 @@ const REQUIRED_SELECT_VALUES = [
   { collection: 'event_signups', field: 'stage', values: ['invited', 'declined'], migration: '1700000197' },
   { collection: 'event_signups', field: 'stage', values: ['waitlist'], migration: '1700000203' },
   // Önskemål & buggar (§ 49, migration 1700000208): fyrstegsflödet.
-  { collection: 'feedback_items', field: 'status', values: ['in_progress', 'awaiting_feedback'], migration: '1700000208' }
+  { collection: 'feedback_items', field: 'status', values: ['in_progress', 'awaiting_feedback'], migration: '1700000208' },
+  // Kommunikationsportalens bildbank (§ 62): foton till genererade dokument.
+  { collection: 'comm_resources', field: 'section', values: ['bildbank'], migration: '1700000228' }
 ];
 
 const MUST_NOT_BE_REQUIRED = [

@@ -11,52 +11,59 @@ import {
   ShadingType,
   ImageRun,
   Footer,
+  Header,
   PageNumber,
   BorderStyle,
   TabStopType,
   VerticalAlign,
   AlignmentType
 } from 'docx';
-import type {
-  DocumentSpec,
-  LetterSpec,
-  SectionSpec,
-  TableSpec,
-  KpiSpec,
-  CalloutSpec,
-  QuoteSpec,
-  ChartSpec
-} from './types';
+import type { DocumentSpec, LetterSpec, SectionSpec, TableSpec, KpiSpec, CalloutSpec, QuoteSpec, ChartSpec } from './types';
 import {
   BRAND,
   FONT_HEADING,
   FONT_BODY,
   hex,
   generatedFooter,
-  WORDMARK,
   accentTheme,
-  calloutTheme,
   trendColor,
-  tint,
-  type AccentTheme,
   LETTER_DEFAULT_SENDER,
-  letterDate
+  letterDate,
+  LOGO_RATIO,
+  AI_DISCLAIMER
 } from './brand';
-import { TRANSPARENT_PNG } from './assets';
-import { chartToSvg } from './chart';
+import { TRANSPARENT_PNG, loadLogoPng } from './assets';
+import { minimalChartSvg, valueLabel } from './chart-design';
+import { splitKpiValue } from './deck-layout';
 
-// Word-renderare (docx, ren JS) med 2026-designspråk: omslag med accent-banner
-// + wordmark, KPI-/stat-kort, callout-rutor, pull-quotes, inbäddade brandade
-// SVG-diagram, zebra-tabeller och dokumentbreda stilar (Nunito brödtext, Sora-
-// rubriker i Movexum-mörkblått). Brand-färger + typsnitt by-name.
+// Word-renderare (docx, ren JS) i Movexums formspråk — samma som
+// presentationerna och Movexums sociala kanaler (§ 62): svart omslag med foto
+// ur bildbanken, vit text, versala etiketter med spärrning, Sora i normal vikt,
+// tunna linjer, svart/vitt och EN accentfärg. Inga rutor med kant, inga
+// skuggor, inga ringar. Typsnitt by-name; logotypen är den riktiga wordmarken.
 
-const PRIMARY = hex(BRAND.primary);
-const INK = hex(BRAND.ink);
+const INK = '121212';
 const INK_SOFT = hex(BRAND.inkSoft);
-const MUTED = hex(BRAND.muted);
-const BORDER = hex(BRAND.border);
-const SURFACE = hex(BRAND.surface);
+const MUTED = '76767E';
+const RULE = 'E4E4E7';
+const PANEL = 'F4F4F5';
 const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const NO_BORDERS = { top: NONE, bottom: NONE, left: NONE, right: NONE };
+/** Teckenavstånd för versala etiketter (twips: 1/20 pt). */
+const SPACED = 40;
+
+interface Assets {
+  logoLight: Buffer | null;
+  logoDark: Buffer | null;
+}
+
+function logoRun(buf: Buffer, heightPx: number): ImageRun {
+  return new ImageRun({ type: 'png', data: buf, transformation: { width: Math.round(heightPx * LOGO_RATIO), height: heightPx } });
+}
+
+function eyebrow(text: string, color = MUTED, size = 15): TextRun {
+  return new TextRun({ text: text.toUpperCase(), font: FONT_BODY, size, color, characterSpacing: SPACED });
+}
 
 function headingLevel(level?: 1 | 2 | 3) {
   if (level === 2) return HeadingLevel.HEADING_2;
@@ -67,72 +74,54 @@ function headingLevel(level?: 1 | 2 | 3) {
 function fullWidthTable(rows: TableRow[]): Table {
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: { top: NONE, bottom: NONE, left: NONE, right: NONE, insideHorizontal: NONE, insideVertical: NONE },
+    borders: { ...NO_BORDERS, insideHorizontal: NONE, insideVertical: NONE },
     rows
   });
 }
 
-function buildKpis(kpis: KpiSpec[], accent: AccentTheme): Table {
+/** Nyckeltal: stora siffror i kolumner med tunna avdelare — ingen ram, ingen fyllning. */
+function buildKpis(kpis: KpiSpec[], accent: string): Table {
   const items = kpis.slice(0, 4);
-  const cells = items.map(
-    (k) =>
-      new TableCell({
-        width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
-        shading: { type: ShadingType.SOLID, color: SURFACE, fill: SURFACE },
-        margins: { top: 120, bottom: 120, left: 140, right: 140 },
-        borders: {
-          top: { style: BorderStyle.SINGLE, size: 18, color: hex(accent.base) },
-          bottom: { style: BorderStyle.SINGLE, size: 2, color: BORDER },
-          left: { style: BorderStyle.SINGLE, size: 2, color: BORDER },
-          right: { style: BorderStyle.SINGLE, size: 2, color: BORDER }
-        },
-        children: [
-          new Paragraph({
-            spacing: { after: 40 },
-            children: [new TextRun({ text: k.label.toUpperCase(), font: FONT_BODY, bold: true, size: 15, color: MUTED })]
-          }),
-          new Paragraph({
-            spacing: { after: 40 },
-            children: [new TextRun({ text: k.value, font: FONT_HEADING, bold: true, size: 44, color: PRIMARY })]
-          }),
-          new Paragraph({
-            children: [
-              ...(k.delta ? [new TextRun({ text: `${k.trend === 'up' ? '▲ ' : k.trend === 'down' ? '▼ ' : ''}${k.delta}  `, font: FONT_BODY, bold: true, size: 16, color: hex(trendColor(k.trend)) })] : []),
-              ...(k.caption ? [new TextRun({ text: k.caption, font: FONT_BODY, size: 15, color: MUTED })] : [])
-            ]
-          })
-        ]
-      })
-  );
-  // Tomma "gap"-celler för luft mellan korten.
-  const withGaps: TableCell[] = [];
-  cells.forEach((c, i) => {
-    withGaps.push(c);
-    if (i < cells.length - 1) {
-      withGaps.push(
-        new TableCell({ width: { size: 2, type: WidthType.PERCENTAGE }, borders: { top: NONE, bottom: NONE, left: NONE, right: NONE }, children: [new Paragraph('')] })
-      );
-    }
+  const cells = items.map((k, i) => {
+    const p = splitKpiValue(k.value);
+    return new TableCell({
+      width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
+      margins: { top: 40, bottom: 80, left: i === 0 ? 0 : 200, right: 160 },
+      borders: { ...NO_BORDERS, left: i === 0 ? NONE : { style: BorderStyle.SINGLE, size: 4, color: RULE } },
+      children: [
+        new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: k.label.toUpperCase(), font: FONT_BODY, size: 13, color: MUTED, characterSpacing: 16 })] }),
+        new Paragraph({
+          spacing: { after: 40 },
+          children: [
+            new TextRun({ text: p.number, font: FONT_HEADING, size: 60, color: INK }),
+            ...(p.suffix ? [new TextRun({ text: ` ${p.suffix}`, font: FONT_HEADING, size: 26, color: INK })] : [])
+          ]
+        }),
+        new Paragraph({
+          children: [
+            ...(k.delta ? [new TextRun({ text: `${k.delta}  `, font: FONT_BODY, bold: true, size: 17, color: k.trend === 'down' ? hex(trendColor('down')) : accent })] : []),
+            ...(k.caption ? [new TextRun({ text: k.caption, font: FONT_BODY, size: 17, color: INK_SOFT })] : [])
+          ]
+        })
+      ]
+    });
   });
-  return fullWidthTable([new TableRow({ children: withGaps })]);
+  return fullWidthTable([new TableRow({ children: cells })]);
 }
 
+/** Insikt: diskret grå yta utan kant, etikett i spärrade versaler. */
 function buildCallout(c: CalloutSpec): Table {
-  const t = calloutTheme(c.variant);
   return fullWidthTable([
     new TableRow({
       children: [
         new TableCell({
           width: { size: 100, type: WidthType.PERCENTAGE },
-          shading: { type: ShadingType.SOLID, color: hex(t.bg), fill: hex(t.bg) },
-          margins: { top: 160, bottom: 160, left: 220, right: 200 },
-          borders: {
-            left: { style: BorderStyle.SINGLE, size: 30, color: hex(t.bar) },
-            top: NONE, bottom: NONE, right: NONE
-          },
+          shading: { type: ShadingType.SOLID, color: PANEL, fill: PANEL },
+          margins: { top: 220, bottom: 220, left: 280, right: 280 },
+          borders: NO_BORDERS,
           children: [
-            ...(c.title ? [new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: c.title, font: FONT_HEADING, bold: true, size: 22, color: hex(t.ink) })] })] : []),
-            new Paragraph({ children: [new TextRun({ text: c.body, font: FONT_BODY, size: 21, color: INK_SOFT })] })
+            ...(c.title ? [new Paragraph({ spacing: { after: 100 }, children: [eyebrow(c.title, MUTED, 14)] })] : []),
+            new Paragraph({ spacing: { line: 300 }, children: [new TextRun({ text: c.body, font: FONT_BODY, size: 22, color: INK })] })
           ]
         })
       ]
@@ -140,129 +129,123 @@ function buildCallout(c: CalloutSpec): Table {
   ]);
 }
 
-function buildQuote(q: QuoteSpec, accent: AccentTheme): Table {
-  return fullWidthTable([
-    new TableRow({
-      children: [
-        new TableCell({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          margins: { top: 120, bottom: 120, left: 240, right: 200 },
-          borders: { left: { style: BorderStyle.SINGLE, size: 30, color: hex(accent.base) }, top: NONE, bottom: NONE, right: NONE },
-          children: [
-            new Paragraph({ spacing: { after: q.attribution ? 80 : 0 }, children: [new TextRun({ text: q.text, font: FONT_HEADING, italics: true, size: 30, color: PRIMARY })] }),
-            ...(q.attribution ? [new Paragraph({ children: [new TextRun({ text: `— ${q.attribution}`, font: FONT_BODY, size: 20, color: MUTED })] })] : [])
-          ]
-        })
-      ]
-    })
-  ]);
+function buildQuote(q: QuoteSpec): Paragraph[] {
+  return [
+    new Paragraph({
+      spacing: { before: 200, after: 120 },
+      children: [new TextRun({ text: `“${q.text}”`, font: FONT_HEADING, size: 34, color: INK })]
+    }),
+    ...(q.attribution ? [new Paragraph({ spacing: { after: 200 }, children: [new TextRun({ text: '——  ', font: FONT_BODY, size: 15, color: INK }), eyebrow(q.attribution, MUTED, 14)] })] : [])
+  ];
 }
 
-function buildTable(table: TableSpec, accent: AccentTheme): Table {
-  const accentHex = hex(accent.base);
+function isNumeric(v: string | number): boolean {
+  return typeof v === 'number' || (/\d/.test(String(v)) && /^[-+−]?[\d\s .,]+(%|\s?[a-zA-ZåäöÅÄÖ]{1,4})?$/.test(String(v).trim()));
+}
+
+/** Tabell: versal rubrikrad över en svart linje, tunna radlinjer, inga fyllningar. */
+function buildTable(table: TableSpec, accent: string): Table {
+  const cols = table.columns.length;
+  const numeric = table.columns.map((_, ci) => table.rows.length > 0 && table.rows.every((r) => r[ci] === undefined || r[ci] === '' || isNumeric(r[ci])));
+  const emph = table.emphasizeLastColumn ? cols - 1 : -1;
+  const align = (ci: number) => (numeric[ci] ? AlignmentType.RIGHT : AlignmentType.LEFT);
   const header = new TableRow({
     tableHeader: true,
     children: table.columns.map(
-      (c) =>
+      (c, ci) =>
         new TableCell({
-          verticalAlign: VerticalAlign.CENTER,
-          shading: { type: ShadingType.SOLID, color: accentHex, fill: accentHex },
-          margins: { top: 80, bottom: 80, left: 120, right: 120 },
-          children: [new Paragraph({ children: [new TextRun({ text: c, bold: true, color: 'FFFFFF', font: FONT_HEADING, size: 20 })] })]
+          verticalAlign: VerticalAlign.BOTTOM,
+          margins: { top: 60, bottom: 80, left: ci === 0 ? 0 : 120, right: 120 },
+          borders: { ...NO_BORDERS, bottom: { style: BorderStyle.SINGLE, size: 8, color: INK } },
+          children: [new Paragraph({ alignment: align(ci), children: [eyebrow(c, MUTED, 14)] })]
         })
     )
   });
   const body = table.rows.map(
-    (r, ri) =>
+    (r) =>
       new TableRow({
-        children: r.map(
-          (cellVal) =>
-            new TableCell({
-              verticalAlign: VerticalAlign.CENTER,
-              shading: ri % 2 === 1 ? { type: ShadingType.SOLID, color: SURFACE, fill: SURFACE } : undefined,
-              margins: { top: 60, bottom: 60, left: 120, right: 120 },
-              children: [new Paragraph({ children: [new TextRun({ text: String(cellVal), font: FONT_BODY, color: INK, size: 20 })] })]
-            })
-        )
+        children: table.columns.map((_, ci) => {
+          const v = r[ci];
+          const text = typeof v === 'number' ? valueLabel(v, Number.isInteger(v) ? 0 : 1) : String(v ?? '');
+          return new TableCell({
+            verticalAlign: VerticalAlign.CENTER,
+            margins: { top: 90, bottom: 90, left: ci === 0 ? 0 : 120, right: 120 },
+            borders: { ...NO_BORDERS, bottom: { style: BorderStyle.SINGLE, size: 4, color: RULE } },
+            children: [
+              new Paragraph({
+                alignment: align(ci),
+                children: [new TextRun({ text, font: ci === 0 || ci === emph ? FONT_HEADING : FONT_BODY, color: ci === emph ? accent : INK, size: 20 })]
+              })
+            ]
+          });
+        })
       })
   );
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: {
-      top: NONE, bottom: { style: BorderStyle.SINGLE, size: 2, color: BORDER }, left: NONE, right: NONE,
-      insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color: hex(BRAND.hairline) },
-      insideVertical: NONE
-    },
+    borders: { ...NO_BORDERS, insideHorizontal: NONE, insideVertical: NONE },
     rows: [header, ...body]
   });
 }
 
-function buildChart(chart: ChartSpec): Paragraph {
-  const svg = chartToSvg(chart, { width: 660, height: 360 });
-  return new Paragraph({
-    alignment: AlignmentType.CENTER,
-    spacing: { before: 120, after: 160 },
+function buildChart(chart: ChartSpec, accent: string): Paragraph[] {
+  const isShare = chart.type === 'pie' || chart.type === 'donut';
+  const height = isShare ? Math.min(320, 50 + chart.categories.length * 44) : 320;
+  const svg = minimalChartSvg(chart, { width: 640, height, accent: `#${accent}` });
+  return [
+    ...(chart.title ? [new Paragraph({ keepNext: true, spacing: { before: 160, after: 100 }, children: [eyebrow(chart.title, MUTED, 14)] })] : []),
+    new Paragraph({
+      spacing: { after: 220 },
+      children: [
+        new ImageRun({
+          type: 'svg',
+          data: Buffer.from(svg, 'utf8'),
+          transformation: { width: 600, height: Math.round((height * 600) / 640) },
+          fallback: { type: 'png', data: TRANSPARENT_PNG }
+        })
+      ]
+    })
+  ];
+}
+
+function buildSection(s: SectionSpec, accent: string): Array<Paragraph | Table> {
+  const out: Array<Paragraph | Table> = [];
+  if (s.heading) out.push(new Paragraph({ heading: headingLevel(s.level), keepNext: true, children: [new TextRun({ text: s.heading })] }));
+  for (const p of s.paragraphs || []) out.push(new Paragraph({ spacing: { after: 140, line: 300 }, children: [new TextRun({ text: p })] }));
+  for (const b of s.bullets || []) out.push(new Paragraph({ bullet: { level: 0 }, spacing: { after: 70, line: 288 }, children: [new TextRun({ text: b })] }));
+  const gap = () => new Paragraph({ spacing: { after: 200 }, children: [] });
+  if (s.kpis && s.kpis.length) out.push(buildKpis(s.kpis, accent), gap());
+  if (s.callout) out.push(buildCallout(s.callout), gap());
+  if (s.quote) out.push(...buildQuote(s.quote));
+  if (s.chart) out.push(...buildChart(s.chart, accent));
+  if (s.table && s.table.columns.length > 0) out.push(buildTable(s.table, accent), gap());
+  return out;
+}
+
+function buildHeader(assets: Assets, title: string): Header {
+  return new Header({
     children: [
-      new ImageRun({
-        type: 'svg',
-        data: Buffer.from(svg, 'utf8'),
-        transformation: { width: 600, height: 327 },
-        fallback: { type: 'png', data: TRANSPARENT_PNG }
+      new Paragraph({
+        tabStops: [{ type: TabStopType.RIGHT, position: 9026 }],
+        border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: RULE, space: 8 } },
+        children: [
+          ...(assets.logoLight ? [logoRun(assets.logoLight, 14)] : [new TextRun({ text: 'movexum', font: FONT_HEADING, bold: true, size: 20, color: INK })]),
+          new TextRun({ text: '\t' }),
+          eyebrow(title.slice(0, 60), MUTED, 13)
+        ]
       })
     ]
   });
-}
-
-function buildSection(s: SectionSpec, accent: AccentTheme): Array<Paragraph | Table> {
-  const out: Array<Paragraph | Table> = [];
-  if (s.heading) {
-    out.push(
-      new Paragraph({
-        heading: headingLevel(s.level),
-        spacing: { before: 320, after: 120 },
-        ...((!s.level || s.level === 1)
-          ? { border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(accent.base), space: 6 } } }
-          : {}),
-        children: [new TextRun({ text: s.heading })]
-      })
-    );
-  }
-  for (const p of s.paragraphs || []) {
-    out.push(new Paragraph({ spacing: { after: 140, line: 288 }, children: [new TextRun({ text: p })] }));
-  }
-  for (const b of s.bullets || []) {
-    out.push(new Paragraph({ bullet: { level: 0 }, spacing: { after: 70, line: 276 }, children: [new TextRun({ text: b })] }));
-  }
-  if (s.kpis && s.kpis.length) {
-    out.push(buildKpis(s.kpis, accent));
-    out.push(new Paragraph({ spacing: { after: 160 }, children: [] }));
-  }
-  if (s.callout) {
-    out.push(buildCallout(s.callout));
-    out.push(new Paragraph({ spacing: { after: 160 }, children: [] }));
-  }
-  if (s.quote) {
-    out.push(buildQuote(s.quote, accent));
-    out.push(new Paragraph({ spacing: { after: 160 }, children: [] }));
-  }
-  if (s.chart) out.push(buildChart(s.chart));
-  if (s.table && s.table.columns.length > 0) {
-    out.push(buildTable(s.table, accent));
-    out.push(new Paragraph({ spacing: { after: 180 }, children: [] }));
-  }
-  return out;
 }
 
 function buildFooter(): Footer {
   return new Footer({
     children: [
       new Paragraph({
-        border: { top: { style: BorderStyle.SINGLE, size: 4, color: BORDER, space: 6 } },
         tabStops: [{ type: TabStopType.RIGHT, position: 9026 }],
         children: [
           new TextRun({ text: generatedFooter(), font: FONT_BODY, size: 14, color: MUTED }),
           new TextRun({ text: '\t', font: FONT_BODY }),
-          new TextRun({ text: 'Sida ', font: FONT_BODY, size: 14, color: MUTED }),
           new TextRun({ children: [PageNumber.CURRENT], font: FONT_BODY, size: 14, color: MUTED }),
           new TextRun({ text: ' / ', font: FONT_BODY, size: 14, color: MUTED }),
           new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FONT_BODY, size: 14, color: MUTED })
@@ -276,9 +259,9 @@ function docStyles() {
   return {
     default: { document: { run: { font: FONT_BODY, size: 21, color: INK } } },
     paragraphStyles: [
-      { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 32, bold: true, color: PRIMARY }, paragraph: { spacing: { before: 320, after: 120 } } },
-      { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 25, bold: true, color: PRIMARY }, paragraph: { spacing: { before: 260, after: 100 } } },
-      { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 21, bold: true, color: INK_SOFT }, paragraph: { spacing: { before: 200, after: 80 } } }
+      { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 40, bold: false, color: INK }, paragraph: { spacing: { before: 420, after: 160 } } },
+      { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 28, bold: false, color: INK }, paragraph: { spacing: { before: 300, after: 120 } } },
+      { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT_HEADING, size: 22, bold: false, color: INK_SOFT }, paragraph: { spacing: { before: 220, after: 80 } } }
     ]
   };
 }
@@ -291,49 +274,34 @@ const plain = (text: string, opts: { bold?: boolean; color?: string; size?: numb
  * referens), mottagare, ämnesrad (= title), hälsning, brödtext ur sections,
  * avslutning och signatur. Inget omslag.
  */
-async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec): Promise<Buffer> {
-  const accent = accentTheme(spec.accent);
+async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec, assets: Assets, accent: string): Promise<Buffer> {
   const sender = letter.sender && letter.sender.length ? letter.sender : LETTER_DEFAULT_SENDER;
   const dateLine = [letter.place, letter.date || letterDate()].filter(Boolean).join(' ');
 
   const cell = (children: Paragraph[]) =>
-    new TableCell({
-      width: { size: 50, type: WidthType.PERCENTAGE },
-      borders: { top: NONE, bottom: NONE, left: NONE, right: NONE },
-      verticalAlign: VerticalAlign.TOP,
-      children
-    });
+    new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, borders: NO_BORDERS, verticalAlign: VerticalAlign.TOP, children });
 
   const left: Paragraph[] = [
-    new Paragraph({ children: [new TextRun({ text: WORDMARK, font: FONT_HEADING, bold: true, size: 40, color: hex(accent.base) })] }),
+    new Paragraph({
+      spacing: { after: 120 },
+      children: [assets.logoLight ? logoRun(assets.logoLight, 22) : new TextRun({ text: 'movexum', font: FONT_HEADING, bold: true, size: 40, color: INK })]
+    }),
     ...sender.map((l) => new Paragraph({ spacing: { after: 0 }, children: [plain(l, { color: MUTED, size: 17 })] }))
   ];
   const right: Paragraph[] = [
     new Paragraph({ alignment: AlignmentType.RIGHT, children: [plain(dateLine, { color: INK_SOFT, size: 19 })] }),
-    ...(letter.reference
-      ? [new Paragraph({ alignment: AlignmentType.RIGHT, children: [plain(`Vår referens: ${letter.reference}`, { color: MUTED, size: 17 })] })]
-      : [])
+    ...(letter.reference ? [new Paragraph({ alignment: AlignmentType.RIGHT, children: [plain(`Vår referens: ${letter.reference}`, { color: MUTED, size: 17 })] })] : [])
   ];
-  const head = fullWidthTable([
-    new TableRow({ children: [cell(left), cell(right)] })
-  ]);
-
   const body: Array<Paragraph | Table> = [
-    head,
-    new Paragraph({
-      spacing: { before: 120, after: 0 },
-      border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(accent.base), space: 4 } },
-      children: []
-    })
+    fullWidthTable([new TableRow({ children: [cell(left), cell(right)] })]),
+    new Paragraph({ spacing: { before: 160, after: 0 }, border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: RULE, space: 4 } }, children: [] })
   ];
   const recipient = letter.recipient || [];
-  recipient.forEach((l, i) =>
-    body.push(new Paragraph({ spacing: { before: i === 0 ? 520 : 0, after: 0 }, children: [plain(l)] }))
-  );
+  recipient.forEach((l, i) => body.push(new Paragraph({ spacing: { before: i === 0 ? 520 : 0, after: 0 }, children: [plain(l)] })));
   body.push(
     new Paragraph({
       spacing: { before: recipient.length ? 520 : 400, after: 240 },
-      children: [new TextRun({ text: spec.title, font: FONT_HEADING, bold: true, size: 28, color: PRIMARY })]
+      children: [new TextRun({ text: spec.title, font: FONT_HEADING, size: 30, color: INK })]
     })
   );
   if (letter.greeting) body.push(new Paragraph({ spacing: { after: 180 }, children: [plain(letter.greeting)] }));
@@ -341,7 +309,7 @@ async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec): Promise
   body.push(new Paragraph({ spacing: { before: 280, after: 0 }, children: [plain(letter.closing || 'Med vänliga hälsningar')] }));
   const sig = letter.signature;
   if (sig) {
-    body.push(new Paragraph({ spacing: { before: 520, after: 0 }, children: [new TextRun({ text: sig.name, font: FONT_HEADING, bold: true, size: 22, color: PRIMARY })] }));
+    body.push(new Paragraph({ spacing: { before: 520, after: 0 }, children: [new TextRun({ text: sig.name, font: FONT_HEADING, size: 24, color: INK })] }));
     for (const l of [sig.title, sig.organization, sig.email, sig.phone].filter(Boolean) as string[]) {
       body.push(new Paragraph({ spacing: { after: 0 }, children: [plain(l, { color: INK_SOFT, size: 19 })] }));
     }
@@ -358,42 +326,63 @@ async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec): Promise
 }
 
 export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
-  if (spec.letter) return renderLetterDocx(spec, spec.letter);
-  const accent = accentTheme(spec.accent);
-  const accentHex = hex(accent.base);
+  const [logoLight, logoDark] = await Promise.all([loadLogoPng('light'), loadLogoPng('dark')]);
+  const assets: Assets = { logoLight, logoDark };
+  const accent = hex(accentTheme(spec.accent).base);
+  if (spec.letter) return renderLetterDocx(spec, spec.letter, assets, accent);
 
-  // ── Omslag: accent-banner (single-cell-tabell) ────────────────────────
-  const banner = fullWidthTable([
+  // ── Omslag: foto ur bildbanken + svart fält med vit text (som Movexums inlägg)
+  const photo = spec.photos?.[0];
+  const coverChildren: Paragraph[] = [
+    new Paragraph({
+      spacing: { after: 480 },
+      tabStops: [{ type: TabStopType.RIGHT, position: 8600 }],
+      children: [
+        assets.logoDark ? logoRun(assets.logoDark, 22) : new TextRun({ text: 'movexum', font: FONT_HEADING, bold: true, size: 40, color: 'FFFFFF' }),
+        new TextRun({ text: '\t' }),
+        eyebrow(spec.eyebrow || 'Movexum', 'E4E4E7', 15)
+      ]
+    }),
+    new Paragraph({ spacing: { before: 600, after: 160 }, children: [new TextRun({ text: spec.title, font: FONT_HEADING, size: 64, color: 'FFFFFF' })] }),
+    ...(spec.subtitle ? [new Paragraph({ spacing: { after: 360 }, children: [new TextRun({ text: spec.subtitle, font: FONT_BODY, size: 26, color: 'E4E4E7' })] })] : []),
+    new Paragraph({ spacing: { before: 240 }, children: [eyebrow(letterDate(), 'FFFFFF', 15), ...(spec.author ? [new TextRun({ text: `     ${spec.author}`, font: FONT_BODY, size: 18, color: 'E4E4E7' })] : [])] })
+  ];
+  const coverRows: TableRow[] = [];
+  if (photo) {
+    const w = 600;
+    const h = Math.round(Math.min(560, (photo.height / photo.width) * w));
+    coverRows.push(
+      new TableRow({
+        children: [
+          new TableCell({
+            borders: NO_BORDERS,
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            shading: { type: ShadingType.SOLID, color: INK, fill: INK },
+            children: [new Paragraph({ children: [new ImageRun({ type: photo.type === 'png' ? 'png' : 'jpg', data: photo.data, transformation: { width: w, height: h } })] })]
+          })
+        ]
+      })
+    );
+  }
+  coverRows.push(
     new TableRow({
       children: [
         new TableCell({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          shading: { type: ShadingType.SOLID, color: accentHex, fill: accentHex },
-          margins: { top: 420, bottom: 420, left: 320, right: 320 },
-          borders: { top: NONE, bottom: NONE, left: NONE, right: NONE },
-          children: [
-            new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: WORDMARK, font: FONT_HEADING, bold: true, size: 40, color: 'FFFFFF' })] }),
-            new Paragraph({ spacing: { before: 200, after: 100 }, children: [new TextRun({ text: spec.title, font: FONT_HEADING, bold: true, size: 56, color: 'FFFFFF' })] }),
-            ...(spec.subtitle ? [new Paragraph({ children: [new TextRun({ text: spec.subtitle, font: FONT_BODY, size: 26, color: hex(tint(accent.base, 0.25)) })] })] : [])
-          ]
+          borders: NO_BORDERS,
+          shading: { type: ShadingType.SOLID, color: INK, fill: INK },
+          margins: { top: 480, bottom: 520, left: 420, right: 420 },
+          children: coverChildren
         })
       ]
     })
-  ]);
-
+  );
   const cover: Array<Paragraph | Table> = [
-    banner,
-    new Paragraph({
-      spacing: { before: 280 },
-      children: [new TextRun({ text: [spec.author, new Date().toLocaleDateString('sv-SE')].filter(Boolean).join('  ·  '), font: FONT_BODY, bold: true, size: 20, color: PRIMARY })]
-    }),
-    new Paragraph({ spacing: { before: 60 }, children: [new TextRun({ text: generatedFooter(), font: FONT_BODY, size: 18, color: MUTED, italics: true })] })
+    fullWidthTable(coverRows),
+    new Paragraph({ spacing: { before: 200 }, children: [new TextRun({ text: AI_DISCLAIMER, font: FONT_BODY, size: 16, color: MUTED })] })
   ];
 
   const body: Array<Paragraph | Table> = [];
   for (const s of spec.sections || []) body.push(...buildSection(s, accent));
-
-  const footer = buildFooter();
 
   const doc = new Document({
     creator: spec.author || 'Movexum OS',
@@ -402,7 +391,7 @@ export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
     styles: docStyles(),
     sections: [
       { properties: {}, children: cover },
-      { properties: {}, footers: { default: footer }, children: body }
+      { properties: {}, headers: { default: buildHeader(assets, spec.title) }, footers: { default: buildFooter() }, children: body }
     ]
   });
 

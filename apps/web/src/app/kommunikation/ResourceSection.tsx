@@ -9,8 +9,12 @@ import {
   COMM_RESOURCE_TITLE_MAX,
   commResourceKindLabel,
   validateCommResourceFile,
+  validateCommPhoto,
+  resolveCommResourceMime,
+  COMM_PHOTO_MAX_EDGE,
   type CommResourceSection
 } from '@platform/shared';
+import { resizeImageFile } from '@/lib/image-resize';
 import { Icon } from '@/components/proto';
 import { deleteCommResourceAction, saveCommResourceAction } from '@/lib/actions/communication';
 import { actionErrorMessage } from '@/lib/action-error';
@@ -61,6 +65,7 @@ function ResourceForm({
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const isPhoto = section === 'bildbank';
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -71,10 +76,26 @@ function ResourceForm({
     const fd = new FormData(formRef.current);
     fd.set('section', section);
     if (initial) fd.set('id', initial.id);
-    const file = fd.get('file');
-    const hasFile = file instanceof File && file.size > 0;
+    let file = fd.get('file');
+    let hasFile = file instanceof File && file.size > 0;
     if (!hasFile) fd.delete('file');
-    if (hasFile) {
+    if (section === 'bildbank' && !hasFile && !initial) {
+      setError('Välj ett foto (JPEG eller PNG).');
+      return;
+    }
+    // Bildbankens foton skalas ned i webbläsaren (JPEG/PNG — aldrig WebP, som
+    // dokumenten inte kan bädda in) så att presentationerna inte blir tunga.
+    if (hasFile && section === 'bildbank' && file instanceof File) {
+      const check = validateCommPhoto(resolveCommResourceMime(file.type, file.name) || file.type);
+      if (!check.ok) {
+        setError(check.error);
+        return;
+      }
+      file = await resizeImageFile(file, { maxEdge: COMM_PHOTO_MAX_EDGE, allowWebp: false, skipBelowBytes: 1_500_000 });
+      fd.set('file', file);
+      hasFile = true;
+    }
+    if (hasFile && file instanceof File) {
       const check = validateCommResourceFile({ type: file.type, size: file.size, name: file.name });
       if (!check.ok) {
         setError(check.error);
@@ -151,22 +172,24 @@ function ResourceForm({
           placeholder="Vad är det och när används det?"
         />
       </label>
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_110px]">
+      <div className={`grid gap-3 ${isPhoto ? 'sm:grid-cols-[1fr_110px]' : 'sm:grid-cols-[1fr_1fr_110px]'}`}>
+        {isPhoto ? null : (
+          <label className="block text-[12px] font-semibold text-foreground">
+            Länk (Drive, Canva, webb eller sida i plattformen)
+            <input
+              name="link_url"
+              defaultValue={initial?.link_url}
+              className="mt-1 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-[13px] font-normal focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              placeholder="https://…"
+            />
+          </label>
+        )}
         <label className="block text-[12px] font-semibold text-foreground">
-          Länk (Drive, Canva, webb eller sida i plattformen)
-          <input
-            name="link_url"
-            defaultValue={initial?.link_url}
-            className="mt-1 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-[13px] font-normal focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
-            placeholder="https://…"
-          />
-        </label>
-        <label className="block text-[12px] font-semibold text-foreground">
-          {initial?.file ? 'Byt fil (valfritt)' : 'eller ladda upp en fil'}
+          {isPhoto ? (initial?.file ? 'Byt foto (valfritt)' : 'Foto (JPEG eller PNG)') : initial?.file ? 'Byt fil (valfritt)' : 'eller ladda upp en fil'}
           <input
             name="file"
             type="file"
-            accept=".pdf,.pptx,.potx,.docx,.dotx,.xlsx,.png,.jpg,.jpeg,.webp,.svg,.eps,.ai,.zip,.txt,.md"
+            accept={isPhoto ? '.jpg,.jpeg,.png' : '.pdf,.pptx,.potx,.docx,.dotx,.xlsx,.png,.jpg,.jpeg,.webp,.svg,.eps,.ai,.zip,.txt,.md'}
             className="mt-1 block w-full text-[12px] font-normal text-foreground-muted file:mr-2 file:rounded-md file:border file:border-default file:bg-canvas-subtle file:px-2 file:py-1 file:text-[12px]"
           />
         </label>
@@ -230,8 +253,13 @@ function ResourceCard({
     });
   }
 
+  const isPhoto = row.section === 'bildbank' && !!fileHref;
   return (
     <article className="flex h-full flex-col rounded-2xl border border-default bg-surface px-4 py-3.5">
+      {isPhoto && fileHref ? (
+        // eslint-disable-next-line @next/next/no-img-element -- skyddad fil via samma-origin-proxyn
+        <img src={fileHref} alt={row.title} loading="lazy" className="-mx-1 mb-3 aspect-[4/3] w-[calc(100%+0.5rem)] rounded-xl object-cover" />
+      ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <BadgeChip badge={row.badge} />
         {row.file ? (
