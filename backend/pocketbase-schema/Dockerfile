@@ -28,12 +28,23 @@ RUN if [ -d /tmp/build_context/backend/pocketbase-schema/migrations ]; then \
         fi \
         && rm -rf /tmp/build_context
 
+# Byggmarkör (CLAUDE.md § 63): commit-sha + PB-version läses av
+# hooks/build_info.pb.js → GET /api/movexum/build, så CI kan verifiera att
+# den nya imagen faktiskt kör. Sätts av .github/workflows/build-pocketbase-image.yml.
+ARG MOVEXUM_PB_BUILD=local
+ENV MOVEXUM_PB_BUILD=${MOVEXUM_PB_BUILD}
+ENV MOVEXUM_PB_VERSION=${PB_VERSION}
+
 EXPOSE 8080
 
 # /pb_data is the only path that needs persistent volume.
 # Migrations + hooks are baked into the image; redeploy to apply changes.
+# --encryptionEnv: om PB-inställningarna krypterats av en tidigare image
+# (t.ex. Coolifys standard-PocketBase) måste samma nyckel sättas som
+# POCKETBASE_ENCRYPTION_KEY på tjänsten. Tom variabel = ingen kryptering.
 CMD ["/pb/pocketbase", "serve", \
      "--http=0.0.0.0:8080", \
      "--dir=/pb_data", \
+     "--encryptionEnv=POCKETBASE_ENCRYPTION_KEY", \
      "--migrationsDir=/pb/pb_migrations", \
      "--hooksDir=/pb/pb_hooks"]
