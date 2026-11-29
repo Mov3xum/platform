@@ -12060,8 +12060,9 @@ Runbook: `docs/incidents/2026-11-25-staging-deploy-blocked.md`.
 | Fil | Syfte |
 |-----|-------|
 | `.github/workflows/build-pocketbase-image.yml` | Bygger `backend/pocketbase-schema/Dockerfile` → `ghcr.io/<owner>/platform-pocketbase:<staging\|production>` + `:sha-<commit>`; anropas av `deploy.yml`/`deploy-production.yml` |
-| `backend/pocketbase-schema/hooks/build_info.pb.js` | `GET /api/movexum/build` (superuser) → `{ image, build, pocketbase }`; 404 = inte repots image |
-| `backend/pocketbase-schema/scripts/check-pb-build.mjs` (+ `lib/pb-build.mjs`, `pb-build.test.mjs`) | Läser markören och admin-UI:ts PB-version; väntar efter omstart; skriver `repo_image` till `$GITHUB_OUTPUT` |
+| `backend/pocketbase-schema/docker-entrypoint.sh` | Startar `serve` med hooksen; repots migrationer bara med `MOVEXUM_PB_RUN_MIGRATIONS=true` (standard av) |
+| `backend/pocketbase-schema/hooks/build_info.pb.js` | `GET /api/movexum/build` (superuser) → `{ image, build, pocketbase, migrations }`; 404 = inte repots image |
+| `backend/pocketbase-schema/scripts/check-pb-build.mjs` (+ `lib/pb-build.mjs`, `pb-build.test.mjs`) | Läser markören och admin-UI:ts PB-version; väntar efter omstart; skriver `repo_image`, `pb_version`, `pb_migrations` till `$GITHUB_OUTPUT` |
 | `.github/scripts/pb-service-restart.sh` (+ `.test.mjs`) | `GET /api/v1/services/<uuid>/restart?latest=true` med `COOLIFY_PB_SERVICE_UUID_<MILJÖ>` |
 
 **Flödet per deploy (sync-pocketbase*.yml):**
@@ -12075,8 +12076,26 @@ Runbook: `docs/incidents/2026-11-25-staging-deploy-blocked.md`.
    - Annars rapporterar steget bara vilken image och PB-version som kör.
    - Varning om live-PB är nyare än repots `PB_VERSION`: en nedgradering
      kan göra `pb_data` oläsbar.
-4. Väntan på migrationsskapade kollektioner hoppas över när PB bevisat
-   inte kör repots image, eftersom den väntan aldrig kan lyckas.
+4. Väntan på migrationsskapade kollektioner hoppas över när PB inte kör
+   repots migrationer (standard-imagen eller hooks-läget), eftersom den
+   väntan då aldrig kan lyckas.
+
+**Version och hooks-läge (testat 2026-11-29).** Live kör **PocketBase
+0.39.3**: standard-imagen följde `:latest`, så 0.23.4-texten i dokumentet
+beskriver versionen koden skrevs mot, inte versionen som kör. Repots image är
+höjd till 0.39.3. Alla elva hooks är provade mot 0.39.3 på ett schema byggt av
+`setup-via-api.mjs` (verify-baseline inkl. tenant-vakten, `security-probe.mjs`
+17/17 med auth-gaten, alla schemalagda hooks körda för hand). **Imagen kör
+migrationerna bara med `MOVEXUM_PB_RUN_MIGRATIONS=true`.** Standard är av,
+eftersom live-schemat saknar `_migrations`-poster för repots migrationer:
+med dem på vägrar `serve` starta vid `1700000001_create_tenants.js`
+("Collection name must be unique"). Kedjan går dessutom inte från en tom
+databas (`1700000051_create_mission_comments.js` relaterar till sig själv
+innan kollektionen finns — samma på 0.23.4). **Schemat kommer från
+`setup-via-api.mjs`**; nya fält och kollektioner ska alltså fortsatt speglas
+där. Datamigrationer (t.ex. backfill av `enabled_modules`, § 36.3) körs inte
+förrän migrationshistoriken stämts av (`scripts/reconcile-migration-history.mjs`)
+och kedjan rättats — det är ett eget arbete.
 
 **Regler:**
 - **Sätt `COOLIFY_PB_SERVICE_UUID_<MILJÖ>` först när tjänstens Compose File
@@ -12085,8 +12104,11 @@ Runbook: `docs/incidents/2026-11-25-staging-deploy-blocked.md`.
   hooks ligger i imagen och monteras aldrig som volymer.
 - **`--encryptionEnv=POCKETBASE_ENCRYPTION_KEY`:** krypterade PB-inställningar
   kräver samma nyckel på tjänsten. Tom nyckel betyder ingen kryptering.
-- **Höjning av `PB_VERSION`** i Dockerfilen är ett eget, testat arbete:
-  migrationerna och regel-mönstren (§ 21.3) är skrivna mot 0.23.4.
+- **`PB_VERSION` följer live och sänks aldrig.** En ny version testas med
+  hooksen + `setup-via-api.mjs` + `verify-baseline.mjs` + `security-probe.mjs`
+  mot en lokal PB innan Dockerfilen ändras.
+- **Slå inte på `MOVEXUM_PB_RUN_MIGRATIONS`** på en befintlig pb_data förrän
+  historiken stämts av (ovan).
 - GHCR-paketet innehåller bara kod (PB-binär, migrationer, hooks), ingen
   data (§ 10.2). Det görs publikt eller får en registry-credential i Coolify.
 - Riskklass n/a; ingen ny dataväg. Markören visar commit och PB-version och

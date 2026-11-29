@@ -16,8 +16,15 @@ test('404 = Coolifys standard-image (inte repots)', () => {
 });
 
 test('förväntad commit kör', () => {
-  const r = classifyPbBuild({ status: 200, body: { image: 'movexum', build: SHA, pocketbase: '0.23.4' } }, SHA);
-  assert.deepEqual(r, { state: 'current', build: SHA, pocketbase: '0.23.4' });
+  const r = classifyPbBuild({ status: 200, body: { image: 'movexum', build: SHA, pocketbase: '0.39.3', migrations: 'off' } }, SHA);
+  assert.deepEqual(r, { state: 'current', build: SHA, pocketbase: '0.39.3', migrations: 'off' });
+});
+
+test('migrationsläget: bara on/off godtas', () => {
+  assert.equal(classifyPbBuild({ status: 200, body: { image: 'movexum', build: SHA, migrations: 'on' } }, SHA).migrations, 'on');
+  assert.equal(classifyPbBuild({ status: 200, body: { image: 'movexum', build: SHA, migrations: 'kanske' } }, SHA).migrations, null);
+  assert.equal(classifyPbBuild({ status: 200, body: { image: 'movexum', build: SHA } }, SHA).migrations, null);
+  assert.equal(classifyPbBuild({ status: 404 }, SHA).migrations, null);
 });
 
 test('äldre commit = restarten har inte slagit igenom', () => {
@@ -64,5 +71,5 @@ test('compareVersions', () => {
 
 test('describePbBuild säger vad som är fel för standard-imagen', () => {
   assert.match(describePbBuild({ state: 'stock', build: null, pocketbase: null }), /INTE repots image/);
-  assert.match(describePbBuild({ state: 'current', build: SHA, pocketbase: '0.23.4' }), /0ce625f/);
+  assert.match(describePbBuild({ state: 'current', build: SHA, pocketbase: '0.39.3', migrations: 'off' }), /0ce625f.*bara hooks/);
 });

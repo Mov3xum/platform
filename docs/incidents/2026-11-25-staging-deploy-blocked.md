@@ -198,13 +198,27 @@ pushar den till `ghcr.io/mov3xum/platform-pocketbase:<staging|production>`
 (`GET /api/movexum/build` → commit-sha). Varje deploy loggar dessutom vilken
 image och vilken PocketBase-version som kör.
 
+**Version och migrationer (testat lokalt 2026-11-29):**
+- Live kör **PocketBase 0.39.3**, inte 0.23.4 — standard-imagen har följt
+  `:latest`. Repots image är därför höjd till 0.39.3 (en nedgradering kan göra
+  `pb_data` oläsbar).
+- Alla elva hooks fungerar på 0.39.3 mot ett schema byggt av
+  `setup-via-api.mjs`: tenant-vakten (verify-baseline), säkerhetsproben 17 av
+  17 inklusive auth-gaten, byggmarkören, alla fem schemalagda hooks (körda för
+  hand utan fel), månadssummeringen och rensningen av integrationsnycklar.
+- **Migrationerna är av som standard** (`docker-entrypoint.sh`, hooks-läge).
+  Mot live-schemat vägrar PocketBase annars starta: `failed to apply
+  migration 1700000001_create_tenants.js: … Collection name must be unique`.
+  Kedjan går dessutom inte att köra från en tom databas, varken på 0.23.4
+  eller 0.39.3 (`1700000051_create_mission_comments.js`: relation till
+  kollektionen själv innan den finns). Schemat kommer från synken, som förut.
+
 ### Byt PocketBase-tjänstens image i Coolify (per miljö)
 
 1. **Kontrollera PocketBase-versionen.** Läs steget "Check PocketBase image" i
    senaste deployen: *"PocketBase-version live: X · repots Dockerfile:
-   0.23.4"*. Är live-versionen **nyare** än 0.23.4, byt INTE image — en
-   nedgradering kan göra `pb_data` oläsbar. Säg till, så höjs repots
-   PocketBase-version först (separat, testat arbete).
+   0.39.3"*. Är live-versionen **nyare** än repots, byt INTE image förrän
+   repots version höjts och testats.
 2. **Ta backup** av PocketBase-datat (Coolify → tjänsten → Backups, eller
    kopia av volymen).
 3. **Gör imagen hämtbar:** GitHub → Packages → `platform-pocketbase` →
@@ -218,13 +232,17 @@ image och vilken PocketBase-version som kör.
      högersidan, t.ex. `pocketbase-data:/app/pb_data` →
      `pocketbase-data:/pb_data`. Ta bort ev. volymer för `pb_migrations` och
      `pb_hooks`, eftersom de ligger i imagen.
+   - Ta bort ett ev. `command:`/`entrypoint:` — imagen startar själv
+     (`docker-entrypoint.sh`).
    - Behåll port 8080 och domänen (t.ex. `SERVICE_FQDN_POCKETBASE_8080`).
+   - Sätt **inte** `MOVEXUM_PB_RUN_MIGRATIONS`.
    - Krypterade inställningar: om tjänsten har en krypteringsnyckel satt, sätt
      samma värde som `POCKETBASE_ENCRYPTION_KEY`.
    - Valfritt: `MOVEXUM_PB_AUTH_GATE_SECRET` (§ 21.8), när det är satt på
      web-appen.
-5. **Spara och deploya tjänsten** i Coolify. Kontrollera i Runtime Logs att
-   migrationerna körs utan "Failed to apply migration".
+5. **Spara och deploya tjänsten** i Coolify. Runtime Logs ska visa
+   `[movexum] PocketBase 0.39.3 (build …), migrationer: off` och sedan
+   `Server started`.
 6. **Lägg secreten** `COOLIFY_PB_SERVICE_UUID_STAGING` (resp.
    `_PRODUCTION`) = tjänstens UUID (står i adressen:
    `…/service/<uuid>`). Från och med nu startar varje deploy om
@@ -232,6 +250,10 @@ image och vilken PocketBase-version som kör.
    med cache.
 7. Sätt INTE secreten före steg 4–5. Då skulle omstarten dra Coolifys
    standard-image `:latest`.
+
+**Återgång:** byt tillbaka `image:` till `ghcr.io/coollabsio/pocketbase:latest`
+och volymens mål till det gamla, och deploya tjänsten. Datat rörs inte av
+bytet (samma version, inga migrationer).
 
 **Kvar efteråt:** legacy-resursen `platform:staging-kw5cy9…` kan stängas av
 när det är bekräftat vilken resurs som serverar webben (en annan resurs,
