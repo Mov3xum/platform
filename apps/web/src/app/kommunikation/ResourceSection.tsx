@@ -15,10 +15,10 @@ import {
   type CommResourceSection
 } from '@platform/shared';
 import { resizeImageFile } from '@/lib/image-resize';
-import { Icon } from '@/components/proto';
 import { deleteCommResourceAction, saveCommResourceAction } from '@/lib/actions/communication';
 import { actionErrorMessage } from '@/lib/action-error';
 import type { CommResourceRow } from '@/lib/communication/data';
+import { LABEL, LINK, Notice, QUIET } from './ui';
 
 // Material i en sektion av Kommunikationsportalen (§ 62): kort med länk eller
 // nedladdning, och — för admin/incubator_lead/coach — lägg till / ändra /
@@ -36,21 +36,10 @@ function isInternal(href: string) {
   return href.startsWith('/');
 }
 
-export function BadgeChip({ badge }: { badge: string }) {
-  if (badge === 'extern') {
-    return (
-      <span className="rounded-md bg-movexum-pastell-gron px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-movexum-morkgron">
-        Extern
-      </span>
-    );
-  }
-  if (badge === 'intern') {
-    return (
-      <span className="rounded-md bg-canvas-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-foreground-muted">
-        Intern
-      </span>
-    );
-  }
+/** Märkning som neutral text: "Extern" (får delas utåt) eller "Intern". */
+function badgeText(badge: string): string | null {
+  if (badge === 'extern') return 'Extern';
+  if (badge === 'intern') return 'Intern';
   return null;
 }
 
@@ -133,7 +122,7 @@ function ResourceForm({
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-default bg-surface p-4">
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-3 border-t border-foreground pt-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-[12px] font-semibold text-foreground">
           Rubrik
@@ -209,11 +198,9 @@ function ResourceForm({
         Max 50 MB. PDF, PowerPoint, Word, Excel, bilder (PNG/JPG/WEBP/SVG), EPS, ZIP eller text. Ladda inte upp
         personuppgifter — materialet syns för all personal.
       </p>
-      {error ? (
-        <p className="rounded-lg bg-movexum-pastell-orange px-3 py-2 text-[12px] text-movexum-morkorange">{error}</p>
-      ) : null}
+      {error ? <Notice>{error}</Notice> : null}
       <div className="flex items-center gap-2">
-        <button type="submit" disabled={busy} className="mx-btn mx-primary">
+        <button type="submit" disabled={busy} className="mx-btn">
           {busy ? 'Sparar…' : initial ? 'Spara' : 'Lägg till'}
         </button>
         <button type="button" onClick={onDone} className="mx-btn mx-ghost" disabled={busy}>
@@ -253,66 +240,69 @@ function ResourceCard({
     });
   }
 
-  const isPhoto = row.section === 'bildbank' && !!fileHref;
-  return (
-    <article className="flex h-full flex-col rounded-2xl border border-default bg-surface px-4 py-3.5">
-      {isPhoto && fileHref ? (
-        // eslint-disable-next-line @next/next/no-img-element -- skyddad fil via samma-origin-proxyn
-        <img src={fileHref} alt={row.title} loading="lazy" className="-mx-1 mb-3 aspect-[4/3] w-[calc(100%+0.5rem)] rounded-xl object-cover" />
+  const meta = [badgeText(row.badge), row.file ? commResourceKindLabel(row.mime, row.filename) : null, row.size_bytes ? formatSize(row.size_bytes) : null]
+    .filter(Boolean)
+    .join(' · ');
+
+  const actions = (
+    <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      {fileHref ? (
+        <a href={fileHref} className={LINK}>
+          Ladda ned
+        </a>
       ) : null}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <BadgeChip badge={row.badge} />
-        {row.file ? (
-          <span className="rounded-md bg-canvas-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-foreground-muted">
-            {commResourceKindLabel(row.mime, row.filename)}
-          </span>
-        ) : null}
-      </div>
-      <h3 className="mt-2 font-heading text-[14px] font-semibold leading-snug text-foreground">{row.title}</h3>
-      {row.description ? <p className="mt-1 text-[12.5px] text-foreground-muted">{row.description}</p> : null}
-      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-[12px]">
-        {fileHref ? (
-          <a href={fileHref} className="inline-flex items-center gap-1 font-semibold text-link hover:underline">
-            <Icon name="download" size={12} /> Ladda ned
-            {row.size_bytes ? <span className="font-normal text-foreground-subtle">({formatSize(row.size_bytes)})</span> : null}
+      {link ? (
+        isInternal(link) ? (
+          <a href={link} className={LINK}>
+            Öppna
           </a>
-        ) : null}
-        {link ? (
-          isInternal(link) ? (
-            <a href={link} className="inline-flex items-center gap-1 font-semibold text-link hover:underline">
-              Öppna <Icon name="arrow" size={12} />
-            </a>
-          ) : (
-            <a
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-link hover:underline"
-            >
-              Öppna <Icon name="external" size={12} />
-            </a>
-          )
-        ) : null}
-        {canManage ? (
-          <span className="ml-auto flex items-center gap-1">
-            <button type="button" onClick={onEdit} className="mx-btn mx-ghost" aria-label={`Ändra ${row.title}`} title="Ändra">
-              <Icon name="pencil" size={12} />
-            </button>
-            <button
-              type="button"
-              onClick={remove}
-              disabled={pending}
-              className="mx-btn mx-ghost"
-              aria-label={`Ta bort ${row.title}`}
-              title="Ta bort"
-            >
-              <Icon name="trash" size={12} />
-            </button>
-          </span>
-        ) : null}
+        ) : (
+          <a href={link} target="_blank" rel="noopener noreferrer" className={LINK}>
+            Öppna
+          </a>
+        )
+      ) : null}
+      {canManage ? (
+        <>
+          <button type="button" onClick={onEdit} className={QUIET} aria-label={`Ändra ${row.title}`}>
+            Ändra
+          </button>
+          <button type="button" onClick={remove} disabled={pending} className={QUIET} aria-label={`Ta bort ${row.title}`}>
+            Ta bort
+          </button>
+        </>
+      ) : null}
+    </span>
+  );
+
+  if (row.section === 'bildbank' && fileHref) {
+    return (
+      <figure className="min-w-0">
+        {/* eslint-disable-next-line @next/next/no-img-element -- skyddad fil via samma-origin-proxyn */}
+        <img src={fileHref} alt={row.title} loading="lazy" className="aspect-[4/3] w-full rounded-lg object-cover" />
+        <figcaption className="mt-2 space-y-1 text-[13px]">
+          <div className="font-semibold text-foreground">{row.title}</div>
+          {row.description ? <p className="text-foreground-muted">{row.description}</p> : null}
+          {meta ? <div className={LABEL}>{meta}</div> : null}
+          <div className="text-[12.5px]">{actions}</div>
+          {error ? <Notice>{error}</Notice> : null}
+        </figcaption>
+      </figure>
+    );
+  }
+
+  return (
+    <li className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-8">
+      <div className="min-w-0">
+        <h3 className="text-[14px] font-semibold text-foreground">{row.title}</h3>
+        {row.description ? <p className="mt-0.5 max-w-prose text-[13px] text-foreground-muted">{row.description}</p> : null}
+        {error ? <div className="mt-2"><Notice>{error}</Notice></div> : null}
       </div>
-      {error ? <p className="mt-2 text-[11px] text-movexum-morkorange">{error}</p> : null}
-    </article>
+      <div className="flex shrink-0 items-baseline gap-5 text-[13px]">
+        {meta ? <span className={LABEL}>{meta}</span> : null}
+        {actions}
+      </div>
+    </li>
   );
 }
 
@@ -330,29 +320,43 @@ export function ResourceSection({
 }) {
   const [editing, setEditing] = useState<string | 'new' | null>(null);
 
+  const isPhotos = section === 'bildbank';
+  const items = rows.map((row) =>
+    editing === row.id ? (
+      isPhotos ? (
+        <div key={row.id} className="sm:col-span-2 xl:col-span-3">
+          <ResourceForm section={section} initial={row} onDone={() => setEditing(null)} />
+        </div>
+      ) : (
+        <li key={row.id} className="py-3.5">
+          <ResourceForm section={section} initial={row} onDone={() => setEditing(null)} />
+        </li>
+      )
+    ) : (
+      <ResourceCard key={row.id} row={row} canManage={canManage} onEdit={() => setEditing(row.id)} />
+    )
+  );
+
   return (
     <div className="space-y-3">
       {rows.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {rows.map((row) =>
-            editing === row.id ? (
-              <div key={row.id} className="sm:col-span-2 xl:col-span-3">
-                <ResourceForm section={section} initial={row} onDone={() => setEditing(null)} />
-              </div>
-            ) : (
-              <ResourceCard key={row.id} row={row} canManage={canManage} onEdit={() => setEditing(row.id)} />
-            )
-          )}
-        </div>
+        isPhotos ? (
+          <div className="grid gap-x-5 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">{items}</div>
+        ) : (
+          <div>
+            <div className={LABEL}>Material</div>
+            <ul className="mt-2 divide-y divide-default border-y border-default">{items}</ul>
+          </div>
+        )
       ) : emptyText ? (
-        <p className="text-[12.5px] text-foreground-subtle">{emptyText}</p>
+        <p className="text-[13px] text-foreground-subtle">{emptyText}</p>
       ) : null}
       {canManage ? (
         editing === 'new' ? (
           <ResourceForm section={section} onDone={() => setEditing(null)} />
         ) : (
-          <button type="button" onClick={() => setEditing('new')} className="mx-btn">
-            <Icon name="plus" size={12} /> Lägg till material
+          <button type="button" onClick={() => setEditing('new')} className={`text-[13px] ${QUIET}`}>
+            {isPhotos ? 'Lägg till foto' : 'Lägg till material'}
           </button>
         )
       ) : null}
