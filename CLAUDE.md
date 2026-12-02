@@ -11936,6 +11936,13 @@ Events, Omvärld — bara moduler användaren når) och **Riktlinjer &
 tonalitet** (länk till Kunskapsbasen). Varje avsnitt har dessutom uppladdat
 material (`comm_resources`).
 
+**Uttryck (2026-12):** sidan är boxlös och neutral — inga ikoner, inga
+färgade ytor eller chips, inga emojis på agenterna. Avsnitt skiljs med
+hårlinjer, rubriken står till vänster om innehållet på bred skärm, mallar,
+kanaler och material är listor med åtgärden som understruken text, och
+bildbanken är ett bildgalleri. Enda färgen är paletten själv (färgrutorna)
+och logotypens svarta platta. Delade stilar i `app/kommunikation/ui.tsx`.
+
 ### 62.2 Mallar = chatten med rätt agent
 
 Ett kort öppnar `/chatt?agent=<id>&q=<påbörjad fråga>`. Chattsidan

@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Icon } from '@/components/proto';
 import { installCommAgentsAction } from '@/lib/actions/communication';
 import { actionErrorMessage } from '@/lib/action-error';
+import { LINK, QUIET } from './ui';
 
 /** Kopierar en färgkod (hex) till urklipp. */
 export function CopyHex({ value }: { value: string }) {
@@ -22,11 +22,10 @@ export function CopyHex({ value }: { value: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex items-center gap-1 font-mono text-[11.5px] text-foreground-muted hover:text-foreground"
+      className={`mx-tnum shrink-0 text-[12.5px] ${QUIET}`}
       title="Kopiera färgkoden"
     >
       {copied ? 'Kopierad' : value}
-      <Icon name={copied ? 'check' : 'copy'} size={11} />
     </button>
   );
 }
@@ -37,10 +36,10 @@ export function InstallAgentsButton({ missing }: { missing: number }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-baseline gap-3 text-[13px]">
       <button
         type="button"
-        className="mx-btn mx-primary"
+        className={LINK}
         disabled={pending}
         onClick={() =>
           start(async () => {
@@ -57,7 +56,7 @@ export function InstallAgentsButton({ missing }: { missing: number }) {
         {pending ? 'Installerar…' : `Installera ${missing} agent${missing === 1 ? '' : 'er'}`}
       </button>
       {msg ? (
-        <span className={`text-[12px] ${msg.ok ? 'text-movexum-morkgron' : 'text-movexum-morkorange'}`}>{msg.text}</span>
+        <span className="text-foreground-muted">{msg.text}</span>
       ) : null}
     </div>
   );
