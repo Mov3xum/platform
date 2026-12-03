@@ -14,9 +14,11 @@ import { listActiveConnectors } from '@/lib/ai/connectors';
 import { loadPersonalActivityFeed } from '@/lib/feed/activity-feed';
 import { parseChatDeepLink, swedishGreeting } from '@platform/shared';
 import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
+import { getCommAgent } from '@/lib/communication/agents';
 
 interface ToolRow {
   id: string;
+  key?: string;
   name: string;
   category: string;
   description?: string;
@@ -121,7 +123,10 @@ export default async function ChattPage({
     name: t.name,
     description: t.description,
     category: t.category,
-    runs: runCount.get(t.id) || 0
+    runs: runCount.get(t.id) || 0,
+    // Kommunikationsportalens agenter bär skrivhjälp (§ 62.7): vad frågan bör
+    // innehålla och exempel. Slås upp på agentens nyckel — ren presentation.
+    promptGuide: t.key ? getCommAgent(t.key)?.guide : undefined
   });
   const isChatAgent = (t: ToolRow) => t.category === 'ai_per_startup' || t.category === 'ai_system_wide';
   const agents: DashboardAgent[] = tools

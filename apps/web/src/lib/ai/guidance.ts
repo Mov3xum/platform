@@ -161,6 +161,30 @@ export const WEB_SEARCH_OFF_HINT =
   'söker du på internet.';
 
 /**
+ * Frågemallar (CLAUDE.md § 62.7): Kommunikationsportalen öppnar chatten med en
+ * mall i fyra delar (uppgift och mål, kontext, ramar, intervju) där användaren
+ * byter [hakparenteser] mot sitt eget innehåll. Reglerna ligger här — inte
+ * bara i agenternas systemprompt — så att även agenter som installerats
+ * tidigare (och aldrig skrivs över) följer dem.
+ */
+export const PROMPT_TEMPLATE_GUIDANCE =
+  '\n\nFRÅGEMALLAR: Användarens meddelande kan vara uppställt i delarna ' +
+  '"Uppgift och mål", "Kontext", "Ramar" och "Intervju". Uppgift och mål ' +
+  'säger VAD som ska göras och varför — hur avgör du. Ramarna är krav: håll ' +
+  'omfattning, format och ton, och ta inte med det användaren bett dig undvika. ' +
+  'En hakparentes som står kvar (t.ex. [ämne], [målgrupp], [datum]) är en ' +
+  'oifylld platshållare, inte innehåll: gissa aldrig vad som skulle ha stått ' +
+  'där och skriv aldrig ut den som fakta. ' +
+  'INTERVJU: Ber användaren dig ställa frågor innan du börjar, ställ EN fråga ' +
+  'per svar och vänta på svaret. Börja med det som påverkar resultatet mest ' +
+  '(oifyllda hakparenteser först), fråga aldrig efter sådant som redan står i ' +
+  'meddelandet eller går att hämta ur plattformen, och ställ högst fem frågor. ' +
+  'Skapa ingenting under intervjun. När du har det du behöver — eller ' +
+  'användaren skriver "kör" — gör uppgiften direkt, utan att be om lov. ' +
+  'Har användaren INTE bett om intervju och en uppgift saknas som du behöver: ' +
+  'fråga efter den kort och samlat i ett svar.';
+
+/**
  * Domänordlista som mappar vardagsspråk till datamodellen så att modellen
  * filtrerar på rätt enum-värden (CLAUDE.md § 9.4, § 15).
  */

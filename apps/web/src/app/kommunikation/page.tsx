@@ -12,6 +12,7 @@ import {
   type CommResourceSection
 } from '@platform/shared';
 import { COMM_AGENTS, type CommAgentDef } from '@/lib/communication/agents';
+import { PROMPT_FORMULA } from '@/lib/communication/prompt-guide';
 import { ensureCommAgents, listCommResources, loadCommAgents, type InstalledCommAgent } from '@/lib/communication/data';
 import { ResourceSection } from './ResourceSection';
 import { CopyHex, InstallAgentsButton } from './PortalButtons';
@@ -156,6 +157,33 @@ function AgentCell({
   );
 }
 
+/**
+ * Uppgiftsprompten i fyra delar (§ 62.7) — gäller alla mallar. Ren
+ * instruktion; varje mall öppnar chatten med en frågemall i samma fyra delar
+ * och egna exempel.
+ */
+function PromptFormula() {
+  return (
+    <div>
+      <h3 className={LABEL}>Så skriver du en bra fråga — i fyra delar</h3>
+      <p className="mt-2 max-w-prose text-[13px] leading-relaxed text-foreground-muted">
+        Varje mall öppnar chatten med en frågemall i de här fyra delarna. Byt hakparenteserna mot ditt eget innehåll
+        och stryk det du inte behöver.
+      </p>
+      <ol className="mt-4 grid gap-x-12 @xl:grid-cols-2 @6xl:grid-cols-4">
+        {PROMPT_FORMULA.map((part, i) => (
+          <li key={part.key} className="border-t border-default py-3.5">
+            <div className="font-heading text-[15px] font-semibold text-foreground">
+              {i + 1}. {part.label}
+            </div>
+            <p className="mt-1 max-w-prose text-[13px] leading-relaxed text-foreground-muted">{part.hint}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** Typsnittsprov: namn, användning och en rad per vikt. */
 function FontSpecimen({
   name,
@@ -228,8 +256,8 @@ export default async function KommunikationPage() {
       </RailSection>
       <RailSection label="Om agenterna">
         <RailNote>
-          En mall öppnar chatten med rätt agent och en påbörjad fråga. Filen skapas i Movexums profil och sparas i dina
-          Filer. Agenterna drivs av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom
+          En mall öppnar chatten med rätt agent och en frågemall i fyra delar — uppgift och mål, kontext, ramar och
+          intervju. Filen skapas i Movexums profil och sparas i dina Filer. Agenterna drivs av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom
           innan du delar.
         </RailNote>
       </RailSection>
@@ -295,8 +323,8 @@ export default async function KommunikationPage() {
             Allt du behöver för att kommunicera i Movexums profil
           </h2>
           <p className="max-w-2xl text-[14px] leading-relaxed text-foreground-muted">
-            Grafisk profil, mallar och AI-agenter som skapar presentationer, rapporter, brev och texter — och kanalerna
-            där vi syns.
+            Grafisk profil, mallar och AI-agenter som skapar presentationer, rapporter, pressmeddelanden, inbjudningar,
+            signaturer och texter — och kanalerna där vi syns.
           </p>
           <nav className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]" aria-label="Avsnitt">
             {nav.map((n) => (
@@ -462,7 +490,7 @@ export default async function KommunikationPage() {
         <Section
           id={SECTION_IDS.mallar}
           title={COMM_RESOURCE_SECTION_META.mallar.label}
-          text="Välj en mall — chatten öppnas med rätt agent och en påbörjad fråga. Filen sparas i dina Filer."
+          text="Välj en mall — chatten öppnas med rätt agent och en frågemall att fylla i. Filer sparas i dina Filer."
         >
           {installNote ? <Notice>{installNote}</Notice> : null}
           {missingAgents > 0 ? (
@@ -477,7 +505,9 @@ export default async function KommunikationPage() {
           ) : null}
           {!canChat ? (
             <p className="text-[13px] text-foreground-muted">Din roll kan läsa portalen men inte köra AI-agenterna.</p>
-          ) : null}
+          ) : (
+            <PromptFormula />
+          )}
           <ul className={mallAgents.length % 3 === 0 ? CELL_GRID.three : CELL_GRID.four}>
             {mallAgents.map((def) => (
               <AgentCell key={def.key} def={def} installed={canChat ? agents.get(def.key) : undefined} canEditAgents={canEditAgents} />
@@ -487,14 +517,14 @@ export default async function KommunikationPage() {
             section="mallar"
             rows={rows('mallar')}
             canManage={canManage}
-            emptyText={canManage ? 'Lägg till era egna Office-mallar (.potx, .dotx), signatur och Canva-länkar.' : undefined}
+            emptyText={canManage ? 'Lägg till era egna Office-mallar (.potx, .dotx) och Canva-länkar.' : undefined}
           />
         </Section>
 
         <Section
           id={SECTION_IDS.skriv}
           title="Skriv med AI"
-          text="Texter i Movexums ton — omskrivningar, inlägg för sociala medier och underlag till nyhetsbrevet."
+          text="Texter i Movexums ton — mejl, nyheter, inlägg för sociala medier, tal och underlag till nyhetsbrevet."
         >
           <ul className={CELL_GRID.three}>
             {skrivAgents.map((def) => (

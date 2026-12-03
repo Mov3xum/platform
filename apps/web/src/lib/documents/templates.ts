@@ -235,6 +235,69 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
       'Sektion "Så kommer du med / Kontakt": bullets med anmälan, kontaktperson och länk.',
       'Håll allt på EN sida: korta texter, max ett element per sektion utöver text.'
     ]
+  },
+  {
+    id: 'press_release',
+    label: 'Pressmeddelande',
+    description: 'Pressmeddelande i Movexums profil (Word): rubrik, ingress, brödtext, citat, fakta, presskontakt och "Om Movexum".',
+    kind: 'docx',
+    accent: 'blue',
+    outline: [
+      'Sätt `eyebrow` till "Pressmeddelande", `title` till rubriken (nyheten i en mening, högst 12 ord) och `subtitle` till ort och datum.',
+      'Sektion utan rubrik: ingressen som EN paragraf på 2–3 meningar som svarar på vem, vad, när, var och varför.',
+      'Sektion utan rubrik: brödtexten som 2–4 korta paragrafer, det viktigaste först. Inga superlativ.',
+      'Citat som `quote` — bara citat som användaren gett eller godkänt. Saknas citat: skriv "[fyll i: citat från …]" som paragraf.',
+      'Sektion "Fakta": 3–5 bullets med siffror och datum ur underlaget (utelämna sektionen om underlag saknas).',
+      'Sektion "Presskontakt": bullets med namn, roll, telefon och e-post — fråga användaren, hitta aldrig på.',
+      'Sektion "Om Movexum": en kort paragraf (hämta den ur kunskapsbasen om den finns där).',
+      'Inga KPI-kort eller diagram.'
+    ]
+  },
+  {
+    id: 'event_invitation',
+    label: 'Inbjudan (event)',
+    description: 'Inbjudan på en sida (PDF) att bifoga eller skriva ut: vad, varför, program, praktiskt och anmälan.',
+    kind: 'pdf',
+    accent: 'blue',
+    outline: [
+      'Sätt `eyebrow` till eventets typ (t.ex. "Frukostmöte"), `title` till eventets namn och `subtitle` till datum, tid och plats.',
+      'Sektion "Välkommen": en kort paragraf om varför man ska komma och vem det är för.',
+      'Sektion "Program": tabell (Tid, Punkt) eller 3–6 bullets.',
+      'Sektion "Praktiskt": bullets med datum, tid, plats, kostnad och sista anmälningsdag.',
+      'Sektion "Anmälan": callout (variant info) med hur man anmäler sig och vem man frågar.',
+      'Håll allt på EN sida. Datum, tid och plats får aldrig gissas — fråga om de saknas.'
+    ]
+  },
+  {
+    id: 'event_program',
+    label: 'Program och körschema',
+    description: 'Program för deltagarna och körschema för arrangören (Word): tider, punkter, ansvariga och förberedelser.',
+    kind: 'docx',
+    accent: 'blue',
+    outline: [
+      'Sektion "Översikt": en paragraf om eventet + bullets med datum, plats, värd och antal deltagare.',
+      'Sektion "Program": tabell med kolumnerna Tid, Punkt, Vem — det deltagarna ser.',
+      'Sektion "Körschema": tabell med kolumnerna Tid, Moment, Ansvarig, Teknik och behov — det arrangören följer, med marginal mellan punkterna.',
+      'Sektion "Att förbereda": bullets som checklista (lokal, teknik, förtäring, skyltning, utvärdering).',
+      'Sektion "Kontakt på plats": bullets med namn och roll.',
+      'Tiderna ska gå ihop: varje punkt börjar när den förra slutar. Fråga om start- och sluttid saknas.'
+    ]
+  },
+  {
+    id: 'communication_plan',
+    label: 'Kommunikationsplan',
+    description: 'Kommunikationsplan (Word) för en lansering, ett event eller ett projekt: mål, målgrupper, budskap, aktiviteter och uppföljning.',
+    kind: 'docx',
+    accent: 'blue',
+    outline: [
+      'Sektion "Bakgrund och mål": en paragraf + 2–4 bullets med mål som går att följa upp.',
+      'Sektion "Målgrupper": tabell med kolumnerna Målgrupp, Vad de ska veta eller göra, Kanal.',
+      'Sektion "Budskap": callout (variant accent) med huvudbudskapet i en mening + 3 bullets med stödbudskap.',
+      'Sektion "Aktiviteter": tabell med kolumnerna När, Aktivitet, Kanal, Ansvarig — i tidsordning.',
+      'Sektion "Uppföljning": bullets med vad som mäts, hur och när.',
+      'Sektion "Risker och öppna frågor": bullets.',
+      'Ansvariga och datum kommer från användaren — skriv "[fyll i: …]" där de saknas.'
+    ]
   }
 ];
 
