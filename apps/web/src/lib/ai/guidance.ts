@@ -183,11 +183,11 @@ export const BRAND_OUTPUT_GUIDANCE =
   'enheten i `unit` i stället för i varje värde, högst fyra serier.';
 
 /**
- * Frågemallar (CLAUDE.md § 62.7): Kommunikationsportalen öppnar chatten med en
- * mall i fyra delar (uppgift och mål, kontext, ramar, intervju) där användaren
- * byter [hakparenteser] mot sitt eget innehåll. Reglerna ligger här — inte
- * bara i agenternas systemprompt — så att även agenter som installerats
- * tidigare (och aldrig skrivs över) följer dem.
+ * Frågan i fyra delar (CLAUDE.md § 62.7): personalen är utbildad att skriva
+ * uppgift och mål, kontext, ramar och — vid behov — be om en intervju.
+ * Chattrutans skrivtips visar samma delar. Reglerna ligger här — inte bara i
+ * agenternas systemprompt — så att även agenter som installerats tidigare
+ * (och aldrig skrivs över) följer dem.
  */
 export const PROMPT_TEMPLATE_GUIDANCE =
   '\n\nFRÅGEMALLAR: Användarens meddelande kan vara uppställt i delarna ' +
