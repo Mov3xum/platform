@@ -435,8 +435,8 @@ export const CHAT_WRITE_ACTIONS_GUIDANCE =
   'inställningar (maxantal, väntelista, medföljande, kost); ställa in ett ' +
   'event, automatiska påminnelser och deltagarlistan sköter en människa. ' +
   'ENKÄTER: `read_survey` → `update_survey` ändrar texter och frågor i en ' +
-  'befintlig enkät (ta med frågornas id); publicering och utskick gör en ' +
-  'människa. LEADS: `update_lead` flyttar ett lead mellan arbetsstegen och ' +
+  'OPUBLICERAD enkät (ta med frågornas id); en publicerad enkät, publicering ' +
+  'och utskick sköter en människa. LEADS: `update_lead` flyttar ett lead mellan arbetsstegen och ' +
   'lägger till en anteckning; anta/avböja är en människas beslut. ' +
   'ENKÄTER: "enkät"/"utvärdering"/"uppföljning efter event" ⇒ `create_survey` ' +
   '(Marknadsverktyget → Utvärdering, § 47) — anonyma svar, publik länk, ' +

@@ -171,7 +171,7 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
         name: 'edit_campaign',
         description:
           'Ändrar ett UTKAST till utskick: ämnesrad, förhandsrad, enskilda block (`operations`), utseende, kopplat ' +
-          'event och mottagare (kategori och rättslig grund ändrar användaren själv). Läs utskicket med read_campaign först — `position` i operationerna är blockets nummer ' +
+          'event och mottagare (avsändare, kategori och rättslig grund ändrar användaren själv). Läs utskicket med read_campaign först — `position` i operationerna är blockets nummer ' +
           'där. Ändra bara det användaren bett om; övriga block lämnas orörda. Du kan lägga till mottagare men aldrig ' +
           'ta bort dem eller skicka — det gör användaren i panelen. Ett schemalagt eller skickat utskick kan inte ändras.',
         parameters: {
@@ -181,7 +181,6 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
             title: { type: 'string' },
             subject: { type: 'string' },
             preheader: { type: 'string' },
-            sender_name: { type: 'string', description: 'Avsändarens visningsnamn, t.ex. "Anna på Movexum".' },
             accent: { type: 'string', enum: [...EMAIL_ACCENTS], description: 'Accentfärg.' },
             layout: { type: 'string', enum: [...EMAIL_LAYOUTS], description: 'card = kort med logotyp, plain = personligt mejl.' },
             operations: {
@@ -234,7 +233,8 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
           'Ändrar ett befintligt event: namn, typ, start- och sluttid, plats, beskrivning och svarssidans ' +
           'inställningar (maxantal, väntelista, medföljande, kost, egen fråga). Du kan INTE ställa in eller avsluta ' +
           'ett event, slå på automatiska påminnelser eller ändra deltagarlistan — det gör en människa på eventsidan. ' +
-          'Redan inbjudna får inget automatiskt besked om en ändrad tid — säg det.',
+          'Ett inställt eller genomfört event, och tiden på ett event med en väntande automatisk påminnelse, ändras ' +
+          'också av en människa. Redan inbjudna får inget automatiskt besked om en ändrad tid — säg det.',
         parameters: {
           type: 'object',
           properties: {
@@ -274,7 +274,7 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
       function: {
         name: 'update_survey',
         description:
-          'Ändrar en befintlig enkät: namn, rubrik, ingress, tacktext och frågorna. `questions` är HELA den nya ' +
+          'Ändrar en OPUBLICERAD enkät (en publicerad eller schemalagd ändras av en människa i byggaren): namn, rubrik, ingress, tacktext och frågorna. `questions` är HELA den nya ' +
           'frågelistan i ordning — ta med frågornas `id` från read_survey för de frågor som ska vara kvar (svaren ' +
           'lagras under id:t), och utelämna id för nya frågor. Du kan inte publicera, avpublicera eller skicka ut ' +
           'enkäten — det gör en människa i byggaren.',
@@ -313,7 +313,7 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
         description:
           'Uppdaterar uppföljningen av ett lead under Marknadsverktyget → Leads: flyttar det mellan arbetsstegen ' +
           `(${AGENT_LEAD_STATUSES.join(', ')}) och/eller lägger till en daterad anteckning. Att anta eller avböja ett ` +
-          'lead är ett beslut som en människa tar på leadets sida. Slå upp leadet med search_records på compass_leads. ' +
+          'lead — och att ändra status på ett som redan är antaget eller avböjt — är beslut som en människa tar på leadets sida. Slå upp leadet med search_records på compass_leads. ' +
           'Skriv aldrig personnummer eller känsliga uppgifter i anteckningen.',
         parameters: {
           type: 'object',
@@ -572,8 +572,7 @@ async function runEditCampaign(args: Record<string, unknown>, ctx: ToolDispatchC
   for (const [arg, field, label] of [
     ['title', 'title', 'namnet'],
     ['subject', 'subject', 'ämnesraden'],
-    ['preheader', 'preheader', 'förhandsraden'],
-    ['sender_name', 'sender_name', 'avsändarnamnet']
+    ['preheader', 'preheader', 'förhandsraden']
   ] as const) {
     const v = str(args, arg);
     if (v !== undefined) {
@@ -585,6 +584,10 @@ async function runEditCampaign(args: Record<string, unknown>, ctx: ToolDispatchC
   // kategori, samtyckeskravet) — de ändras bara av en människa i panelen.
   if (args.category !== undefined || args.consent_mode !== undefined) {
     return { ok: false, error: 'Kategori och rättslig grund ändras av användaren i panelen (de styr vilka som får mejlet) — inte från chatten.' };
+  }
+  // Avsändaren är en person — vem mejlet kommer från väljer användaren själv.
+  if (args.sender_name !== undefined) {
+    return { ok: false, error: 'Avsändaren väljer användaren själv i panelen.' };
   }
   const design: Record<string, unknown> = {};
   const accent = str(args, 'accent');
@@ -848,9 +851,7 @@ async function runUpdateSurvey(args: Record<string, unknown>, ctx: ToolDispatchC
             warning: `${res.value.removedQuestions} ${res.value.removedQuestions === 1 ? 'fråga' : 'frågor'} togs bort — svar som redan kommit in på dem visas inte längre i resultatet. Säg det till användaren.`
           }
         : {}),
-      next_step: res.value.published
-        ? 'Enkäten är publicerad — ändringen gäller direkt för nya svar.'
-        : 'Enkäten är opublicerad. Användaren publicerar och skickar ut den själv i byggaren.',
+      next_step: 'Enkäten är opublicerad. Användaren publicerar och skickar ut den själv i byggaren.',
       logged_in: 'agent_actions'
     }
   };

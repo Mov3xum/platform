@@ -43,7 +43,18 @@ export async function loadCampaignWorkspace(pb: PocketBase, viewer: WorkspaceVie
 
   const editable = campaign.status === 'draft' || campaign.status === 'scheduled';
   if (!editable) {
-    const recipients = await listCampaignRecipients(pb, viewer.tenant, campaign.id);
+    // Bara det statistikvyn visar lämnar servern (panelen får underlaget som
+    // JSON): adresshash, leverantörens meddelande-id och relationerna till
+    // kontakt/användare/bolag/deltagarrad stannar här.
+    const recipients = (await listCampaignRecipients(pb, viewer.tenant, campaign.id)).map((r) => ({
+      ...r,
+      contact: null,
+      user: null,
+      startup: null,
+      signup: null,
+      email_hash: '',
+      provider_message_id: ''
+    }));
     return { mode: 'stats', campaign, recipients };
   }
 

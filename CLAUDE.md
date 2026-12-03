@@ -12358,11 +12358,11 @@ resultat var en länk ut ur chatten.
 |---|---|---|
 | `create_campaign` | Utkast från en mall (`event_invite`, `reminder`, `confirmed_reminder`, `save_the_date`, `thank_you`, `newsletter`, `personal`), ev. med egna texter (`blocks`), kopplat event, eventets deltagarlista som grupp och mottagare (kontakter, bolag, egna kontaktgrupper via id) | Skicka, schemalägga, skicka testmejl |
 | `read_campaign` | Listar utskicken eller läser ett: ämnesrad, block (numrerade), event, mottagare som ANTAL, resultat för skickade | Se vilka mottagarna är |
-| `edit_campaign` | Ändrar ett utkast: ämnesrad, förhandsrad, block via operationer (`replace`/`insert`/`append`/`remove`/`move`/`replace_all`), accent/layout, event, lägger till mottagare | Ändra ett schemalagt eller skickat utskick; ta bort mottagare; ändra kategori eller rättslig grund (de styr vilka som får mejlet) |
+| `edit_campaign` | Ändrar ett utkast: ämnesrad, förhandsrad, block via operationer (`replace`/`insert`/`append`/`remove`/`move`/`replace_all`), accent/layout, event, lägger till mottagare | Ändra ett schemalagt eller skickat utskick; ta bort mottagare; ändra avsändare, kategori eller rättslig grund |
 | `read_event` | Eventets uppgifter + läget: inbjudna, öppnat, ja, nej, inte svarat, platser, väntelista, närvarande — bara antal | Se deltagarna |
-| `update_event` | Namn, typ, tid, plats, beskrivning, svarssidans maxantal/väntelista/medföljande/kost/egen fråga | Ställa in/avsluta eventet, slå på automatiska påminnelser (de utlöser utskick), ändra deltagarlistan |
-| `read_survey` / `update_survey` | Läser och ändrar texter och frågor i en enkät | Publicera, avpublicera, skicka ut, läsa svaren |
-| `update_lead` | Flyttar ett lead mellan arbetsstegen (`new`, `contacted`, `meeting-booked`, `evaluating`) och lägger till en daterad anteckning | Anta eller avböja (beslut om en person/idé), skriva över anteckningar |
+| `update_event` | Namn, typ, tid, plats, beskrivning, svarssidans maxantal/väntelista/medföljande/kost/egen fråga | Ställa in/avsluta eventet, ändra ett inställt eller genomfört event, slå på automatiska påminnelser, flytta tiden på ett event med en påminnelse som ännu inte gått (det kan utlösa utskicket), ändra deltagarlistan |
+| `read_survey` / `update_survey` | Läser en enkät; ändrar texter och frågor i en OPUBLICERAD enkät utan schemalagt utskick | Ändra en publicerad eller schemalagd enkät (ändringen skulle nå svarande direkt), publicera, avpublicera, skicka ut, läsa svaren |
+| `update_lead` | Flyttar ett lead mellan arbetsstegen (`new`, `contacted`, `meeting-booked`, `evaluating`) och lägger till en daterad anteckning | Anta eller avböja (beslut om en person/idé), ändra status på ett lead som redan är antaget eller avböjt, skriva över anteckningar |
 
 En **inbjudan** är ett utskick från mallen `event_invite` kopplat till eventet
 (§ 55) — det finns inget eget inbjudningsverktyg, och deltagarlistan
@@ -12391,14 +12391,23 @@ och skopas per tur (`tool-scope.ts`: domänerna `campaigns`, `leads`, utökade
 - **Vem som får mejlet styr människan.** Kategori och rättslig grund
   (avregistreringar per kategori, samtyckeskravet för nyhetsbrev) sätts av
   mallen vid skapandet och ändras bara i panelen — `edit_campaign` avvisar dem.
-- **Läsverktygen finns bara i den interaktiva chatten** (inloggad personal,
-  användarens token): de avvisar en körning utan agent-actor, så en autonom
-  körning (superuser) aldrig läser utskick, eventläge eller enkäter den vägen.
+- **Inget når externa personer utan att en människa sett det.** Det gäller
+  även indirekt: en publicerad enkät visas för svarande direkt och ett event
+  med en väntande automatisk påminnelse skickar när fönstret öppnas — därför
+  ändrar agenten varken en publicerad/schemalagd enkät eller starttiden på
+  ett sådant event (`updateSurveyContent`, `updateEvent`). Avsändaren väljer
+  användaren själv.
+- **Bara erbjudna verktyg körs.** `runAgentLoop` avvisar ett verktygsanrop
+  vars verktyg inte skickades i körningen (eller laddades av `resolveTool`),
+  så en autonom körning — som går med superuser — aldrig kan namnge ett
+  verktyg ur den interaktiva chattens yta. Marknadsverktygen definieras bara
+  för agent-actor med `includeWrites`, och läsverktygen kräver agent-actor.
 - **Mottagare verifieras.** Varje kontakt-, bolags- och grupp-id slås upp mot
   actorns tenant med användarens token; det som inte finns räknas och
   redovisas, aldrig gissas. Spärrlista, avregistrering och samtycke prövas
   som vanligt vid utskicket (§ 55.3), och människan ser listan under
-  "Kontrollera mottagarna" innan hon skickar.
+  "Kontrollera mottagarna" innan hon skickar. Passeras taket på 5 000 valda
+  mottagare blir det ett fel, aldrig en tyst kapning.
 - **Beslut är människans:** anta/avböja ett lead, ställa in ett event,
   publicera en enkät, automatiska påminnelser.
 - Kvittot (§ 33.4) säger "utkast — inte skickat", och guidningen förbjuder
@@ -12436,6 +12445,8 @@ och skopas per tur (`tool-scope.ts`: domänerna `campaigns`, `leads`, utökade
   roller (`canCreateRecord`/`canWriteField`: admin/incubator_lead/coach för
   utskick, event, enkäter och leads). Panelens route kräver samma roller som
   sidorna, läser med användarens token och tenant-kontrollerar i koden.
+  Statistikvyns mottagarrader skickas till panelen utan adresshash,
+  leverantörens meddelande-id och relationer (bara det vyn visar).
   Inga nya kollektioner, fält eller migrationer.
 - **GDPR § 5 / § 9.3:** läsverktygen lämnar aldrig namn eller adresser på
   mottagare och deltagare — bara antal (`event_signups`,
@@ -12466,6 +12477,10 @@ sidscroll; mörkt läge. **Inte verifierat:** hur väl Mistral väljer mall,
 skriver mejltext i Movexums ton och håller isär e-postkampanj och
 årshjulskampanj — prova på riktiga event och justera `guidance.ts` och
 verktygsbeskrivningarna vid behov.
+
+**Känd begränsning:** en anteckning på ett lead läggs till genom
+läs–ändra–skriv utan lås (som på leadets sida) — två samtidiga anteckningar
+kan skriva över varandra.
 
 **Inte byggt:** Startupkompassens moduler och eventsidan i panelen (de öppnas
 på sin sida som förut; modulerna har redan chattverktyg, § 31.3), ändring av

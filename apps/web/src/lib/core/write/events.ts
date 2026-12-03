@@ -153,6 +153,8 @@ interface EventRow {
   location?: string;
   description?: string;
   rsvp_settings?: unknown;
+  reminder_unanswered_sent_at?: string;
+  reminder_confirmed_sent_at?: string;
 }
 
 /**
@@ -174,9 +176,30 @@ export async function updateEvent(
     actor,
     PB_COLLECTIONS.events,
     id,
-    'id,tenant,name,type,status,starts_at,ends_at,location,description,rsvp_settings'
+    'id,tenant,name,type,status,starts_at,ends_at,location,description,rsvp_settings,reminder_unanswered_sent_at,reminder_confirmed_sent_at'
   );
   if (!current) return fail('NOT_FOUND', 'Eventet hittades inte i din organisation.');
+  if (actor.kind === 'agent') {
+    if (current.status === 'cancelled' || current.status === 'completed') {
+      return fail('STATE_TRANSITION', 'Eventet är inställt eller genomfört — det ändras av en människa på eventsidan.');
+    }
+    // En ändrad starttid kan öppna påminnelsefönstret, och då går ett
+    // automatiskt utskick iväg inom en timme (§ 55.4). Det är ett mejl till
+    // externa personer som ingen människa klickat på — agenten flyttar därför
+    // inte ett event som har en påminnelse som ännu inte gått.
+    if (params.startsAt !== undefined) {
+      const rsvp = normalizeEventRsvpSettings(current.rsvp_settings);
+      const pending =
+        (rsvp.remind_unanswered_days > 0 && !current.reminder_unanswered_sent_at) ||
+        (rsvp.remind_confirmed_days > 0 && !current.reminder_confirmed_sent_at);
+      if (pending) {
+        return fail(
+          'STATE_TRANSITION',
+          'Eventet har en automatisk påminnelse som inte gått ut än — en ny starttid kan få den att skickas direkt. Tiden ändras av en människa på eventsidan.'
+        );
+      }
+    }
+  }
 
   const patch: Record<string, unknown> = {};
   const changed: string[] = [];

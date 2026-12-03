@@ -60,6 +60,14 @@ export async function updateLeadFollowUp(
         `Statusen kan sättas till ${allowed.join(', ')}. Antagen och avböjd är beslut som en människa tar på leadets sida.`
       );
     }
+    // Ett lead som redan antagits eller avböjts bär en människas beslut —
+    // agenten backar det aldrig (en anteckning går fortfarande att lägga till).
+    if (actor.kind === 'agent' && !(AGENT_LEAD_STATUSES as readonly string[]).includes(lead.status)) {
+      return fail(
+        'FIELD_NOT_WRITABLE',
+        `Leadet är redan ${LEAD_STATUS_LABEL[lead.status as LeadStatus]?.toLowerCase() ?? lead.status} — det beslutet ändras av en människa på leadets sida.`
+      );
+    }
     patch.status = params.status as LeadStatus;
   }
   if (params.note !== undefined) {

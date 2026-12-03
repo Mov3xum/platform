@@ -242,6 +242,18 @@ export async function runAgentLoop(
             'eller svara användaren nu utifrån det du redan hittat.'
         };
       }
+      // Bara verktyg som faktiskt erbjöds i körningen (eller laddades av
+      // `resolveTool` ovan) får köras. Utan den här kontrollen kunde en modell
+      // i en autonom körning — som går med superuser — namnge ett verktyg ur
+      // den interaktiva chattens yta och få det kört (§ 16.3, § 65.2).
+      if (!offered.has(call.function.name)) {
+        const refused: ToolResult = {
+          ok: false,
+          error: `Verktyget ${call.function.name} finns inte i den här körningen. Använd bara de verktyg du har fått.`
+        };
+        seenCalls.set(key, refused);
+        return refused;
+      }
       const result = await dispatchToolCall(call, options.toolContext);
       seenCalls.set(key, result);
       if (isWriteTool(call.function.name)) {

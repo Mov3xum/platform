@@ -1,6 +1,7 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
 import {
+  EMAIL_AUDIENCE_MAX_KEYS,
   EMAIL_CAMPAIGN_STATUS_LABELS,
   audienceHasRecipients,
   campaignEditable,
@@ -217,7 +218,10 @@ export async function createEmailCampaign(pb: PocketBase, actor: Actor, input: C
   );
   if (eventGroup) content.audience = { ...content.audience, event_group: eventGroup };
   if (input.audienceKeys?.length) {
-    content.audience = normalizeEmailAudience({ ...content.audience, keys: [...content.audience.keys, ...input.audienceKeys] });
+    const merged = new Set([...content.audience.keys, ...input.audienceKeys]);
+    // Aldrig en tyst kapning — då skulle kvittot säga fler mottagare än som sparats.
+    if (merged.size > EMAIL_AUDIENCE_MAX_KEYS) return fail('INVALID_VALUE', `Ett utskick kan ha högst ${EMAIL_AUDIENCE_MAX_KEYS} valda mottagare.`);
+    content.audience = normalizeEmailAudience({ ...content.audience, keys: [...merged] });
   }
   if (!content.title) content.title = input.isTemplate ? 'Ny mall' : 'Nytt utskick';
   const v = validateEmailCampaignDraft(content);
@@ -376,6 +380,9 @@ export async function patchEmailCampaignDraft(
   let eventGroup = patch.eventGroup === undefined ? current.audience.event_group : patch.eventGroup;
   if (eventGroup !== null && eventGroup !== '' && !isEmailEventGroup(eventGroup)) return fail('INVALID_VALUE', 'Okänd mottagargrupp.');
   if (!eventId) eventGroup = null;
+  if (new Set([...current.audience.keys, ...(patch.addAudienceKeys ?? [])]).size > EMAIL_AUDIENCE_MAX_KEYS) {
+    return fail('INVALID_VALUE', `Ett utskick kan ha högst ${EMAIL_AUDIENCE_MAX_KEYS} valda mottagare.`);
+  }
   const res = await updateEmailCampaign(pb, actor, current.id, {
     title: pick(patch.title, current.title),
     subject: pick(patch.subject, current.subject),

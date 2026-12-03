@@ -206,7 +206,7 @@ const GUIDE: ChatGuideSection[] = [
       {
         title: 'Enkäter under Utvärdering (Marknadsverktyg)',
         description:
-          'Skapa en digital enkät för utvärdering av ett event, en communityfrukost, en workshop eller programmet — med egna frågor eller från mall — och be chatten ändra frågorna. Enkäten öppnas bredvid chatten; den skapas opublicerad och du publicerar och skickar ut den själv.',
+          'Skapa en digital enkät för utvärdering av ett event, en communityfrukost, en workshop eller programmet — med egna frågor eller från mall — och be chatten ändra frågorna så länge enkäten är opublicerad. Enkäten öppnas bredvid chatten; du publicerar och skickar ut den själv.',
         roles: COMPASS_MANAGE,
         examples: [
           'Skapa en enkät under Utvärdering för communityfrukosten med tre betygsfrågor och en fritextfråga',

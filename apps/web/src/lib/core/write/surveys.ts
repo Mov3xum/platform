@@ -365,7 +365,8 @@ export interface UpdatedSurveyResult {
 
 /**
  * Ändrar texter och frågor. Publicering (`is_active`), utskick och mallflaggan
- * rörs aldrig härifrån — de är mänskliga beslut i byggaren (§ 47.5). En fråga
+ * rörs aldrig härifrån — de är mänskliga beslut i byggaren (§ 47.5) — och en
+ * agent ändrar bara en OPUBLICERAD enkät utan schemalagt utskick. En fråga
  * behåller sitt id så att redan inkomna svar inte tappar sin fråga.
  */
 export async function updateSurveyContent(
@@ -379,6 +380,17 @@ export async function updateSurveyContent(
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return fail('INVALID_VALUE', 'Ogiltigt enkät-id.');
   const current = await getSurvey(pb, actor.tenant, id);
   if (!current) return fail('NOT_FOUND', 'Enkäten hittades inte i din organisation.');
+  // En publicerad enkät visas för svarande direkt, och en schemalagd går ut av
+  // sig själv — en ändring från agenten skulle alltså nå externa personer utan
+  // att en människa sett den (§ 10.1, § 65.2). Agenten ändrar bara utkast.
+  if (actor.kind === 'agent') {
+    if (current.is_active) {
+      return fail('STATE_TRANSITION', 'Enkäten är publicerad och tar emot svar — ändringar görs av en människa i byggaren (eller avpublicera den först).');
+    }
+    if (current.send_at && !current.sent_at) {
+      return fail('STATE_TRANSITION', 'Enkäten har ett schemalagt utskick — avbryt det eller ändra i byggaren.');
+    }
+  }
 
   const patch: Record<string, unknown> = {};
   const changed: string[] = [];
