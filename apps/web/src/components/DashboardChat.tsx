@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import type {
   AgentActionReceipt,
@@ -15,12 +15,7 @@ import type {
 import { Icon } from '@/components/proto/Icon';
 import VoiceInputButton from '@/components/VoiceInputButton';
 import ChatHelpGuide from '@/components/ChatHelpGuide';
-import {
-  AVAILABLE_MODELS,
-  isAllowedModel,
-  modelCostTier,
-  modelSupportsVision
-} from '@/lib/ai/models';
+import { modelCostTier, modelLabel, type ModelMeta } from '@/lib/ai/models';
 import type { Role } from '@platform/shared';
 import { chatMarkdownToHtml } from '@/lib/safe-html';
 import { formatStepDuration, groupTrailSteps, type TrailStep } from '@/lib/ai/step-detail';
@@ -102,34 +97,59 @@ export interface QueuedItem {
   content: string;
 }
 
-/** Visningsnamn för en modell — registrerade modeller får sin etikett, övriga visas med rått id. */
-function modelLabel(id: string | undefined): string {
-  if (!id) return '';
-  return AVAILABLE_MODELS.find((m) => m.id === id)?.label ?? id;
-}
-
 const AUTO_MODEL_RECOMMENDATION =
-  'Väljer själv efter frågan: Small för enkla uppslag, Medium för sammanställningar, Large för analys och rapporter.';
+  'Väljer själv efter frågan: den snabbaste modellen för enkla uppslag, den största för analys och rapporter.';
+
+const MENU_GAP = 8; // avstånd mellan knapp och meny
+const MENU_MARGIN = 12; // luft mot kanten som klipper
+const MENU_MAX = 460;
+const MENU_MIN = 150;
+
+/**
+ * Utrymmet (px) ovanför och under ett element innan en meny skulle klippas —
+ * av fönstret eller av en förälder som scrollar/klipper (sidans vy ligger
+ * under sidhuvudet, så fönstrets överkant räcker inte som gräns).
+ */
+function menuRoom(el: HTMLElement): { above: number; below: number } {
+  const rect = el.getBoundingClientRect();
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/(auto|scroll|hidden|clip)/.test(window.getComputedStyle(p).overflowY)) {
+      const r = p.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+    }
+  }
+  return { above: rect.top - top, below: bottom - rect.bottom };
+}
 
 /**
  * Modellväljare i komposern (§ 9.9). "Auto" låter `model-router` välja efter
  * frågans komplexitet; ett uttryckligt val blir startmodell (kedjan faller
- * ändå över vid kapacitetstak). Modeller + rekommendationer kommer från
- * registret i lib/ai/models.ts — aldrig inline. Menyn öppnas uppåt eftersom
- * komposern ligger i botten av vyn.
+ * ändå över vid kapacitetstak). `models` kommer från servern och följer
+ * Mistrals egen modellista — aldrig en fast lista här.
+ *
+ * Menyn öppnas uppåt (komposern ligger oftast i botten) men aldrig högre än
+ * utrymmet medger: höjden mäts när den öppnas och listan scrollar inom den,
+ * så "Auto" överst alltid går att nå. Finns det mer plats under knappen
+ * öppnas menyn nedåt.
  */
 function ModelPicker({
+  models,
   value,
   hasImages,
   onChange
 }: {
+  models: ModelMeta[];
   value: string;
   hasImages: boolean;
   onChange: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [layout, setLayout] = useState({ below: false, maxHeight: 320 });
   const rootRef = useRef<HTMLDivElement>(null);
-  const current = AVAILABLE_MODELS.find((m) => m.id === value);
+  const current = models.find((m) => m.id === value);
 
   useEffect(() => {
     if (!open) return;
@@ -145,6 +165,24 @@ function ModelPicker({
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    function measure() {
+      if (!rootRef.current) return;
+      const room = menuRoom(rootRef.current);
+      const above = room.above - MENU_GAP - MENU_MARGIN;
+      const below = room.below - MENU_GAP - MENU_MARGIN;
+      const placeBelow = above < 240 && below > above;
+      setLayout({
+        below: placeBelow,
+        maxHeight: Math.max(MENU_MIN, Math.min(MENU_MAX, placeBelow ? below : above))
+      });
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
   }, [open]);
 
   function pick(id: string) {
@@ -182,81 +220,95 @@ function ModelPicker({
         <div
           role="listbox"
           aria-label="Välj AI-modell"
-          className="absolute bottom-full left-0 z-20 mb-2 w-[300px] overflow-hidden rounded-2xl border border-default bg-surface py-1 shadow-lg shadow-movexum-svart/10"
+          style={{ maxHeight: layout.maxHeight }}
+          className={`absolute left-0 z-20 flex w-[300px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-default bg-surface shadow-lg shadow-movexum-svart/10 ${
+            layout.below ? 'top-full mt-2' : 'bottom-full mb-2'
+          }`}
         >
-          <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-foreground-subtle">
+          <p className="shrink-0 border-b border-default px-3 pb-1.5 pt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-foreground-subtle">
             Modell för nästa svar
           </p>
-          <button
-            type="button"
-            role="option"
-            aria-selected={!current}
-            onClick={() => pick('')}
-            className={`${optionBase} ${!current ? 'bg-canvas-muted' : 'hover:bg-canvas-subtle'}`}
-          >
-            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-lila text-movexum-morklila">
-              <Icon name="sparkle" size={12} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-                Auto
-                <span className="rounded-full bg-movexum-pastell-gron px-1.5 py-px text-[10px] font-semibold text-movexum-morkgron">
-                  Rekommenderas
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
+            <button
+              type="button"
+              role="option"
+              aria-selected={!current}
+              onClick={() => pick('')}
+              className={`${optionBase} ${!current ? 'bg-canvas-muted' : 'hover:bg-canvas-subtle'}`}
+            >
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-lila text-movexum-morklila">
+                <Icon name="sparkle" size={12} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                  Auto
+                  <span className="rounded-full bg-movexum-pastell-gron px-1.5 py-px text-[10px] font-semibold text-movexum-morkgron">
+                    Rekommenderas
+                  </span>
+                </span>
+                <span className="block text-[11.5px] leading-snug text-foreground-subtle">
+                  {AUTO_MODEL_RECOMMENDATION}
                 </span>
               </span>
-              <span className="block text-[11.5px] leading-snug text-foreground-subtle">
-                {AUTO_MODEL_RECOMMENDATION}
-              </span>
-            </span>
-            {!current && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
-          </button>
-          <div className="my-1 border-t border-default" />
-          {AVAILABLE_MODELS.map((m) => {
-            const selected = m.id === value;
-            const noVision = hasImages && !m.supportsVision;
-            const tier = modelCostTier(m);
-            return (
-              <button
-                key={m.id}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                disabled={noVision}
-                onClick={() => pick(m.id)}
-                className={`${optionBase} ${selected ? 'bg-canvas-muted' : 'hover:bg-canvas-subtle'}`}
-                title={noVision ? 'Stödjer inte bilder — ta bort bilden eller välj en vision-modell' : undefined}
-              >
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-bla text-movexum-djupbla">
-                  <Icon name={m.supportsVision ? 'image' : 'bolt'} size={12} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-                    {m.label}
-                    <span
-                      className="text-[10.5px] font-semibold tracking-wide text-foreground-subtle"
-                      title={`Kostnadsnivå ${tier} av 3 · $${m.priceInPerMillion.toFixed(2)}/$${m.priceOutPerMillion.toFixed(2)} per 1M tokens (in/ut)`}
-                    >
-                      {'€'.repeat(tier)}
-                      <span className="opacity-30">{'€'.repeat(3 - tier)}</span>
+              {!current && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
+            </button>
+            <div className="my-1 border-t border-default" />
+            {models.map((m) => {
+              const selected = m.id === value;
+              const noVision = hasImages && !m.supportsVision;
+              const tier = modelCostTier(m);
+              const price = `$${m.priceInPerMillion.toFixed(2)}/$${m.priceOutPerMillion.toFixed(2)} per 1M tokens (in/ut)`;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  disabled={noVision}
+                  onClick={() => pick(m.id)}
+                  className={`${optionBase} ${selected ? 'bg-canvas-muted' : 'hover:bg-canvas-subtle'}`}
+                  title={
+                    noVision
+                      ? 'Stödjer inte bilder — ta bort bilden eller välj en modell som stödjer bilder'
+                      : m.version
+                        ? `Aktuell version hos Mistral: ${m.version}`
+                        : undefined
+                  }
+                >
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-bla text-movexum-djupbla">
+                    <Icon name="bolt" size={12} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-medium text-foreground">
+                      {m.label}
+                      {m.priceKnown && (
+                        <span
+                          className="text-[10.5px] font-semibold tracking-wide text-foreground-subtle"
+                          title={`Kostnadsnivå ${tier} av 3 · ${price}`}
+                        >
+                          {'€'.repeat(tier)}
+                          <span className="opacity-30">{'€'.repeat(3 - tier)}</span>
+                        </span>
+                      )}
+                      {m.supportsVision && (
+                        <span className="rounded-full bg-movexum-pastell-bla px-1.5 py-px text-[10px] font-semibold text-movexum-djupbla">
+                          Bilder
+                        </span>
+                      )}
                     </span>
-                    {m.supportsVision && (
-                      <span className="rounded-full bg-movexum-pastell-bla px-1.5 py-px text-[10px] font-semibold text-movexum-djupbla">
-                        Bilder
-                      </span>
-                    )}
+                    <span className="block text-[11.5px] leading-snug text-foreground-subtle">
+                      {noVision ? 'Stödjer inte bilder.' : m.recommendation}
+                    </span>
                   </span>
-                  <span className="block text-[11.5px] leading-snug text-foreground-subtle">
-                    {noVision ? 'Stödjer inte bilder.' : m.recommendation}
-                  </span>
-                </span>
-                {selected && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
-              </button>
-            );
-          })}
-          <p className="border-t border-default px-3 pb-1.5 pt-2 text-[10.5px] leading-snug text-foreground-subtle">
-            Alla modeller körs hos Mistral (EU). Är modellen överbelastad faller chatten
-            automatiskt över till nästa.
-          </p>
+                  {selected && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
+                </button>
+              );
+            })}
+            <p className="mt-1 border-t border-default px-3 pb-1.5 pt-2 text-[10.5px] leading-snug text-foreground-subtle">
+              Listan följer Mistrals aktuella modeller och uppdateras automatiskt. Allt körs hos
+              Mistral (EU). Är modellen överbelastad faller chatten över till nästa.
+            </p>
+          </div>
         </div>
       )}
     </div>
@@ -621,9 +673,11 @@ interface Props {
   error: string | null;
   activeAgent: DashboardAgent | null;
   // Modellval (§ 9.9): '' = automatiskt efter frågans komplexitet, annars ett
-  // registrerat modell-id från lib/ai/models.ts. Ägs av ChattWorkspace så att
-  // ÄVEN Godkänn-/mötesturer följer valet.
+  // id ur `models`. Ägs av ChattWorkspace så att ÄVEN Godkänn-/mötesturer
+  // följer valet.
   model?: string;
+  /** Aktuella modeller (från servern — följer Mistrals egen modellista). */
+  models: ModelMeta[];
   onModelChange?: (model: string) => void;
   // Live-aktivitetsspår för den pågående turen (streaming).
   liveSteps?: LiveStep[];
@@ -691,6 +745,7 @@ export default function DashboardChat({
   error,
   activeAgent,
   model = '',
+  models,
   onModelChange,
   liveSteps = [],
   liveText = '',
@@ -756,9 +811,10 @@ export default function DashboardChat({
 
   const isActive = messages.length > 0 || isPending;
   const shownError = localError || error;
-  // Bara registrerade modell-id:n räknas som ett val (t.ex. ett gammalt
-  // localStorage-värde efter att registret ändrats → Auto).
-  const selectedModel = isAllowedModel(model) ? model : '';
+  // Bara aktuella modeller räknas som ett val (ett sparat val på en modell
+  // Mistral avvecklat → Auto).
+  const selectedMeta = models.find((m) => m.id === model);
+  const selectedModel = selectedMeta ? selectedMeta.id : '';
   const hasImageAttachment = attachments.some((a) => a.kind === 'image');
 
   function autoGrow() {
@@ -905,9 +961,10 @@ export default function DashboardChat({
     if (!text && attachments.length === 0) return;
     // Bilder + vald modell utan vision → stoppa här med tydligt fel (servern
     // avvisar också, § 9.9 — aldrig tyst fallback).
-    if (hasImageAttachment && selectedModel && !modelSupportsVision(selectedModel)) {
+    if (hasImageAttachment && selectedMeta && !selectedMeta.supportsVision) {
+      const withVision = models.filter((m) => m.supportsVision).map((m) => m.label);
       setLocalError(
-        `${modelLabel(selectedModel)} stödjer inte bilder. Välj Mistral Medium, Pixtral Large eller Auto.`
+        `${selectedMeta.label} stödjer inte bilder. Välj ${[...withVision, 'Auto'].join(' eller ')}.`
       );
       return;
     }
@@ -1110,6 +1167,7 @@ export default function DashboardChat({
             Webbkällor
           </button>
           <ModelPicker
+            models={models}
             value={selectedModel}
             hasImages={hasImageAttachment}
             onChange={(id) => onModelChange?.(id)}
@@ -1298,7 +1356,7 @@ export default function DashboardChat({
    */
   function renderTurnUsage(msg: UiMessage) {
     if (!msg.model) return null;
-    return <p className="mt-1.5 text-[11px] text-foreground-subtle">{modelLabel(msg.model)}</p>;
+    return <p className="mt-1.5 text-[11px] text-foreground-subtle">{modelLabel(msg.model, models)}</p>;
   }
 
   function renderActions(actions?: AgentActionReceipt[]) {

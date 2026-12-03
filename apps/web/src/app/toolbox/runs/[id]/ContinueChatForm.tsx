@@ -3,16 +3,14 @@
 import { useTransition, useState, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { continueToolChatAction } from '@/lib/actions/tools';
-import {
-  AVAILABLE_MODELS,
-  DEFAULT_MODEL,
-  getModelMeta
-} from '@/lib/ai/models';
+import type { ModelMeta } from '@/lib/ai/models';
 import type { ToolModel } from '@platform/shared';
 
 interface ContinueChatFormProps {
   runId: string;
   defaultModel?: ToolModel;
+  /** Aktuella modeller (från servern — följer Mistrals modellista). */
+  models: ModelMeta[];
   disabled?: boolean;
   disabledReason?: string;
 }
@@ -29,6 +27,7 @@ function formatFileSize(bytes: number): string {
 export function ContinueChatForm({
   runId,
   defaultModel,
+  models,
   disabled,
   disabledReason
 }: ContinueChatFormProps) {
@@ -36,18 +35,20 @@ export function ContinueChatForm({
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
-  const [model, setModel] = useState<ToolModel>(defaultModel ?? DEFAULT_MODEL);
+  const [model, setModel] = useState<ToolModel>(
+    defaultModel && models.some((m) => m.id === defaultModel) ? defaultModel : (models[0]?.id ?? '')
+  );
   const [files, setFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasImages = useMemo(() => files.some((f) => f.type.startsWith('image/')), [files]);
-  const meta = getModelMeta(model);
-  const visionMismatch = hasImages && !meta.supportsVision;
+  const meta = models.find((m) => m.id === model) ?? models[0];
+  const visionMismatch = hasImages && !meta?.supportsVision;
 
   const submit = () => {
     if (disabled) return;
     if (visionMismatch) {
-      setError('Vald modell saknar stöd för bilder. Byt till Mistral Medium eller Pixtral Large.');
+      setError('Vald modell saknar stöd för bilder. Byt till en modell som stödjer bilder.');
       return;
     }
     if (!text.trim() && files.length === 0) {
@@ -170,7 +171,7 @@ export function ContinueChatForm({
           onChange={(e) => setModel(e.target.value as ToolModel)}
           className="rounded-full border border-default bg-surface px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
         >
-          {AVAILABLE_MODELS.map((m) => {
+          {models.map((m) => {
             const optDisabled = hasImages && !m.supportsVision;
             return (
               <option key={m.id} value={m.id} disabled={optDisabled}>
@@ -181,9 +182,11 @@ export function ContinueChatForm({
           })}
         </select>
 
-        <span className="text-xs text-foreground-subtle">
-          ${meta.priceInPerMillion}/$ {meta.priceOutPerMillion} per 1M
-        </span>
+        {meta && (
+          <span className="text-xs text-foreground-subtle">
+            ${meta.priceInPerMillion}/$ {meta.priceOutPerMillion} per 1M
+          </span>
+        )}
 
         <button
           type="submit"

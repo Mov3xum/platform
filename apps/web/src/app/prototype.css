@@ -3443,6 +3443,105 @@ html.dark .mx-tab-badge {
 .mx-doc-hover:hover > .mx-doc-tools,
 .mx-doc-hover:focus-within > .mx-doc-tools { display: inline-flex; }
 
+/* ── Dragbar avdelare mellan chatten och dokumentet (§ 64.6) ── */
+/* Smal träffyta som ligger över panelens kantlinje; linjen blir brand-färgad
+   när man pekar, drar eller står på den med tangentbordet. */
+.mx-split-handle {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  width: 9px;
+  margin: 0 -5px 0 -4px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.mx-split-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background 0.12s, width 0.12s, left 0.12s;
+}
+.mx-split-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 5px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 3px;
+  background: var(--color-border-strong);
+  opacity: 0.55;
+  transition: opacity 0.12s, background 0.12s;
+}
+.mx-split-handle:hover::before,
+.mx-split-handle:focus-visible::before,
+.mx-split-handle[data-dragging='true']::before { background: var(--color-brand); width: 3px; left: 3px; }
+.mx-split-handle:hover::after,
+.mx-split-handle:focus-visible::after,
+.mx-split-handle[data-dragging='true']::after { background: var(--color-brand); opacity: 1; }
+
+/* ── Dra och släpp (§ 64.6) ────────────────────────────────── */
+/* Handtaget man drar i: appens gränssnitt (fast storlek), syns när man pekar
+   på det som kan flyttas. Färgen ärvs så det syns på både ljus och mörk yta. */
+.mx-doc-grip {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  border-radius: 6px;
+  color: inherit;
+  /* Osynligt men kvar i tabbordningen — tangentbordet når handtaget utan pekare. */
+  opacity: 0;
+  cursor: grab;
+  letter-spacing: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  transition: opacity 0.12s;
+}
+[data-drag-item]:hover > .mx-doc-grip,
+[data-drag-item]:focus-within > .mx-doc-grip,
+tr[data-drag-item]:hover > .mx-doc-rowgrip > .mx-doc-grip,
+tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5; }
+.mx-doc .mx-doc-grip:hover, .mx-doc .mx-doc-grip:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+.mx-doc-grip:focus-visible { outline: 2px solid var(--movexum-bla); }
+.mx-doc-grip:active { cursor: grabbing; }
+/* Var handtaget sitter: rader närmast i vänstermarginalen, hela block ett steg
+   längre ut (em följer bildens skala, så det ryms i marginalen). */
+.mx-doc-list > li > .mx-doc-grip { left: -20px; top: calc(1.2em - 11px); }
+.mx-paper-bullets > li > .mx-doc-grip { left: -22px; top: calc(0.75em - 11px); }
+.mx-doc-kpi > .mx-doc-grip { left: calc(1.8em - 20px); top: -4px; }
+.mx-doc-kpi:first-child > .mx-doc-grip, .mx-doc-kpi[data-rowstart='true'] > .mx-doc-grip { left: -20px; }
+.mx-doc-rowgrip > .mx-doc-grip { left: -20px; top: 50%; transform: translateY(-50%); }
+.mx-doc-block { position: relative; min-width: 0; }
+.mx-doc-block > .mx-doc-grip { left: max(-4.6em, -42px); top: 0; }
+/* Det som dras tonas ned; en blå linje visar var det hamnar. */
+.mx-doc [data-dragging='true'] { opacity: 0.35; }
+.mx-doc [data-drop='before'] { box-shadow: 0 -2px 0 var(--movexum-bla); }
+.mx-doc [data-drop='after'] { box-shadow: 0 2px 0 var(--movexum-bla); }
+.mx-doc [data-drop-axis='x'][data-drop='before'] { box-shadow: -2px 0 0 var(--movexum-bla); }
+.mx-doc [data-drop-axis='x'][data-drop='after'] { box-shadow: 2px 0 0 var(--movexum-bla); }
+.mx-doc tr[data-drop] { box-shadow: none; }
+.mx-doc tr[data-drop='before'] > td { box-shadow: inset 0 2px 0 var(--movexum-bla); }
+.mx-doc tr[data-drop='after'] > td { box-shadow: inset 0 -2px 0 var(--movexum-bla); }
+/* Bildlisten: en bild som tar emot en punkt/ett block ringas in. */
+.mx-doc-thumb { cursor: pointer; }
+.mx-doc-thumb[draggable='true'] { cursor: grab; }
+.mx-doc .mx-doc-thumb[data-drop='into'] { box-shadow: 0 0 0 2px var(--movexum-bla); }
+.mx-doc-agenda > li { position: relative; }
+.mx-doc-agenda > li > .mx-doc-grip { left: -20px; top: calc(50% - 11px); }
+/* Medan något dras tar textfälten inte emot pekaren — släppet går till raden. */
+.mx-doc[data-dragging-doc='true'] .mx-doc-edit { pointer-events: none; }
+
 /* ── Bilder (presentation) ─────────────────────────────────── */
 .mx-slide-frame {
   container-type: inline-size;
@@ -3510,7 +3609,7 @@ html.dark .mx-tab-badge {
 .mx-doc-list > li:hover .mx-doc-rm, .mx-doc-list > li:focus-within .mx-doc-rm { display: inline-flex; }
 
 .mx-doc-kpis { display: grid; gap: 0; }
-.mx-doc-kpi { padding: 0 1.8em; border-left: 1px solid var(--doc-rule); min-width: 0; }
+.mx-doc-kpi { padding: 0 1.8em; border-left: 1px solid var(--doc-rule); min-width: 0; position: relative; }
 .mx-doc-kpi:first-child, .mx-doc-kpi[data-rowstart='true'] { padding-left: 0; border-left: 0; }
 .mx-doc-kpi-label { text-transform: uppercase; letter-spacing: 0.2em; font-size: 0.75em; color: var(--doc-muted); }
 .mx-doc-kpi-value { font-family: var(--font-heading); line-height: 1.1; margin-top: 0.25em; white-space: nowrap; }
@@ -3525,11 +3624,11 @@ html.dark .mx-tab-badge {
 .mx-doc-table { width: 100%; border-collapse: collapse; }
 .mx-doc-table th { text-align: left; text-transform: uppercase; letter-spacing: 0.24em; font-size: 0.75em; font-weight: 400; color: var(--doc-muted); padding: 0 0.7em 0.7em 0; border-bottom: 1px solid var(--doc-ink); vertical-align: bottom; }
 .mx-doc-table td { padding: 0.62em 0.7em 0.62em 0; border-bottom: 1px solid var(--doc-rule); font-size: 1.08em; vertical-align: middle; }
-.mx-doc-table td:first-child { font-family: var(--font-heading); }
+.mx-doc-table td[data-first='true'] { font-family: var(--font-heading); }
 .mx-doc-table [data-num='true'] { text-align: right; }
 .mx-doc-table [data-emph='true'] { color: var(--doc-accent); font-family: var(--font-heading); }
 .mx-doc-table th:last-child, .mx-doc-table td:last-child { padding-right: 0; }
-.mx-doc-table .mx-doc-rowtool { width: 0; padding: 0; border: 0; position: relative; }
+.mx-doc-table .mx-doc-rowtool, .mx-doc-table .mx-doc-rowgrip { width: 0; padding: 0; border: 0; position: relative; }
 .mx-doc-table .mx-doc-rowtool > button { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); display: none; }
 .mx-doc-table tr:hover .mx-doc-rowtool > button { display: inline-flex; }
 

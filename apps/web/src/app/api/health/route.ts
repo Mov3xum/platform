@@ -6,6 +6,7 @@ import { resolveSender, senderAddress } from '@/lib/mail-sender';
 import { isEmailConfigured, resendKeyLooksValid } from '@/lib/email';
 import { describeSuperuserConfig } from '@/lib/integrations/credentials';
 import { resolveSpeechProviders } from '@/lib/ai/voice-transcription';
+import { ensureModelCatalog, modelCatalogStatus } from '@/lib/ai/model-catalog.server';
 
 // Driftdiagnos för web-appen (publik, undantagen auth-redirect + force-https i
 // middleware). Svarar vilken PocketBase-adress servern resolvat för sin miljö
@@ -16,6 +17,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(): Promise<NextResponse> {
   const pbUrl = getServerPbUrl();
+  // Startar en uppdatering av modellistan utan att vänta på den.
+  void ensureModelCatalog().catch(() => undefined);
   const source = describePbUrlSource();
   const probe = await probePocketBase(pbUrl);
   const ok = probe.kind === 'pocketbase';
@@ -67,6 +70,10 @@ export async function GET(): Promise<NextResponse> {
           language: p.language || 'auto'
         }))
       },
+      // Chattens modeller (§ 9.9): `source: "mistral"` = listan lästes ur
+      // Mistrals /v1/models, `"builtin"` = reserven (nyckel saknas eller API:t
+      // nås inte). Bara modellnamn och tidpunkt.
+      chat_models: modelCatalogStatus(),
       checked_at: new Date().toISOString()
     },
     { status: ok ? 200 : 503, headers: { 'cache-control': 'no-store' } }

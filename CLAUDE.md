@@ -610,10 +610,11 @@ canRunTool(userRoles, tool, { isLinkedStartup })
 ### 9.6 Kostnadsuppföljning
 
 Uppskattad kostnad loggas i `tool_runs.cost_estimate_usd` per körning.
-Prissättning (ungefär):
-- Mistral Large: €2/€6 per 1M in/out tokens
-- Mistral Medium: €0.4/€1.2 per 1M in/out tokens
-- Mistral Small: €0.1/€0.3 per 1M in/out tokens
+Prissättning (USD per 1M in/ut-tokens, docs.mistral.ai 2026-12-03 — en
+tabell: `MODEL_PRICES` i `lib/ai/models.ts`, § 9.9):
+- Mistral Large 4: $0,70 / $2,10
+- Mistral Small 4: $0,15 / $0,60
+- Mistral Medium 3.5 (avvecklas 2027-04-30): $1,50 / $7,50
 
 **Hård kostnadsspärr per tenant/månad** (`lib/ai/budget.ts` rent/
 enhetstestat + `budget.server.ts` IO). `assertWithinAiBudget` summerar
@@ -746,12 +747,65 @@ första turn skapas av "Kör agent" och användaren kan fortsätta dialogen
 direkt på resultatvyn. Modellen kan bytas per turn — varje skifte
 loggas så att transparenskravet (EU AI Act art. 13) hålls.
 
-**Modellregister.** `apps/web/src/lib/ai/models.ts` är källan av sanning
-för vilka modeller som är valbara, deras pris och om de stödjer vision.
-Idag: `mistral-large-latest`, `mistral-medium-latest`,
-`mistral-small-latest`, `pixtral-large-latest`. Vision-capable:
-**Medium** och **Pixtral**. Lägg aldrig till modeller inline i UI —
-extend registret istället.
+**Modellkatalog — följer Mistrals egen modellista (2026-12).** Vilka modeller
+som kan väljas är inte längre en fast lista i koden. Servern läser Mistrals
+`GET /v1/models` och bygger katalogen ur svaret; en modell Mistral avvecklar
+försvinner ur alla väljare, och en ny huvudmodell dyker upp utan kodändring.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/ai/models.ts` | REN: `ModelMeta`/`ModelCatalog`, ögonblicksbilden (`getModelCatalog`/`setModelCatalog`), reserven `BUILTIN_CATALOG`, pristabellen `MODEL_PRICES`, `resolveModelId`, `modelForTier`, `visionModelChain`, `defaultModelId` |
+| `apps/web/src/lib/ai/model-catalog.ts` (+ `.test.ts`) | REN: `buildModelCatalog(cards)` — urvalet ur API-svaret |
+| `apps/web/src/lib/ai/model-catalog.server.ts` | `ensureModelCatalog()` — hämtar, cachar 1 h (uppdateras i bakgrunden), behåller senaste vid fel |
+
+- **Vad som visas:** Mistrals huvudmodeller, dvs. alias på formen
+  `mistral-<familj>-latest` som klarar chatt + verktygsanrop, ägs av Mistral
+  (`owned_by = mistralai`, inte finjusterade) och som Mistral INTE satt ett
+  avvecklingsdatum på (`deprecation`). Aliaset pekas om av Mistral när en ny
+  version släpps. Specialister (kod, OCR, röst, embeddings, moderering),
+  Ministral och tredjepartsmodeller som Mistral är värd för (GLM, DeepSeek)
+  visas inte. Bildstöd läses ur `capabilities.vision`.
+- **Läget 2026-12-03 (docs.mistral.ai):** Large 4 (`mistral-large-latest`,
+  $0,70/$2,10) och Small 4 (`mistral-small-latest`, $0,15/$0,60) är aktuella
+  och läser båda bilder. Medium 3.5 (`mistral-medium-latest`, $1,50/$7,50) är
+  under avveckling och tas bort 2027-04-30; Pixtral Large togs bort
+  2026-05-31. Mistral anger Large 4 som ersättare för båda.
+- **Avvecklade id:n fungerar ändå:** `resolveModelId` byter ett sparat eller
+  gammalt id mot Mistrals angivna ersättare (`deprecation_replacement_model`),
+  annars mot samma nivå i dagens utbud (`pixtral-large-latest` → Large).
+  Gäller chattens modellval, agenters sparade standardmodell, schemalagda
+  körningar och triggers. Ett helt okänt id avvisas (400).
+- **Auto och bilder väljer ur katalogen:** `model-router.ts` har inga fasta
+  id:n — `modelForTier('medium')` ger närmaste aktuella nivå (i dag Large),
+  och bildkedjan är katalogens modeller med bildstöd. Auto kan alltså aldrig
+  välja en modell som inte visas i väljaren.
+- **Ögonblicksbilden uppdateras bara på servern.** Server-ytor som visar
+  eller validerar ett modellval anropar `await ensureModelCatalog()` först.
+  Klientkomponenter får listan som prop (`models`) och importerar aldrig
+  listan själva.
+- **Reserv:** utan `MISTRAL_API_KEY`, vid nätverksfel eller om svaret inte
+  innehåller en enda huvudmodell gäller `BUILTIN_CATALOG` (dagens utbud).
+  Väljaren blir aldrig tom. `/api/health` → `chat_models` visar källa
+  (`mistral`/`builtin`), tidpunkt och versioner.
+- **Priser går inte att hämta.** API:t lämnar inte ut priser — `MODEL_PRICES`
+  underhålls för hand med källa och datum, och `estimateCostUsd` läser samma
+  tabell. En modell utan prisrad prissätts som den dyraste huvudmodellen
+  (`priceKnown: false`, ingen kostnadsnivå visas i väljaren).
+- **Agentens standardmodell** (`tools.model`) är ett valfält i PocketBase med
+  de tre aliasen large/medium/small; formuläret erbjuder de av dem som är
+  aktuella (`PERSISTABLE_TOOL_MODELS`). En ny familj kan väljas per körning
+  men inte sparas som standard utan en migration som gör fältet till text.
+- **Svar i listform:** Small 4 och Large 4 kan resonera och lämnar då
+  `content` som en lista av delar; `contentToText` (`mistral-content.ts`)
+  plockar ut texten, resonemanget visas aldrig.
+- **Inte ändrat:** fristående pipelines med fast modell-id (Impact Navigator,
+  Export Lab, upphandlingsutläsning, kompassen, SPARK, webbsökning) anropar
+  fortfarande `mistral-medium-latest` direkt. De fungerar tills Mistral tar
+  bort aliaset (2027-04-30) och bör läggas om till `modelForTier` före dess.
+- **Modellväljaren i chatten** mäter utrymmet när den öppnas (mot fönstret
+  och närmaste förälder som klipper), begränsar sin höjd till det och scrollar
+  listan — "Auto" överst går alltid att nå; finns mer plats under knappen
+  öppnas menyn nedåt.
 
 **Modellval i dashboardchatten (`/chatt`, 2026-09).** Komposern har en
 modellväljare (⚡-chip, `DashboardChat.tsx`) med **Auto** + registrets
@@ -805,10 +859,9 @@ enhetstestade `packages/shared/src/chat-attachments.ts`:
   `read_my_file`/`search_my_files` säger detsamma. Texten skickas aldrig
   tillbaka till webbläsaren (`withoutChatAttachmentText`).
 - **Bilder:** sparas aldrig (bara namn/typ), så modellen får en not om att
-  bilden bara syntes i sin tur. Bildturer kör nu MED verktyg på
-  vision-kedjan Mistral Medium → Pixtral Large (`model-router.ts`; tidigare en
-  oregistrerad `pixtral-12b` helt utan verktyg — en skärmdump kunde varken
-  slås upp mot databasen eller läggas in i årshjulet).
+  bilden bara syntes i sin tur. Bildturer kör MED verktyg på katalogens
+  modeller med bildstöd (`visionModelChain`, se Modellkatalog ovan), så en
+  skärmdump kan slås upp mot databasen eller läggas in i årshjulet.
 - **Modellval/skopning** utgår från det användaren skrev, inte från filens
   text; bifogade filer ger minst Medium.
 - **GDPR § 5:** texten personnummer-saneras (§ 15.6-regexen) och styrtecken
@@ -1954,11 +2007,11 @@ lever i `user_mistral_connectors` (vår DB) eftersom vår Mistral-API-nyckel
 ### 13.5 Modell-stöd
 
 - **Built-in tools** stöds bara av modeller med
-  `supportsBuiltinTools: true` (Mistral Large + Medium). UI och
-  server-action validerar — Small och Pixtral disablas i picker.
-- **Vision-bilagor:** kvarstår enligt § 9.9 — bara Medium och Pixtral
-  stödjer bilder, men Pixtral saknar tool-stöd. Bilder + connector kräver
-  alltså Medium.
+  `supportsBuiltinTools: true` (Large och Medium när den finns). UI och
+  server-action validerar — Small disablas i picker.
+- **Vision-bilagor:** modellens bildstöd läses ur modellkatalogen (§ 9.9);
+  bilder + connector kräver en modell med både bildstöd och built-in tools
+  (i dag Large).
 
 ### 13.6 Begränsningar (MVP)
 
@@ -4960,7 +5013,9 @@ Sök på små chunkar (precision) men returnera mer kontext (svarskvalitet). Av
 default eftersom det blåser upp prompten (tool-resultatet capas ändå nedströms).
 
 **Kvar / kommande steg:**
-- **Bildigenkänning (PNG/JPG/WebP) via Pixtral** — KLAR (juni 2026). Uppladdade
+- **Bildigenkänning (PNG/JPG/WebP)** — KLAR (juni 2026; sedan 2026-12 på
+  katalogens modeller med bildstöd — Pixtral Large togs bort av Mistral
+  2026-05-31, § 9.9). Uppladdade
   bilder i kunskapsbasen transkriberas/beskrivs till sökbar text av
   `lib/ai/vision.ts` (`extractImageText`, Pixtral → Medium-fallback, EU) och
   indexeras som vilket dokument som helst (migration 1700000130 vidgar
@@ -5203,7 +5258,7 @@ exponering** (best practice), utan att kvalitet tappas:
   längre alla kollektionsnamn som `enum` (namnen finns i indexet; Mistral
   gör ingen constrained decoding på enum — det var bara prompt-tokens).
 - **Vision-turer:** bild-turer kör sedan 2026-10 med samma skopade
-  verktygsyta som textturer (Mistral Medium → Pixtral Large, § 9.9).
+  verktygsyta som textturer (katalogens modeller med bildstöd, § 9.9).
 - **Djupjobb:** planeraren + varje subtask skopar schemat mot
   instruktionen/delmålet (`buildReadToolSurface({ scopeText })`).
   Toolbox-/schemalagda körningar behåller den fulla sammanfattningen
@@ -12327,9 +12382,92 @@ nytt dokument och hur träffsäkra operationerna blir på långa dokument — pr
 på riktiga underlag och justera verktygsbeskrivningen vid behov.
 
 **Inte byggt:** visning av uppladdade filer (PDF/Word man själv laddat upp)
-i panelen, byte av foto per bild, drag-och-släpp av bilder, kommentarer,
+i panelen, byte av foto per bild, kommentarer,
 delning av ett dokument med kollegor (Filer är ägaren-bara), presentationsläge
 i helskärm bild för bild, och sidbrytningar i rapportvyn.
+
+### 64.6 Dragbar avdelare och dra-och-släpp i dokumentet (2026-12-03)
+
+**Behov.** Chatten bredvid ett öppet dokument hade fast bredd (38 %, högst
+460 px), och innehållet i en presentation gick bara att flytta med knapparna
+"Flytta upp/ned" för hela bilder.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/split-pane.ts` (+ `.test.ts`) | REN: andel av bredden, klämd mot minsta bredd på båda sidor (`clampSplit`, `splitFromPointer`, `parseStoredSplit`) |
+| `apps/web/src/components/SplitHandle.tsx` | Avdelaren (pekare, tangentbord, dubbelklick) |
+| `apps/web/src/components/documents/DocDnd.tsx` | Dra-och-släpp i dokumentpanelen: `DocDndProvider`, `Grip` (handtaget), `useSortable`, `DocSurface` |
+| `apps/web/src/lib/documents/doc-layout.ts` (+ test) | REN: `slideBlocks`, `moveSlideBlock`, `withSlideOrder`, `reorderList`, `moveToSlide` |
+
+**Avdelaren mellan chatten och dokumentet.** Linjen mellan chatten och
+dokumentpanelen går att dra i sidled (≥ 1024 px; på mindre skärm är
+dokumentet helskärm). Chatten är minst 300 px och dokumentet minst 420 px
+(`CHAT_DOC_SPLIT`, samma tal som `lg:min-w-*` på ytorna). Tangentbord: pil
+vänster/höger (2 % per steg), Home/End; dubbelklick återställer
+standardbredden (`min(38%, 460px)`). Bredden lagras som ANDEL per webbläsare
+(`localStorage` `movexum-chat-doc-split` — bekvämlighet, ingen datakälla) och
+följer därför fönstret. Medan man drar skrivs bredden direkt som CSS-variabeln
+`--mx-chat-w` på ytan (ingen omritning av chatten per pekarrörelse); state
+sätts när man släpper.
+
+**Dra och släpp — dokumentet är en struktur, inte en fri yta.** Att flytta
+något byter dess plats i strukturen; fri placering (x/y) finns inte, eftersom
+filen byggs av mallens uppställning (§ 17.3). Det som dras är alltid ett
+**handtag** (sex prickar, syns när man pekar på det som kan flyttas) — texten
+bredvid förblir markerbar och redigerbar. En blå linje visar var det hamnar.
+
+| Dra | Släpp | Resultat |
+|-----|-------|----------|
+| En bild i bildlisten | Mellan två bilder | Bilderna byter ordning (omslag och avslut står fast) |
+| En punkt, ett nyckeltal, en tabellrad | På en annan rad i samma lista | Ny ordning i listan |
+| En punkt eller ett nyckeltal | På en annan bild i bildlisten | Flyttas dit (läggs sist); vyn byter till målbilden |
+| Ett block (nyckeltal, punkter, insikt, citat, diagram, tabell) | Före/efter ett annat block på bilden | Blockens ordning på bilden ändras |
+| Diagrammet på en bild med diagram + punkter | På punkterna, vänster/höger halva | Diagrammet byter sida |
+| Ett block | På en annan bild i bildlisten | Blocket flyttas dit |
+
+- **Blockens ordning sparas i `SlideSpec.order`** (bara när den avviker från
+  standard: kpis, bullets, callout, quote, chart, table). Validatorn släpper
+  okända värden, dubbletter och en ordning som är standard. `slideBlocks(s)`
+  är ENDA läsvägen — panelen (`DeckView`) och renderaren (`render-pptx.ts`)
+  använder den, så filen följer det man ser. Renderaren mäter block med given
+  höjd i förväg (`DRY_SLIDE`) och låter diagram och tabell dela på resten
+  (`addOrderedStack`); standardordningen går samma kodväg som förut.
+  **Följdrättning:** en bild med både diagram och tabell tappade tabellen i
+  filen (diagrammet tog all höjd) — den går nu genom `addOrderedStack`.
+- **Flytt mellan bilder (`moveToSlide`, ren + enhetstestad):** punkter och
+  nyckeltal slås ihop med målbildens lista (tak 50 punkter, 8 nyckeltal); en
+  bild har högst en insikt, ett citat, ett diagram och en tabell — finns
+  blocket redan nekas flytten med en förklaring under bilden. En
+  avsnittsbild tar bara emot punkter. En källbild som blir utan innehåll tas
+  bort vid sparning som förut (§ 64.2).
+- **Uppställningen "rubrik till vänster, punkter till höger"** har en plats
+  per block; där går block bara att dra till en annan bild.
+- **Rapporter (Word/PDF):** punkter, nyckeltal och tabellrader går att dra i
+  ordning på samma sätt (listans ordning är filens ordning). Avsnitt flyttas
+  fortfarande med pilarna; blockens ordning inom ett avsnitt är fast.
+- **Tangentbord:** handtagen ligger i tabbordningen (osynliga tills de får
+  fokus); piltangenterna flyttar ett steg och fokus följer med.
+- **Ångra:** varje dragning är ett eget ångra-steg (`DocDndProvider.onBegin`
+  bryter sammanslagningen av tangenttryckningar).
+- **Säkerhet:** nyttolasten ligger i React; `dataTransfer` bär bara typen
+  `application/x-movexum-doc`, så ett textfält tar aldrig emot en släppt
+  post som text, och inget släpps in utifrån. Medan något dras tar
+  textfälten inte emot pekaren (`data-dragging-doc`). Ingen ny dataväg:
+  ändringen sparas genom samma `PUT` och samma validator (§ 64.1).
+- **Chatten:** `order` finns i bildens schema (`SLIDE_ITEM_SCHEMA`) med
+  instruktionen att behålla fältet när en bild ersätts.
+- **Riskklass/PII:** n/a — ren redigering av användarens eget dokument.
+- **Verifierat** i Chromium mot en testsida med panelens komponenter (dra
+  punkter, nyckeltal, tabellrader, block, bilder, flytt till annan bild,
+  nekad flytt, tangentbord, avdelarens gränser på 1440 och 2200 px) och genom
+  att rendera PowerPoint-filen med egen blockordning. **Inte verifierat:**
+  pekskärm (HTML5-dragning kräver långtryck och är inte provad på telefon —
+  använd tangentbordet eller knapparna där) och hela flödet mot en riktig
+  PocketBase (spara → ladda ned) efter ändringen.
+- **Inte byggt:** fri placering och storleksändring av objekt, dra text
+  mellan olika fält (en punkt till en insikt), dra avsnitt i rapportvyn,
+  dra tabellkolumner, och att hålla över en bild i listen för att öppna den
+  och släppa på exakt plats.
 
 ---
 

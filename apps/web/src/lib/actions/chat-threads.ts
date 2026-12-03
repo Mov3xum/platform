@@ -10,7 +10,8 @@ import {
   friendlyThreadError
 } from '@/lib/ai/thread-turn';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
-import { isAllowedModel } from '@/lib/ai/models';
+import { resolveModelId } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import { parseChatWorkItem, withoutChatAttachmentText, type ChatThread, type ToolRunMessage } from '@platform/shared';
 
 const STAFF_ROLES = ['admin', 'incubator_lead', 'coach', 'mentor'] as const;
@@ -222,13 +223,15 @@ export async function sendThreadMessageAction(
   const t = await getOwnedThread(pb, threadId, user);
   if (!t) return { error: 'Tråden hittades inte.' };
 
-  const model = typeof options.model === 'string' ? options.model.trim() : '';
-  if (model && !isAllowedModel(model)) return { error: 'Okänd modell.' };
+  const rawModel = typeof options.model === 'string' ? options.model.trim() : '';
+  await ensureModelCatalog();
+  const model = rawModel ? resolveModelId(rawModel) : undefined;
+  if (rawModel && !model) return { error: 'Okänd modell.' };
 
   return executeThreadTurn(pb, user, t, userText, {
     includeWebContext: options.includeWebContext,
     attachments: options.attachments,
-    model: model || undefined,
+    model,
     openDocumentId:
       typeof options.openDocumentId === 'string' && /^[a-z0-9]{15}$/.test(options.openDocumentId)
         ? options.openDocumentId

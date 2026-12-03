@@ -274,11 +274,12 @@ export type ToolCategory =
   | 'template'
   | 'checklist';
 
-export type ToolModel =
-  | 'mistral-large-latest'
-  | 'mistral-medium-latest'
-  | 'mistral-small-latest'
-  | 'pixtral-large-latest';
+/**
+ * Ett modell-id hos Mistral, t.ex. `mistral-large-latest`. Vilka id:n som är
+ * giltiga avgörs av modellkatalogen (apps/web/src/lib/ai/models.ts), som
+ * följer Mistrals egen modellista — därför en sträng och ingen fast lista.
+ */
+export type ToolModel = string;
 
 export type ToolOutputFormat = 'markdown' | 'json' | 'text';
 

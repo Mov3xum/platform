@@ -10,8 +10,9 @@ import { getWebSourceLabel } from '@/lib/ai/web';
 import { markdownToHtml } from '@/lib/safe-html';
 import { RunToolForm } from '../RunToolForm';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
-import type { Tool, ToolModel, ToolRun, WebSourceKey } from '@platform/shared';
-import { isAllowedModel } from '@/lib/ai/models';
+import type { Tool, ToolRun, WebSourceKey } from '@platform/shared';
+import { defaultModelId, resolveModelId } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 
 export default async function ToolDetailPage({
   params,
@@ -25,6 +26,7 @@ export default async function ToolDetailPage({
   const user = await requireUser();
   if (!canAccessModuleForUser(user.roles, 'agenter', user.enabledModules)) notFound();
   const pb = await getServerPb();
+  const catalog = await ensureModelCatalog();
   const isStaff = hasRole(user.roles, ['admin', 'incubator_lead']);
 
   let tool: Tool;
@@ -190,7 +192,8 @@ export default async function ToolDetailPage({
                 isAiTool={tool.category === 'ai_per_startup' || tool.category === 'ai_system_wide'}
                 startups={startups}
                 defaultStartupId={defaultStartupId}
-                defaultModel={isAllowedModel(tool.model) ? (tool.model as ToolModel) : undefined}
+                defaultModel={resolveModelId(tool.model) ?? defaultModelId(catalog)}
+                models={catalog.models}
               />
             </section>
           ) : (

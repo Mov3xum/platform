@@ -8,7 +8,8 @@ import {
   friendlyThreadError
 } from '@/lib/ai/thread-turn';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
-import { isAllowedModel } from '@/lib/ai/models';
+import { resolveModelId } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 import type { ChatThread, Role } from '@platform/shared';
 
@@ -82,11 +83,13 @@ export async function POST(req: Request): Promise<Response> {
   const agentId = typeof body.agentId === 'string' ? body.agentId.trim() : '';
   const text = typeof body.text === 'string' ? body.text : '';
 
-  // Modellval (§ 9.9): tomt = automatiskt; annat än registrerade modeller
-  // avvisas (input-validering § 10.5 p. 7) i stället för att tyst ignoreras.
+  // Modellval (§ 9.9): tomt = automatiskt. Ett aktuellt id används som det
+  // är, ett avvecklat (sparat val, flik från före ett modellbyte) byts mot
+  // sin ersättare, och ett okänt avvisas (input-validering § 10.5 p. 7).
   const rawModel = typeof body.model === 'string' ? body.model.trim() : '';
-  if (rawModel && !isAllowedModel(rawModel)) return jsonError('Okänd modell.', 400);
-  const model = rawModel || undefined;
+  await ensureModelCatalog();
+  const model = rawModel ? resolveModelId(rawModel) : undefined;
+  if (rawModel && !model) return jsonError('Okänd modell.', 400);
 
   // Dokumentet i dokumentpanelen (§ 64) — bara formatet prövas här; att det
   // hör till tråden avgörs i turen (collectChatDocuments).

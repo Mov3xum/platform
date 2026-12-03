@@ -13,6 +13,8 @@ import { Icon } from '@/components/proto/Icon';
 import MeetingMode, { type MeetingInitial } from '@/components/meeting/MeetingMode';
 import { DocumentPanel, type DocumentPanelHandle } from '@/components/documents/DocumentPanel';
 import { WorkItemPanel, type WorkItemPanelHandle } from '@/components/workspace/WorkItemPanel';
+import { SplitHandle } from '@/components/SplitHandle';
+import { CHAT_DOC_SPLIT, CHAT_DOC_SPLIT_DEFAULT_CSS, CHAT_DOC_SPLIT_KEY, parseStoredSplit } from '@/lib/split-pane';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import {
   chatWorkItemFromHref,
@@ -40,7 +42,7 @@ import {
 } from '@/lib/actions/chat-threads';
 import { getFileDownloadUrlAction } from '@/lib/actions/files';
 import { actionErrorMessage } from '@/lib/action-error';
-import { isAllowedModel } from '@/lib/ai/models';
+import type { ModelMeta } from '@/lib/ai/models';
 import type { Role } from '@platform/shared';
 
 interface Props {
@@ -51,6 +53,8 @@ interface Props {
   /** Inloggad användares roller — hjälp-guiden är rollspecifik (§ 33.3). */
   userRoles: Role[];
   initialThreads: ThreadListResult;
+  /** Aktuella modeller för modellväljaren (från servern, följer Mistrals lista). */
+  models: ModelMeta[];
   /** Förvald agent från en länk (`/chatt?agent=<id>`, § 62). Validerad på servern. */
   initialAgentId?: string | null;
   /** Förifylld fråga från en länk (`?q=`). Skickas aldrig automatiskt. */
@@ -60,13 +64,18 @@ interface Props {
 type SubmitOpts = { includeWebContext: boolean; attachments: ChatAttachment[]; model?: string };
 
 // Modellvalet (§ 9.9) sparas per webbläsare — bekvämlighet, ingen datakälla
-// (servern validerar alltid mot registret i lib/ai/models.ts).
+// (servern validerar alltid mot modellkatalogen i lib/ai/models.ts).
 const MODEL_STORAGE_KEY = 'movexum-chat-model';
 
-function readStoredModel(): string {
+/** Sparat val — eller Auto när modellen inte längre finns hos Mistral. */
+function readStoredModel(models: ModelMeta[]): string {
   try {
     const v = window.localStorage.getItem(MODEL_STORAGE_KEY) || '';
-    return isAllowedModel(v) ? v : '';
+    if (v && !models.some((m) => m.id === v)) {
+      window.localStorage.removeItem(MODEL_STORAGE_KEY);
+      return '';
+    }
+    return v;
   } catch {
     return '';
   }
@@ -201,6 +210,7 @@ export default function ChattWorkspace({
   activities,
   userRoles,
   initialThreads,
+  models,
   initialAgentId = null,
   initialPrompt = ''
 }: Props) {
@@ -237,6 +247,27 @@ export default function ChattWorkspace({
   const [openDoc, setOpenDoc] = useState<GeneratedFileRef | null>(null);
   const [fileOverrides, setFileOverrides] = useState<Record<string, GeneratedFileRef>>({});
   const openDocRef = useRef<GeneratedFileRef | null>(null);
+  // Chattens andel av bredden när ett dokument är öppet bredvid (§ 64.6) —
+  // dras med avdelaren och sparas per webbläsare (bekvämlighet, ingen datakälla).
+  // null = standardbredden (ingen har dragit, eller dubbelklick på avdelaren).
+  const splitRef = useRef<HTMLDivElement>(null);
+  const [chatSplit, setChatSplit] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      setChatSplit(parseStoredSplit(window.localStorage.getItem(CHAT_DOC_SPLIT_KEY)));
+    } catch {
+      /* localStorage kan vara avstängt — standardbredden gäller */
+    }
+  }, []);
+  const commitChatSplit = useCallback((fraction: number | null) => {
+    setChatSplit(fraction);
+    try {
+      if (fraction === null) window.localStorage.removeItem(CHAT_DOC_SPLIT_KEY);
+      else window.localStorage.setItem(CHAT_DOC_SPLIT_KEY, fraction.toFixed(4));
+    } catch {
+      /* se ovan */
+    }
+  }, []);
   const docPanelRef = useRef<DocumentPanelHandle>(null);
   // Marknadsverktyget i chatten (§ 65): utskicket eller enkäten som är öppen
   // bredvid chatten. Ett dokument och en sådan post visas aldrig samtidigt.
@@ -416,11 +447,11 @@ export default function ChattWorkspace({
   }, [refreshResumableMeetings]);
 
   useEffect(() => {
-    setModel(readStoredModel());
-  }, []);
+    setModel(readStoredModel(models));
+  }, [models]);
 
   function changeModel(next: string) {
-    const clean = isAllowedModel(next) ? next : '';
+    const clean = models.some((m) => m.id === next) ? next : '';
     setModel(clean);
     try {
       if (clean) window.localStorage.setItem(MODEL_STORAGE_KEY, clean);
@@ -969,7 +1000,7 @@ export default function ChattWorkspace({
   ).length;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div ref={splitRef} className="flex min-h-0 flex-1" style={{ '--mx-chat-w': chatSplit === null ? CHAT_DOC_SPLIT_DEFAULT_CSS : `${(chatSplit * 100).toFixed(3)}%` } as React.CSSProperties}>
       {meetingPanel && (
         <MeetingMode
           initial={meetingPanel}
@@ -979,7 +1010,7 @@ export default function ChattWorkspace({
       )}
       <div
         className={`relative flex min-h-0 min-w-0 flex-col ${
-          openDoc || openItem ? 'flex-1 lg:max-w-[460px] lg:flex-none lg:basis-[38%]' : 'flex-1'
+          openDoc || openItem ? 'flex-1 lg:min-w-[300px] lg:flex-[0_1_var(--mx-chat-w)]' : 'flex-1'
         }`}
       >
         {resumableMeetings.length > 0 && !meetingPanel && (
@@ -1010,6 +1041,7 @@ export default function ChattWorkspace({
           error={activeConv?.error ?? null}
           activeAgent={activeAgent}
           model={model}
+          models={models}
           onModelChange={changeModel}
           liveSteps={activeConv?.liveSteps ?? []}
           liveText={activeConv?.liveText ?? ''}
@@ -1050,6 +1082,17 @@ export default function ChattWorkspace({
         )}
       </div>
 
+      {(openDoc || openItem) && (
+        <SplitHandle
+          containerRef={splitRef}
+          cssVar="--mx-chat-w"
+          value={chatSplit}
+          limits={CHAT_DOC_SPLIT}
+          onCommit={commitChatSplit}
+          label="Bredd på chatten bredvid panelen"
+          className="hidden lg:block"
+        />
+      )}
       {openDoc && (
         <DocumentPanel
           key={openDoc.user_file_id}

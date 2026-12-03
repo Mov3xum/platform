@@ -1,12 +1,14 @@
 'use client';
 
+import { useId } from 'react';
 import type { CalloutSpec, ChartSpec, KpiSpec, QuoteSpec, TableSpec } from '@/lib/documents/types';
 import { splitKpiValue } from '@/lib/documents/deck-layout';
-import { parseCellInput, parseNumberInput } from '@/lib/documents/doc-layout';
+import { parseCellInput, parseNumberInput, reorderList } from '@/lib/documents/doc-layout';
 import { valueLabel } from '@/lib/documents/chart-design';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { DocChart } from './DocChart';
+import { Grip, useSortable } from './DocDnd';
 
 // Innehållsblock som delas av bilder och sidor i dokumentpanelen (§ 64).
 // Utan `onChange` är blocket skrivskyddat (miniatyrer, äldre versioner).
@@ -46,10 +48,16 @@ export function BulletList({
   const set = (i: number, v: string) => onChange?.(items.map((b, j) => (j === i ? v : b)));
   const remove = (i: number) => onChange?.(items.filter((_, j) => j !== i));
   const addAfter = (i: number) => onChange?.([...items.slice(0, i + 1), '', ...items.slice(i + 1)]);
+  const list = useId();
+  const sort = useSortable('bullet', list, items.length, onChange ? (from, before) => onChange(reorderList(items, from, before)) : undefined);
   return (
     <ul className={variant === 'page' ? 'mx-paper-bullets' : 'mx-doc-list'} style={fontEm ? { fontSize: `${fontEm}em` } : undefined}>
       {items.map((b, i) => (
-        <li key={i}>
+        <li key={i} {...sort.itemProps(i)}>
+          {/* I en rapport finns bara den egna listan att släppa i — en ensam punkt har ingenstans att ta vägen. */}
+          {onChange && (sort.enabled || variant === 'slide') && (
+            <Grip item={{ type: 'bullet', index: i, list }} label="punkten" onStep={sort.enabled ? sort.step(i) : undefined} />
+          )}
           {variant === 'slide' && <span className="mx-doc-num">{String(i + 1).padStart(2, '0')}</span>}
           <EditableText
             value={b}
@@ -96,6 +104,8 @@ export function KpiRow({
   const longest = Math.max(...kpis.map((k) => k.value.length), 1);
   // Krymp siffran när den inte ryms i kolumnen (som renderaren gör).
   const size = Math.max(1.2, Math.min(valueEm, widthEm / perRow / (longest * 0.7)));
+  const list = useId();
+  const sort = useSortable('kpi', list, kpis.length, onChange ? (from, before) => onChange(reorderList(kpis, from, before)) : undefined, 'x');
   return (
     <div className="mx-doc-hover">
       {onChange && (
@@ -116,7 +126,8 @@ export function KpiRow({
         {kpis.map((k, i) => {
           const parts = splitKpiValue(k.value);
           return (
-            <div key={i} className="mx-doc-kpi mx-doc-zone" data-rowstart={i % perRow === 0 ? 'true' : undefined}>
+            <div key={i} className="mx-doc-kpi mx-doc-zone" data-rowstart={i % perRow === 0 ? 'true' : undefined} {...sort.itemProps(i)}>
+              {onChange && <Grip item={{ type: 'kpi', index: i, list }} label="nyckeltalet" axis="x" onStep={sort.enabled ? sort.step(i) : undefined} />}
               <EditableText className="mx-doc-kpi-label" value={k.label} onChange={onChange ? (v) => set(i, { label: v }) : undefined} placeholder="Etikett" />
               {onChange ? (
                 <div className="mx-doc-kpi-value" style={{ fontSize: `${size}em` }}>
@@ -240,6 +251,8 @@ export function DataTable({
         return next;
       })
     });
+  const list = useId();
+  const sort = useSortable('row', list, rows.length, onChange ? (from, before) => onChange({ ...table, rows: reorderList(table.rows, from, before) }) : undefined);
   return (
     <div className="mx-doc-hover">
       {onChange && (
@@ -268,6 +281,7 @@ export function DataTable({
       <table className="mx-doc-table">
         <thead>
           <tr>
+            {onChange && <th className="mx-doc-rowgrip" />}
             {table.columns.map((c, ci) => (
               <th key={ci} data-num={numeric[ci] ? 'true' : undefined}>
                 <EditableText
@@ -282,9 +296,14 @@ export function DataTable({
         </thead>
         <tbody>
           {rows.map((r, ri) => (
-            <tr key={ri}>
+            <tr key={ri} {...sort.itemProps(ri)}>
+              {onChange && (
+                <td className="mx-doc-rowgrip">
+                  {sort.enabled && <Grip item={{ type: 'row', index: ri, list }} label="raden" onStep={sort.step(ri)} />}
+                </td>
+              )}
               {table.columns.map((_, ci) => (
-                <td key={ci} data-num={numeric[ci] ? 'true' : undefined} data-emph={ci === emph ? 'true' : undefined}>
+                <td key={ci} data-first={ci === 0 ? 'true' : undefined} data-num={numeric[ci] ? 'true' : undefined} data-emph={ci === emph ? 'true' : undefined}>
                   <EditableText value={cellText(r[ci])} onChange={onChange ? (v) => setCell(ri, ci, v) : undefined} placeholder="–" />
                 </td>
               ))}

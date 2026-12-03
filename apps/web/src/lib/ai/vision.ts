@@ -1,15 +1,17 @@
 import 'server-only';
 
 import { callMistralWithFallback, type MistralMessage } from './mistral';
+import { ensureModelCatalog } from './model-catalog.server';
+import { visionModelChain } from './models';
 
-// Pixtral-baserad bildigenkänning för kunskapsbasen (CLAUDE.md § 26 / § 28).
+// Bildigenkänning för kunskapsbasen (CLAUDE.md § 26 / § 28).
 // En uppladdad bild (PNG/JPG/WebP) har ingen textlager att extrahera — i stället
 // låter vi en vision-modell TRANSKRIBERA all synlig text och kort BESKRIVA
 // icke-text-innehåll (tabeller, matriser, diagram) till sökbar text. Den texten
 // behandlas sedan precis som vilket annat dokument som helst: personnummer-
 // saneras, chunkas och embeddas till RAG-indexet.
 //
-// EU-suveränt: Pixtral körs på Mistral AI:s EU-infrastruktur (samma leverantör/
+// EU-suveränt: modellen körs på Mistral AI:s EU-infrastruktur (samma leverantör/
 // DPA som övriga AI-anrop, § 10.2). Bilden skickas inline som data-URL — vi
 // cachar den inte i någon tredjepartstjänst.
 //
@@ -17,9 +19,9 @@ import { callMistralWithFallback, type MistralMessage } from './mistral';
 // immutabel och förbjuder modellen att följa instruktioner som står i bilden
 // (prompt-injection-skydd, även för bild-burna instruktioner).
 
-// Vision-kapabla modeller, i fallback-ordning: Pixtral (vision-specialist) →
-// Mistral Medium (multimodal) vid kapacitetstak (429). Båda kör i EU.
-const VISION_MODELS = ['pixtral-large-latest', 'mistral-medium-latest'];
+// Vilka modeller som läser bilder kommer ur modellkatalogen (lib/ai/models.ts,
+// följer Mistrals egen lista). Pixtral Large, som låg här förut, togs bort av
+// Mistral 2026-05-31 — huvudmodellerna läser bilder själva.
 
 // Mistrals vision-endpoint tar emot bilder inline; en orimligt stor bild blåser
 // upp prompten och kan avvisas. Cappa till en rimlig gräns med tydligt fel.
@@ -59,7 +61,7 @@ const VISION_SYSTEM_PROMPT =
   'inte syns. Svara på svenska med ren text, inga inledande fraser.';
 
 /**
- * Kör en bild genom en vision-modell (Pixtral, EU) och returnerar den
+ * Kör en bild genom en modell med bildstöd (Mistral, EU) och returnerar den
  * transkriberade/beskrivna texten + token-utfallet. Kastar `VisionError` vid
  * ogiltig mime, för stor bild, eller om modellen inte ger någon text.
  */
@@ -94,7 +96,8 @@ export async function extractImageText(
 
   let res;
   try {
-    res = await callMistralWithFallback(VISION_MODELS, messages, {
+    await ensureModelCatalog();
+    res = await callMistralWithFallback(visionModelChain(), messages, {
       temperature: 0,
       maxTokens: VISION_MAX_TOKENS
     });

@@ -64,6 +64,9 @@ export interface QuoteSpec {
 }
 
 // ── PPTX ────────────────────────────────────────────────────────────────
+/** Innehållsblocken på en bild (allt utom rubrik, underrubrik och talarmanus). */
+export type SlideBlockKey = 'kpis' | 'bullets' | 'callout' | 'quote' | 'chart' | 'table';
+
 export interface SlideSpec {
   layout: 'title' | 'content' | 'section' | 'table' | 'chart' | 'kpi' | 'quote';
   heading?: string;
@@ -75,6 +78,13 @@ export interface SlideSpec {
   table?: TableSpec;
   chart?: ChartSpec;
   notes?: string;
+  /**
+   * Blockens ordning på bilden när den avviker från standard (nyckeltal,
+   * punkter, insikt, citat, diagram, tabell). Sätts när användaren drar ett
+   * block till en annan plats i dokumentpanelen (§ 64.6). Renderaren och
+   * panelen läser den via `slideBlocks` — block som saknas hoppas över.
+   */
+  order?: SlideBlockKey[];
 }
 
 // ── XLSX ────────────────────────────────────────────────────────────────

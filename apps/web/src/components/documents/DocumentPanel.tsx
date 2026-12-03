@@ -9,6 +9,7 @@ import { Icon } from '@/components/proto/Icon';
 import { DeckView } from './DeckView';
 import { PaperView } from './PaperView';
 import { SheetView } from './SheetView';
+import { DocDndProvider, DocSurface } from './DocDnd';
 
 // Dokumentpanelen (§ 64): ett dokument som chatten skapat visas och redigeras
 // direkt i chatten — ingen nedladdning krävs. Panelen läser dokumentets
@@ -294,7 +295,7 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
       className={`flex min-h-0 min-w-0 flex-col bg-canvas ${
         full
           ? 'fixed inset-0 z-[70]'
-          : 'fixed inset-0 z-[70] lg:static lg:z-auto lg:flex-1 lg:border-l lg:border-default'
+          : 'fixed inset-0 z-[70] lg:static lg:z-auto lg:min-w-[420px] lg:flex-1 lg:border-l lg:border-default'
       }`}
       aria-label={`Dokument: ${title}`}
       // Mobilens bottenmeny ligger kvar under panelen — ge den sin plats.
@@ -424,15 +425,18 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
       {loading && !draft ? (
         <div className="flex flex-1 items-center justify-center text-[13px] text-foreground-subtle">Öppnar dokumentet …</div>
       ) : draft && state ? (
-        <div className="mx-doc flex min-h-0 flex-1 flex-col" data-accent={draft.accent ?? 'blue'} data-theme={draft.theme ?? 'light'}>
-          {draft.kind === 'pptx' ? (
-            <DeckView spec={draft} photos={state.photos} onChange={change} epoch={epoch} />
-          ) : draft.kind === 'xlsx' ? (
-            <SheetView spec={draft} onChange={change} epoch={epoch} />
-          ) : (
-            <PaperView spec={draft} photos={state.photos} onChange={change} epoch={epoch} />
-          )}
-        </div>
+        // En flytt (dra och släpp) blir alltid ett eget ångra-steg.
+        <DocDndProvider onBegin={() => (lastChange.current = 0)}>
+          <DocSurface className="mx-doc flex min-h-0 flex-1 flex-col" data-accent={draft.accent ?? 'blue'} data-theme={draft.theme ?? 'light'}>
+            {draft.kind === 'pptx' ? (
+              <DeckView spec={draft} photos={state.photos} onChange={change} epoch={epoch} />
+            ) : draft.kind === 'xlsx' ? (
+              <SheetView spec={draft} onChange={change} epoch={epoch} />
+            ) : (
+              <PaperView spec={draft} photos={state.photos} onChange={change} epoch={epoch} />
+            )}
+          </DocSurface>
+        </DocDndProvider>
       ) : state && !state.editable ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-6 text-center">
           {file.preview_svg && (
@@ -455,8 +459,8 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
       )}
 
       <footer className="shrink-0 border-t border-default bg-surface px-4 py-1.5 text-[11px] text-foreground-subtle">
-        Klicka i texten för att ändra — större ändringar kan du be chatten om. Den nedladdade filen har samma innehåll; radbrytningar kan
-        skilja något. {AI_DISCLAIMER}.
+        Klicka i texten för att ändra, och dra i handtaget (de sex prickarna) för att flytta punkter, block och bilder — större ändringar
+        kan du be chatten om. Den nedladdade filen har samma innehåll; radbrytningar kan skilja något. {AI_DISCLAIMER}.
       </footer>
     </section>
   );

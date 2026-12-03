@@ -12,15 +12,18 @@
  * mönster som fuzzy.ts/redaction.ts/rank.ts.
  */
 
-import { isAllowedModel, modelSupportsVision } from './models';
+import {
+  isAllowedModel,
+  modelForTier,
+  modelSupportsVision,
+  resolveModelId,
+  visionModelChain,
+  type ModelTier
+} from './models';
 
-const SMALL = 'mistral-small-latest';
-const MEDIUM = 'mistral-medium-latest';
-const LARGE = 'mistral-large-latest';
-// Vision-kedja när bilder bifogas: båda är registrerade (lib/ai/models.ts),
-// multimodala och stödjer function calling. Medium först (billigare, bra på
-// skärmdumpar + verktyg), Pixtral Large som reserv vid kapacitetstak.
-const VISION_CHAIN = [MEDIUM, 'pixtral-large-latest'];
+// Modellerna hämtas ur katalogen (lib/ai/models.ts), aldrig som fasta id:n:
+// en nivå Mistral avvecklat ersätts av närmaste aktuella, så Auto väljer
+// aldrig en modell som inte längre visas i väljaren.
 
 export type ComplexityTier = 'low' | 'medium' | 'high';
 
@@ -117,15 +120,14 @@ export function classifyComplexity(message: string, signals: RouteSignals = {}):
  * för att de större modellerna är överbelastade.
  */
 export function modelChainForTier(tier: ComplexityTier): string[] {
-  switch (tier) {
-    case 'high':
-      return [LARGE, MEDIUM, SMALL];
-    case 'medium':
-      return [MEDIUM, LARGE, SMALL];
-    case 'low':
-    default:
-      return [SMALL, MEDIUM, LARGE];
-  }
+  const order: ModelTier[] =
+    tier === 'high'
+      ? ['large', 'medium', 'small']
+      : tier === 'medium'
+        ? ['medium', 'large', 'small']
+        : ['small', 'medium', 'large'];
+  // Två nivåer kan peka på samma modell (t.ex. när Medium är avvecklad).
+  return [...new Set(order.map((t) => modelForTier(t)))];
 }
 
 export interface RouteInput extends RouteSignals {
@@ -147,15 +149,17 @@ export interface RouteInput extends RouteSignals {
  * användaren först, annars klassa komplexitet → tier-kedja.
  */
 export function routeChatModels(input: RouteInput = {}): string[] {
-  const preferred = isAllowedModel(input.preferredModel) ? input.preferredModel : undefined;
+  // Ett avvecklat id (sparat val, gammal flik) byts mot sin ersättare.
+  const preferred = resolveModelId(input.preferredModel);
   if (input.hasImages) {
     // En vald vision-kapabel modell respekteras; annars standard-vision-kedjan.
     // (En vald modell UTAN vision avvisas uppströms med tydligt fel, § 9.9 —
     // aldrig tyst fallback.)
-    if (preferred && modelSupportsVision(preferred)) {
-      return [preferred, ...VISION_CHAIN.filter((m) => m !== preferred)];
+    const chain = visionModelChain();
+    if (preferred && isAllowedModel(preferred) && modelSupportsVision(preferred)) {
+      return [preferred, ...chain.filter((m) => m !== preferred)];
     }
-    return [...VISION_CHAIN];
+    return chain;
   }
   const tier = classifyComplexity(input.message ?? '', input);
   const chain = modelChainForTier(tier);
