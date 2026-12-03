@@ -12033,7 +12033,7 @@ vår chatt har egen agent-loop med RLS, maskning och skrivlager.
 |-----|-------|
 | `packages/shared/src/comm-portal.ts` (+ `.test.ts`) | REN: sektioner, märkning (extern/intern), roller, validering av material (metadata, länk, filtyp/storlek), sortering, chattlänken (`chatAgentHref`, `parseChatDeepLink`) |
 | `apps/web/src/lib/communication/agents.ts` (+ `.test.ts`) | Portalens femton AI-agenter (ren data, inkl. frågemall och skrivhjälp per agent) + `COMM_BRAND_GUIDE` (Movexums ton och grafiska profil, gemensam för alla) |
-| `apps/web/src/lib/communication/prompt-guide.ts` (+ `.test.ts`) | REN, klient-säker: `CommPromptGuide`, den allmänna formeln `PROMPT_FORMULA`, platshållare i frågemallar (`findPlaceholders`, `nextPlaceholder`, `previousPlaceholder`) — § 62.7 |
+| `apps/web/src/lib/communication/prompt-guide.ts` (+ `.test.ts`) | REN, klient-säker: uppgiftsprompten i fyra delar (`PROMPT_FORMULA`), `CommPromptGuide`, `promptTemplate`, intervjuraden (`withInterviewRequest`) och platshållare (`findPlaceholders`, `nextPlaceholder`, `previousPlaceholder`) — § 62.7 |
 | `apps/web/src/components/PromptTips.tsx` | Skrivtipsen ovanför chattrutan när en portalagent är vald |
 | `apps/web/src/lib/communication/data.ts` | Läsväg för material + `loadCommAgents`/`ensureCommAgents` (installerar saknade agenter) |
 | `apps/web/src/lib/actions/communication.ts` | Server actions: installera agenter, spara länk-material, ta bort |
@@ -12219,54 +12219,74 @@ nedladdning, ändra/ta bort och feeden; dark mode och mobil utan sidscroll.
 — prova varje mall på ett riktigt underlag och finjustera prompterna i
 Verktygslådan.
 
-### 62.7 Skrivhjälp — frågemallar och skrivtips (2026-12-03)
+### 62.7 Skrivhjälp — uppgiftsprompten i fyra delar (2026-12-03)
 
 **Behov.** Personalen visste inte vad de skulle skriva till agenterna; en
 tom ruta med "Gör en presentation om " gav tunna frågor och tunna resultat.
-Nu får användaren hjälp på tre ställen, ur EN källa per agent
-(`CommAgentDef.guide` + `starterPrompt`):
+Skrivhjälpen följer modellen personalen utbildats i — **uppgiftsprompten i
+fyra delar** (`PROMPT_FORMULA` i `prompt-guide.ts`, källa av sanning):
 
-- **Frågemall i chattrutan.** Kortet öppnar chatten med en mall där
-  [hakparenteser] visar vad som ska fyllas i ("Gör en presentation (ljus) om
-  [ämne] för [målgrupp]. Syfte: […]"). Den första hakparentesen är markerad,
+| Del | Innehåll |
+|---|---|
+| 1. Uppgift och mål | Vad ska göras och varför? Fokusera på vad, låt agenten avgöra hur. |
+| 2. Kontext | Vad behöver agenten veta? Ge relevant underlag, inte allt som är bra att ha. |
+| 3. Ramar och kriterier | Omfattning, format, ton och vad som ska undvikas. |
+| 4. Intervju | Be agenten ställa frågor till dig, en i taget, innan den börjar. |
+
+Samma fyra delar syns på tre ställen, ur EN källa per agent
+(`CommAgentDef.starterPrompt` + `guide`):
+
+- **Frågemall i chattrutan.** Kortet öppnar chatten med en mall på fyra
+  rader (`promptTemplate`: "Uppgift och mål: … / Kontext: … / Ramar: … /
+  Intervju: Ställ frågor till mig, en i taget, innan du börjar.") där
+  [hakparenteser] visar vad som ska fyllas i. Den första är markerad,
   **Tab / Shift+Tab hoppar mellan dem** (finns ingen kvar åt det hållet beter
   sig Tab som vanligt), och en rad under rutan säger hur många som står kvar.
   Mallen skickas aldrig automatiskt (§ 62.2).
-- **Skrivtips ovanför rutan** (`PromptTips`): "Ta med" (3–6 delar med
-  förklaring) och 2+ färdiga exempel som läggs i rutan vid klick. Öppna i
+- **Skrivtips under rutan** (`PromptTips`, "Din fråga i fyra delar"): vad
+  varje del bör innehålla för JUST den mallen (`guide.task/context/frame`),
+  intervjuraden med knappen "Lägg till: …" (`withInterviewRequest`, läggs
+  sist i rutan en gång) och 2+ exempel som läggs i rutan vid klick. Öppna i
   startvyn, stängda när samtalet är igång; knappen **Skrivtips** i komposern
-  slår av och på. På mobil står rutan först. `chatt/page.tsx` slår upp
-  hjälpen på agentens `key` och skickar den som `DashboardAgent.promptGuide`
-  — klienten importerar aldrig `agents.ts` (systempromptarna).
-- **Instruktion i portalen:** "Så skriver du en bra fråga" (`PROMPT_FORMULA`:
-  Vad · För vem · Varför · Underlag · Ramar) överst under Mallar, och raden
-  "Ta med: …" på varje kort.
+  slår av och på. `chatt/page.tsx` slår upp hjälpen på agentens `key` och
+  skickar den som `DashboardAgent.promptGuide` — klienten importerar aldrig
+  `agents.ts` (systempromptarna).
+- **Instruktion i portalen:** "Så skriver du en bra fråga — i fyra delar"
+  överst under Mallar.
 
-**Oifyllda hakparenteser gissas aldrig.** `PROMPT_TEMPLATE_GUIDANCE`
-(`lib/ai/guidance.ts`) läggs i chattens systemprompt när en agent är vald:
-en kvarstående hakparentes är en platshållare — fråga efter uppgiften, skriv
-aldrig ut den som fakta. Regeln ligger där (inte bara i `COMM_BRAND_GUIDE`)
-så att även agenter som installerats tidigare följer den.
+**Agenten följer delarna** — `PROMPT_TEMPLATE_GUIDANCE` (`lib/ai/guidance.ts`)
+läggs i chattens systemprompt när en agent är vald: uppgift och mål säger VAD
+(hur avgör agenten), ramarna är krav, en kvarstående hakparentes är en
+platshållare som aldrig gissas eller skrivs ut som fakta, och **intervjun**
+innebär EN fråga per svar, viktigast först, högst fem, inget skapas under
+tiden, och uppgiften görs direkt när underlaget räcker eller användaren
+skriver "kör". Regeln ligger där (inte bara i `COMM_BRAND_GUIDE`) så att även
+agenter som installerats tidigare följer den.
 
-**Regler.** Platshållare = `[…]` på en rad, högst 80 tecken, inte följd av
-`(` (markdown-länk). Testet låser att varje agent har 3–6 delar, minst två
-exempel som ryms i `CHAT_PREFILL_MAX` och en frågemall med minst två
-platshållare. Exemplen är generiska — inga riktiga personer eller bolag.
+**Regler.** Platshållare = `[…]` på en rad, högst 200 tecken, inte följd av
+`(` (markdown-länk). Testerna låser att `PROMPT_FORMULA` har de fyra delarna
+i ordning, att varje frågemall har de fyra raderna och att varje hakparentes
+i den känns igen (Tab når alla), att varje agent har text för del 1–3 och
+minst två exempel som ryms i `CHAT_PREFILL_MAX`, varav minst ett visar
+intervjun. Exemplen är generiska — inga riktiga personer eller bolag.
 Ny agent ⇒ `guide` + `starterPrompt` är obligatoriska (typen kräver det).
+Ändras modellen (t.ex. en femte del): ändra `PROMPT_FORMULA`,
+`promptTemplate` och `CommPromptGuide` — aldrig bara texten i en yta.
 
 **Befintliga installationer.** Nya agenter installeras när
 admin/incubator_lead öppnar portalen (§ 62.2). Frågemallar, skrivtips och
-platshållarregeln gäller direkt även för redan installerade agenter (de
-ligger i koden, inte i `tools`-raden); deras systemprompt skrivs som
-tidigare aldrig över.
+reglerna ovan gäller direkt även för redan installerade agenter (de ligger i
+koden, inte i `tools`-raden); deras systemprompt skrivs som tidigare aldrig
+över.
 
 Riskklass n/a för skrivhjälpen (ren presentation, ingen dataväg); de nya
 agenterna är **begränsad** (§ 10.1). Verifierat lokalt mot PocketBase 0.39.3:
 femton agenter installeras, kortens länkar öppnar chatten med mall och
-skrivtips, Tab-hopp, exempel, av/på, mörkt läge och mobil utan sidscroll.
-**Inte verifierat:** agenternas svar mot Mistral (ingen nyckel i
-byggmiljön) — prova varje ny mall på ett riktigt underlag och finjustera
-i Verktygslådan. **Inte byggt:** en signatur med logotyp och formatering
+skrivtips, Tab-hopp, exempel, intervjuknappen, av/på, mörkt läge och mobil
+utan sidscroll. **Inte verifierat:** agenternas svar mot Mistral (ingen
+nyckel i byggmiljön) — särskilt att intervjun verkligen blir en fråga i
+taget; prova varje ny mall på ett riktigt underlag och finjustera i
+Verktygslådan. **Inte byggt:** en signatur med logotyp och formatering
 (HTML att klistra in i Outlook) — agenten ger text; samt en knapp som
 uppdaterar redan installerade agenters systemprompt till kodens version.
 

@@ -1,25 +1,40 @@
 'use client';
 
 import { Icon } from '@/components/proto/Icon';
-import type { CommPromptGuide } from '@/lib/communication/prompt-guide';
+import {
+  INTERVIEW_REQUEST,
+  PROMPT_FORMULA,
+  type CommPromptGuide,
+  type PromptPartKey
+} from '@/lib/communication/prompt-guide';
 
 /**
  * Skrivhjälp ovanför chattrutan när en av Kommunikationsportalens agenter är
- * vald (CLAUDE.md § 62.7): vad frågan bör innehålla och färdiga exempel.
- * Ett exempel läggs i rutan men SKICKAS inte — användaren läser, justerar och
- * skickar själv (människa-i-loopen). Ren presentation, ingen dataväg.
+ * vald (CLAUDE.md § 62.7): uppgiftsprompten i fyra delar — uppgift och mål,
+ * kontext, ramar och kriterier, intervju — med vad varje del bör innehålla
+ * för just den här mallen, och färdiga exempel. Ett exempel läggs i rutan men
+ * SKICKAS inte — användaren läser, justerar och skickar själv
+ * (människa-i-loopen). Ren presentation, ingen dataväg.
  */
 export default function PromptTips({
   guide,
   agentName,
+  interviewAdded,
   onUseExample,
+  onAddInterview,
   onClose
 }: {
   guide: CommPromptGuide;
   agentName: string;
+  /** Står intervjuraden redan i rutan? */
+  interviewAdded: boolean;
   onUseExample: (text: string) => void;
+  onAddInterview: () => void;
   onClose: () => void;
 }) {
+  const hintFor = (key: PromptPartKey, fallback: string): string =>
+    key === 'task' ? guide.task : key === 'context' ? guide.context : key === 'frame' ? guide.frame : fallback;
+
   return (
     <section
       aria-label={`Skrivtips för ${agentName}`}
@@ -27,9 +42,9 @@ export default function PromptTips({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-heading text-[14px] font-semibold text-foreground">Så får du ett bra resultat</h2>
+          <h2 className="font-heading text-[14px] font-semibold text-foreground">Din fråga i fyra delar</h2>
           <p className="mt-0.5 text-[12.5px] leading-relaxed text-foreground-subtle">
-            Ta med det här i din fråga. Byt hakparenteserna i rutan mot ditt eget innehåll — Tab hoppar till nästa.
+            Byt hakparenteserna i rutan mot ditt eget innehåll — Tab hoppar till nästa.
           </p>
         </div>
         <button
@@ -43,14 +58,31 @@ export default function PromptTips({
         </button>
       </div>
 
-      <dl className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-        {guide.include.map((part) => (
-          <div key={part.label} className="flex min-w-0 gap-2 leading-snug">
-            <dt className="shrink-0 font-semibold text-foreground">{part.label}</dt>
-            <dd className="min-w-0 text-foreground-muted">{part.hint}</dd>
-          </div>
+      <ol className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+        {PROMPT_FORMULA.map((part, i) => (
+          <li key={part.key} className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <span className="mx-tnum text-[12px] text-foreground-subtle">{i + 1}.</span>
+              <span className="font-heading text-[13px] font-semibold text-foreground">{part.label}</span>
+            </div>
+            <p className="mt-0.5 leading-snug text-foreground-muted">{hintFor(part.key, part.hint)}</p>
+            {part.key === 'interview' ? (
+              interviewAdded ? (
+                <p className="mt-1 text-[12px] text-foreground-subtle">Står redan i din fråga.</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onAddInterview}
+                  className="mt-1 text-left text-[12.5px] font-semibold text-foreground underline decoration-strong underline-offset-4 hover:decoration-foreground"
+                  title="Lägg raden sist i chattrutan (skickas inte)"
+                >
+                  Lägg till: ”{INTERVIEW_REQUEST}”
+                </button>
+              )
+            ) : null}
+          </li>
         ))}
-      </dl>
+      </ol>
 
       {guide.examples.length > 0 ? (
         <div className="mt-3.5 border-t border-default pt-3">

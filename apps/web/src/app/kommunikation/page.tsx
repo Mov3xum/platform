@@ -153,45 +153,33 @@ function AgentCell({
           ) : null}
         </span>
       }
-    >
-      {/* Skrivhjälp (§ 62.7): det frågan bör innehålla — samma delar som
-          frågemallen i chatten och skrivtipsen där. */}
-      <p className="mt-2 text-[12.5px] leading-relaxed text-foreground-subtle">
-        <span className="font-semibold text-foreground-muted">Ta med:</span>{' '}
-        {def.guide.include.map((part) => part.label.toLowerCase()).join(' · ')}
-      </p>
-    </Cell>
+    />
   );
 }
 
 /**
- * Den allmänna formeln för en bra fråga — gäller alla mallar. Ren instruktion;
- * varje mall har dessutom sin egen frågemall och exempel i chatten.
+ * Uppgiftsprompten i fyra delar (§ 62.7) — gäller alla mallar. Ren
+ * instruktion; varje mall öppnar chatten med en frågemall i samma fyra delar
+ * och egna exempel.
  */
 function PromptFormula() {
   return (
     <div>
-      <h3 className={LABEL}>Så skriver du en bra fråga</h3>
+      <h3 className={LABEL}>Så skriver du en bra fråga — i fyra delar</h3>
       <p className="mt-2 max-w-prose text-[13px] leading-relaxed text-foreground-muted">
-        Ju mer agenten vet, desto mindre behöver du rätta efteråt. Varje mall öppnar chatten med en frågemall — byt
-        hakparenteserna mot ditt eget innehåll och stryk det du inte behöver. Saknas något frågar agenten.
+        Varje mall öppnar chatten med en frågemall i de här fyra delarna. Byt hakparenteserna mot ditt eget innehåll
+        och stryk det du inte behöver.
       </p>
-      <ol className="mt-3 max-w-3xl border-b border-default">
+      <ol className="mt-4 grid gap-x-12 @xl:grid-cols-2 @6xl:grid-cols-4">
         {PROMPT_FORMULA.map((part, i) => (
-          <li
-            key={part.label}
-            className="grid grid-cols-[1rem_5.5rem_minmax(0,1fr)] items-baseline gap-x-3 border-t border-default py-2"
-          >
-            <span className="mx-tnum text-[12px] text-foreground-subtle">{i + 1}</span>
-            <span className="font-heading text-[13.5px] font-semibold text-foreground">{part.label}</span>
-            <span className="text-[12.5px] leading-relaxed text-foreground-muted">{part.hint}</span>
+          <li key={part.key} className="border-t border-default py-3.5">
+            <div className="font-heading text-[15px] font-semibold text-foreground">
+              {i + 1}. {part.label}
+            </div>
+            <p className="mt-1 max-w-prose text-[13px] leading-relaxed text-foreground-muted">{part.hint}</p>
           </li>
         ))}
       </ol>
-      <p className="mt-3 max-w-prose text-[12.5px] leading-relaxed text-foreground-subtle">
-        Exempel: ”Gör en mörk presentation på 8 bilder till frukostmötet 12 mars. Publiken är företagare som inte
-        känner till Movexum. De ska vilja boka ett första möte. Jag bifogar verksamhetsberättelsen som underlag.”
-      </p>
     </div>
   );
 }
@@ -268,8 +256,8 @@ export default async function KommunikationPage() {
       </RailSection>
       <RailSection label="Om agenterna">
         <RailNote>
-          En mall öppnar chatten med rätt agent och en frågemall — byt hakparenteserna mot ditt eget innehåll. Filen
-          skapas i Movexums profil och sparas i dina Filer. Agenterna drivs av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom
+          En mall öppnar chatten med rätt agent och en frågemall i fyra delar — uppgift och mål, kontext, ramar och
+          intervju. Filen skapas i Movexums profil och sparas i dina Filer. Agenterna drivs av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom
           innan du delar.
         </RailNote>
       </RailSection>

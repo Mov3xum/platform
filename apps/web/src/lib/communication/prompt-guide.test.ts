@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countPlaceholders, findPlaceholders, nextPlaceholder, previousPlaceholder, PROMPT_FORMULA } from './prompt-guide';
+import {
+  countPlaceholders,
+  findPlaceholders,
+  hasInterviewRequest,
+  INTERVIEW_REQUEST,
+  nextPlaceholder,
+  previousPlaceholder,
+  PROMPT_FORMULA,
+  promptTemplate,
+  withInterviewRequest
+} from './prompt-guide';
 
 test('platshållare hittas i ordning', () => {
   const text = 'Gör en presentation om [ämne] för [målgrupp].';
@@ -27,7 +37,34 @@ test('nästa och föregående platshållare utgår från markören', () => {
   assert.equal(previousPlaceholder(text, first!.start), null);
 });
 
-test('formeln har fem delar med etikett och förklaring', () => {
-  assert.equal(PROMPT_FORMULA.length, 5);
-  for (const p of PROMPT_FORMULA) assert.ok(p.label && p.hint);
+test('formeln har fyra delar: uppgift och mål, kontext, ramar och kriterier, intervju', () => {
+  assert.deepEqual(
+    PROMPT_FORMULA.map((p) => p.key),
+    ['task', 'context', 'frame', 'interview']
+  );
+  assert.deepEqual(
+    PROMPT_FORMULA.map((p) => p.label),
+    ['Uppgift och mål', 'Kontext', 'Ramar och kriterier', 'Intervju']
+  );
+  for (const p of PROMPT_FORMULA) assert.ok(p.hint.length > 10);
+});
+
+test('frågemallen byggs i fyra rader, med ev. tillägg sist', () => {
+  const t = promptTemplate('Gör [vad].', '[underlag]', '[längd]');
+  assert.deepEqual(t.split('\n'), [
+    'Uppgift och mål: Gör [vad].',
+    'Kontext: [underlag]',
+    'Ramar: [längd]',
+    `Intervju: ${INTERVIEW_REQUEST}`
+  ]);
+  assert.ok(promptTemplate('a', 'b', 'c', 'Texten:\n[klistra in]').endsWith('\n\nTexten:\n[klistra in]'));
+});
+
+test('intervjuraden läggs till en gång', () => {
+  assert.equal(withInterviewRequest(''), INTERVIEW_REQUEST);
+  const once = withInterviewRequest('Skriv ett brev.  \n');
+  assert.equal(once, `Skriv ett brev.\n${INTERVIEW_REQUEST}`);
+  assert.equal(withInterviewRequest(once), once);
+  assert.ok(hasInterviewRequest('ställ FRÅGOR till mig först'));
+  assert.ok(!hasInterviewRequest('Skriv ett brev.'));
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CHAT_PREFILL_MAX } from '@platform/shared';
 import { COMM_AGENTS, COMM_BRAND_GUIDE, commAgentToolRecord } from './agents';
 import { getTemplate } from '../documents/templates';
-import { countPlaceholders } from './prompt-guide';
+import { countPlaceholders, hasInterviewRequest, INTERVIEW_REQUEST, TEMPLATE_LABELS } from './prompt-guide';
 
 test('agenterna har unika nycklar med comm_-prefix', () => {
   const keys = COMM_AGENTS.map((a) => a.key);
@@ -35,16 +35,31 @@ test('raden till tools: chattagent för personalen, aldrig portföljkontext', ()
   }
 });
 
-test('varje agent har skrivhjälp: vad frågan bör innehålla och exempel som ryms i rutan', () => {
+test('varje agent har skrivhjälp i fyra delar och exempel som ryms i rutan', () => {
   for (const a of COMM_AGENTS) {
-    assert.ok(a.guide.include.length >= 3 && a.guide.include.length <= 6, `${a.key}: 3–6 delar`);
-    for (const part of a.guide.include) assert.ok(part.label && part.hint, `${a.key}: del utan text`);
+    for (const part of [a.guide.task, a.guide.context, a.guide.frame]) {
+      assert.ok(part.trim().length > 10, `${a.key}: en del saknar text`);
+    }
     assert.ok(a.guide.examples.length >= 2, `${a.key}: minst två exempel`);
     for (const ex of a.guide.examples) {
       assert.ok(ex.trim().length > 40 && ex.length <= CHAT_PREFILL_MAX, `${a.key}: exemplets längd`);
     }
-    // Den förifyllda frågan är en mall med platshållare att byta ut.
+    // Minst ett exempel visar del 4 (intervjun).
+    assert.ok(a.guide.examples.some(hasInterviewRequest), `${a.key}: inget exempel ber om intervju`);
+  }
+});
+
+test('frågemallen har de fyra delarna i ordning och platshållare att byta ut', () => {
+  for (const a of COMM_AGENTS) {
+    const lines = a.starterPrompt.split('\n');
+    assert.ok(lines[0].startsWith(`${TEMPLATE_LABELS.task}: `), `${a.key}: del 1`);
+    assert.ok(lines[1].startsWith(`${TEMPLATE_LABELS.context}: `), `${a.key}: del 2`);
+    assert.ok(lines[2].startsWith(`${TEMPLATE_LABELS.frame}: `), `${a.key}: del 3`);
+    assert.equal(lines[3], `${TEMPLATE_LABELS.interview}: ${INTERVIEW_REQUEST}`, `${a.key}: del 4`);
     assert.ok(countPlaceholders(a.starterPrompt) >= 2, `${a.key}: frågemallen saknar platshållare`);
+    // Varje hakparentes i mallen känns igen som platshållare (Tab når alla).
+    const brackets = (a.starterPrompt.match(/\[/g) || []).length;
+    assert.equal(countPlaceholders(a.starterPrompt), brackets, `${a.key}: en hakparentes är för lång eller trasig`);
   }
 });
 

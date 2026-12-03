@@ -18,8 +18,10 @@ import ChatHelpGuide from '@/components/ChatHelpGuide';
 import PromptTips from '@/components/PromptTips';
 import {
   countPlaceholders,
+  hasInterviewRequest,
   nextPlaceholder,
   previousPlaceholder,
+  withInterviewRequest,
   type CommPromptGuide
 } from '@/lib/communication/prompt-guide';
 import { modelCostTier, modelLabel, type ModelMeta } from '@/lib/ai/models';
@@ -1109,10 +1111,7 @@ export default function DashboardChat({
           willQueue
             ? 'Skriv ett meddelande — det köas och körs när det pågående svaret är klart…'
             : promptGuide
-              ? `Beskriv vad du vill ha — ${promptGuide.include
-                  .slice(0, 4)
-                  .map((part) => part.label.toLowerCase())
-                  .join(', ')}…`
+              ? 'Uppgift och mål, kontext, ramar — och be gärna agenten ställa frågor först…'
               : activeAgent
                 ? `Fråga ${activeAgent.name}…`
                 : 'Fråga om portföljen, ett bolag eller en aktivitet…'
@@ -1292,7 +1291,14 @@ export default function DashboardChat({
       <PromptTips
         guide={promptGuide}
         agentName={activeAgent.name}
+        interviewAdded={hasInterviewRequest(input)}
         onUseExample={fillPrompt}
+        onAddInterview={() => {
+          // Del 4: be agenten intervjua dig. Raden läggs sist i rutan —
+          // skickas inte.
+          setInput((prev) => withInterviewRequest(prev));
+          inputRef.current?.focus();
+        }}
         onClose={() => setTipsOpen(false)}
       />
     ) : null;
@@ -1762,12 +1768,11 @@ export default function DashboardChat({
               </div>
             )}
 
-            {/* Skrivtipsen står över rutan på bred skärm; på mobil kommer
-                rutan först så att den aldrig hamnar nedanför skärmkanten. */}
-            <div className={`flex flex-col-reverse gap-3 md:flex-col ${promptTips ? 'mt-4' : 'mt-6'}`}>
-              {promptTips}
-              {inputPill}
-            </div>
+            {/* Rutan först, skrivtipsen direkt under — så att rutan och
+                skicka-knappen alltid syns utan att scrolla, även med en
+                frågemall på flera rader. */}
+            <div className="mt-6">{inputPill}</div>
+            {promptTips ? <div className="mt-3">{promptTips}</div> : null}
 
             {connectors.length > 0 && (
               <section className="mt-12">
