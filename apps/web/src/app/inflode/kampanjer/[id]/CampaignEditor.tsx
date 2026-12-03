@@ -49,6 +49,7 @@ import {
   formatStockholmDateTime,
   newEmailBlockId,
   renderCampaignEmail,
+  renderMergeFields,
   splitInviteSelection,
   toStockholmDateTimeInputValue,
   type EmailAccent,
@@ -292,7 +293,12 @@ export function CampaignEditor({
   surveys,
   orgName,
   replyToConfigured,
-  meEmail
+  meEmail,
+  embedded = false,
+  onChanged,
+  onNavigate,
+  registerSave,
+  onDirtyChange
 }: {
   campaign: CampaignRow;
   staff: StaffOption[];
@@ -301,8 +307,23 @@ export function CampaignEditor({
   orgName: string;
   replyToConfigured: boolean;
   meEmail: string;
+  /**
+   * Inbäddad i panelen bredvid chatten (§ 65): ingen tillbaka-länk, och på en
+   * smal yta visas mejlet och redigeringen som två flikar i stället för två
+   * kolumner. Samma editor, samma actions — ingen kopia.
+   */
+  embedded?: boolean;
+  /** Panelen läser om underlaget (i stället för `router.refresh()`). */
+  onChanged?: () => void;
+  /** Panelen byter post (duplicerad) eller stänger (borttagen, `null`). */
+  onNavigate?: (path: string | null) => void;
+  /** Ger panelen ett sätt att spara osparade ändringar innan chatten ändrar utskicket. */
+  registerSave?: (save: (() => Promise<boolean>) | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const router = useRouter();
+  const refresh = () => (onChanged ? onChanged() : router.refresh());
+  const [pane, setPane] = useState<'preview' | 'edit'>('preview');
   const [title, setTitle] = useState(campaign.title);
   const [subject, setSubject] = useState(campaign.subject);
   const [preheader, setPreheader] = useState(campaign.preheader);
@@ -390,6 +411,16 @@ export function CampaignEditor({
   const sender = staff.find((s) => s.id === senderUserId);
 
   // Förhandsgranskningen — exakt samma renderare som utskicket (§ 55.5).
+  const previewMerge = useMemo(
+    () => ({
+      ...EMAIL_SAMPLE_MERGE,
+      sender_name: senderName || orgName,
+      event_name: event?.name ?? EMAIL_SAMPLE_MERGE.event_name,
+      event_when: event?.starts_at ? formatStockholmDateTime(event.starts_at) : EMAIL_SAMPLE_MERGE.event_when,
+      event_location: event?.location ?? EMAIL_SAMPLE_MERGE.event_location
+    }),
+    [senderName, orgName, event]
+  );
   const rendered = useMemo(
     () =>
       renderCampaignEmail({
@@ -397,18 +428,12 @@ export function CampaignEditor({
         preheader,
         blocks,
         design,
-        merge: {
-          ...EMAIL_SAMPLE_MERGE,
-          sender_name: senderName || orgName,
-          event_name: event?.name ?? EMAIL_SAMPLE_MERGE.event_name,
-          event_when: event?.starts_at ? formatStockholmDateTime(event.starts_at) : EMAIL_SAMPLE_MERGE.event_when,
-          event_location: event?.location ?? EMAIL_SAMPLE_MERGE.event_location
-        },
+        merge: previewMerge,
         links: { unsubscribe: '#', preferences: '#', rsvpYes: event ? '#' : null, rsvpNo: event ? '#' : null, calendar: event ? '#' : null },
         reasonText: emailReasonText('contact', category, consentMode),
         orgName
       }),
-    [subject, preheader, blocks, design, senderName, orgName, event, category, consentMode]
+    [subject, preheader, blocks, design, previewMerge, orgName, event, category, consentMode]
   );
   const findings = useMemo(
     () =>
@@ -469,9 +494,36 @@ export function CampaignEditor({
         const next = await then();
         return next.ok && saved.warning ? { ...next, warning: saved.warning } : next;
       },
-      () => router.refresh(),
+      () => refresh(),
       at
     );
+
+  // Panelen bredvid chatten sparar osparade ändringar innan chatten ändrar
+  // utskicket — annars skulle den ena skriva över den andra (§ 65).
+  const quietSave = useRef<() => Promise<boolean>>(async () => true);
+  quietSave.current = async () => {
+    if (!dirty) return true;
+    try {
+      const res = await saveCampaignAction(payload());
+      if (res.ok) setDirty(false);
+      else {
+        setNoticeAt('top');
+        setState(res);
+      }
+      return Boolean(res.ok);
+    } catch (err) {
+      setNoticeAt('top');
+      setState({ error: actionErrorMessage(err, 'Kunde inte spara utskicket.') });
+      return false;
+    }
+  };
+  useEffect(() => {
+    registerSave?.(() => quietSave.current());
+    return () => registerSave?.(null);
+  }, [registerSave]);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const split = splitInviteSelection(picked.keys());
   const hasGroup = Boolean(eventId && eventGroup);
@@ -547,11 +599,34 @@ export function CampaignEditor({
   const frameWidth = preview === 'mobile' ? 390 : '100%';
 
   return (
-    <div className="space-y-4 py-4">
+    <div className={`@container space-y-4 ${embedded ? 'pb-4' : 'py-4'}`}>
       <div className="mx-flex mx-items-c mx-gap-2" style={{ flexWrap: 'wrap' }}>
-        <Link href="/inflode/kampanjer" className="mx-btn mx-sm">
-          <Icon name="back" size={12} /> Kampanjer
-        </Link>
+        {embedded ? (
+          // Smal yta: mejlet och redigeringen som flikar. Bred yta (@4xl): båda syns.
+          <div className="mx-flex mx-gap-1 @4xl:hidden" role="tablist" aria-label="Visa">
+            {(
+              [
+                ['preview', 'Mejlet'],
+                ['edit', 'Innehåll & mottagare']
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={pane === id}
+                className={`mx-btn mx-sm${pane === id ? ' mx-primary' : ''}`}
+                onClick={() => setPane(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Link href="/inflode/kampanjer" className="mx-btn mx-sm">
+            <Icon name="back" size={12} /> Kampanjer
+          </Link>
+        )}
         <span className="mx-t-xs mx-muted mx-mono">
           {isTemplate ? 'Mall' : EMAIL_CAMPAIGN_STATUS_LABELS[campaign.status]}
           {campaign.status === 'scheduled' && campaign.send_at ? ` · ${formatStockholmDateTime(campaign.send_at)}` : ''}
@@ -570,9 +645,9 @@ export function CampaignEditor({
         </div>
       )}
 
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
+      <div className={`grid gap-4 ${embedded ? 'grid-cols-1 @4xl:grid-cols-2' : 'grid-cols-2'}`}>
         {/* ── Vänster: innehåll ─────────────────────────────── */}
-        <div className="space-y-4">
+        <div className={`min-w-0 space-y-4${embedded && pane !== 'edit' ? ' hidden @4xl:block' : ''}`}>
           <Card style={{ padding: 16 }}>
             <div className="grid gap-3">
               <Field label="Namn (internt)">
@@ -916,7 +991,10 @@ export function CampaignEditor({
         </div>
 
         {/* ── Höger: förhandsgranskning + leverans ─────────── */}
-        <div className="space-y-4" style={{ position: 'sticky', top: 12, alignSelf: 'start' }}>
+        <div
+          className={`min-w-0 space-y-4${embedded ? ' @4xl:order-none order-first' : ''}${embedded && pane !== 'preview' ? ' hidden @4xl:block' : ''}`}
+          style={{ position: 'sticky', top: 12, alignSelf: 'start' }}
+        >
           <Card style={{ padding: 12 }}>
             <div className="mx-flex mx-items-c mx-gap-2" style={{ marginBottom: 8 }}>
               <span className="mx-fw-6 mx-t-13">Förhandsgranskning</span>
@@ -928,8 +1006,9 @@ export function CampaignEditor({
               ))}
             </div>
             <div className="mx-t-xs mx-muted" style={{ marginBottom: 6 }}>
-              <strong>{senderName || sender?.name || orgName}</strong> · {subject || <em>ingen ämnesrad</em>}
-              {preheader ? <span> — {preheader}</span> : null}
+              {/* Som raden ser ut i inkorgen — platshållarna ifyllda med samma exempel som mejlet. */}
+              <strong>{senderName || sender?.name || orgName}</strong> · {subject ? renderMergeFields(subject, previewMerge) : <em>ingen ämnesrad</em>}
+              {preheader ? <span> — {renderMergeFields(preheader, previewMerge)}</span> : null}
             </div>
             {preview === 'text' ? (
               <pre className="mx-t-xs" style={{ whiteSpace: 'pre-wrap', margin: 0, padding: 12, background: 'var(--color-canvas-subtle)', borderRadius: 10, maxHeight: 640, overflow: 'auto' }}>
@@ -986,7 +1065,7 @@ export function CampaignEditor({
                 type="button"
                 className="mx-btn mx-sm"
                 disabled={busy}
-                onClick={() => run(() => createCampaignAction({ fromId: campaign.id }), (s) => s.path && router.push(s.path))}
+                onClick={() => run(() => createCampaignAction({ fromId: campaign.id }), (s) => s.path && (onNavigate ? onNavigate(s.path) : router.push(s.path)))}
               >
                 <Icon name="copy" size={12} /> {isTemplate ? 'Ny kampanj från mallen' : 'Duplicera'}
               </button>
@@ -996,7 +1075,7 @@ export function CampaignEditor({
                 disabled={busy}
                 onClick={() => {
                   if (!window.confirm(`Ta bort "${title || subject}"?`)) return;
-                  run(() => deleteCampaignAction(campaign.id), () => router.push('/inflode/kampanjer'));
+                  run(() => deleteCampaignAction(campaign.id), () => (onNavigate ? onNavigate(null) : router.push('/inflode/kampanjer')));
                 }}
               >
                 <Icon name="trash" size={12} /> Ta bort
@@ -1018,7 +1097,7 @@ export function CampaignEditor({
                     <span className="mx-t-13">
                       Schemalagt till <strong>{formatStockholmDateTime(campaign.send_at)}</strong>.
                     </span>
-                    <button type="button" className="mx-btn mx-sm" disabled={busy} onClick={() => run(() => cancelScheduleAction(campaign.id), () => router.refresh())}>
+                    <button type="button" className="mx-btn mx-sm" disabled={busy} onClick={() => run(() => cancelScheduleAction(campaign.id), () => refresh())}>
                       Avbryt schemaläggningen
                     </button>
                   </div>

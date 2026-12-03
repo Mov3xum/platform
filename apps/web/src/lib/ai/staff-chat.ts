@@ -401,6 +401,8 @@ export interface RunStaffChatTurnOptions {
    * dokumentpanelen (§ 64) — byggt av `buildDocumentsBlock`.
    */
   documentsBlock?: string;
+  /** Rad om utskicket/enkäten som är öppen bredvid chatten (§ 65). */
+  workItemBlock?: string;
   /** ai_usage_events-surface (default dashboard_chat). */
   surface?: AiUsageSurface;
   /**
@@ -496,7 +498,9 @@ export async function runStaffChatTurn(
   const toolScopeText = [
     scopeText,
     scopeSource.filter((m) => m.role === 'assistant').at(-1)?.content ?? '',
-    opts.agentBlock ?? ''
+    opts.agentBlock ?? '',
+    // En öppen post bredvid chatten laddar sin domäns verktyg (§ 65).
+    opts.workItemBlock ? (opts.workItemBlock.includes('campaign_id=') ? 'utskick kampanj' : 'enkät') : ''
   ].join('\n');
   // read_document/edit_document (§ 64) skickas bara när tråden har dokument
   // att ändra — annars är de ren prompt-kostnad. Loopens resolveTool laddar
@@ -524,6 +528,7 @@ export async function runStaffChatTurn(
     schemaBlock +
     (opts.webBlock ? `\n\n---\n${opts.webBlock}\n---` : '') +
     (opts.documentsBlock ? `\n\n---\n${opts.documentsBlock}\n---` : '') +
+    (opts.workItemBlock ? `\n\n---\n${opts.workItemBlock}\n---` : '') +
     STYLE_REMINDER;
 
   const conversation: MistralMessage[] = [

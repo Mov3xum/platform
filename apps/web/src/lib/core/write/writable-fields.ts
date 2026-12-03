@@ -154,6 +154,13 @@ const POLICIES: Record<string, Record<string, FieldPolicy>> = {
       agent: { kind: 'deny', reason: 'Teamets aktiviteter kopplas av en människa på teamkortet.' }
     }
   },
+  // Leads i Marknadsverktyget (§ 23, § 65): arbetsstatus och anteckningar.
+  // Skrivlagret (leads.ts) begränsar agenten till arbetsstegen — "antagen"
+  // och "avböjd" är beslut som en människa tar på leadets sida.
+  compass_leads: {
+    status: { user: { kind: 'roles', roles: COMPASS_MANAGE }, agent: { kind: 'allow' } },
+    notes: { user: { kind: 'roles', roles: COMPASS_MANAGE }, agent: { kind: 'allow' } }
+  },
   // Startupkompassens intag-moduler (§ 23, § 31). Ren modulkonfiguration —
   // ingen besökardata, ingen PII. Publiceringsfälten (`is_active`,
   // `public_url_enabled`) är MEDVETET agent-nekade: att lägga ut en modul
@@ -518,11 +525,12 @@ const CREATE_POLICIES: Record<
     agent: { kind: 'allow' }
   },
   // Inbjudningar till event (§ 53.5): rader i deltagarlistan med en
-  // svarstoken. Mejl till externa personer är ett mänskligt beslut — agenten
-  // bjuder aldrig in (samma princip som enkätutskicket, § 47.5).
+  // svarstoken. Raderna skapas av utskicket (kampanjmotorn) när en MÄNNISKA
+  // skickar — agenten förbereder bara inbjudan som kampanjutkast (§ 65) och
+  // rör aldrig deltagarlistan.
   event_signups: {
     user: { kind: 'roles', roles: EVENT_MANAGE },
-    agent: { kind: 'deny', reason: 'Inbjudningar skickas av en människa under Marknadsverktyg → Inbjudningar.' }
+    agent: { kind: 'deny', reason: 'Deltagarlistan ändras av en människa. Förbered inbjudan som ett utkast med create_campaign — en människa skickar den.' }
   },
   // Kontaktboken (§ 45) — hela staff-kretsen lägger in kontakter och skickar
   // förfrågningar; agenten ärver rollen. Ägare/kön får agenten aldrig sätta
@@ -536,11 +544,14 @@ const CREATE_POLICIES: Record<
     agent: { kind: 'allow' }
   },
   // E-postkampanjer (§ 55): marknadsteamet (admin/incubator_lead/coach)
-  // bygger, schemalägger och skickar. Mejl till externa personer är ett
-  // mänskligt beslut — agenten har inga verktyg här (människa-i-loopen).
+  // bygger, schemalägger och skickar. Chatt-agenten får skapa och ändra
+  // UTKAST (§ 65) — även inbjudningar, som är kampanjer kopplade till ett
+  // event. Att skicka, schemalägga, testa och radera är spärrat för agenten i
+  // skrivlagret (`humanOnly` i email-campaigns.ts): mejl till externa
+  // personer är ett mänskligt klick i panelen (människa-i-loopen, art. 14).
   email_campaigns: {
     user: { kind: 'roles', roles: EVENT_MANAGE },
-    agent: { kind: 'deny', reason: 'E-postkampanjer skapas och skickas av en människa under Marknadsverktyg → Kampanjer.' }
+    agent: { kind: 'allow' }
   },
   // Spärrlistan (§ 55.1): manuella spärrar och import läggs av Movexum-
   // personal; webhooken skriver via superusern.

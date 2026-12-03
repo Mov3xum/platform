@@ -19,7 +19,9 @@ import {
   type AgentActivityStep,
   type ChatHistoryEntry,
   type ChatThread,
-  type ToolRunMessage
+  type ToolRunMessage,
+  chatWorkItemBlock,
+  type ChatWorkItem
 } from '@platform/shared';
 
 // Delad kärna för en persistent chatt-turn (köra staff-chatt + spara i
@@ -48,6 +50,8 @@ export interface ThreadTurnOptions {
    * det skapats i den här tråden — annars ignoreras det.
    */
   openDocumentId?: string;
+  /** Utskicket/enkäten som är öppen bredvid chatten (§ 65). */
+  openWorkItem?: ChatWorkItem;
   /** Live-callback för verktygssteg (forwardas av streaming-endpointen). */
   onStep?: (step: AgentLoopStep) => void;
   /** Live-callback för text-deltan (löpande utskrift, streaming-endpoint). */
@@ -216,6 +220,7 @@ export async function executeThreadTurn(
     ownerUserId: user.id,
     chatThreadId: thread.id,
     documentsBlock: chatDocumentsBlock(collectChatDocuments(existing), options.openDocumentId),
+    workItemBlock: chatWorkItemBlock(options.openWorkItem ?? null),
     surface: 'dashboard_chat',
     model: options.model,
     onStep,

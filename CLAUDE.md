@@ -1022,6 +1022,8 @@ omsättning.
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
+| `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
+| `update_event` / `update_survey` / `update_lead` / `read_campaign` / `read_event` / `read_survey` (chatt-verktyg, § 65) | n/a | Deterministiska ändringar och läsningar via skrivlagret; läsverktygen lämnar bara antal, aldrig vilka mottagare eller deltagare är; beslut (anta/avböja lead, ställa in event, publicera enkät) är agent-nekade |
 | Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, tonalitet, sociala medier, nyhetsbrevsunderlag); människan läser och justerar innan något delas; ingen profilering |
 | `edu_irl_levels` | minimal | Generellt utbildningsmaterial |
 | `template_pitch_deck` | n/a | Statisk mall, ingen AI-inferens |
@@ -2337,7 +2339,7 @@ actor krävs). Tabellen visar vad som tillkommer per yta:
 
 | Körning | Actor | Tillkommer utöver läs-/sökverktygen |
 |---|---|---|
-| Dashboardchatt (staff) | `agent` | skriv (`update_startup_field`, `create_startup_activity`, `update_activity_field`, `create_annual_wheel_item`/`update_annual_wheel_item`, `create_compass_module`/`add_compass_question`/`update_compass_module_field`, `create_workshop`, samt § 33: `assign_workshop`, `assign_education_document`, `create_task`/`move_task`, `create_event`, `create_mission`, `register_de_minimis_support`, `add_startup_kpi`, `add_capital_round`, `schedule_agent`, `create_startup_note`, samt § 39: `create_procurement`, `create_procurement_calloff`, `update_procurement_calloff`, samt § 42: `create_goal`, `add_goal_indicator`, `set_goal_status`, samt § 46: `create_funding_project`, `create_support_check_type`, `create_support_check_application`, samt § 47.6: `create_survey`), `memory_read` + `memory_write` |
+| Dashboardchatt (staff) | `agent` | skriv (`update_startup_field`, `create_startup_activity`, `update_activity_field`, `create_annual_wheel_item`/`update_annual_wheel_item`, `create_compass_module`/`add_compass_question`/`update_compass_module_field`, `create_workshop`, samt § 33: `assign_workshop`, `assign_education_document`, `create_task`/`move_task`, `create_event`, `create_mission`, `register_de_minimis_support`, `add_startup_kpi`, `add_capital_round`, `schedule_agent`, `create_startup_note`, samt § 39: `create_procurement`, `create_procurement_calloff`, `update_procurement_calloff`, samt § 42: `create_goal`, `add_goal_indicator`, `set_goal_status`, samt § 46: `create_funding_project`, `create_support_check_type`, `create_support_check_application`, samt § 47.6: `create_survey`, samt § 65: `create_campaign`, `edit_campaign`, `update_event`, `update_survey`, `update_lead` — och läsverktygen `read_campaign`, `read_event`, `read_survey`), `memory_read` + `memory_write` |
 | Toolbox (staff) | — (read-only) | `memory_read` |
 | Toolbox (icke-staff) | — (read-only) | — |
 | Schemalagd | — (read-only) | `memory_read` |
@@ -2518,6 +2520,10 @@ ingen UI-väg) — ta bort eller återaktivera medvetet i en egen PR.
 **Dokument visas och redigeras i chatten (2026-12, § 64).** Ett genererat
 dokument öppnas i en panel bredvid chatten — man behöver inte ladda ned det
 för att läsa eller ändra det.
+
+**Marknadsverktyget i chatten (2026-12, § 65).** Utskick, inbjudningar och
+enkäter som chatten skapar eller ändrar öppnas i samma panel bredvid chatten
+och redigeras där — med samma editor som under Marknadsverktyget.
 
 **Kritiska filer:**
 
@@ -10636,8 +10642,9 @@ svarsöversikten. Migration **1700000197**.
   innehåller bara antal (inbjudna, bolag, hoppade över). `event_signups` cascade-raderas med eventet och är
   fortsatt denylistad för AI.
 - **Människa-i-loopen:** att bjuda in och skicka är mänskliga klick med
-  bekräftelse (`CREATE_POLICIES.event_signups`: agent nekad); chattens
-  `create_event` skapar fortfarande bara eventet.
+  bekräftelse (`CREATE_POLICIES.event_signups`: agent nekad). Chatten kan
+  förbereda inbjudan som ett kampanjUTKAST (§ 65) — deltagarlistans rader
+  skapas först när en människa skickar.
 - **Schema-drift:** saknade fält efter skrivning ⇒ fel som namnger
   migrationen; `verify-baseline.mjs` asserterar fälten och select-värdena
   `invited`/`declined`; allt speglas i `setup-via-api.mjs` (inklusive
@@ -11117,8 +11124,9 @@ till den inloggades adress med exempeldata och `[TEST]` i ämnesraden.
   rader/händelser, superuser bara i utskick/webhook (ingen session) med
   tenant-verifiering på event, enkät och kontakter. Webhook-signatur
   verifieras i konstant tid; interna endpoints med delat secret.
-- **EU AI Act**: n/a — deterministisk rendering och utskick, ingen
-  AI-inferens. **Leverantör**: Resend (US-ägt, EU-region) — samma
+- **EU AI Act**: n/a för motorn — deterministisk rendering och utskick,
+  ingen AI-inferens. Chatten kan skriva UTKAST (§ 65, begränsad risk); den
+  kan aldrig skicka. **Leverantör**: Resend (US-ägt, EU-region) — samma
   Schrems II-bedömning som Mailchimp hade; byte till Brevo/Scaleway kräver
   bara `send-batch.ts` + webhook-parsern.
 - **Env (Coolify, web-appen)**: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
@@ -12323,3 +12331,145 @@ i panelen, byte av foto per bild, drag-och-släpp av bilder, kommentarer,
 delning av ett dokument med kollegor (Filer är ägaren-bara), presentationsläge
 i helskärm bild för bild, och sidbrytningar i rapportvyn.
 
+---
+
+## 65. Marknadsverktyget i chatten — utskick, inbjudningar, enkäter, event och leads (2026-12)
+
+**Behov.** Det som görs under Marknadsverktyget (`/inflode`) ska gå att göra
+från chatten, och det chatten skapar ska synas och gå att ändra bredvid
+chatten — som dokumenten i § 64. Före ändringen kunde chatten skapa event,
+enkäter och kompassmoduler men inte röra kampanjer eller inbjudningar
+(`email_campaigns`: agent nekad), inte ändra något den skapat, och varje
+resultat var en länk ut ur chatten.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/marketing-chat.ts` (+ `.test.ts`) | REN: operationer på en kampanjs block (`applyEmailBlockOps`), kampanjen som modellen läser den, mottagarurval som antal, enkätfrågor med bevarade id:n (`mergeSurveyQuestions`), vilka poster som öppnas i panelen (`chatWorkItemFromHref`, `parseChatWorkItem`, `chatWorkItemBlock`) |
+| `apps/web/src/lib/ai/marketing-tools.ts` | Chattverktygens definitioner, etiketter och dispatch (tunna omslag över skrivlagret) |
+| `apps/web/src/lib/core/write/email-campaigns.ts` | `humanOnly` (skicka/schemalägga/testa/radera/mall är aldrig agentens), `patchEmailCampaignDraft`, `resolveCampaignRecipientKeys`, innehåll vid skapande |
+| `apps/web/src/lib/core/write/{events,surveys,leads}.ts` | `updateEvent`, `updateSurveyContent`, `updateLeadFollowUp` |
+| `apps/web/src/lib/chat-workspace/load.server.ts` | ENDA läsvägen för ett utskick/en enkät — delas av postens sida och panelen |
+| `apps/web/src/app/api/chat/workspace/[kind]/[id]/route.ts` | Panelens underlag (GET; samma roller som sidorna) |
+| `apps/web/src/components/workspace/WorkItemPanel.tsx` | Panelen bredvid chatten: bäddar in `CampaignEditor` / `CampaignStats` / `SurveyBuilder` |
+
+### 65.1 Chattverktygen
+
+| Verktyg | Gör | Får INTE |
+|---|---|---|
+| `create_campaign` | Utkast från en mall (`event_invite`, `reminder`, `confirmed_reminder`, `save_the_date`, `thank_you`, `newsletter`, `personal`), ev. med egna texter (`blocks`), kopplat event, eventets deltagarlista som grupp och mottagare (kontakter, bolag, egna kontaktgrupper via id) | Skicka, schemalägga, skicka testmejl |
+| `read_campaign` | Listar utskicken eller läser ett: ämnesrad, block (numrerade), event, mottagare som ANTAL, resultat för skickade | Se vilka mottagarna är |
+| `edit_campaign` | Ändrar ett utkast: ämnesrad, förhandsrad, block via operationer (`replace`/`insert`/`append`/`remove`/`move`/`replace_all`), accent/layout, event, lägger till mottagare | Ändra ett schemalagt eller skickat utskick; ta bort mottagare; ändra kategori eller rättslig grund (de styr vilka som får mejlet) |
+| `read_event` | Eventets uppgifter + läget: inbjudna, öppnat, ja, nej, inte svarat, platser, väntelista, närvarande — bara antal | Se deltagarna |
+| `update_event` | Namn, typ, tid, plats, beskrivning, svarssidans maxantal/väntelista/medföljande/kost/egen fråga | Ställa in/avsluta eventet, slå på automatiska påminnelser (de utlöser utskick), ändra deltagarlistan |
+| `read_survey` / `update_survey` | Läser och ändrar texter och frågor i en enkät | Publicera, avpublicera, skicka ut, läsa svaren |
+| `update_lead` | Flyttar ett lead mellan arbetsstegen (`new`, `contacted`, `meeting-booked`, `evaluating`) och lägger till en daterad anteckning | Anta eller avböja (beslut om en person/idé), skriva över anteckningar |
+
+En **inbjudan** är ett utskick från mallen `event_invite` kopplat till eventet
+(§ 55) — det finns inget eget inbjudningsverktyg, och deltagarlistan
+(`event_signups`) rör agenten aldrig: raderna skapas av kampanjmotorn när en
+människa skickar. Verktygen ligger i den interaktiva staff-chatten (§ 16.3)
+och skopas per tur (`tool-scope.ts`: domänerna `campaigns`, `leads`, utökade
+`events`/`surveys`). `DOMAIN_GLOSSARY` skiljer e-postkampanj från en
+"kampanj" i årshjulet.
+
+### 65.2 Människa-i-loopen (bindande)
+
+- **Chatten skickar aldrig.** `sendEmailCampaignNow`, `scheduleEmailCampaign`,
+  `cancelEmailCampaignSchedule`, `sendEmailCampaignTest`, `deleteEmailCampaign`
+  och `saveCampaignAsTemplate` avvisar en agent-actor (`humanOnly`) — spärren
+  ligger i skrivlagret, inte i att verktyget saknas. Policyn
+  `email_campaigns` är `agent: allow` enbart för att utkast ska kunna skapas
+  och ändras. Lägg aldrig till ett verktyg som skickar.
+- **Bara utkast ändras av agenten.** Ett schemalagt utskick är redan granskat
+  av en människa; `patchEmailCampaignDraft` nekar agenten allt utom `draft`.
+- **Mallens bärande block får inte tappas.** Skriver chatten om innehållet
+  vid skapandet måste `event_details`/`rsvp`/`ticket` finnas kvar när mallen
+  har dem (annars vore inbjudan obesvarbar), och tid och plats kommer ur
+  eventet — aldrig ur modellens text. En uppladdad bild följer med när dess
+  block ersätts utan adress (modellen ser aldrig bildens adress och kan inte
+  ladda upp).
+- **Vem som får mejlet styr människan.** Kategori och rättslig grund
+  (avregistreringar per kategori, samtyckeskravet för nyhetsbrev) sätts av
+  mallen vid skapandet och ändras bara i panelen — `edit_campaign` avvisar dem.
+- **Läsverktygen finns bara i den interaktiva chatten** (inloggad personal,
+  användarens token): de avvisar en körning utan agent-actor, så en autonom
+  körning (superuser) aldrig läser utskick, eventläge eller enkäter den vägen.
+- **Mottagare verifieras.** Varje kontakt-, bolags- och grupp-id slås upp mot
+  actorns tenant med användarens token; det som inte finns räknas och
+  redovisas, aldrig gissas. Spärrlista, avregistrering och samtycke prövas
+  som vanligt vid utskicket (§ 55.3), och människan ser listan under
+  "Kontrollera mottagarna" innan hon skickar.
+- **Beslut är människans:** anta/avböja ett lead, ställa in ett event,
+  publicera en enkät, automatiska påminnelser.
+- Kvittot (§ 33.4) säger "utkast — inte skickat", och guidningen förbjuder
+  modellen att påstå att något gått ut.
+
+### 65.3 Panelen bredvid chatten
+
+- **Vad som öppnas:** ett kvitto vars länk är `/inflode/kampanjer/<id>` eller
+  `/inflode/utvardering/<id>` (`chatWorkItemFromHref`) får knappen **Öppna**
+  som visar posten bredvid chatten; övriga kvitton länkar som förut. På bred
+  skärm öppnas posten av sig själv när en tur skapat eller ändrat den, och
+  läses om när chatten ändrat den som redan är öppen. Ett dokument (§ 64) och
+  en sådan post visas aldrig samtidigt.
+- **Samma editor, ingen kopia.** Panelen bäddar in `CampaignEditor` (utkast
+  och schemalagda), `CampaignStats` (skickade) och `SurveyBuilder` med
+  `embedded`; underlaget kommer ur `loadCampaignWorkspace`/
+  `loadSurveyWorkspace`, som även sidorna använder. På en smal yta visar
+  kampanjeditorn **Mejlet** (förhandsvisning, leveranskontroll, skicka) och
+  **Innehåll & mottagare** som två flikar; på bred yta (helskärm) står de
+  bredvid varandra (containerfråga `@4xl`). Skicka, schemalägga och testmejl
+  är editorns vanliga knappar — mänskliga klick med bekräftelse.
+- **Osparat skrivs inte över.** Panelen sparar osparade ändringar innan ett
+  chattmeddelande skickas och innan man byter post (`registerSave` i
+  editorerna); har användaren osparat när en tur är klar läses posten inte om.
+- **Vad chatten vet:** klienten skickar `openWorkItem` (sort + id, formatet
+  prövas i `parseChatWorkItem`); systemprompten får en rad om att posten är
+  öppen, så "gör ämnesraden kortare" gäller den. Tenant och behörighet prövas
+  av verktygen när de läser posten — raden ger ingen åtkomst.
+- Kampanjeditorns inkorgsrad (avsändare · ämnesrad — förhandsrad) fyller nu i
+  platshållarna med samma exempel som mejlet.
+
+### 65.4 Regelefterlevnad
+
+- **RBAC (§ 21, ISO 27001 A.5.15–A.5.18):** agenten kör med den inloggades
+  roller (`canCreateRecord`/`canWriteField`: admin/incubator_lead/coach för
+  utskick, event, enkäter och leads). Panelens route kräver samma roller som
+  sidorna, läser med användarens token och tenant-kontrollerar i koden.
+  Inga nya kollektioner, fält eller migrationer.
+- **GDPR § 5 / § 9.3:** läsverktygen lämnar aldrig namn eller adresser på
+  mottagare och deltagare — bara antal (`event_signups`,
+  `email_campaign_recipients` och `survey_responses` är fortsatt denylistade
+  för `query_collection`). Fritext som chatten skriver personnummer-saneras på
+  skrivvägen. Audit i `agent_actions` bär titel, antal och vad som ändrades —
+  aldrig mejltext, anteckningstext eller leadets namn; feeden visar "Ett lead
+  flyttades i uppföljningen".
+- **EU AI Act:** utkast till utskick = **begränsad** risk (§ 10.1) —
+  skrivstöd, människan läser och skickar; AI-raden i chatten gäller (§ 9.7).
+  Mejlet som går ut märks inte som AI-genererat: det är personalens utskick
+  efter egen granskning. Övriga verktyg är deterministiska (n/a).
+- **Prompt injection:** en text modellen läst kan som mest ge ett felaktigt
+  UTKAST eller föreslagna mottagare — utskicket kräver ett mänskligt klick
+  med bekräftelse som visar ämnesrad och mottagarsammanfattning.
+
+### 65.5 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt med en AI-attrapp (riktig Mistral nås
+inte från byggmiljön): inbjudan skapas som utkast med en kontaktgrupp som
+mottagare och öppnas bredvid chatten; chatten ändrar ämnesrad och block och
+panelen läser om; handändring i panelen sparas innan nästa chattmeddelande;
+"Skicka nu" i panelen ger e-posttjänstens fel utan krasch (ingen nyckel
+lokalt); nyhetsbrev; enkät skapas, öppnas och får en fråga tillagd med
+bevarade id:n; eventläge läses som antal; event flyttas; lead flyttas och får
+anteckning, medan "antagen" nekas; deltagarlistan orörd; mobil utan
+sidscroll; mörkt läge. **Inte verifierat:** hur väl Mistral väljer mall,
+skriver mejltext i Movexums ton och håller isär e-postkampanj och
+årshjulskampanj — prova på riktiga event och justera `guidance.ts` och
+verktygsbeskrivningarna vid behov.
+
+**Inte byggt:** Startupkompassens moduler och eventsidan i panelen (de öppnas
+på sin sida som förut; modulerna har redan chattverktyg, § 31.3), ändring av
+enskilda kompassfrågor och resultatprofiler från chatten, bilduppladdning
+till mejl från chatten, att ta bort mottagare från chatten, lead-statistik
+och analysvyerna som egna chattverktyg (de läses via `query_collection`), och
+Community (platshållare).

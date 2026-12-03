@@ -11,6 +11,7 @@ import {
 import { rankCandidates, significantTokens } from './fuzzy';
 import { AGG_OPS, computeAggregate, type AggOp } from './aggregate';
 import type { MistralToolCall, MistralToolDefinition } from './mistral';
+import { dispatchMarketingTool, marketingToolDefinitions, marketingToolLabel } from './marketing-tools';
 import { searchOrgKnowledge, searchUserFiles, renderKnowledgeHits } from './rag';
 import { logAiUsage } from './usage';
 import { runWebSearch } from './web-search';
@@ -1289,6 +1290,12 @@ export function buildChatTools(
       }
     });
 
+    // ── Marknadsverktyget i chatten (§ 65) ────────────────────────────────
+    // Utskick/inbjudningar som utkast, event, enkäter och leads. Definitioner
+    // och dispatch bor i marketing-tools.ts; inget av dem skickar eller
+    // publicerar (spärren ligger i skrivlagret).
+    tools.push(...marketingToolDefinitions());
+
     // ── Utökad chatt-skrivyta (§ 33) ─────────────────────────────────────
     // Tilldelningar, kanban, möten, uppdrag, CRM-registreringar, de minimis
     // och schemaläggning. Allt går via det delade skrivlagret (rollpolicy +
@@ -2496,6 +2503,8 @@ export function describeToolCall(call: MistralToolCall): { tool: string; label: 
 
 function toolCallLabel(name: string, args: Record<string, unknown>): string {
   const coll = typeof args.collection === 'string' ? args.collection : '';
+  const marketing = marketingToolLabel(name, args);
+  if (marketing) return marketing;
   switch (name) {
     case 'query_collection':
       return `Läser ${collectionLabel(coll)}`;
@@ -3783,6 +3792,9 @@ export async function dispatchToolCall(
         'Godkänn/Avbryt.'
     };
   }
+
+  const marketing = dispatchMarketingTool(call.function.name, args, ctx);
+  if (marketing) return marketing;
 
   switch (call.function.name) {
     case 'query_collection':

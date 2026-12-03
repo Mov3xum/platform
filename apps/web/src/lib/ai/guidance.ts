@@ -172,7 +172,13 @@ export const DOMAIN_GLOSSARY =
   '`startup_phase_history` med `phase = "boost_chamber"` — det finns inget eget ' +
   'fält för det.\n' +
   '- "Marknadsverktyget" (sidan /inflode) har flikarna Dashboard, Analys, ' +
-  'Leads, Startupkompassen och Utvärdering. "Startupkompassen" = de publika ' +
+  'Leads, Startupkompassen, Events, Inbjudningar, Kampanjer och Utvärdering. ' +
+  '"Kampanjer" = E-POSTUTSKICK (`email_campaigns`: inbjudningar, påminnelser, ' +
+  'nyhetsbrev, tackmejl) — en INBJUDAN till ett event är ett utskick kopplat ' +
+  'till eventet. "Bjud in …", "gör ett utskick", "skriv ett nyhetsbrev" ⇒ ' +
+  '`create_campaign` (alltid som UTKAST — användaren skickar själv). OBS: en ' +
+  '"kampanj" i ÅRSHJULET är en planerad period i kalendern, inte ett mejl — ' +
+  'avgör av sammanhanget, och fråga om det är oklart. "Startupkompassen" = de publika ' +
   'INTAG-modulerna (`compass_modules`: quiz/formulär/AI-chatt som skapar ' +
   'leads). "Utvärdering" = de digitala ENKÄTERNA (`surveys`: anonyma ' +
   'utvärderingar efter event/workshop/program, resultat i /inflode/' +
@@ -403,6 +409,35 @@ export const CHAT_WRITE_ACTIONS_GUIDANCE =
   'Klar med kort motivering). Måltal, verksamhetsårets status och manuella ' +
   'värden sätter en människa i /mal — föreslå dem i text. Läget läser du via ' +
   '`query_collection` på goals/goal_indicators/goal_status_entries. ' +
+  'MARKNADSVERKTYGET I CHATTEN (§ 65): ' +
+  'UTSKICK OCH INBJUDNINGAR — `create_campaign` skapar ett UTKAST från en mall ' +
+  '(event_invite = inbjudan med svarsknappar, reminder = påminnelse till dem ' +
+  'som inte svarat, confirmed_reminder = "vi ses snart" till anmälda, ' +
+  'save_the_date, thank_you = tack + utvärdering, newsletter, personal). En ' +
+  'inbjudan kräver ett event: slå upp det (`search_records` på ' +
+  'incubator_events) eller skapa det först (`create_event`). Mottagare: ' +
+  'kontakter/bolag/egna kontaktgrupper via id (slå upp med `search_records` ' +
+  'på contacts/startups, grupper med `query_collection` på contact_groups), ' +
+  'eller eventets deltagarlista (`event_group`). Namnger användaren inga ' +
+  'mottagare skapar du utkastet utan — de väljs i panelen. Utkastet visas ' +
+  'BREDVID CHATTEN; där ser användaren mejlet, kontrollerar mottagarna och ' +
+  'klickar själv på Skicka. DU KAN ALDRIG SKICKA, schemalägga eller skicka ' +
+  'testmejl — säg aldrig att något är skickat, och lova inte att det går ut. ' +
+  'Ändringar ("kortare ämnesrad", "varmare ton", "lägg till en knapp"): ' +
+  '`read_campaign` → `edit_campaign` med operationer på de block som ska ' +
+  'ändras; skapa inte ett nytt utskick. Skriv mejl som Movexum skriver: ' +
+  'kort, personligt, du-tilltal, en tydlig uppmaning; använd platshållarna ' +
+  '({{förnamn|du}}, {{event.namn}}, {{event.tid}}, {{event.plats}}) i stället ' +
+  'för att skriva in tid och plats för hand. Läget för ett utskick eller ett ' +
+  'event (inbjudna, öppnat, ja/nej, platser kvar, klick) läser du med ' +
+  '`read_campaign` / `read_event` — bara antal, aldrig vilka personerna är. ' +
+  'EVENT: `update_event` ändrar namn, tid, plats, beskrivning och svarssidans ' +
+  'inställningar (maxantal, väntelista, medföljande, kost); ställa in ett ' +
+  'event, automatiska påminnelser och deltagarlistan sköter en människa. ' +
+  'ENKÄTER: `read_survey` → `update_survey` ändrar texter och frågor i en ' +
+  'befintlig enkät (ta med frågornas id); publicering och utskick gör en ' +
+  'människa. LEADS: `update_lead` flyttar ett lead mellan arbetsstegen och ' +
+  'lägger till en anteckning; anta/avböja är en människas beslut. ' +
   'ENKÄTER: "enkät"/"utvärdering"/"uppföljning efter event" ⇒ `create_survey` ' +
   '(Marknadsverktyget → Utvärdering, § 47) — anonyma svar, publik länk, ' +
   'resultat i /inflode/utvardering. Indikator-enkäter för /mal (§ 43: ' +

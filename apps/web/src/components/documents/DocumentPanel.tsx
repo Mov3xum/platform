@@ -382,7 +382,7 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
         {variant === 'side' && (
           <button
             type="button"
-            className={`${HEAD_BTN} hidden lg:inline-flex`}
+            className={`${HEAD_BTN.replace('inline-flex ', '')} hidden lg:inline-flex`}
             onClick={() => setExpanded((v) => !v)}
             title={expanded ? 'Visa bredvid chatten' : 'Visa i helskärm'}
             aria-label={expanded ? 'Visa bredvid chatten' : 'Visa i helskärm'}

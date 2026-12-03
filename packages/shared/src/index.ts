@@ -1933,6 +1933,7 @@ export * from './email-campaigns';
 export * from './email-render';
 export * from './email-media';
 export * from './email-suppression-import';
+export * from './marketing-chat';
 export * from './org-posts';
 export * from './home';
 export * from './followup-rules';

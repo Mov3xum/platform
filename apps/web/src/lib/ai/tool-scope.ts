@@ -71,8 +71,21 @@ export const TOOL_DOMAINS: readonly ToolDomain[] = [
     // Marknadsverktyget → Utvärdering (§ 47): digitala enkäter. Breda stammar
     // med flit — "uppföljning"/"feedback" efter ett event är typiskt en enkät.
     id: 'surveys',
-    tools: ['create_survey'],
+    tools: ['create_survey', 'read_survey', 'update_survey'],
     stems: ['enkät', 'enkat', 'utvärdering', 'utvardering', 'marknadsverktyg', 'nps', 'kundnöjdhet', 'kundnojdhet', 'nöjdhet', 'nojdhet', 'feedback', 'uppföljning', 'uppfoljning', 'följ upp', 'folj upp', 'frågeformulär', 'frageformular', 'survey']
+  },
+  {
+    // Marknadsverktyget → Kampanjer och Inbjudningar (§ 55, § 65): utskick som
+    // UTKAST. "kampanj" träffar även årshjulet (kampanjperioder) — båda laddas.
+    id: 'campaigns',
+    tools: ['create_campaign', 'read_campaign', 'edit_campaign'],
+    stems: ['kampanj', 'utskick', 'nyhetsbrev', 'inbjud', 'bjud in', 'bjuda in', 'mejl', 'mail', 'e-post', 'epost', 'påminn', 'paminn', 'save the date', 'ämnesrad', 'amnesrad', 'mottagare', 'marknadsverktyg', 'tackmejl', 'skicka ut']
+  },
+  {
+    // Marknadsverktyget → Leads (§ 23, § 65).
+    id: 'leads',
+    tools: ['update_lead'],
+    stems: ['lead', 'inflöde', 'inflode', 'intresseanmäl', 'intresseanmal', 'kontaktad', 'möte bokat', 'mote bokat']
   },
   {
     id: 'education',
@@ -81,8 +94,8 @@ export const TOOL_DOMAINS: readonly ToolDomain[] = [
   },
   {
     id: 'events',
-    tools: ['create_event', 'start_meeting'],
-    stems: ['event', 'evenemang', 'möte', 'mote', 'kalender', 'träff', 'traff', 'frukost', 'seminari', 'webinar', 'bjud in', 'inbjud', 'spela in', 'inspelning', 'protokoll']
+    tools: ['create_event', 'read_event', 'update_event', 'start_meeting'],
+    stems: ['event', 'evenemang', 'möte', 'mote', 'kalender', 'träff', 'traff', 'frukost', 'seminari', 'webinar', 'bjud in', 'inbjud', 'anmäl', 'anmal', 'deltagar', 'tackat ja', 'svarat', 'spela in', 'inspelning', 'protokoll']
   },
   {
     id: 'missions',

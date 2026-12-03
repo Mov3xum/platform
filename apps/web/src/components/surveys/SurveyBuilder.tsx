@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { Card, CardHead, Icon } from '@/components/proto';
 import { ShareModule } from '@/components/compass/ShareModule';
@@ -36,13 +36,18 @@ interface Props {
     is_template: boolean;
     template_for: EventType[];
   };
+  /** Inbäddad i panelen bredvid chatten (§ 65): ingen egen maxbredd. */
+  embedded?: boolean;
+  /** Ger panelen ett sätt att spara osparade ändringar innan chatten ändrar enkäten. */
+  registerSave?: (save: (() => Promise<boolean>) | null) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 function isChoiceType(t: SurveyQuestionType) {
   return t === 'choice' || t === 'multi_choice';
 }
 
-export function SurveyBuilder({ survey }: Props) {
+export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyChange }: Props) {
   const [name, setName] = useState(survey.name);
   const [description, setDescription] = useState(survey.description);
   const [welcomeTitle, setWelcomeTitle] = useState(survey.welcome_title);
@@ -101,43 +106,81 @@ export function SurveyBuilder({ survey }: Props) {
         : { ...q, choices: undefined }
     );
 
+  // Osparat = innehållet skiljer sig från det senast sparade (§ 65: panelen
+  // bredvid chatten sparar det innan chatten ändrar enkäten).
+  const snapshot = useMemo(
+    () => JSON.stringify([name, description, welcomeTitle, welcomeBody, thankYou, templateFor, questions, choiceText]),
+    [name, description, welcomeTitle, welcomeBody, thankYou, templateFor, questions, choiceText]
+  );
+  const savedSnapshot = useRef(snapshot);
+  const resyncSaved = useRef(false);
+  if (resyncSaved.current) {
+    // Efter en sparning ersätts frågorna med serverns normaliserade — den
+    // renderingen ÄR det sparade läget.
+    savedSnapshot.current = snapshot;
+    resyncSaved.current = false;
+  }
+  const dirty = snapshot !== savedSnapshot.current;
+
+  async function persist(nextActive: boolean): Promise<boolean> {
+    const res = await saveSurveyAction({
+      id: survey.id,
+      name,
+      description,
+      welcome_title: welcomeTitle,
+      welcome_body: welcomeBody,
+      thank_you_message: thankYou,
+      questions: effective(),
+      is_active: survey.is_template ? false : nextActive,
+      template_for: templateFor
+    });
+    if (res.ok) {
+      setIsActive(nextActive);
+      // Ersätt lokala frågor med de normaliserade (riktiga id:n).
+      resyncSaved.current = true;
+      setQuestions(res.questions);
+      setChoiceText(Object.fromEntries(res.questions.map((q) => [q.id, (q.choices ?? []).join('\n')])));
+      const dropped = questions.length - res.questions.length;
+      setMessage({
+        ok: true,
+        text:
+          dropped > 0
+            ? `Sparat. ${dropped} ofullständig${dropped > 1 ? 'a' : ''} fråga${dropped > 1 ? 'r' : ''} (saknar text eller alternativ) togs bort.`
+            : 'Sparat.'
+      });
+      return true;
+    }
+    setMessage({ ok: false, text: res.error });
+    return false;
+  }
+
   function save(nextActive = isActive) {
     setMessage(null);
     startTransition(async () => {
-      const res = await saveSurveyAction({
-        id: survey.id,
-        name,
-        description,
-        welcome_title: welcomeTitle,
-        welcome_body: welcomeBody,
-        thank_you_message: thankYou,
-        questions: effective(),
-        is_active: survey.is_template ? false : nextActive,
-        template_for: templateFor
-      });
-      if (res.ok) {
-        setIsActive(nextActive);
-        // Ersätt lokala frågor med de normaliserade (riktiga id:n).
-        setQuestions(res.questions);
-        setChoiceText(
-          Object.fromEntries(res.questions.map((q) => [q.id, (q.choices ?? []).join('\n')]))
-        );
-        const dropped = questions.length - res.questions.length;
-        setMessage({
-          ok: true,
-          text:
-            dropped > 0
-              ? `Sparat. ${dropped} ofullständig${dropped > 1 ? 'a' : ''} fråga${dropped > 1 ? 'r' : ''} (saknar text eller alternativ) togs bort.`
-              : 'Sparat.'
-        });
-      } else {
-        setMessage({ ok: false, text: res.error });
-      }
+      await persist(nextActive);
     });
   }
 
+  const quietSave = useRef<() => Promise<boolean>>(async () => true);
+  quietSave.current = async () => {
+    if (!dirty) return true;
+    try {
+      return await persist(isActive);
+    } catch {
+      setMessage({ ok: false, text: 'Kunde inte spara enkäten.' });
+      return false;
+    }
+  };
+  useEffect(() => {
+    registerSave?.(() => quietSave.current());
+    return () => registerSave?.(null);
+  }, [registerSave]);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
   return (
-    <div style={{ display: 'grid', gap: 16, maxWidth: 820 }}>
+    <div style={{ display: 'grid', gap: 16, maxWidth: embedded ? undefined : 820 }}>
       <Card>
         <CardHead label="Grunder" />
         <div style={{ padding: 16, display: 'grid', gap: 12 }}>

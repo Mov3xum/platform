@@ -1,4 +1,5 @@
 import { getCurrentUser, getServerPb } from '@/lib/auth.server';
+import { parseChatWorkItem } from '@platform/shared';
 import { hasRole } from '@/lib/rbac';
 import {
   loadOwnedThread,
@@ -69,6 +70,7 @@ export async function POST(req: Request): Promise<Response> {
     attachments?: unknown;
     model?: unknown;
     openDocumentId?: unknown;
+    openWorkItem?: unknown;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -92,6 +94,10 @@ export async function POST(req: Request): Promise<Response> {
     typeof body.openDocumentId === 'string' && /^[a-z0-9]{15}$/.test(body.openDocumentId)
       ? body.openDocumentId
       : undefined;
+
+  // Utskicket/enkäten som är öppen bredvid chatten (§ 65) — bara sort + id i
+  // rätt form; tenant och behörighet prövas av verktygen när de läser posten.
+  const openWorkItem = parseChatWorkItem(body.openWorkItem) ?? undefined;
 
   const includeWebContext = body.includeWebContext === true;
   const attachments = Array.isArray(body.attachments)
@@ -139,6 +145,7 @@ export async function POST(req: Request): Promise<Response> {
           attachments,
           model,
           openDocumentId,
+          openWorkItem,
           onStep: (step) => send({ type: 'step', ...step }),
           onToken: (delta) => send({ type: 'token', delta })
         });

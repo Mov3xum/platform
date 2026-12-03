@@ -46,7 +46,20 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 }
 
 /** Statistikvyn för ett skickat utskick (§ 55.6). Inga e-postadresser — bara namn/organisation per status. */
-export function CampaignStats({ campaign, recipients }: { campaign: CampaignRow; recipients: RecipientRow[] }) {
+export function CampaignStats({
+  campaign,
+  recipients,
+  embedded = false,
+  onNavigate,
+  onChanged
+}: {
+  campaign: CampaignRow;
+  recipients: RecipientRow[];
+  /** Inbäddad i panelen bredvid chatten (§ 65): ingen tillbaka-länk. */
+  embedded?: boolean;
+  onNavigate?: (path: string) => void;
+  onChanged?: () => void;
+}) {
   const rates = emailCampaignRates(campaign);
   const health = deliverabilityHealth(rates);
   const byStatus = new Map<EmailRecipientStatus, RecipientRow[]>();
@@ -64,18 +77,20 @@ export function CampaignStats({ campaign, recipients }: { campaign: CampaignRow;
   };
 
   return (
-    <div className="space-y-4 py-4">
+    <div className={`space-y-4 ${embedded ? 'pb-4' : 'py-4'}`}>
       <div className="mx-flex mx-items-c mx-gap-2" style={{ flexWrap: 'wrap' }}>
-        <Link href="/inflode/kampanjer" className="mx-btn mx-sm">
-          <Icon name="back" size={12} /> Kampanjer
-        </Link>
+        {!embedded && (
+          <Link href="/inflode/kampanjer" className="mx-btn mx-sm">
+            <Icon name="back" size={12} /> Kampanjer
+          </Link>
+        )}
         <Chip mono>{EMAIL_CAMPAIGN_STATUS_LABELS[campaign.status]}</Chip>
         <span className="mx-t-xs mx-muted">
           {campaign.sent_at ? `Skickad ${formatStockholmDateTime(campaign.sent_at)}` : ''} · {EMAIL_CATEGORY_LABELS[campaign.category]}
           {campaign.sender_name ? ` · från ${campaign.sender_name}` : ''}
         </span>
         <span style={{ flex: 1 }} />
-        <DuplicateButton id={campaign.id} />
+        <DuplicateButton id={campaign.id} onNavigate={onNavigate} />
       </div>
       {campaign.last_error && (
         <div className="mx-t-13" style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-orange)', color: 'var(--movexum-morkorange)' }}>
@@ -109,7 +124,7 @@ export function CampaignStats({ campaign, recipients }: { campaign: CampaignRow;
                 ? '"Skickade" betyder att Resend tog emot mejlen. Hämta statusen för att se om de levererades till mottagarnas servrar.'
                 : `${delivery.delivered} levererade · ${delivery.pending} väntar/köade hos Resend · ${delivery.bounced} studsade · ${delivery.complained} skräppost · ${delivery.failed} misslyckade${delivery.unchecked ? ` · ${delivery.unchecked} ej kontrollerade` : ''}.`}
             </p>
-            <DeliverySyncButton id={campaign.id} unchecked={delivery.unchecked} />
+            <DeliverySyncButton id={campaign.id} unchecked={delivery.unchecked} onChanged={onChanged} />
           </div>
         )}
       </Card>

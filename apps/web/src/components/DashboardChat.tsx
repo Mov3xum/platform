@@ -28,7 +28,9 @@ import {
   CHAT_ATTACHMENT_MAX_FILE_BYTES,
   CHAT_ATTACHMENT_MAX_FILES,
   CHAT_IMAGE_ATTACHMENT_MIMES,
-  chatAttachmentTypeLabel
+  chatAttachmentTypeLabel,
+  chatWorkItemFromHref,
+  type ChatWorkItem
 } from '@platform/shared';
 
 // Markör som visas i slutet av den streamande texten. Injiceras i den redan
@@ -645,6 +647,13 @@ interface Props {
   fileOverrides?: Record<string, GeneratedFileRef>;
   // Dokumentet som är öppet i panelen (markeras i sitt kort).
   openFileId?: string | null;
+  /**
+   * Öppnar ett utskick eller en enkät i panelen bredvid chatten (§ 65) —
+   * kvittots "Öppna" visar då posten här i stället för att lämna chatten.
+   */
+  onOpenWorkItem?: (item: ChatWorkItem) => void;
+  /** Posten som är öppen i panelen just nu. */
+  openWorkItem?: ChatWorkItem | null;
   // Ta bort ett ännu icke-körat köat meddelande.
   onCancelQueued?: (id: string) => void;
   // Svar på agentens godkännandefråga (Godkänn/Avbryt-knapparna, § 33).
@@ -692,6 +701,8 @@ export default function DashboardChat({
   onSubmit,
   onDownload,
   onOpenFile,
+  onOpenWorkItem,
+  openWorkItem,
   fileOverrides,
   openFileId,
   onCancelQueued,
@@ -1341,14 +1352,34 @@ export default function DashboardChat({
                 ) : null}
               </span>
               {a.ok && a.href ? (
-                <a
-                  href={a.href}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-default bg-surface px-2 py-0.5 text-[11.5px] text-link hover:border-strong"
-                  title="Öppna och kontrollera"
-                >
-                  Öppna
-                  <Icon name="arrow" size={10} />
-                </a>
+                (() => {
+                  // Utskick och enkäter öppnas bredvid chatten (§ 65); allt
+                  // annat leder till sin sida som förut.
+                  const item = onOpenWorkItem ? chatWorkItemFromHref(a.href) : null;
+                  const chip =
+                    'inline-flex shrink-0 items-center gap-1 rounded-full border border-default bg-surface px-2 py-0.5 text-[11.5px] text-link hover:border-strong';
+                  if (!item) {
+                    return (
+                      <a href={a.href} className={chip} title="Öppna och kontrollera">
+                        Öppna
+                        <Icon name="arrow" size={10} />
+                      </a>
+                    );
+                  }
+                  const isOpen = openWorkItem?.kind === item.kind && openWorkItem.id === item.id;
+                  return (
+                    <button
+                      type="button"
+                      className={chip + (isOpen ? ' border-strong text-foreground' : '')}
+                      onClick={() => onOpenWorkItem!(item)}
+                      title="Visa och redigera bredvid chatten"
+                      aria-pressed={isOpen}
+                    >
+                      {isOpen ? 'Öppet' : 'Öppna'}
+                      <Icon name="arrow" size={10} />
+                    </button>
+                  );
+                })()
               ) : null}
             </li>
           ))}
