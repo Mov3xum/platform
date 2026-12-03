@@ -20,7 +20,7 @@ import {
 
 /**
  * Aggregerar allt som är "mitt" till "Mina uppgifter" (/inkorg):
- *   • tasks + activities  → WorkItem[] (tidsindelad lista / kanban)
+ *   • tasks + activities  → WorkItem[] (kanban)
  *   • incubator_events + Outlook-möten → AgendaItem[] (tidsrad)
  *
  * Fail-soft: varje källa har egen felhantering så en enskild källa som
@@ -119,7 +119,27 @@ interface TaskRow {
   startup?: string;
   mission?: string;
   link_kind?: string;
+  details?: string;
+  assignees?: string[];
   expand?: { owner?: UserRef; startup?: StartupRef; contact?: ContactRef };
+}
+
+const NOTE_MAX = 160;
+
+/** `tasks.details` (editor-fält) → en kort rad ren text för kortet. */
+function noteFromDetails(details: unknown): string | undefined {
+  if (typeof details !== 'string' || !details) return undefined;
+  const text = details
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text) return undefined;
+  return text.length > NOTE_MAX ? `${text.slice(0, NOTE_MAX - 1).trim()}…` : text;
 }
 
 interface ActivityRow {
@@ -276,7 +296,16 @@ export async function getOverviewData(
     };
   };
 
-  const [tasksRes, activitiesRes, eventsRes] = await Promise.all([
+  // Kort som en kollega tilldelat mig (`tasks.assignees`, § 15.7/§ 29.4) hör
+  // hemma här även när jag varken äger kortet eller är kopplad till bolaget.
+  // Egen fråga (fail-soft) så att de disjunkta bolagsgrupperna ovan och deras
+  // exakta totaler lämnas orörda; rader som redan kom den vägen hoppas över.
+  const assignedFilter = pb.filter(
+    'tenant = {:t} && assignees ~ {:u} && owner != {:u} && status != "cancelled" && (status != "done" || completed_at >= {:doneSince})',
+    { t: user.tenant, u: user.id, doneSince }
+  );
+
+  const [tasksRes, activitiesRes, eventsRes, assignedRes] = await Promise.all([
     readGroups<TaskRow>(
       scopedFilters('tenant'),
       (filter) =>
@@ -300,6 +329,17 @@ export async function getOverviewData(
     pb
       .collection('incubator_events')
       .getList<EventRow>(1, 50, { filter: eventFilter, sort: 'starts_at' })
+      .then(
+        (value) => ({ status: 'fulfilled' as const, value }),
+        () => ({ status: 'rejected' as const })
+      ),
+    pb
+      .collection('tasks')
+      .getList<TaskRow>(1, PAGE_SIZE, {
+        filter: assignedFilter,
+        sort: 'due_at',
+        expand: 'owner,startup,contact'
+      })
       .then(
         (value) => ({ status: 'fulfilled' as const, value }),
         () => ({ status: 'rejected' as const })
@@ -335,11 +375,26 @@ export async function getOverviewData(
   if (eventsRes.status === 'rejected') {
     readNotices.push('Events kunde inte läsas just nu.');
   }
+  if (assignedRes.status === 'rejected') {
+    readNotices.push('Kort som tilldelats dig av kollegor kunde inte läsas just nu.');
+  }
 
   {
-    for (const t of tasksRes.merged.items) {
+    const taskRows = [...tasksRes.merged.items];
+    if (assignedRes.status === 'fulfilled') {
+      const seen = new Set(taskRows.map((t) => t.id));
+      for (const t of assignedRes.value.items) {
+        // `~` är en delsträngsmatchning på id-listan — verifiera exakt.
+        if (seen.has(t.id) || !Array.isArray(t.assignees) || !t.assignees.includes(user.id)) continue;
+        seen.add(t.id);
+        taskRows.push(t);
+      }
+    }
+    for (const t of taskRows) {
       const status = toBoardStatus('task', t.status);
       if (!status) continue;
+      const mine = !!t.owner && t.owner === user.id;
+      const assignedToMe = !mine && Array.isArray(t.assignees) && t.assignees.includes(user.id);
       items.push({
         id: t.id,
         source: 'task',
@@ -355,7 +410,10 @@ export async function getOverviewData(
         missionId: t.mission || undefined,
         linkKind: t.link_kind || undefined,
         contactName: contactName(t.expand?.contact),
-        canEdit: isTaskStaff || (!!t.owner && t.owner === user.id)
+        // Ursprungsraden är arbetsanteckning — bara på mina egna/tilldelade kort.
+        note: mine || assignedToMe ? noteFromDetails(t.details) : undefined,
+        assignedToMe: assignedToMe || undefined,
+        canEdit: isTaskStaff || mine
       });
     }
   }

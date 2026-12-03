@@ -29,6 +29,7 @@ import {
   type EmailIndex
 } from '@/lib/app-integrations/providers/outlook_calendar/match';
 import {
+  MAX_MEETING_ACTION_ITEMS,
   MAX_MEETING_NOTE_CHARS,
   MAX_MEETING_TITLE,
   MEETING_KIND_LABELS,
@@ -37,20 +38,25 @@ import {
   assembleMeetingTranscript,
   formatMeetingDuration,
   isResumableMeetingStatus,
+  meetingActionDueDate,
   meetingSegmentsDuration,
   meetingWallDuration,
   normalizeMeetingParticipants,
   isStaleMeeting,
   meetingProtocolFilename,
   meetingSubjectLabel,
+  normalizeMeetingActionItem,
   normalizeMeetingCounterpart,
   normalizeMeetingKind,
   normalizeMeetingSegments,
+  stockholmDateKey,
   type MeetingKind,
   type MeetingSegment,
   type MeetingStatus
 } from '@platform/shared';
 import { createUserFileRecord } from '@/lib/user-files.server';
+import { createTask } from '@/lib/core/write/tasks';
+import type { Actor } from '@/lib/core/write/types';
 import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { indexUserFile } from '@/lib/ai/rag';
 import { logIndexUsage } from '@/lib/ai/usage';
@@ -437,6 +443,11 @@ export interface SaveMeetingInput {
   transcriptText?: string;
   /** Deltagarna (namn) — sparas med mötet i Mina möten, inte på bolagskortet. */
   participants?: string[];
+  /**
+   * Åtgärdspunkter som coachen valt i granskningen — blir kort i hens
+   * Mina uppgifter (§ 44.3). Utelämnad/tom lista = inga kort.
+   */
+  actionItems?: string[];
 }
 
 /**
@@ -459,8 +470,74 @@ export interface SaveMeetingResult {
   subject?: string;
   /** Mötet i Mina möten (saknas när arkiveringen inte kunde göras). */
   meetingId?: string;
+  /** Antal åtgärdspunkter som blev kort i Mina uppgifter. */
+  tasksCreated?: number;
   /** Icke-blockerande varning (t.ex. schemadrift). */
   warning?: string;
+}
+
+/**
+ * Åtgärdspunkterna från ett sparat möte → kort i coachens Mina uppgifter
+ * (§ 44.3). Körs EFTER att anteckningen/filen sparats, på punkter coachen
+ * själv valt i granskningen (människa-i-loopen, art. 14) — ingen AI-inferens
+ * här. Går genom det delade skrivlagret (roll, personnummer-sanering, audit).
+ *
+ * `startupId` sätts bara för en icke-konfidentiell bolagsanteckning: korten
+ * syns då även på bolagets tavla, och protokollet de kommer ur är redan
+ * synligt där. Konfidentiella och interna/externa möten ger fristående kort.
+ * Fail-soft: ett kort som inte kan skapas stoppar aldrig sparandet.
+ */
+async function createMeetingActionTasks(
+  pb: PocketBase,
+  user: { id: string; tenant: string; roles: string[] },
+  input: { items: unknown; startupId?: string; origin: string }
+): Promise<{ created: number; failed: number }> {
+  if (!Array.isArray(input.items)) return { created: 0, failed: 0 };
+  const titles: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of input.items) {
+    const title = normalizeMeetingActionItem(raw);
+    const key = title.toLowerCase();
+    if (!title || seen.has(key)) continue;
+    seen.add(key);
+    titles.push(title);
+    if (titles.length >= MAX_MEETING_ACTION_ITEMS) break;
+  }
+  if (titles.length === 0) return { created: 0, failed: 0 };
+
+  const actor: Actor = {
+    kind: 'user',
+    id: user.id,
+    tenant: user.tenant,
+    roles: user.roles as Actor['roles']
+  };
+  const todayKey = stockholmDateKey(new Date());
+  let created = 0;
+  let failed = 0;
+  // I tur och ordning: korten får samma ordning som protokollet i loggen.
+  for (const title of titles) {
+    const res = await createTask(pb, actor, {
+      description: title,
+      startupId: input.startupId || null,
+      kind: 'followup',
+      status: 'open',
+      dueAt: meetingActionDueDate(title, todayKey),
+      details: input.origin
+    }).catch(() => null);
+    if (res?.ok) created++;
+    else failed++;
+  }
+  if (failed > 0) {
+    console.error('[meetings] action tasks failed', { tenant: user.tenant, created, failed });
+  }
+  return { created, failed };
+}
+
+function actionTaskWarning(failed: number): string | undefined {
+  if (failed <= 0) return undefined;
+  return failed === 1
+    ? 'En åtgärdspunkt kunde inte läggas i Mina uppgifter — lägg till den där för hand.'
+    : `${failed} åtgärdspunkter kunde inte läggas i Mina uppgifter — lägg till dem där för hand.`;
 }
 
 /**
@@ -594,16 +671,24 @@ async function saveMeetingUnlocked(
         savedFile: file.id
       });
 
+      const tasks = await createMeetingActionTasks(pb, user, {
+        items: input.actionItems,
+        origin: `Från möte ${dateLabel}${title ? `: ${title}` : ''}`
+      });
+
       revalidatePath('/filer');
       revalidatePath('/chatt');
       revalidatePath('/mina-moten');
+      revalidatePath('/inkorg');
       return {
         kind,
         fileId: file.id,
         filename,
         subject,
         meetingId: archived.ok ? row.id : undefined,
-        warning: archived.warning
+        tasksCreated: tasks.created,
+        warning:
+          [archived.warning, actionTaskWarning(tasks.failed)].filter(Boolean).join(' ') || undefined
       };
     }
 
@@ -696,10 +781,20 @@ async function saveMeetingUnlocked(
       startupId
     });
 
+    // En konfidentiell anteckning ger fristående kort utan mötestitel — korten
+    // ska inte peka ut bolaget eller mötet för andra än coachen själv.
+    const confidential = Boolean(input.confidential);
+    const tasks = await createMeetingActionTasks(pb, user, {
+      items: input.actionItems,
+      startupId: confidential ? undefined : startupId,
+      origin: `Från möte ${dateLabel}${title && !confidential ? `: ${title}` : ''}`
+    });
+
     revalidatePath(`/startups/${startupId}`);
     revalidatePath('/aktivitet');
     revalidatePath('/chatt');
     revalidatePath('/mina-moten');
+    revalidatePath('/inkorg');
     return {
       kind,
       noteId: note.id,
@@ -707,7 +802,10 @@ async function saveMeetingUnlocked(
       startupName: name,
       subject: name,
       meetingId: archived.ok ? row.id : undefined,
-      warning: [warning, archived.warning].filter(Boolean).join(' ') || undefined
+      tasksCreated: tasks.created,
+      warning:
+        [warning, archived.warning, actionTaskWarning(tasks.failed)].filter(Boolean).join(' ') ||
+        undefined
     };
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Kunde inte spara mötet.' };

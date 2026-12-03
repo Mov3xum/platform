@@ -126,7 +126,7 @@ export default async function InkorgPage() {
   // Lagringsminimering (§ 50): gamla notiser rensas (kapat, fail-soft) innan listan läses.
   await pruneOldNotifications(pb, user.id);
 
-  // ── Aggregerad lista/tavla + agenda, notiser, uppdrag, bolagsval — parallellt ──
+  // ── Tavlan + agenda, notiser, uppdrag, bolagsval — parallellt ──
   const [overview, notifications, myMissions, startupOptions] = await Promise.all([
     getOverviewData(pb, user),
     listNotificationsForUser(pb, user.id, { limit: 50 }),
@@ -210,68 +210,65 @@ export default async function InkorgPage() {
 
         <AgendaStrip items={overview.agenda} outlookState={overview.outlookState} />
 
-        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-8">
-            <section>
-              <h2 className="mb-3 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
-                Att göra
-                <span className="font-mono normal-case tracking-normal">{open}</span>
-                {overdue > 0 && (
-                  <span className="rounded-md bg-movexum-pastell-orange px-1.5 py-0.5 font-mono normal-case tracking-normal text-movexum-morkorange">
-                    {overdue} försenade
-                  </span>
-                )}
+        {/* Tavlan får hela bredden (fyra kolumner); notiser och uppdrag under. */}
+        <section>
+          <h2 className="mb-3 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
+            Att göra
+            <span className="font-mono normal-case tracking-normal">{open}</span>
+            {overdue > 0 && (
+              <span className="rounded-md bg-movexum-pastell-orange px-1.5 py-0.5 font-mono normal-case tracking-normal text-movexum-morkorange">
+                {overdue} försenade
+              </span>
+            )}
+          </h2>
+          {isStaff && (
+            <div className="mb-4">
+              <QuickAdd startupOptions={startupOptions} />
+            </div>
+          )}
+          <OverviewWork
+            items={overview.items}
+            editable={overview.boardEditable}
+            meId={user.id}
+            startupOptions={startupOptions}
+          />
+        </section>
+
+        {isFounder && runs.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
+              AI-uppdrag från coach
+            </h2>
+            <ToolRunSection label="Att göra nu" items={todo} />
+            <ToolRunSection label="Pågående" items={pågående} />
+            <ToolRunSection label="Inväntar coach" items={väntar} />
+          </section>
+        )}
+
+        <div className={`grid gap-8 ${myMissions.length > 0 ? 'lg:grid-cols-2' : ''}`}>
+          <section id="notiser" className="min-w-0">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
+                Notiser
               </h2>
-              {isStaff && (
-                <div className="mb-4">
-                  <QuickAdd startupOptions={startupOptions} />
-                </div>
+              {unreadCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-brand-foreground">
+                  {unreadCount}
+                </span>
               )}
-              <OverviewWork
-                items={overview.items}
-                editable={overview.boardEditable}
-                meId={user.id}
-                startupOptions={startupOptions}
-              />
+            </div>
+            <NotificationList notifications={notificationViews} />
+          </section>
+
+          {myMissions.length > 0 && (
+            <section className="min-w-0">
+              <h2 className="mb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
+                Mina projekt & uppdrag{' '}
+                <span className="font-mono normal-case tracking-normal">{myMissions.length}</span>
+              </h2>
+              <MissionInboxList missions={myMissions} />
             </section>
-
-            {isFounder && runs.length > 0 && (
-              <section>
-                <h2 className="mb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
-                  AI-uppdrag från coach
-                </h2>
-                <ToolRunSection label="Att göra nu" items={todo} />
-                <ToolRunSection label="Pågående" items={pågående} />
-                <ToolRunSection label="Inväntar coach" items={väntar} />
-              </section>
-            )}
-          </div>
-
-          <aside className="min-w-0 space-y-8">
-            <section id="notiser">
-              <div className="mb-3 flex items-center gap-2">
-                <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
-                  Notiser
-                </h2>
-                {unreadCount > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1.5 text-[10px] font-semibold text-brand-foreground">
-                    {unreadCount}
-                  </span>
-                )}
-              </div>
-              <NotificationList notifications={notificationViews} />
-            </section>
-
-            {myMissions.length > 0 && (
-              <section>
-                <h2 className="mb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
-                  Mina projekt & uppdrag{' '}
-                  <span className="font-mono normal-case tracking-normal">{myMissions.length}</span>
-                </h2>
-                <MissionInboxList missions={myMissions} />
-              </section>
-            )}
-          </aside>
+          )}
         </div>
       </div>
     </PageShell>

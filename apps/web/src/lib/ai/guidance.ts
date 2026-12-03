@@ -342,9 +342,15 @@ export const MEETING_GUIDANCE =
   'segment; ljudet lagras aldrig. Efteråt granskar coachen transkriptet, kan ' +
   'generera ett protokollutkast och sparar det på valt bolagskort som ' +
   'anteckning — allt i mötespanelen, inte via dina verktyg.\n' +
-  '- Efter ett sparat möte kan användaren be dig skapa uppgifter/nästa steg ur ' +
-  'åtgärdspunkterna — då använder du de vanliga skrivverktygen ' +
-  '(`create_task`, `update_startup_field`, `create_event`) som vanligt.\n' +
+  '- När coachen sparar mötet läggs åtgärdspunkterna hen låtit vara ' +
+  'ikryssade som kort i hens Mina uppgifter (kolumnen Att göra) — det sker ' +
+  'i mötespanelen, inte via dina verktyg. Säger användaren att korten redan ' +
+  'finns: skapa dem inte igen.\n' +
+  '- Efter ett sparat möte kan användaren be dig om fler uppgifter eller ' +
+  'nästa steg — då använder du de vanliga skrivverktygen (`create_task`, ' +
+  '`update_startup_field`, `create_event`). En uppgift "åt mig" utan bolag ' +
+  'eller uppdrag skapas med `create_task` utan `startup_id`/`mission_id` och ' +
+  'hamnar i användarens Mina uppgifter.\n' +
   '- Röstidentifiering finns inte och ska aldrig utlovas: talarindelning är i ' +
   'bästa fall en språklig gissning med anonyma etiketter ("Talare 1") som ' +
   'coachen själv döper.';

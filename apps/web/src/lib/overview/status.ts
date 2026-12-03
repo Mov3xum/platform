@@ -6,7 +6,7 @@
 //   tasks.status:      open | in_progress | blocked  | done | cancelled
 //                      (+ backlog/review från bolagskanbanen § 15.7 —
 //                       mappas till todo/waiting så korten inte försvinner
-//                       ur kanban-vyn)
+//                       ur tavlan)
 //   activities.status: planned | in_progress | (—)    | done | cancelled
 // `cancelled` filtreras bort helt. Activities saknar "blocked" → kolumnen
 // "Väntar" är inte ett giltigt drop-mål för aktivitetskort.
@@ -108,6 +108,13 @@ export interface WorkItem {
   linkKind?: string;
   /** Endast UI för ägaren — får ALDRIG skickas till AI-kontext (§15.3). */
   contactName?: string;
+  /**
+   * Kort ursprungsrad ur `tasks.details` ("Från möte 2026-12-03: …") — bara
+   * på kort den inloggade själv äger eller är tilldelad. Ren text, kapad.
+   */
+  note?: string;
+  /** Kortet är tilldelat mig av någon annan (`tasks.assignees`, § 15.7). */
+  assignedToMe?: boolean;
   /** Förberäknad per-item RBAC (staff eller ägare). */
   canEdit: boolean;
 }
