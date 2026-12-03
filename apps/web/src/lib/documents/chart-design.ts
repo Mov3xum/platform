@@ -157,12 +157,21 @@ export function minimalChartSvg(chart: ChartSpec, opts: { width: number; height:
       const cy = y0 + ci * rowH + rowH / 2;
       text(0, cy + 4, fit(c, 30), { size: 12 });
       const bh = Math.min(14, (rowH * 0.6) / ns);
-      chart.series.forEach((s, si) => {
-        const v = Math.abs(s.values[ci] ?? 0);
-        const by = cy - (bh * ns) / 2 + si * bh;
+      // Flera serier: en serie utan värde i raden ritas inte alls (en
+      // ministapel skulle se ut som ett litet belopp), och de som finns
+      // centreras mot radens etikett.
+      const shown = chart.series
+        .map((s, si) => ({ si, raw: s.values[ci] ?? 0 }))
+        .filter((e) => ns === 1 || Math.abs(e.raw) > 0);
+      shown.forEach((e, k) => {
+        const v = Math.abs(e.raw);
+        const by = cy - (bh * shown.length) / 2 + k * bh;
         const bw = Math.max(bh, (v / max) * plotW);
-        rect(labelW, by + 1, bw, bh - 2, (bh - 2) / 2, colors[si]);
-        if (ns === 1) text(labelW + bw + 8, cy + 4, valueLabel(s.values[ci] ?? 0, decimals, chart.unit), { size: 12, head: true });
+        rect(labelW, by + 1, bw, bh - 2, (bh - 2) / 2, colors[e.si]);
+        if (ns === 1) text(labelW + bw + 8, cy + 4, valueLabel(e.raw, decimals, chart.unit), { size: 12, head: true });
+        // Värdet står efter varje stapel även med flera serier (diagrammet
+        // har ingen värdeaxel).
+        else text(labelW + bw + 6, by + bh / 2 + 3.5, valueLabel(e.raw, decimals, chart.unit), { size: 10, fill: muted });
       });
     });
     if (ns > 1) legendSvg(parts, chart.series.map((s) => s.name), colors, W);
@@ -185,6 +194,11 @@ export function minimalChartSvg(chart: ChartSpec, opts: { width: number; height:
         const x = gx + si * bw + 2;
         rect(x, bottom - h, bw - 4, h, Math.min(6, (bw - 4) / 2), colors[si]);
         if (ns === 1) text(x + (bw - 4) / 2, bottom - h - 7, valueLabel(s.values[ci] ?? 0, decimals, chart.unit), { size: 11, anchor: 'middle', head: true });
+        else {
+          // Flera serier: värdet utan enhet över stapeln när det ryms.
+          const lbl = valueLabel(s.values[ci] ?? 0, decimals);
+          if (lbl.length * 5.6 <= bw + 2) text(x + (bw - 4) / 2, bottom - h - 5, lbl, { size: 10, fill: muted, anchor: 'middle' });
+        }
       });
       text(ci * band + band / 2, H - 6, fit(c, Math.max(6, Math.floor(band / 7))), { size: 11, fill: muted, anchor: 'middle' });
     });

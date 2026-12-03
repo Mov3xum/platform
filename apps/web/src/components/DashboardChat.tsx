@@ -15,6 +15,17 @@ import type {
 import { Icon } from '@/components/proto/Icon';
 import VoiceInputButton from '@/components/VoiceInputButton';
 import ChatHelpGuide from '@/components/ChatHelpGuide';
+import PromptTips from '@/components/PromptTips';
+import BrandSvgImage from '@/components/BrandSvgImage';
+import { embedSvgFonts, loadBrandFontCss, svgToDataUrl } from '@/lib/svg-fonts';
+import {
+  countPlaceholders,
+  hasInterviewRequest,
+  nextPlaceholder,
+  previousPlaceholder,
+  withInterviewRequest,
+  type CommPromptGuide
+} from '@/lib/communication/prompt-guide';
 import { modelCostTier, modelLabel, type ModelMeta } from '@/lib/ai/models';
 import type { Role } from '@platform/shared';
 import { chatMarkdownToHtml } from '@/lib/safe-html';
@@ -509,12 +520,10 @@ function formatBytes(n: number): string {
 
 // ── Inline-visualiseringar (diagram/nyckeltal) ──────────────────────────────
 // SVG:n kommer redan escapad/cappad från servern (render_visual). Den visas
-// som <img src=data:image/svg+xml…> (ingen dangerouslySetInnerHTML) och
-// rastreras klient-side till PNG/JPEG vid nedladdning.
-
-function svgDataUrl(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
+// som bild via `BrandSvgImage` (ingen dangerouslySetInnerHTML) och rastreras
+// klient-side till PNG/JPEG vid nedladdning. I båda fallen bäddas Sora och
+// Nunito Sans in först (`lib/svg-fonts.ts`) — en SVG-bild når inte sidans
+// typsnitt och skulle annars visas i Arial.
 
 function visualFilename(title: string | undefined, ext: string): string {
   const slug =
@@ -531,7 +540,9 @@ function visualFilename(title: string | undefined, ext: string): string {
 // Rastrerar SVG:n till PNG/JPEG i 2x-upplösning och triggar nedladdning.
 // Vit bakgrund fylls alltid (JPEG saknar alfakanal; SVG:n är redan vit).
 async function downloadVisualImage(v: InlineVisualRef, format: 'png' | 'jpeg'): Promise<void> {
-  const img = await loadImage(svgDataUrl(v.svg));
+  const img = await loadImage(svgToDataUrl(embedSvgFonts(v.svg, await loadBrandFontCss())));
+  // Vänta in de inbäddade typsnitten innan bilden ritas på canvasen.
+  await img.decode().catch(() => undefined);
   const scale = 2;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(v.width * scale);
@@ -575,6 +586,8 @@ export interface DashboardAgent {
   description?: string;
   category: 'ai_per_startup' | 'ai_system_wide' | string;
   runs?: number;
+  /** Skrivhjälp för Kommunikationsportalens agenter (§ 62.7). */
+  promptGuide?: CommPromptGuide;
 }
 
 export interface DashboardConnector {
@@ -769,6 +782,9 @@ export default function DashboardChat({
   const [input, setInput] = useState(initialInput);
   // Hjälp-guiden ("Vad kan chatten göra?") — rollspecifik, § 33.3.
   const [showGuide, setShowGuide] = useState(false);
+  // Skrivtips för den valda agenten (§ 62.7): null = följ standard (öppna i
+  // startvyn, stängda när samtalet är igång); användaren kan slå av och på.
+  const [tipsOpen, setTipsOpen] = useState<boolean | null>(null);
   const [includeWebContext, setIncludeWebContext] = useState(false);
   const [showAssistants, setShowAssistants] = useState(false);
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
@@ -790,17 +806,33 @@ export default function DashboardChat({
   }, []);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  // Förifylld fråga från en länk: fokusera rutan med markören sist så att
-  // användaren kan justera och skicka direkt.
-  useEffect(() => {
-    if (!initialInput) return;
+  // Förifylld fråga från en länk: fokusera rutan. Är frågan en mall med
+  // [hakparenteser] markeras den första så att användaren skriver över den
+  // direkt; annars ställs markören sist.
+  function focusPrompt(text: string) {
     const el = inputRef.current;
     if (!el) return;
     el.focus();
-    el.setSelectionRange(el.value.length, el.value.length);
+    const first = nextPlaceholder(text, 0);
+    if (first) el.setSelectionRange(first.start, first.end);
+    else el.setSelectionRange(text.length, text.length);
+  }
+  useEffect(() => {
+    if (!initialInput) return;
+    focusPrompt(initialInput);
     // Bara vid första monteringen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Lägger en fråga i rutan (skickas inte) och markerar första platshållaren. */
+  function fillPrompt(text: string) {
+    setInput(text);
+    requestAnimationFrame(() => focusPrompt(text));
+  }
+  // Ny agent → skrivtipsen följer standardläget igen.
+  const activeAgentId = activeAgent?.id ?? null;
+  useEffect(() => {
+    setTipsOpen(null);
+  }, [activeAgentId]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -817,6 +849,10 @@ export default function DashboardChat({
   const selectedMeta = models.find((m) => m.id === model);
   const selectedModel = selectedMeta ? selectedMeta.id : '';
   const hasImageAttachment = attachments.some((a) => a.kind === 'image');
+  const promptGuide = activeAgent?.promptGuide;
+  const showTips = Boolean(promptGuide) && (tipsOpen ?? !isActive);
+  // Hakparenteser som står kvar i rutan (frågemallen) — visas som påminnelse.
+  const openPlaceholders = promptGuide ? countPlaceholders(input) : 0;
 
   function autoGrow() {
     const el = inputRef.current;
@@ -996,6 +1032,19 @@ export default function DashboardChat({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submit();
+      return;
+    }
+    // Tab hoppar mellan frågemallens [hakparenteser]. Finns ingen kvar åt det
+    // hållet beter sig Tab som vanligt (fokus går vidare).
+    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const el = e.currentTarget;
+      const target = e.shiftKey
+        ? previousPlaceholder(el.value, el.selectionStart)
+        : nextPlaceholder(el.value, el.selectionEnd);
+      if (target) {
+        e.preventDefault();
+        el.setSelectionRange(target.start, target.end);
+      }
     }
   }
 
@@ -1075,13 +1124,23 @@ export default function DashboardChat({
         placeholder={
           willQueue
             ? 'Skriv ett meddelande — det köas och körs när det pågående svaret är klart…'
-            : activeAgent
-              ? `Fråga ${activeAgent.name}…`
-              : 'Fråga om portföljen, ett bolag eller en aktivitet…'
+            : promptGuide
+              ? 'Uppgift och mål, kontext, ramar — och be gärna agenten ställa frågor först…'
+              : activeAgent
+                ? `Fråga ${activeAgent.name}…`
+                : 'Fråga om portföljen, ett bolag eller en aktivitet…'
         }
         rows={1}
         className="block w-full resize-none bg-transparent text-[15px] leading-6 text-foreground placeholder:text-foreground-subtle focus:outline-none disabled:opacity-50"
       />
+      {openPlaceholders > 0 && (
+        <p className="mt-1 text-[11.5px] text-foreground-subtle" aria-live="polite">
+          {openPlaceholders === 1
+            ? 'En hakparentes kvar att byta ut'
+            : `${openPlaceholders} hakparenteser kvar att byta ut`}{' '}
+          — Tab hoppar till nästa. Stryk det du inte behöver.
+        </p>
+      )}
 
       <input
         ref={fileInputRef}
@@ -1201,6 +1260,22 @@ export default function DashboardChat({
               Assistenter
             </button>
           )}
+          {promptGuide && (
+            <button
+              type="button"
+              aria-pressed={showTips}
+              onClick={() => setTipsOpen(!showTips)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition ${
+                showTips
+                  ? 'bg-canvas-muted text-foreground'
+                  : 'border border-default text-foreground-subtle hover:border-strong hover:text-foreground'
+              }`}
+              title="Visa vad din fråga bör innehålla och färdiga exempel"
+            >
+              <Icon name="pencil" size={12} />
+              Skrivtips
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowGuide(true)}
@@ -1217,13 +1292,30 @@ export default function DashboardChat({
           disabled={!canSubmit}
           aria-label={willQueue ? 'Köa meddelande' : 'Skicka'}
           title={willQueue ? 'Köa meddelande (körs när pågående svar är klart)' : 'Skicka'}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-brand text-brand-foreground transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Icon name={willQueue ? 'plus' : 'arrow'} size={16} />
         </button>
       </div>
     </div>
   );
+
+  const promptTips =
+    showTips && promptGuide && activeAgent ? (
+      <PromptTips
+        guide={promptGuide}
+        agentName={activeAgent.name}
+        interviewAdded={hasInterviewRequest(input)}
+        onUseExample={fillPrompt}
+        onAddInterview={() => {
+          // Del 4: be agenten intervjua dig. Raden läggs sist i rutan —
+          // skickas inte.
+          setInput((prev) => withInterviewRequest(prev));
+          inputRef.current?.focus();
+        }}
+        onClose={() => setTipsOpen(false)}
+      />
+    ) : null;
 
   // Dokument i chatten (§ 64): kortet öppnar dokumentet i panelen bredvid
   // chatten, där det läses och redigeras direkt. Nedladdning finns kvar som
@@ -1253,9 +1345,8 @@ export default function DashboardChat({
                     className="block w-full bg-canvas-subtle"
                     title={canOpen ? `Öppna ${f.title || f.filename} här i chatten` : `Ladda ned ${f.filename}`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(f.preview_svg)}`}
+                    <BrandSvgImage
+                      svg={f.preview_svg}
                       alt={`Förhandsgranskning av ${f.filename}`}
                       className="block w-full"
                     />
@@ -1625,11 +1716,12 @@ export default function DashboardChat({
               className="block w-full cursor-zoom-in bg-movexum-vit"
               title="Klicka för fullskärm"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={svgDataUrl(v.svg)}
+              <BrandSvgImage
+                svg={v.svg}
                 alt={v.title || 'Visualisering'}
                 className="block w-full"
+                width={v.width}
+                height={v.height}
               />
             </button>
           </figure>
@@ -1683,11 +1775,12 @@ export default function DashboardChat({
               </span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto bg-movexum-vit">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={svgDataUrl(lightbox.svg)}
+              <BrandSvgImage
+                svg={lightbox.svg}
                 alt={lightbox.title || 'Visualisering'}
                 className="block w-full"
+                width={lightbox.width}
+                height={lightbox.height}
               />
             </div>
           </div>
@@ -1730,7 +1823,11 @@ export default function DashboardChat({
               </div>
             )}
 
+            {/* Rutan först, skrivtipsen direkt under — så att rutan och
+                skicka-knappen alltid syns utan att scrolla, även med en
+                frågemall på flera rader. */}
             <div className="mt-6">{inputPill}</div>
+            {promptTips ? <div className="mt-3">{promptTips}</div> : null}
 
             {connectors.length > 0 && (
               <section className="mt-12">
@@ -2077,6 +2174,7 @@ export default function DashboardChat({
 
           <div className="border-t border-default bg-canvas">
             <div className="mx-auto w-full max-w-[720px] px-6 py-4">
+              {promptTips ? <div className="mb-3 max-h-[40vh] overflow-y-auto">{promptTips}</div> : null}
               {inputPill}
               <p className="mt-2 text-center text-[11px] text-foreground-subtle">
                 AI drivs av Mistral / Le Chat (EU). Konfidentiella anteckningar exkluderas alltid. Genererade dokument: verifiera innan delning.

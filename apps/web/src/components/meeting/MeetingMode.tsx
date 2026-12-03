@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MAX_MEETING_COUNTERPART,
   MAX_MEETING_SECONDS,
@@ -16,9 +16,12 @@ import {
   formatMeetingClock,
   formatMeetingTimestamp,
   isEffectivelySilent,
+  meetingActionDueDate,
+  meetingProtocolActionItems,
   meetingTranscriptSpeakers,
   normalizeMeetingParticipants,
   renameMeetingSpeaker,
+  stockholmDateKey,
   type AudioLevel
 } from '@platform/shared';
 import { Icon } from '@/components/proto/Icon';
@@ -61,7 +64,8 @@ import {
  *      turindelning (anonyma "Talare 1"-etiketter — ingen röstanalys, § 31.4).
  *   4. Sparande — en MÄNSKLIG knapptryckning som lägger protokollet som
  *      anteckning på valt bolagskort (valbar konfidentiell). Råtranskriptet
- *      purgas då (lagringsminimering).
+ *      purgas då (lagringsminimering). Åtgärdspunkterna som coachen låter
+ *      vara ikryssade blir kort i hens Mina uppgifter (§ 44.3).
  *
  * Människa-i-loopen i varje steg (EU AI Act art. 14): agenten kan förbereda
  * panelen (`start_meeting`) men aldrig starta inspelningen, aldrig bekräfta
@@ -204,6 +208,10 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const [renameFrom, setRenameFrom] = useState('');
   const [renameTo, setRenameTo] = useState('');
   const [confidential, setConfidential] = useState(false);
+  // Åtgärdspunkter → kort i Mina uppgifter. På som standard; punkter coachen
+  // kryssat ur hålls per text så de överlever en redigering av protokollet.
+  const [createTasks, setCreateTasks] = useState(true);
+  const [skippedActions, setSkippedActions] = useState<Set<string>>(() => new Set());
   const [savedInfo, setSavedInfo] = useState<{
     kind: MeetingKind;
     subject: string;
@@ -211,6 +219,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     fileId?: string;
     filename?: string;
     meetingId?: string;
+    tasksCreated: number;
     warning?: string;
   } | null>(null);
 
@@ -771,7 +780,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       includeTranscript,
       protocolText: protocol,
       transcriptText: includeTranscript ? transcript : undefined,
-      participants: normalizeMeetingParticipants(participantsText)
+      participants: normalizeMeetingParticipants(participantsText),
+      actionItems: selectedActions
     });
     if (res.error || (!res.startupId && !res.fileId)) {
       setError(res.error || 'Kunde inte spara mötet.');
@@ -785,6 +795,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       fileId: res.fileId,
       filename: res.filename,
       meetingId: res.meetingId,
+      tasksCreated: res.tasksCreated ?? 0,
       warning: res.warning
     });
     setPhase('saved');
@@ -797,11 +808,16 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     onSendToChat(
       `Här är protokollet från ${isStartup ? `mötet med ${savedInfo.subject}` : `${MEETING_KIND_LABELS[savedInfo.kind].toLowerCase()}t${savedInfo.subject ? ` med ${savedInfo.subject}` : ''}`}${title ? ` ("${title}")` : ''}:\n\n` +
         `${basis}\n\n` +
-        (isStartup
-          ? 'Föreslå utifrån åtgärdspunkterna vilka kanban-kort som bör skapas på bolagets tavla, ' +
-            'om nästa steg bör uppdateras och om ett uppföljningsmöte bör bokas — och genomför det vi kommer överens om.'
-          : 'Föreslå utifrån åtgärdspunkterna vilka uppgifter, events i kalendern eller inlägg på anslagstavlan ' +
-            'som bör skapas, och om ett uppföljningsmöte bör bokas — och genomför det vi kommer överens om.')
+        (savedInfo.tasksCreated > 0
+          ? `Åtgärdspunkterna ligger redan som ${savedInfo.tasksCreated} kort i Mina uppgifter — skapa dem inte igen. ` +
+            (isStartup
+              ? 'Föreslå om bolagets nästa steg bör uppdateras och om ett uppföljningsmöte bör bokas — och genomför det vi kommer överens om.'
+              : 'Föreslå om något bör in i kalendern eller på anslagstavlan och om ett uppföljningsmöte bör bokas — och genomför det vi kommer överens om.')
+          : isStartup
+            ? 'Föreslå utifrån åtgärdspunkterna vilka kanban-kort som bör skapas på bolagets tavla, ' +
+              'om nästa steg bör uppdateras och om ett uppföljningsmöte bör bokas — och genomför det vi kommer överens om.'
+            : 'Föreslå utifrån åtgärdspunkterna vilka uppgifter, events i kalendern eller inlägg på anslagstavlan ' +
+              'som bör skapas, och om ett uppföljningsmöte bör bokas — och genomför det vi kommer överens om.')
     );
     onClose();
   }
@@ -813,6 +829,18 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const silentDone = doneSegments.filter((s) => s.silent).length;
   const emptyWithAudioDone = doneSegments.filter((s) => !s.text && !s.silent).length;
   const participantList = normalizeMeetingParticipants(participantsText);
+  const actionItems = useMemo(() => meetingProtocolActionItems(protocol), [protocol]);
+  const selectedActions = createTasks ? actionItems.filter((a) => !skippedActions.has(a)) : [];
+  const todayKey = stockholmDateKey(new Date());
+
+  function toggleAction(text: string) {
+    setSkippedActions((cur) => {
+      const next = new Set(cur);
+      if (next.has(text)) next.delete(text);
+      else next.add(text);
+      return next;
+    });
+  }
   const transcriptSpeakers = meetingTranscriptSpeakers(transcript);
 
   function applyRename() {
@@ -1330,6 +1358,59 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 )}
               </div>
 
+              {actionItems.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-xl border border-default bg-canvas-subtle px-3 py-2.5">
+                  <label className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={createTasks}
+                      onChange={(e) => setCreateTasks(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--color-brand)]"
+                    />
+                    Lägg åtgärdspunkterna i Mina uppgifter
+                    <span className="font-mono text-[11.5px] font-normal text-foreground-subtle">
+                      {selectedActions.length} av {actionItems.length}
+                    </span>
+                  </label>
+                  {createTasks && (
+                    <ul className="flex flex-col gap-1.5 pl-6">
+                      {actionItems.map((a) => {
+                        const due = meetingActionDueDate(a, todayKey);
+                        return (
+                          <li key={a}>
+                            <label className="flex items-start gap-2 text-[12.5px] leading-snug text-foreground">
+                              <input
+                                type="checkbox"
+                                checked={!skippedActions.has(a)}
+                                onChange={() => toggleAction(a)}
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--color-brand)]"
+                              />
+                              <span className="min-w-0">
+                                {a}
+                                {due && (
+                                  <span className="ml-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded bg-canvas-muted px-1.5 py-0.5 text-[10.5px] text-foreground-muted">
+                                    <Icon name="calendar" size={10} /> {due}
+                                  </span>
+                                )}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {createTasks && (
+                    <p className="pl-6 text-[11.5px] text-foreground-subtle">
+                      {kind === 'startup' && confidential
+                        ? 'Anteckningen är konfidentiell, men kort i Mina uppgifter kan läsas av Movexums personal — kryssa ur det som inte ska synas där.'
+                        : kind === 'startup'
+                          ? 'Korten läggs i Att göra med dig som ansvarig och syns även på bolagets tavla. Ändra texten i protokollet ovan.'
+                          : 'Korten läggs i Att göra med dig som ansvarig. Ändra texten i protokollet ovan.'}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {kind === 'startup' ? (
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
@@ -1377,7 +1458,11 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     <input
                       type="checkbox"
                       checked={confidential}
-                      onChange={(e) => setConfidential(e.target.checked)}
+                      onChange={(e) => {
+                        setConfidential(e.target.checked);
+                        // Konfidentiellt ⇒ inga kort om inte coachen själv väljer det.
+                        if (e.target.checked) setCreateTasks(false);
+                      }}
                       className="h-4 w-4 accent-[var(--color-brand)]"
                     />
                     Konfidentiell anteckning (visas bara för behöriga och exkluderas ur all AI-kontext)
@@ -1445,6 +1530,17 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   </>
                 )}
               </p>
+              {savedInfo.tasksCreated > 0 && (
+                <p className="text-[14px] leading-relaxed text-foreground">
+                  {savedInfo.tasksCreated === 1
+                    ? 'En åtgärdspunkt ligger som kort i '
+                    : `${savedInfo.tasksCreated} åtgärdspunkter ligger som kort i `}
+                  <a href="/inkorg" className="font-medium text-link underline">
+                    Mina uppgifter
+                  </a>
+                  .
+                </p>
+              )}
               {savedInfo.warning && (
                 <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">
                   {savedInfo.warning}
@@ -1465,10 +1561,10 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     type="button"
                     onClick={suggestActionsInChat}
                     className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-[13px] font-medium text-brand-foreground transition hover:bg-brand-hover"
-                    title="Skickar protokollet till chatten och ber agenten föreslå uppgifter, nästa steg och uppföljning"
+                    title="Skickar protokollet till chatten och ber agenten föreslå nästa steg och uppföljning"
                   >
                     <Icon name="sparkle" size={13} />
-                    Föreslå uppgifter i chatten
+                    {savedInfo.tasksCreated > 0 ? 'Föreslå nästa steg i chatten' : 'Föreslå uppgifter i chatten'}
                   </button>
                 )}
                 <button

@@ -161,6 +161,52 @@ export const WEB_SEARCH_OFF_HINT =
   'söker du på internet.';
 
 /**
+ * Movexums profil för ALLT chatten skapar (CLAUDE.md § 62.8) — inte bara när
+ * en av Kommunikationsportalens agenter är vald. Formspråket (färger,
+ * typsnitt, diagramstil) ritas deterministiskt av generate_document och
+ * render_visual; den här texten styr det modellen själv avgör: ton,
+ * skrivregler och hur diagram ställs upp. Portalens agenter bär den utförliga
+ * versionen (`COMM_BRAND_GUIDE`). Riktlinjer i kunskapsbasen går före.
+ */
+export const BRAND_OUTPUT_GUIDANCE =
+  '\n\nMOVEXUMS PROFIL: Allt du skapar som ska visas eller delas — dokument, ' +
+  'diagram, nyckeltal och texter till mejl, webb, inbjudningar och sociala ' +
+  'medier — följer riktlinjerna i Kommunikationsportalen. Finns grafisk manual ' +
+  'eller tonalitetsguide i kunskapsbasen (search_knowledge) går de före det här. ' +
+  'Ton: tydlig, varm och saklig; du-tilltal, korta meningar, aktiv form, inga ' +
+  'superlativ utan belägg. Skrivregler: datum "12 december 2026", klockslag ' +
+  '"13.00", belopp "25 000 kr"; företagsnamnet skrivs Movexum. ' +
+  'Formspråk: svart, vitt och EN accentfärg, Sora i rubriker och Nunito Sans i ' +
+  'text — generate_document och render_visual ritar det automatiskt. Föreslå ' +
+  'aldrig andra färger eller typsnitt. I diagram och nyckeltal: korta etiketter ' +
+  'på svenska utan interna fältnamn ("Bidrag", inte "grant/soft funding"), ' +
+  'enheten i `unit` i stället för i varje värde, högst fyra serier.';
+
+/**
+ * Frågemallar (CLAUDE.md § 62.7): Kommunikationsportalen öppnar chatten med en
+ * mall i fyra delar (uppgift och mål, kontext, ramar, intervju) där användaren
+ * byter [hakparenteser] mot sitt eget innehåll. Reglerna ligger här — inte
+ * bara i agenternas systemprompt — så att även agenter som installerats
+ * tidigare (och aldrig skrivs över) följer dem.
+ */
+export const PROMPT_TEMPLATE_GUIDANCE =
+  '\n\nFRÅGEMALLAR: Användarens meddelande kan vara uppställt i delarna ' +
+  '"Uppgift och mål", "Kontext", "Ramar" och "Intervju". Uppgift och mål ' +
+  'säger VAD som ska göras och varför — hur avgör du. Ramarna är krav: håll ' +
+  'omfattning, format och ton, och ta inte med det användaren bett dig undvika. ' +
+  'En hakparentes som står kvar (t.ex. [ämne], [målgrupp], [datum]) är en ' +
+  'oifylld platshållare, inte innehåll: gissa aldrig vad som skulle ha stått ' +
+  'där och skriv aldrig ut den som fakta. ' +
+  'INTERVJU: Ber användaren dig ställa frågor innan du börjar, ställ EN fråga ' +
+  'per svar och vänta på svaret. Börja med det som påverkar resultatet mest ' +
+  '(oifyllda hakparenteser först), fråga aldrig efter sådant som redan står i ' +
+  'meddelandet eller går att hämta ur plattformen, och ställ högst fem frågor. ' +
+  'Skapa ingenting under intervjun. När du har det du behöver — eller ' +
+  'användaren skriver "kör" — gör uppgiften direkt, utan att be om lov. ' +
+  'Har användaren INTE bett om intervju och en uppgift saknas som du behöver: ' +
+  'fråga efter den kort och samlat i ett svar.';
+
+/**
  * Domänordlista som mappar vardagsspråk till datamodellen så att modellen
  * filtrerar på rätt enum-värden (CLAUDE.md § 9.4, § 15).
  */
@@ -348,9 +394,15 @@ export const MEETING_GUIDANCE =
   'segment; ljudet lagras aldrig. Efteråt granskar coachen transkriptet, kan ' +
   'generera ett protokollutkast och sparar det på valt bolagskort som ' +
   'anteckning — allt i mötespanelen, inte via dina verktyg.\n' +
-  '- Efter ett sparat möte kan användaren be dig skapa uppgifter/nästa steg ur ' +
-  'åtgärdspunkterna — då använder du de vanliga skrivverktygen ' +
-  '(`create_task`, `update_startup_field`, `create_event`) som vanligt.\n' +
+  '- När coachen sparar mötet läggs åtgärdspunkterna hen låtit vara ' +
+  'ikryssade som kort i hens Mina uppgifter (kolumnen Att göra) — det sker ' +
+  'i mötespanelen, inte via dina verktyg. Säger användaren att korten redan ' +
+  'finns: skapa dem inte igen.\n' +
+  '- Efter ett sparat möte kan användaren be dig om fler uppgifter eller ' +
+  'nästa steg — då använder du de vanliga skrivverktygen (`create_task`, ' +
+  '`update_startup_field`, `create_event`). En uppgift "åt mig" utan bolag ' +
+  'eller uppdrag skapas med `create_task` utan `startup_id`/`mission_id` och ' +
+  'hamnar i användarens Mina uppgifter.\n' +
   '- Röstidentifiering finns inte och ska aldrig utlovas: talarindelning är i ' +
   'bästa fall en språklig gissning med anonyma etiketter ("Talare 1") som ' +
   'coachen själv döper.';

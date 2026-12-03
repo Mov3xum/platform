@@ -639,6 +639,105 @@ export function meetingProtocolCounts(protocol: string): { decisions: number; ac
   };
 }
 
+// ─── Åtgärdspunkter → kort i Mina uppgifter (§ 44.3) ──────────────────────
+
+/** Högst så här många åtgärdspunkter blir kort per möte. */
+export const MAX_MEETING_ACTION_ITEMS = 20;
+/** `tasks.description` rymmer 500 tecken. */
+export const MAX_MEETING_ACTION_CHARS = 500;
+
+function clampActionText(text: string): string {
+  if (text.length <= MAX_MEETING_ACTION_CHARS) return text;
+  const cut = text.slice(0, MAX_MEETING_ACTION_CHARS - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > MAX_MEETING_ACTION_CHARS * 0.6 ? cut.slice(0, space) : cut).trim()}…`;
+}
+
+/**
+ * Normaliserar en åtgärdspunkt till en korttitel: punkt-/numreringstecken och
+ * en ev. tom kryssruta ("[ ]") tas bort, blanktecken plattas, texten kapas.
+ * Tom sträng = ingen åtgärd ("Inga åtgärdspunkter.").
+ */
+export function normalizeMeetingActionItem(raw: unknown): string {
+  const text = String(raw ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:[-•*–]|\d{1,2}[.)])\s+/, '')
+    .replace(/^\[[ xX]?\]\s+/, '')
+    .trim();
+  if (!text || /^inga\b/i.test(text)) return '';
+  return clampActionText(text);
+}
+
+/**
+ * Åtgärdspunkterna i protokollet, en per rad under "Åtgärdspunkter:". Samma
+ * rader som `meetingProtocolCounts` räknar (punktlista; "Inga …" räknas
+ * inte), utan dubbletter och högst `MAX_MEETING_ACTION_ITEMS`.
+ */
+export function meetingProtocolActionItems(protocol: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const line of protocolSection(protocol, /^åtgärd/i)) {
+    if (!/^(?:[-•*–]|\d{1,2}[.)])\s+/.test(line)) continue;
+    const item = normalizeMeetingActionItem(line);
+    const key = item.toLowerCase();
+    if (!item || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= MAX_MEETING_ACTION_ITEMS) break;
+  }
+  return out;
+}
+
+const SWEDISH_MONTHS: Record<string, number> = {
+  jan: 1, januari: 1, feb: 2, februari: 2, mar: 3, mars: 3, apr: 4, april: 4,
+  maj: 5, jun: 6, juni: 6, jul: 7, juli: 7, aug: 8, augusti: 8,
+  sep: 9, sept: 9, september: 9, okt: 10, oktober: 10, nov: 11, november: 11,
+  dec: 12, december: 12
+};
+
+/** Ord som gör ett datum till en deadline ("senast 15 december", "deadline: 2026-12-15"). */
+const DEADLINE_CUE =
+  '(?<![a-zåäö])(?:senast|deadline|före|innan|klart?(?:\\s+till)?|färdigt?(?:\\s+till)?|t\\.?\\s?o\\.?\\s?m\\.?|till)';
+
+function validDateKey(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return null;
+  }
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Deadline ur en åtgärdspunkt, som "ÅÅÅÅ-MM-DD" — eller null. Bara ett datum
+ * som står direkt efter ett deadline-ord tolkas ("senast 15 december",
+ * "deadline: 2026-12-15", "klart till den 3 mars"); ett datum som bara nämns
+ * i löptexten gissas aldrig till en deadline. Utan årtal väljs nästa
+ * förekomst räknat från `todayKey` (dagens datum som "ÅÅÅÅ-MM-DD").
+ */
+export function meetingActionDueDate(text: string, todayKey: string): string | null {
+  const src = String(text ?? '');
+  const iso = new RegExp(`${DEADLINE_CUE}\\s*:?\\s*(?:den\\s+)?(\\d{4})-(\\d{2})-(\\d{2})(?!\\d)`, 'i').exec(src);
+  if (iso) return validDateKey(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+
+  const named = new RegExp(
+    `${DEADLINE_CUE}\\s*:?\\s*(?:den\\s+)?(\\d{1,2})(?::e|:a)?\\s+([a-zåäö]{3,9})\\.?(?:\\s+(\\d{4}))?(?![a-zåäö\\d])`,
+    'i'
+  ).exec(src);
+  if (!named) return null;
+  const month = SWEDISH_MONTHS[named[2].toLowerCase()];
+  if (!month) return null;
+  const day = Number(named[1]);
+  if (named[3]) return validDateKey(Number(named[3]), month, day);
+  const todayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayKey);
+  if (!todayMatch) return null;
+  const year = Number(todayMatch[1]);
+  const thisYear = validDateKey(year, month, day);
+  if (thisYear && thisYear >= todayKey) return thisYear;
+  return validDateKey(year + 1, month, day);
+}
+
 // ─── Anteckningen på bolagskortet ──────────────────────────────────────────
 
 /** Rubriken som äldre mötesanteckningar bar transkriptet under, i själva texten. */

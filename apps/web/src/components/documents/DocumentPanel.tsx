@@ -12,6 +12,7 @@ import { PaperView } from './PaperView';
 import { SheetView } from './SheetView';
 import { DocDndProvider, DocSurface } from './DocDnd';
 import { DocLogosProvider } from './DocLogo';
+import BrandSvgImage from '@/components/BrandSvgImage';
 
 // Dokumentpanelen (§ 64): ett dokument som chatten skapat visas och redigeras
 // direkt i chatten — ingen nedladdning krävs. Panelen läser dokumentets
@@ -499,9 +500,8 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
       ) : state && !state.editable ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-6 text-center">
           {file.preview_svg && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(file.preview_svg)}`}
+            <BrandSvgImage
+              svg={file.preview_svg}
               alt={`Förhandsgranskning av ${file.filename}`}
               className="w-full max-w-[560px] rounded-2xl border border-default"
             />

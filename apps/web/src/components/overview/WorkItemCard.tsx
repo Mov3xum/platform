@@ -139,7 +139,15 @@ export function WorkItemCard({
                   {item.title}
                 </p>
               )}
+              {item.note && (
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-foreground-subtle" title={item.note}>
+                  {item.note}
+                </p>
+              )}
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10.5px] text-foreground-subtle">
+                {item.assignedToMe && (
+                  <span className="rounded bg-canvas-muted px-1.5 py-0.5">Tilldelad dig</span>
+                )}
                 {item.source === 'activity' && (
                   <span className="rounded bg-canvas-muted px-1.5 py-0.5">Aktivitet</span>
                 )}

@@ -1086,7 +1086,7 @@ omsättning.
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
 | `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
 | `update_event` / `update_survey` / `update_lead` / `read_campaign` / `read_event` / `read_survey` (chatt-verktyg, § 65) | n/a | Deterministiska ändringar och läsningar via skrivlagret; läsverktygen lämnar bara antal, aldrig vilka mottagare eller deltagare är; beslut (anta/avböja lead, ställa in event, publicera enkät) är agent-nekade |
-| Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, tonalitet, sociala medier, nyhetsbrevsunderlag); människan läser och justerar innan något delas; ingen profilering |
+| Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, e-postsignatur, pressmeddelande, inbjudan, program/körschema, kommunikationsplan, tonalitet, sociala medier, nyhetsbrevsunderlag, mejl, nyhet/bolagsporträtt, talmanus); människan läser och justerar innan något delas; ingenting skickas eller publiceras av agenten; ingen profilering |
 | `edu_irl_levels` | minimal | Generellt utbildningsmaterial |
 | `template_pitch_deck` | n/a | Statisk mall, ingen AI-inferens |
 
@@ -2802,22 +2802,49 @@ klient-UX — ingen ny dataväg, ingen ny AI-funktion, riskklass oförändrad):
 
 ### 17.9 Inline-visualiseringar i chatten (`render_visual`)
 
-Agenten kan visa **stora, brandade diagram och nyckeltalskort (statistik)
-direkt inline i chatten** — i konversationens fulla bredd, med
-klick-till-fullskärm och **nedladdning som PNG/JPEG**. Samma
-determinism-princip som dokumentgenereringen (§ 17.3): modellen levererar ett
-TYPAT spec (`chart` och/eller `kpis`, samma scheman som `generate_document`),
-servern renderar en SVG via det brandade ECharts-temat (`charts/ssr.ts`) +
-KPI-kort i 2026-designspråket — modellen skriver aldrig bildformatet och
-siffrorna ska komma från verktygssvar i samma konversation.
+Agenten kan visa **stora diagram och nyckeltal direkt inline i chatten** — i
+konversationens fulla bredd, med klick-till-fullskärm och **nedladdning som
+PNG/JPEG**. Samma determinism-princip som dokumentgenereringen (§ 17.3):
+modellen levererar ett TYPAT spec (`chart` och/eller `kpis`, samma scheman som
+`generate_document`), servern renderar en SVG — modellen skriver aldrig
+bildformatet och siffrorna ska komma från verktygssvar i samma konversation.
 
-- **Kritiska filer:** `lib/ai/visuals.ts` (`renderInlineVisual` — komposition
-  header + KPI-kort + nästlat ECharts-SVG + transparens-footer),
-  `lib/ai/tools.ts` (verktyget `render_visual` + `inlineVisuals`-sink),
-  `DashboardChat.tsx` (full-bredd-rendering, lightbox, klient-side rastrering
-  SVG→canvas→PNG/JPEG i 2x-upplösning). Persisteras som
+**Samma formspråk som dokumenten (2026-12-03).** Incident: bilden ritades med
+en äldre mall (ECharts-temat med hela paletten, nyckeltal som kort med skugga
+och accentbalk) och visades i Arial. Nu byggs den av den rena, enhetstestade
+`lib/ai/visual-svg.ts` enligt § 17.3/§ 62: svart, vitt och EN accent
+(mörkblå; fler serier i gråskala), Sora i normal vikt för rubrik och stora
+siffror med enheten mindre, Nunito Sans för text, versala etiketter med
+spärrning, tunna linjer — inga kort, skuggor eller gradienter. Diagrammet
+ritas av `minimalChartSvg` (`documents/chart-design.ts`, samma renderare som
+Word-dokumenten): andelar som liggande staplar, värdet utskrivet vid varje
+stapel även med flera serier, och en serie utan värde i raden ritas inte
+(en ministapel såg ut som ett litet belopp). Lägg aldrig tillbaka en egen
+diagramstil här — ändra `chart-design.ts`, så följer dokument och chatt med.
+
+**Typsnitten bäddas in i bilden.** En SVG som visas som `<img>` (eller ritas
+på en canvas inför nedladdning) laddar inga externa resurser och når inte
+sidans typsnitt — `font-family="Sora"` föll därför tillbaka på Arial.
+`lib/svg-fonts.ts` hämtar Sora och Nunito Sans en gång från appens egna
+`/fonts` och lägger dem som data-URL i en `<style>` i SVG:n
+(`embedSvgFonts`); `components/BrandSvgImage.tsx` visar bilden via en
+blob-URL först när typsnitten är klara, och nedladdningen bäddar in dem före
+rastreringen — PNG/JPEG som lämnar plattformen har alltså rätt typsnitt.
+Den SPARADE SVG:n anger bara typsnitten vid namn (ingen typsnittsdata i
+`chat_threads`). Samma komponent visar dokumentkortens förhandsbild
+(`preview_svg`) i chatten och dokumentpanelen. Visa aldrig en server-renderad
+SVG med `<img src=data:…>` direkt — använd `BrandSvgImage`.
+
+- **Kritiska filer:** `lib/ai/visual-svg.ts` (+ `.test.ts`; komposition
+  rubrik + nyckeltal + diagram + sidfot), `lib/ai/visuals.ts` (tunn
+  server-omslag), `lib/svg-fonts.ts` (+ `.test.ts`),
+  `components/BrandSvgImage.tsx`, `lib/ai/tools.ts` (verktyget
+  `render_visual` + `inlineVisuals`-sink), `DashboardChat.tsx` (full bredd,
+  lightbox, rastrering SVG→canvas→PNG/JPEG i 2x). Persisteras som
   `ToolRunMessage.visuals` (`InlineVisualRef[]` i `@platform/shared`) så
   återöppnade trådar visar visualiseringarna.
+- **Äldre bilder** i sparade trådar behåller sin gamla uppställning (SVG:n är
+  lagrad), men visas nu med rätt typsnitt.
 - **Exponering:** samma gate som `generate_document` (`includeDocuments` +
   agent-actor) → interaktiva trådar/streaming + djupjobbens aggregeringssteg.
   Ingen persistens utanför chatt-meddelandet (inget `user_files`-skrivande).
@@ -2826,9 +2853,9 @@ siffrorna ska komma från verktygssvar i samma konversation.
   dokumentlagrets `validateChart`/`validateKpis` (cappade kategorier/serier).
 - **PII/transparens:** ingen ny dataväg — spec:et kan bara innehålla data
   agenten redan såg via verktygen (maskning/denylist gäller uppströms). All
-  text SVG-escapas; visas via `<img src=data:image/svg+xml>` (ingen
-  `dangerouslySetInnerHTML`). AI-disclaimern (art. 50) bakas in i själva
-  bilden eftersom nedladdade PNG/JPEG lämnar plattformen.
+  text SVG-escapas; visas som bild (ingen `dangerouslySetInnerHTML`).
+  AI-disclaimern (art. 50) bakas in i själva bilden eftersom nedladdade
+  PNG/JPEG lämnar plattformen.
 - **Riskklass (art. 11): begränsad** — deterministisk rendering av agent-spec,
   människa granskar i chatten; ingen profilering, ingen autopublicering.
 
@@ -6808,10 +6835,15 @@ segment).
    visar sparmålet för vald typ, och "Föreslå uppgifter i chatten" föreslår
    uppgifter/events/anslagstavla i stället för bolagskort för interna/externa
    möten.
-6. **Vidare i chatten:** "Föreslå uppgifter i chatten" skickar protokollet som
-   en vanlig user-tur (mänskligt klick, § 33-mönstret) → agenten föreslår/
-   utför `create_task`/`update_startup_field`/`create_event` med
-   `request_approval` där det behövs.
+   **Åtgärdspunkterna blir kort i coachens Mina uppgifter** (§ 44.3):
+   granskningsvyn listar protokollets åtgärdspunkter med kryssrutor, och de
+   som är ikryssade vid Spara skapas som kort i kolumnen Att göra.
+6. **Vidare i chatten:** "Föreslå uppgifter i chatten" ("Föreslå nästa steg i
+   chatten" när korten redan skapats — meddelandet säger då att de inte ska
+   skapas igen) skickar protokollet som en vanlig user-tur (mänskligt klick,
+   § 33-mönstret) → agenten föreslår/utför `create_task`/
+   `update_startup_field`/`create_event` med `request_approval` där det
+   behövs.
 
 **Outlook-förifyllnad (§ 14.4):** pågår ett matchat kalendermöte förifylls
 titel (+ bolag vid ENTYDIG kontaktmatchning). E-post läses transient, aldrig
@@ -8229,24 +8261,33 @@ Outlook-möten, notiser och uppdrag jag deltar i. Sidan hette tidigare "Min
 
 | Fil | Syfte |
 |-----|-------|
-| `apps/web/src/lib/overview/group.ts` (+ `.test.ts`) | Ren, enhetstestad tidsindelning (`dueBucket`, `groupByDue`, `isOverdue`, `formatDueLabel`, räkningar) — svenska kalenderdygn (§ 38) |
+| `apps/web/src/lib/overview/group.ts` (+ `.test.ts`) | Ren, enhetstestad datumlogik (`dueBucket`, `isOverdue`, `formatDueLabel`, sortering inom kolumnerna, räkningar) — svenska kalenderdygn (§ 38) |
 | `apps/web/src/lib/overview/status.ts` | Board-modell (`WorkItem`, kolumner, status-mappning tasks/activities) |
+| `apps/web/src/lib/overview/plan.ts` (+ `.test.ts`) | Ren, enhetstestad planerare bakom "Hjälp mig prioritera" (§ 44.4): rangordning med skäl, lediga tider, schema över arbetsdagar |
+| `apps/web/src/components/overview/PriorityPlan.tsx` | Schemat (klient): "Börja här", dagkolumner med uppgifter och möten, väntar/ryms inte |
 | `apps/web/src/lib/overview/aggregate.ts` | `getOverviewData` (tasks + activities + events + Outlook, fail-soft MED `readNotices`), `listStartupOptions` |
-| `apps/web/src/components/overview/OverviewWork.tsx` | Klient-container: optimistiskt state, alla mutationer, vyväxling lista/tavla |
-| `apps/web/src/components/overview/{OverviewList,OverviewBoard}.tsx` | Tidsindelad lista (default) respektive kanban (presentationella) |
+| `apps/web/src/components/overview/OverviewWork.tsx` | Klient-container: optimistiskt state och alla mutationer |
+| `apps/web/src/components/overview/OverviewBoard.tsx` | Tavlan (kanban, fyra kolumner, drag-and-drop) — den enda vyn |
 | `apps/web/src/components/overview/{WorkItemCard,WorkItemEditor,QuickAdd,AgendaStrip}.tsx` | Kort med handlingar, inline-redigering, snabbtillägg, agenda |
 | `apps/web/src/lib/actions/tasks.ts` | `createTaskAction`, `updateTaskStatusAction`, `updateTaskDetailsAction`, `deleteTaskAction` |
 | `apps/web/src/lib/actions/overview-activities.ts` | `updateActivityStatusAction`, `updateActivityDetailsAction` (via skrivlagret) |
-| `apps/web/src/app/inkorg/page.tsx` | Sidan: agenda, huvudspalt (uppgifter) + högerspalt (notiser, uppdrag) |
+| `apps/web/src/app/inkorg/page.tsx` | Sidan: agenda, tavlan i full bredd, därunder notiser och uppdrag |
 
 ### 44.2 Regler (bindande)
 
-- **Tidsindelad lista är default**, kanban är växlingsbar vy (valet sparas
-  per webbläsare i `localStorage` `movexum-overview-view` — bekvämlighet,
-  ingen datakälla). Hinkar i fast ordning: Försenat · Idag · Denna vecka
-  (1–7 dagar) · Senare · Utan datum; klara poster ligger hopfällda under
-  "Klart nyligen". Rubriksiffran räknar **bara öppna** poster + antal
-  försenade.
+- **Kanban är enda vyn (2026-12).** Den tidsindelade listan och vyväxlingen
+  är borttagna. Fyra kolumner — Att göra · Pågående · Väntar · Klar — i full
+  sidbredd; kolumnantalet följer ytan (container query: en kolumn på
+  telefon, två, sedan fyra). Inom en kolumn sorteras korten på
+  förfallodatum, så försenade ligger överst med orange kant. Rubriksiffran
+  räknar **bara öppna** poster + antal försenade.
+- **Kort som en kollega tilldelat mig** (`tasks.assignees`, § 15.7/§ 29.4)
+  visas även när jag varken äger kortet eller är kopplad till bolaget,
+  märkta "Tilldelad dig". De läses i en egen fråga (`assignees ~ jag &&
+  owner != jag`, exakt kontroll av id:t i koden) så att bolagsgruppernas
+  disjunkta frågor och totaler är orörda; ett läsfel ger en banner.
+- **Ursprungsraden** under kortets titel (`WorkItem.note`) är första raden
+  ren text ur `tasks.details` — bara på kort jag äger eller är tilldelad.
 - **"Försenad" räknas på svenskt kalenderdygn** (`dueDayDiff` →
   `stockholmDayDiff`), aldrig mot `Date.now()`: `due_at` lagras utan
   klockslag (UTC-midnatt), så en jämförelse mot nu gjorde "idag" försenad
@@ -8286,10 +8327,10 @@ Outlook-möten, notiser och uppdrag jag deltar i. Sidan hette tidigare "Min
   Uppföljningar med `rule_key`/`link_kind='procurement'` kan inte raderas
   här (synken skulle återskapa dem) — markera klar eller ändra regeln.
 - **Snabbtillägget** tar titel + valfritt datum + valfritt bolag
-  (`createTaskAction`, tenant-verifierat bolag) så nya kort får en plats i
-  tidsindelningen direkt.
-- **Notiser i högerspalten** (≥ 1280 px; under huvudspalten på mindre
-  skärm) med olästa-antal även vid sidtiteln (`#notiser`-ankare). Tom agenda
+  (`createTaskAction`, tenant-verifierat bolag); nya kort hamnar i Att göra.
+- **Notiser och "Mina projekt & uppdrag" ligger under tavlan** (två spalter
+  från 1024 px) — tavlan behöver hela bredden för fyra kolumner. Olästa-
+  antalet står även vid sidtiteln (`#notiser`-ankare). Tom agenda
   kollapsar till en rad i stället för en stor tom ruta. Listan, klockan i
   topplisten och inställningarna beskrivs i § 50.
 - **Pollning:** `useLiveWorkspace` på fokus + 60 s (tidigare 15 s), pausad
@@ -8304,6 +8345,89 @@ Outlook-möten, notiser och uppdrag jag deltar i. Sidan hette tidigare "Min
 - **GDPR/AI:** inga nya fält eller kollektioner; `contactName` på kortet är
   fortsatt UI-only (§ 15.3). Riskklass n/a (ingen AI-inferens).
 
+### 44.3 Åtgärdspunkter från möten blir kort (2026-12)
+
+När ett möte sparas i mötesläget (§ 34.3 steg 5) skapas protokollets
+åtgärdspunkter som kort i **coachens egna Mina uppgifter** — kolumnen Att
+göra, coachen som ägare, typ `followup`.
+
+- **Människan väljer.** Granskningsvyn (`MeetingMode`) listar punkterna under
+  rubriken "Åtgärdspunkter:" med en kryssruta per punkt och visar tolkad
+  deadline. Allt är ikryssat som standard; coachen kryssar ur det som inte
+  är hens (t.ex. bolagets egna åtaganden) eller stänger av helt. Texten
+  ändras i protokollet. Inget skapas förrän coachen trycker Spara.
+- **Ren logik** i `packages/shared/src/meeting.ts` (enhetstestad):
+  `meetingProtocolActionItems` (punktlistans rader, "Inga …" och dubbletter
+  bort, högst `MAX_MEETING_ACTION_ITEMS` = 20, 500 tecken) och
+  `meetingActionDueDate` — ett datum tolkas som deadline **bara** direkt
+  efter ett deadline-ord ("senast 15 december", "deadline: 2026-12-15",
+  "klart till den 3 mars"); utan årtal väljs nästa förekomst. Ett datum i
+  löptexten gissas aldrig till en deadline. Protokollprompten ber modellen
+  skriva en nämnd deadline som "senast <datum>" och aldrig räkna om
+  "på fredag".
+- **Skrivväg:** `saveMeetingToStartupAction` tar `actionItems` (de valda
+  texterna), normaliserar dem igen på servern och skapar korten via det
+  delade skrivlagret (`createTask`: roll, personnummer-sanering,
+  `agent_actions`-audit → feeden). Korten skapas efter att anteckningen/filen
+  sparats; ett kort som inte kan skapas stoppar aldrig sparandet utan ger en
+  varning med antalet. Mötet kan bara sparas en gång (lås + status), så
+  korten dubbleras inte.
+- **Koppling och synlighet.** Ett icke-konfidentiellt bolagsmöte ger kort
+  kopplade till bolaget (syns även på bolagets tavla; protokollet de kommer
+  ur är redan synligt där). **Konfidentiell anteckning ⇒ fristående kort
+  utan mötestitel, och valet stängs av när coachen kryssar i Konfidentiell**
+  — `tasks` kan läsas av Movexums personal och av chattens
+  `query_collection`, så coachen måste aktivt välja att lägga punkterna där
+  (panelen säger det). Interna/externa möten ger fristående kort.
+- **Ursprung:** `tasks.details` får raden "Från möte ÅÅÅÅ-MM-DD: <titel>"
+  (`CreateTaskParams.details`, bara för människo-drivna flöden — agenten
+  skriver aldrig `details`), som visas under kortets titel.
+- **Chatten:** en uppgift "åt mig" utan bolag/uppdrag skapas med
+  `create_task` utan `startup_id`/`mission_id` och hamnar i användarens
+  Mina uppgifter (ägare = den inloggade). `MEETING_GUIDANCE` säger att kort
+  som redan skapats vid sparandet inte ska skapas igen.
+- **Riskklass:** n/a för kortskapandet (deterministisk tolkning av en text
+  människan granskat). Inga nya fält, kollektioner eller migrationer.
+
+
+### 44.4 "Hjälp mig prioritera" — korten på ett schema (2026-12)
+
+Knappen **Hjälp mig prioritera** (bredvid snabbtillägget, alla roller som har
+sidan) lägger de öppna korten på ett schema ovanför tavlan: **Börja här**
+(första uppgiften), en kolumn per arbetsdag med klockslag per uppgift och
+dagens möten, samt listorna **Väntar på andra** och **Ryms inte än**.
+
+- **Fasta regler, ingen AI.** `buildWorkPlan` (`lib/overview/plan.ts`, ren +
+  enhetstestad) räknar schemat ur korten och agendan som sidan redan läst.
+  Samma indata ger samma schema, och varje block bär sitt skäl i klartext
+  ("Försenad 2 dagar", "Förfaller idag", "Påbörjad", "Saknar datum").
+  Riskklass n/a.
+- **Ordningen** (`rankWorkItem`): försenat (mest försenat först) → förfaller
+  idag → påbörjat (kolumnen Pågående) → förfaller inom en vecka i
+  datumordning → tilldelat av en kollega → utan datum → förfaller längre
+  fram. Kort i **Väntar** får ingen tid (de ligger hos någon annan), klara
+  tas inte med.
+- **Tiden:** fem arbetsdagar (mån–fre) framåt, 08–17 med lunch 12–13, svensk
+  tid (§ 38). Idag börjar vid nästa kvart; efter 17 eller på helgen börjar
+  schemat nästa arbetsdag. **Outlook-möten räknas som upptagen tid**;
+  Movexums event visas i dagen men tar ingen tid (de är tenantens alla event,
+  inte bara dem man själv går på), heldagsposter visas som en rad. Korten
+  har ingen egen tidsuppskattning — alla får samma längd, valbar 30/45/60/90
+  minuter (standard 60).
+- **Varningar:** ett kort som hamnar efter sitt förfallodatum märks "Efter
+  deadline", och det som inte ryms på fem dagar listas under "Ryms inte än" —
+  båda summeras i en orange rad överst.
+- **Inget sparas och inga datum ändras.** Schemat räknas om varje gång det
+  visas och när ett kort ändras. "Börja" och "Klar" i schemat är samma
+  flyttar som på tavlan (`updateTaskStatusAction`/
+  `updateActivityStatusAction`, samma behörighet). Att schemat är öppet och
+  vald tid per uppgift sparas per webbläsare (`localStorage`
+  `movexum-plan-open`/`movexum-plan-slot`, bekvämlighet).
+- **Ingen ny dataväg:** inga nya fält, kollektioner, migrationer eller
+  serveranrop; agendan (inkl. Outlook, § 14.4) skickas till klienten som
+  förut.
+- **Inte byggt:** tidsuppskattning per kort, att flytta ett block för hand,
+  att skriva schemat till Outlook (kopplingen är `Calendars.Read`).
 
 ## 45. Kontaktboken — gemensam kontaktbok med interna ägare & förfrågningar
 
@@ -11996,7 +12120,9 @@ vår chatt har egen agent-loop med RLS, maskning och skrivlager.
 | Fil | Syfte |
 |-----|-------|
 | `packages/shared/src/comm-portal.ts` (+ `.test.ts`) | REN: sektioner, märkning (extern/intern), roller, validering av material (metadata, länk, filtyp/storlek), sortering, chattlänken (`chatAgentHref`, `parseChatDeepLink`) |
-| `apps/web/src/lib/communication/agents.ts` (+ `.test.ts`) | Portalens sju AI-agenter (ren data) + `COMM_BRAND_GUIDE` (Movexums ton och grafiska profil, gemensam för alla) |
+| `apps/web/src/lib/communication/agents.ts` (+ `.test.ts`) | Portalens femton AI-agenter (ren data, inkl. frågemall och skrivhjälp per agent) + `COMM_BRAND_GUIDE` (Movexums ton och grafiska profil, gemensam för alla) |
+| `apps/web/src/lib/communication/prompt-guide.ts` (+ `.test.ts`) | REN, klient-säker: uppgiftsprompten i fyra delar (`PROMPT_FORMULA`), `CommPromptGuide`, `promptTemplate`, intervjuraden (`withInterviewRequest`) och platshållare (`findPlaceholders`, `nextPlaceholder`, `previousPlaceholder`) — § 62.7 |
+| `apps/web/src/components/PromptTips.tsx` | Skrivtipsen ovanför chattrutan när en portalagent är vald |
 | `apps/web/src/lib/communication/data.ts` | Läsväg för material + `loadCommAgents`/`ensureCommAgents` (installerar saknade agenter) |
 | `apps/web/src/lib/actions/communication.ts` | Server actions: installera agenter, spara länk-material, ta bort |
 | `apps/web/src/app/api/kommunikation/resources/route.ts` | Upload av material med fil (route handler, § 18.2) |
@@ -12056,10 +12182,18 @@ automatiskt** (människa-i-loopen); parametrarna tas bort ur adressfältet.
 `parseChatDeepLink` tar bara ett PocketBase-id och kapar frågan (1 500 tecken).
 
 **Agenterna** (`tools`-rader, nyckel `comm_*`, `ai_system_wide`,
-roller admin/incubator_lead/coach/mentor): Presentation (ljus/mörk PPTX),
-Rapport (PDF/Word), Brev (brevmall), Onepager, Tonalitet, Sociala medier och
+roller admin/incubator_lead/coach/mentor) — femton sedan 2026-12-03.
+*Mallar (9):* Presentation (ljus/mörk PPTX), Rapport (PDF/Word), Brev
+(brevmall), Onepager, **E-postsignatur** (kortet leder till
+signaturbyggaren § 62.9; agenten ger samma signatur som text i chatten), **Pressmeddelande** (Word/PDF), **Inbjudan** (en sida
+som PDF + mejltext med ämnesrader), **Program och körschema** (Word/PDF) och
+**Kommunikationsplan** (Word). *Skriv med AI (6):* Tonalitet, Sociala medier,
 Nyhetsbrevsunderlag (läser plattformen + Vinnova/Almi/Breakit via § 9.8:s
-whitelist). Alla bär `COMM_BRAND_GUIDE`: ton, skrivregler, grafisk profil,
+whitelist), **Mejl** (ämnesrader + mejl, skickar aldrig), **Nyhet och
+bolagsporträtt** (webbtext med sidtitel/sökbeskrivning; frågar om bolaget
+godkänt publiceringen) och **Talmanus** (130 ord/minut). Antalet per grupp
+är låst av test (9 och 6 går jämnt upp i portalens trekolumnsrutnät).
+Alla bär `COMM_BRAND_GUIDE`: ton, skrivregler, grafisk profil,
 "hitta aldrig på fakta — skriv [fyll i: …]" och att riktlinjer i
 Kunskapsbasen (`search_knowledge`) går före. **Installation:** saknade
 agenter skapas när admin/incubator_lead öppnar sidan (eller med knappen) —
@@ -12083,8 +12217,9 @@ gör en onödig portföljläsning.
   ämnesrad (= `title`), hälsning, brödtext ur `sections`, avslutning och
   signatur. Inget omslag. Datum default i svensk tid (`letterDate`).
 - Mallar: `presentation_light`, `presentation_dark`, `report`, `letter`,
-  `program_onepager`. En mall kan bära `theme`/`letter`; `generate_document`
-  sätter dem om modellen utelämnat dem.
+  `program_onepager` och (2026-12-03) `press_release`, `event_invitation`,
+  `event_program`, `communication_plan`. En mall kan bära `theme`/`letter`;
+  `generate_document` sätter dem om modellen utelämnat dem.
 - **Inget AI-märke (beslut av maintainer 2026-11-29):** genererade filer får
   ingen synlig AI-badge eller -ikon. Den befintliga textraden i sidfoten
   ("Genererat av AI – verifiera innan delning", § 9.7) är oförändrad.
@@ -12173,6 +12308,146 @@ nedladdning, ändra/ta bort och feeden; dark mode och mobil utan sidscroll.
 **Inte verifierat:** agenternas svar mot Mistral (byggmiljön når inte API:t)
 — prova varje mall på ett riktigt underlag och finjustera prompterna i
 Verktygslådan.
+
+### 62.7 Skrivhjälp — uppgiftsprompten i fyra delar (2026-12-03)
+
+**Behov.** Personalen visste inte vad de skulle skriva till agenterna; en
+tom ruta med "Gör en presentation om " gav tunna frågor och tunna resultat.
+Skrivhjälpen följer modellen personalen utbildats i — **uppgiftsprompten i
+fyra delar** (`PROMPT_FORMULA` i `prompt-guide.ts`, källa av sanning):
+
+| Del | Innehåll |
+|---|---|
+| 1. Uppgift och mål | Vad ska göras och varför? Fokusera på vad, låt agenten avgöra hur. |
+| 2. Kontext | Vad behöver agenten veta? Ge relevant underlag, inte allt som är bra att ha. |
+| 3. Ramar och kriterier | Omfattning, format, ton och vad som ska undvikas. |
+| 4. Intervju | Be agenten ställa frågor till dig, en i taget, innan den börjar. |
+
+Samma fyra delar syns på tre ställen, ur EN källa per agent
+(`CommAgentDef.starterPrompt` + `guide`):
+
+- **Frågemall i chattrutan.** Kortet öppnar chatten med en mall på fyra
+  rader (`promptTemplate`: "Uppgift och mål: … / Kontext: … / Ramar: … /
+  Intervju: Ställ frågor till mig, en i taget, innan du börjar.") där
+  [hakparenteser] visar vad som ska fyllas i. Den första är markerad,
+  **Tab / Shift+Tab hoppar mellan dem** (finns ingen kvar åt det hållet beter
+  sig Tab som vanligt), och en rad under rutan säger hur många som står kvar.
+  Mallen skickas aldrig automatiskt (§ 62.2).
+- **Skrivtips under rutan** (`PromptTips`, "Din fråga i fyra delar"): vad
+  varje del bör innehålla för JUST den mallen (`guide.task/context/frame`),
+  intervjuraden med knappen "Lägg till: …" (`withInterviewRequest`, läggs
+  sist i rutan en gång) och 2+ exempel som läggs i rutan vid klick. Öppna i
+  startvyn, stängda när samtalet är igång; knappen **Skrivtips** i komposern
+  slår av och på. `chatt/page.tsx` slår upp hjälpen på agentens `key` och
+  skickar den som `DashboardAgent.promptGuide` — klienten importerar aldrig
+  `agents.ts` (systempromptarna).
+- **Instruktion i portalen:** "Så skriver du en bra fråga — i fyra delar"
+  överst under Mallar.
+
+**Agenten följer delarna** — `PROMPT_TEMPLATE_GUIDANCE` (`lib/ai/guidance.ts`)
+läggs i chattens systemprompt när en agent är vald: uppgift och mål säger VAD
+(hur avgör agenten), ramarna är krav, en kvarstående hakparentes är en
+platshållare som aldrig gissas eller skrivs ut som fakta, och **intervjun**
+innebär EN fråga per svar, viktigast först, högst fem, inget skapas under
+tiden, och uppgiften görs direkt när underlaget räcker eller användaren
+skriver "kör". Regeln ligger där (inte bara i `COMM_BRAND_GUIDE`) så att även
+agenter som installerats tidigare följer den.
+
+**Regler.** Platshållare = `[…]` på en rad, högst 200 tecken, inte följd av
+`(` (markdown-länk). Testerna låser att `PROMPT_FORMULA` har de fyra delarna
+i ordning, att varje frågemall har de fyra raderna och att varje hakparentes
+i den känns igen (Tab når alla), att varje agent har text för del 1–3 och
+minst två exempel som ryms i `CHAT_PREFILL_MAX`, varav minst ett visar
+intervjun. Exemplen är generiska — inga riktiga personer eller bolag.
+Ny agent ⇒ `guide` + `starterPrompt` är obligatoriska (typen kräver det).
+Ändras modellen (t.ex. en femte del): ändra `PROMPT_FORMULA`,
+`promptTemplate` och `CommPromptGuide` — aldrig bara texten i en yta.
+
+**Befintliga installationer.** Nya agenter installeras när
+admin/incubator_lead öppnar portalen (§ 62.2). Frågemallar, skrivtips och
+reglerna ovan gäller direkt även för redan installerade agenter (de ligger i
+koden, inte i `tools`-raden); deras systemprompt skrivs som tidigare aldrig
+över.
+
+Riskklass n/a för skrivhjälpen (ren presentation, ingen dataväg); de nya
+agenterna är **begränsad** (§ 10.1). Verifierat lokalt mot PocketBase 0.39.3:
+femton agenter installeras, kortens länkar öppnar chatten med mall och
+skrivtips, Tab-hopp, exempel, intervjuknappen, av/på, mörkt läge och mobil
+utan sidscroll. **Inte verifierat:** agenternas svar mot Mistral (ingen
+nyckel i byggmiljön) — särskilt att intervjun verkligen blir en fråga i
+taget; prova varje ny mall på ett riktigt underlag och finjustera i
+Verktygslådan. **Inte byggt:** en knapp som uppdaterar redan installerade agenters
+systemprompt till kodens version. (Signatur med logotyp och formatering
+finns i signaturbyggaren, § 62.9.)
+
+### 62.8 Profilen gäller allt chatten skapar (2026-12-03)
+
+Riktlinjerna under Kommunikation gäller **all generering via chattmotorn**,
+inte bara när en portalagent är vald:
+
+- **Formspråket ritas deterministiskt** — dokument av `generate_document`
+  (§ 17.3) och diagram/nyckeltal av `render_visual` (§ 17.9), båda med samma
+  regler och samma diagramrenderare. Bilder som visas eller laddas ned bär
+  Sora och Nunito Sans inbäddade.
+- **Det modellen själv avgör** (ton, skrivregler, etiketter) styrs av
+  `BRAND_OUTPUT_GUIDANCE` (`lib/ai/guidance.ts`), som ligger i systemprompten
+  för både trådchatten och den efemära chatten: tydlig, varm och saklig ton,
+  datum/klockslag/belopp enligt skrivreglerna, svenska etiketter utan interna
+  fältnamn, enheten i `unit`, högst fyra serier — och aldrig förslag på andra
+  färger eller typsnitt. Riktlinjer i kunskapsbasen går före. Portalens
+  agenter bär dessutom den utförliga `COMM_BRAND_GUIDE`.
+- **Ny yta som genererar något** (bild, fil, text som ska delas) ska gå via de
+  delade renderarna och `BrandSvgImage` — aldrig en egen stil eller ett eget
+  typsnitt.
+
+**Inte verifierat:** att Mistral följer ton- och etikettreglerna i praktiken
+(ingen nyckel i byggmiljön). Formspråket i bilder och filer är deterministiskt
+och provat.
+
+### 62.9 Signaturbyggaren (`/kommunikation/signatur`, 2026-12-03)
+
+Kortet **E-postsignatur** under Mallar leder till en byggare där man fyller i
+namn, titel, organisation, telefon, e-post, webb och valfritt LinkedIn och
+bokningslänk — och får två signaturer i Movexums format: **Fullständig** (nya
+mejl, med logotyp) och **Kort** (svar: namn, titel och organisation, telefon).
+Deterministisk, ingen AI: alla får samma uppställning.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/communication/email-signature.ts` (+ `.test.ts`) | REN: tvätt och validering (`cleanSignatureInput`), HTML (`buildSignatureHtml`), text, fristående fil |
+| `apps/web/src/app/kommunikation/signatur/{page,SignatureBuilder}.tsx` | Sidan (förifyller namn/e-post från kontot och titel från profilen) + formulär, förhandsvisning och kopiering |
+
+- **Kopiera signaturen** lägger både formaterad HTML och ren text i urklipp
+  (`ClipboardItem`; reserv: markera förhandsvisningen och kopiera).
+  "Kopiera som text" och "Ladda ned som fil" (.htm) finns som alternativ.
+- **HTML:en** är en tabell med inline-stilar (det mejlklienter förstår),
+  färger ur paletten (hex krävs i mejl) och `'Nunito Sans',Arial` som
+  typsnitt — mejlprogram laddar inte webbfonter, så mottagaren ser Nunito
+  Sans bara om det är installerat (samma avvägning som i kampanjmejlen,
+  § 55.3). Sidan säger det.
+- **Logotypen bäddas in** som data-URL och är organisationens logotyp för
+  ljus yta (§ 66.1 — hämtas av den inloggade från `/api/documents/logo`).
+  Webbläsaren skalar ned den till signaturens mått (plats 26 px hög,
+  `fitLogo`, dubbel upplösning), så signaturen inte bär en bild på flera
+  megabyte; alt-texten är organisationens namn. Inbäddad följer bilden med
+  när signaturen klistras in och behöver inte hämtas av mottagarens
+  mejlprogram. Kan stängas av med en kryssruta.
+- **Säkerhet (§ 10.3):** varje värde går genom `escapeHtml`; länkar släpps
+  bara igenom som `tel:`, `mailto:` eller http(s) via `normalizeWebsite`;
+  bildkällan måste vara `data:image/png|jpeg` eller https. Förhandsvisningen
+  renderar exakt den HTML som kopieras (`dangerouslySetInnerHTML` på en
+  sträng byggd enbart av escapade värden). Ett ogiltigt fält töms och får
+  ett fel — det hamnar aldrig i signaturen.
+- **Dataminimering:** inget sparas på servern. Det man fyllt i ligger i
+  webbläsarens `localStorage` (`movexum-signature-v1`) som bekvämlighet.
+  Uppgifterna är användarens egna kontaktuppgifter.
+- **Åtkomst:** alla som når Kommunikationsportalen (ingen AI körs, så även
+  observer). Agenten `comm_signatur` finns kvar som andrahandsval ("I
+  chatten") och hänvisar till byggaren för en formaterad signatur.
+  `CommAgentDef.tool` är fältet som låter ett kort länka till ett eget verktyg.
+- Riskklass n/a (ingen AI). **Inte verifierat:** inklistring i Outlook
+  (skrivbord, nya Outlook och webben) — särskilt att den inbäddade logotypen
+  följer med. Kopiering till urklipp och filen är provade i Chromium.
 
 ---
 
@@ -12726,7 +13001,9 @@ Finns ingen bild alls ritas ingenting. Logotypen skrivs aldrig som text.
   excellens och Startupkompassens resultat- och sammanfattnings-PDF
   (`loadTenantLogo` / `loadPublicLogo` → `embedPdfLogo`/`drawPdfLogo`).
   Kalkylblad, förhandsbilden i chatten och diagram som bild (§ 17.9) har
-  ingen logotyp.
+  ingen logotyp: en inbäddad bildfil ryms inte i diagrambildens tak, och
+  ordet "movexum" i text ritas aldrig. E-postsignaturen (§ 62.9) bär
+  organisationens logotyp.
 - **Dokumentpanelen** (§ 64.2) visar samma logotyp som filen (`DocLogo`,
   bilden hämtas från `/api/documents/logo`).
 
