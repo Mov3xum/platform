@@ -5,7 +5,16 @@ import {
   modelChainForTier,
   routeChatModels
 } from './model-router';
-import { isAllowedModel, modelSupportsVision } from './models';
+import {
+  AVAILABLE_MODELS,
+  RETIRED_MODELS,
+  isAllowedModel,
+  isModelUnavailableError,
+  isRetiredModel,
+  modelSupportsVision,
+  resolveModelChain,
+  resolveModelId
+} from './models';
 
 test('classifyComplexity: enkel hälsning/uppslag → low', () => {
   assert.equal(classifyComplexity('hej'), 'low');
@@ -46,7 +55,8 @@ test('modelChainForTier: rätt startmodell per tier, faller uppåt + small sist'
 test('routeChatModels: bilder → vision-kedja oavsett text', () => {
   assert.deepEqual(routeChatModels({ hasImages: true, message: 'analysera allt' }), [
     'mistral-medium-latest',
-    'pixtral-large-latest'
+    'mistral-large-latest',
+    'mistral-small-latest'
   ]);
 });
 
@@ -84,12 +94,90 @@ test('routeChatModels: okänt modell-id ignoreras → automatiskt val', () => {
 });
 
 test('routeChatModels: bilder + vald vision-modell → den valda först', () => {
-  const chain = routeChatModels({ hasImages: true, preferredModel: 'pixtral-large-latest' });
-  assert.deepEqual(chain, ['pixtral-large-latest', 'mistral-medium-latest']);
-  // Vald modell utan vision-stöd får inte tyst bli vision-kedjan här (avvisas
-  // uppströms) — men routern faller ändå säkert till standard-vision.
+  // Alla registrerade modeller läser bilder → den valda går först, resten av
+  // vision-kedjan behålls som reserv utan dubbletter.
   assert.deepEqual(routeChatModels({ hasImages: true, preferredModel: 'mistral-large-latest' }), [
+    'mistral-large-latest',
     'mistral-medium-latest',
-    'pixtral-large-latest'
+    'mistral-small-latest'
   ]);
+  assert.deepEqual(routeChatModels({ hasImages: true, preferredModel: 'mistral-small-latest' }), [
+    'mistral-small-latest',
+    'mistral-medium-latest',
+    'mistral-large-latest'
+  ]);
+});
+
+test('modellregistret: alla valbara modeller läser bilder (Pixtral behövs inte)', () => {
+  for (const m of AVAILABLE_MODELS) {
+    assert.ok(m.supportsVision, `${m.id} saknar bildstöd`);
+    assert.ok(!/pixtral/i.test(m.id), `${m.id} är pensionerad hos Mistral`);
+  }
+});
+
+test('pensionerade modeller: inte valbara, men byts mot en registrerad ersättare', () => {
+  for (const [retired, replacement] of Object.entries(RETIRED_MODELS)) {
+    assert.equal(isAllowedModel(retired), false, `${retired} får inte vara valbar`);
+    assert.ok(isRetiredModel(retired));
+    assert.ok(isAllowedModel(replacement), `${replacement} saknas i registret`);
+    assert.ok(modelSupportsVision(replacement), `${replacement} måste läsa bilder`);
+    assert.equal(resolveModelId(retired), replacement);
+  }
+  // Registrerade och okända id:n lämnas orörda.
+  assert.equal(resolveModelId('mistral-large-latest'), 'mistral-large-latest');
+  assert.equal(resolveModelId('gpt-4'), 'gpt-4');
+  assert.equal(resolveModelId(''), '');
+  assert.equal(isRetiredModel('toString'), false);
+});
+
+test('resolveModelChain: ersätter pensionerade id:n och tar bort dubbletter', () => {
+  assert.deepEqual(resolveModelChain(['pixtral-large-latest', 'mistral-medium-latest']), [
+    'mistral-medium-latest'
+  ]);
+  assert.deepEqual(
+    resolveModelChain(['pixtral-large-latest', 'mistral-large-latest', 'mistral-medium-latest']),
+    ['mistral-medium-latest', 'mistral-large-latest']
+  );
+  assert.deepEqual(resolveModelChain([]), []);
+});
+
+test('routeChatModels: sparat Pixtral-val → ersättaren först (med och utan bilder)', () => {
+  assert.equal(
+    routeChatModels({ message: 'hej', preferredModel: 'pixtral-large-latest' })[0],
+    'mistral-medium-latest'
+  );
+  const withImages = routeChatModels({ hasImages: true, preferredModel: 'pixtral-large-latest' });
+  assert.equal(withImages[0], 'mistral-medium-latest');
+  for (const m of withImages) assert.ok(isAllowedModel(m));
+});
+
+test('isModelUnavailableError: Mistrals svar för ett pensionerat/okänt modell-id', () => {
+  // Mistrals faktiska form: 400 + type invalid_model (Model lifecycle policy).
+  assert.ok(
+    isModelUnavailableError({
+      status: 400,
+      code: '1500',
+      rawBody:
+        '{"object":"error","message":"Invalid model: pixtral-large-latest","type":"invalid_model","param":null,"code":"1500"}'
+    })
+  );
+  assert.ok(isModelUnavailableError({ status: 404, rawBody: '{"message":"Model not found"}' }));
+  assert.ok(isModelUnavailableError({ status: 400, code: 'invalid_model' }));
+  assert.ok(
+    isModelUnavailableError({ status: 400, rawBody: 'The model `x` does not exist or has been retired' })
+  );
+});
+
+test('isModelUnavailableError: andra fel byter INTE modell', () => {
+  // Fel i begäran (t.ex. för lång prompt, ogiltigt verktygsschema).
+  assert.equal(
+    isModelUnavailableError({ status: 400, rawBody: '{"message":"Invalid request: tools[3] schema"}' }),
+    false
+  );
+  assert.equal(isModelUnavailableError({ status: 422, rawBody: 'invalid_model' }), false);
+  // Auth och kapacitet hanteras på annat håll.
+  assert.equal(isModelUnavailableError({ status: 401, rawBody: 'Unauthorized' }), false);
+  assert.equal(isModelUnavailableError({ status: 429, rawBody: 'rate limit' }), false);
+  assert.equal(isModelUnavailableError({ status: 500, rawBody: 'invalid_model' }), false);
+  assert.equal(isModelUnavailableError({}), false);
 });

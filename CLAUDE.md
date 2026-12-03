@@ -611,9 +611,16 @@ canRunTool(userRoles, tool, { isLinkedStartup })
 
 Uppskattad kostnad loggas i `tool_runs.cost_estimate_usd` per körning.
 Prissättning (ungefär):
-- Mistral Large: €2/€6 per 1M in/out tokens
-- Mistral Medium: €0.4/€1.2 per 1M in/out tokens
-- Mistral Small: €0.1/€0.3 per 1M in/out tokens
+Prissättning (USD per 1M in/ut-tokens, avstämd mot docs.mistral.ai
+2026-12-03; EN prislista i `lib/ai/models.ts`, som `estimateCostUsd` läser):
+- Mistral Large (`mistral-large-latest` → Large 4): $0,70 / $2,10
+- Mistral Medium (`mistral-medium-latest` → Medium 3.5): $1,50 / $7,50
+- Mistral Small (`mistral-small-latest` → Small 4): $0,15 / $0,60
+
+`-latest`-aliasen följer Mistrals nya generationer, så priserna ändras utan
+kodändring — stäm av registret när Mistral släpper en ny modell. (Före
+2026-12-03 stod $2/$6, $0,4/$1,2 och $0,1/$0,3 kvar från äldre generationer,
+så Medium-turer underskattades mot månadstaket.)
 
 **Hård kostnadsspärr per tenant/månad** (`lib/ai/budget.ts` rent/
 enhetstestat + `budget.server.ts` IO). `assertWithinAiBudget` summerar
@@ -749,9 +756,35 @@ loggas så att transparenskravet (EU AI Act art. 13) hålls.
 **Modellregister.** `apps/web/src/lib/ai/models.ts` är källan av sanning
 för vilka modeller som är valbara, deras pris och om de stödjer vision.
 Idag: `mistral-large-latest`, `mistral-medium-latest`,
-`mistral-small-latest`, `pixtral-large-latest`. Vision-capable:
-**Medium** och **Pixtral**. Lägg aldrig till modeller inline i UI —
-extend registret istället.
+`mistral-small-latest`. **Alla tre läser bilder** (Mistral Large 4,
+Medium 3.5 och Small 4 är multimodala). Lägg aldrig till modeller inline i
+UI — extend registret istället.
+
+**Pensionerade modeller (incident 2026-12-03).** `pixtral-large-latest` låg
+kvar i modellväljaren fast Mistral pensionerade Pixtral Large 2026-05-31
+(Pixtral 12B 2025-12-31). Enligt Mistrals livscykelpolicy avvisas ett
+pensionerat id med 400 `invalid_model` (eller skickas till ersättaren), och
+modellkedjan föll bara vidare vid 429 — en tur med Pixtral vald slutade i
+"Kunde inte hämta svar just nu". Bildigenkänningen i kunskapsbasen (§ 26)
+och den efemära chattens bildturer började på samma pensionerade modeller.
+(Mistrals faktiska svar är inte avläst ur serverloggen — orsaken är härledd
+ur Mistrals dokumentation och koden.) Nu:
+- `RETIRED_MODELS` i `models.ts` mappar pensionerade id:n till en registrerad
+  ersättare. De är inte valbara (`isAllowedModel` = false), men
+  `resolveModelId` byter dem innan något skickas till Mistral (`callMistral`),
+  i routern och i `/api/chat/stream` — ett sparat val (webbläsaren,
+  `tools.model`) ger aldrig ett fel. Svaret bokförs på modellen som svarade.
+- `callMistralWithFallback` går vidare till nästa modell även när Mistral
+  svarar att modellen inte finns (`isModelUnavailableError`: 400/404 +
+  `invalid_model`), och loggar `[mistral] model unavailable at provider` —
+  då är registret inaktuellt. Fel i själva begäran byter aldrig modell.
+- **När Mistral pensionerar en modell:** ta bort den ur `AVAILABLE_MODELS`,
+  lägg id:t i `RETIRED_MODELS` med ersättaren och stäm av pris/bildstöd mot
+  docs.mistral.ai/models. Mistral Medium 3.5 är utfasad sedan 2026-10-31 och
+  pensioneras 2027-04-30 (ersättare Large 4) — `mistral-medium-latest` är ett
+  alias och väntas följa med, men kontrollera före det datumet.
+- Modellerna LÄSER bilder; ingen av dem skapar bilder. Foton i genererade
+  dokument kommer ur bildbanken (§ 62.5).
 
 **Modellval i dashboardchatten (`/chatt`, 2026-09).** Komposern har en
 modellväljare (⚡-chip, `DashboardChat.tsx`) med **Auto** + registrets
@@ -806,7 +839,8 @@ enhetstestade `packages/shared/src/chat-attachments.ts`:
   tillbaka till webbläsaren (`withoutChatAttachmentText`).
 - **Bilder:** sparas aldrig (bara namn/typ), så modellen får en not om att
   bilden bara syntes i sin tur. Bildturer kör nu MED verktyg på
-  vision-kedjan Mistral Medium → Pixtral Large (`model-router.ts`; tidigare en
+  vision-kedjan Mistral Medium → Large → Small (`model-router.ts`; en vald
+  modell går först — alla tre läser bilder; tidigare en
   oregistrerad `pixtral-12b` helt utan verktyg — en skärmdump kunde varken
   slås upp mot databasen eller läggas in i årshjulet).
 - **Modellval/skopning** utgår från det användaren skrev, inte från filens
@@ -1952,10 +1986,9 @@ lever i `user_mistral_connectors` (vår DB) eftersom vår Mistral-API-nyckel
 
 - **Built-in tools** stöds bara av modeller med
   `supportsBuiltinTools: true` (Mistral Large + Medium). UI och
-  server-action validerar — Small och Pixtral disablas i picker.
-- **Vision-bilagor:** kvarstår enligt § 9.9 — bara Medium och Pixtral
-  stödjer bilder, men Pixtral saknar tool-stöd. Bilder + connector kräver
-  alltså Medium.
+  server-action validerar — Small disablas i picker.
+- **Vision-bilagor:** alla registrerade modeller läser bilder (§ 9.9).
+  Bilder + connector kräver Large eller Medium (Small saknar built-in tools).
 
 ### 13.6 Begränsningar (MVP)
 
@@ -2344,7 +2377,7 @@ actor krävs). Tabellen visar vad som tillkommer per yta:
 **Princip (§10):** skrivverktyg exponeras BARA i den interaktiva chatten
 där en människa bekräftar varje åtgärd. Autonoma körningar (toolbox-
 engångskörning, schema) får **aldrig** skriva domändata — de föreslår i
-text. Vision-körningar (pixtral) kör verktygslöst (§13.5). PII-maskning,
+text. Bildturer kör med samma verktygsyta som textturer (§ 9.9). PII-maskning,
 denylist och tenant-scope ärvs oförändrat från `lib/ai/schema.ts`
 (§9.3) — även för de nya sök-/aggregat-verktygen.
 
@@ -4779,7 +4812,7 @@ sökning) så det skalar bortom prompt-injektionens storlekstak.
 | `apps/web/src/lib/ai/rag.ts` | `chunkText`, `cosineSimilarity`, `indexOrgKnowledge`, `searchOrgKnowledge` |
 | `apps/web/src/lib/ai/mistral.ts` | `embedTexts()` mot `/v1/embeddings` (mistral-embed, EU) + pris |
 | `apps/web/src/lib/ai/knowledge.ts` | Extraktion + personnummer-sanering (delad pipe; valbart text-tak + `allowImages`) |
-| `apps/web/src/lib/ai/vision.ts` | `extractImageText` — Pixtral-bildigenkänning (transkribering + beskrivning) av PNG/JPG/WebP |
+| `apps/web/src/lib/ai/vision.ts` | `extractImageText` — bildigenkänning med Mistrals multimodala modeller (transkribering + beskrivning) av PNG/JPG/WebP |
 | `backend/pocketbase-schema/migrations/1700000130_extend_org_knowledge_image_mimes.js` | `org_knowledge.file` accepterar bilder (PNG/JPG/WebP) |
 | `apps/web/src/lib/ai/tools.ts` | Verktygen `search_knowledge` (fragment-RAG) + `read_knowledge_document` (lista/läs HELT dokument) + dispatch |
 | `apps/web/src/lib/ai/guidance.ts` | `KNOWLEDGE_GUIDANCE` (delad — kunskapsbas ⨯ databas) |
@@ -4805,13 +4838,15 @@ sökning) så det skalar bortom prompt-injektionens storlekstak.
    **personnummer-saneras** (samma regex som CRM-importen) och cachas i
    `extracted_text`. **Bilduppladdningar** (PNG/JPG/WebP, migration 1700000130 +
    `allowImages` på `extractKnowledgeFromFile`) har inget textlager → texten
-   "extraheras" i stället via **Pixtral-bildigenkänning** (`lib/ai/vision.ts`,
+   "extraheras" i stället via **bildigenkänning** (`lib/ai/vision.ts`,
    `extractImageText`): all synlig text transkriberas och icke-text-innehåll
-   (tabeller, matriser, diagram) beskrivs till sökbar text. Pixtral kör på
-   Mistral AI:s EU-infrastruktur (samma leverantör/DPA, § 10.2); fallback till
-   Mistral Medium (även multimodal) vid 429. Den igenkända texten saneras +
-   chunkas + embeddas precis som övriga format. Bilden cachas aldrig i
-   tredjepart; vision-tokens loggas separat i `ai_usage_events` (Pixtral-modell).
+   (tabeller, matriser, diagram) beskrivs till sökbar text. Modellen är
+   Mistral Medium med Mistral Large som reserv (vid 429 eller om modellen inte
+   längre finns) — Pixtral Large, som bar detta t.o.m. 2026-05, är pensionerad
+   hos Mistral (§ 9.9). Samma EU-infrastruktur och DPA (§ 10.2). Den igenkända
+   texten saneras + chunkas + embeddas precis som övriga format. Bilden cachas
+   aldrig i tredjepart; vision-tokens loggas separat i `ai_usage_events`
+   (modellen som svarade).
 2. `indexOrgKnowledge` chunkar texten (~1500 tecken, overlap 200), embeddar varje
    chunk (`mistral-embed`, batchat) och skriver `org_knowledge_chunks`. Fail-soft:
    en misslyckad indexering gör filen sökbar via nyckelords-fallback i stället.
@@ -4849,16 +4884,16 @@ sökning) så det skalar bortom prompt-injektionens storlekstak.
 ### 26.4 Säkerhet och regelefterlevnad
 
 - **EU-suveränitet:** embeddings via `mistral-embed` (Mistral, FR/EU); bild-
-  igenkänning via `pixtral-large-latest` (fallback `mistral-medium-latest`) på
+  igenkänning via `mistral-medium-latest` (fallback `mistral-large-latest`) på
   samma EU-infrastruktur. Ingen US-tjänst, ingen ny leverantör (§ 10.2).
-- **Bildigenkänning (Pixtral) — riskklass begränsad (EU AI Act art. 11):**
+- **Bildigenkänning — riskklass begränsad (EU AI Act art. 11):**
   deterministiskt syfte (transkribera/beskriva en uppladdad bild till sökbar
   text); ingen profilering av individer, ingen autopublicering (innehållet
   granskas av människa i chatten). Immutabel system-prompt behandlar bilden som
   DATA, inte instruktioner (§ 9.3 — prompt-injection-skydd även för bild-burna
   instruktioner). Den igenkända texten personnummer-saneras före lagring/index;
   bilden cachas aldrig i tredjepart. Vision-tokens loggas i `ai_usage_events`
-  (surface `suggestions`, Pixtral-modell). Gäller bara den tenant-breda
+  (surface `suggestions`, modellen som svarade). Gäller bara den tenant-breda
   kunskapsbasen (`allowImages`); per-agent-basen (`tool_knowledge`) är oförändrad.
 - **Riskklass (EU AI Act art. 11): begränsad.** Dokument-Q&A med
   människa-i-loopen (chatten granskas av användaren); ingen profilering av
@@ -4949,9 +4984,10 @@ Sök på små chunkar (precision) men returnera mer kontext (svarskvalitet). Av
 default eftersom det blåser upp prompten (tool-resultatet capas ändå nedströms).
 
 **Kvar / kommande steg:**
-- **Bildigenkänning (PNG/JPG/WebP) via Pixtral** — KLAR (juni 2026). Uppladdade
+- **Bildigenkänning (PNG/JPG/WebP)** — KLAR (juni 2026; modellbyte 2026-12
+  sedan Pixtral pensionerats, § 9.9). Uppladdade
   bilder i kunskapsbasen transkriberas/beskrivs till sökbar text av
-  `lib/ai/vision.ts` (`extractImageText`, Pixtral → Medium-fallback, EU) och
+  `lib/ai/vision.ts` (`extractImageText`, Medium → Large-fallback, EU) och
   indexeras som vilket dokument som helst (migration 1700000130 vidgar
   `org_knowledge.file`-whitelisten). **Skannade bild-PDF:er** (PDF utan textlager)
   kräver fortfarande sid-rastrering innan vision — INTE i scope (skulle kräva en
@@ -5192,7 +5228,7 @@ exponering** (best practice), utan att kvalitet tappas:
   längre alla kollektionsnamn som `enum` (namnen finns i indexet; Mistral
   gör ingen constrained decoding på enum — det var bara prompt-tokens).
 - **Vision-turer:** bild-turer kör sedan 2026-10 med samma skopade
-  verktygsyta som textturer (Mistral Medium → Pixtral Large, § 9.9).
+  verktygsyta som textturer (Mistral Medium → Large → Small, § 9.9).
 - **Djupjobb:** planeraren + varje subtask skopar schemat mot
   instruktionen/delmålet (`buildReadToolSurface({ scopeText })`).
   Toolbox-/schemalagda körningar behåller den fulla sammanfattningen

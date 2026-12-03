@@ -49,7 +49,7 @@ export function ConnectorChatForm({
 
   const submit = () => {
     if (visionMismatch) {
-      setError('Vald modell saknar stöd för bilder. Byt till Mistral Medium eller Pixtral Large.');
+      setError('Vald modell saknar stöd för bilder. Välj en modell som stödjer bilder.');
       return;
     }
     if (builtinMismatch) {
@@ -133,7 +133,7 @@ export function ConnectorChatForm({
 
       {visionMismatch && (
         <p className="text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">
-          Du har bifogat bilder. Välj Mistral Medium eller Pixtral Large.
+          Du har bifogat bilder. Välj en modell som stödjer bilder.
         </p>
       )}
 

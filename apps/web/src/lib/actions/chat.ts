@@ -88,9 +88,14 @@ const CHAT_FALLBACK_MODELS = [
   'mistral-medium-latest',
   'mistral-large-latest'
 ];
-// När bilder är bifogade måste vi använda en vision-kapabel modell.
-// Pixtral 12B stödjer både vision och function calling.
-const VISION_FALLBACK_MODELS = ['pixtral-12b-2409'];
+// När bilder är bifogade måste vi använda en vision-kapabel modell. Alla tre
+// registrerade modeller läser bilder och stödjer function calling (Pixtral är
+// pensionerad hos Mistral, lib/ai/models.ts). Samma kedja som staff-chat.ts.
+const VISION_FALLBACK_MODELS = [
+  'mistral-medium-latest',
+  'mistral-large-latest',
+  'mistral-small-latest'
+];
 // Interaktiv chatt: höjt över det autonoma defaulten (4) så ett intent-flöde
 // (search_records → describe_collection → query → aggregate → svar) ryms,
 // inklusive ett par självkorrigeringar. Samma tak som staff-chat.ts.
@@ -98,7 +103,6 @@ const MAX_TOOL_ITERATIONS = 12;
 
 // Modellval för dashboard-chatten
 const STAFF_MODEL = 'mistral-large-latest';
-const VISION_MODEL = 'pixtral-large-latest';
 
 // Bilage-caps (defense-in-depth utöver PB-schemats 10 MB/whitelist)
 const MAX_ATTACHMENTS = 5;

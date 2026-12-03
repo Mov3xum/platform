@@ -886,7 +886,7 @@ export default function DashboardChat({
     // avvisar också, § 9.9 — aldrig tyst fallback).
     if (hasImageAttachment && selectedModel && !modelSupportsVision(selectedModel)) {
       setLocalError(
-        `${modelLabel(selectedModel)} stödjer inte bilder. Välj Mistral Medium, Pixtral Large eller Auto.`
+        `${modelLabel(selectedModel)} stödjer inte bilder. Välj en modell märkt "Bilder" eller Auto.`
       );
       return;
     }

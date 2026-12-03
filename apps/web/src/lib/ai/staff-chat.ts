@@ -21,7 +21,7 @@ import {
   WEB_SEARCH_OFF_HINT
 } from './guidance';
 import { routeChatModels } from './model-router';
-import { getModelMeta, isAllowedModel, modelSupportsVision } from './models';
+import { getModelMeta, isAllowedModel, modelSupportsVision, resolveModelId } from './models';
 import { fetchWebContext as fetchEuWebSources, type WebFetchResult } from './web';
 import { withAttachedImages } from './chat-input';
 import { logAiUsage } from './usage';
@@ -50,9 +50,13 @@ export const CHAT_FALLBACK_MODELS = [
   'mistral-medium-latest',
   'mistral-large-latest'
 ];
-// Vision-kapabla modeller när bilder bifogas (båda stödjer function calling).
+// Vision-kapabla modeller när bilder bifogas (alla stödjer function calling).
 // Bara registrerade modeller (lib/ai/models.ts) — pris och etikett blir rätt.
-export const VISION_FALLBACK_MODELS = ['mistral-medium-latest', 'pixtral-large-latest'];
+export const VISION_FALLBACK_MODELS = [
+  'mistral-medium-latest',
+  'mistral-large-latest',
+  'mistral-small-latest'
+];
 // Interaktiv staff-chatt: ett intent-flöde blir lätt search_records →
 // describe_collection → query → aggregate → svar — och kräver ibland ett par
 // självkorrigeringar (fel kollektion/fält först). Taket höjs därför rejält
@@ -427,11 +431,13 @@ export async function runStaffChatTurn(
 
   // Uttryckligt modellval: bara registrerade modeller (lib/ai/models.ts).
   // Bilder + vald modell utan vision → tydligt fel, aldrig tyst fallback (§ 9.9).
-  const preferredModel = isAllowedModel(opts.model) ? opts.model : undefined;
+  // Ett pensionerat id (t.ex. Pixtral i ett sparat val) byts mot ersättaren.
+  const requestedModel = resolveModelId(opts.model ?? '');
+  const preferredModel = isAllowedModel(requestedModel) ? requestedModel : undefined;
   if (preferredModel && images.length > 0 && !modelSupportsVision(preferredModel)) {
     return {
       ok: false,
-      error: `${getModelMeta(preferredModel).label} stödjer inte bilder. Välj Mistral Medium eller Pixtral Large — eller "Auto" — för att skicka bilder.`
+      error: `${getModelMeta(preferredModel).label} stödjer inte bilder. Välj en modell märkt "Bilder" — eller "Auto" — för att skicka bilder.`
     };
   }
 
@@ -443,8 +449,8 @@ export async function runStaffChatTurn(
     agentId: opts.agentId
   };
 
-  // Bild-turer kör MED verktyg: vision-kedjan (Mistral Medium → Pixtral
-  // Large) stödjer function calling, så "lägg in det här i årshjulet" med en
+  // Bild-turer kör MED verktyg: vision-kedjan (Mistral Medium → Large →
+  // Small) stödjer function calling, så "lägg in det här i årshjulet" med en
   // skärmdump fungerar. (Tidigare kördes bildturer verktygslöst på en
   // oregistrerad pixtral-12b — modellen kunde då varken läsa data eller agera.)
   const fullTools = buildChatTools(collections, {

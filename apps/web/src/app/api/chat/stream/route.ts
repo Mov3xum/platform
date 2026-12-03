@@ -7,7 +7,7 @@ import {
   friendlyThreadError
 } from '@/lib/ai/thread-turn';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
-import { isAllowedModel } from '@/lib/ai/models';
+import { isAllowedModel, resolveModelId } from '@/lib/ai/models';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 import type { ChatThread, Role } from '@platform/shared';
 
@@ -81,7 +81,9 @@ export async function POST(req: Request): Promise<Response> {
 
   // Modellval (§ 9.9): tomt = automatiskt; annat än registrerade modeller
   // avvisas (input-validering § 10.5 p. 7) i stället för att tyst ignoreras.
-  const rawModel = typeof body.model === 'string' ? body.model.trim() : '';
+  // Ett pensionerat id (flik öppen sedan före modellen togs bort) byts mot
+  // ersättaren i stället för att turen avvisas.
+  const rawModel = resolveModelId(typeof body.model === 'string' ? body.model.trim() : '');
   if (rawModel && !isAllowedModel(rawModel)) return jsonError('Okänd modell.', 400);
   const model = rawModel || undefined;
 
