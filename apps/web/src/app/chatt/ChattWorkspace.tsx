@@ -12,6 +12,8 @@ import DashboardChat, {
 import { Icon } from '@/components/proto/Icon';
 import MeetingMode, { type MeetingInitial } from '@/components/meeting/MeetingMode';
 import { DocumentPanel, type DocumentPanelHandle } from '@/components/documents/DocumentPanel';
+import { SplitHandle } from '@/components/SplitHandle';
+import { CHAT_DOC_SPLIT, CHAT_DOC_SPLIT_DEFAULT_CSS, CHAT_DOC_SPLIT_KEY, parseStoredSplit } from '@/lib/split-pane';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import type {
   AgentActivityStep,
@@ -234,6 +236,27 @@ export default function ChattWorkspace({
   const [openDoc, setOpenDoc] = useState<GeneratedFileRef | null>(null);
   const [fileOverrides, setFileOverrides] = useState<Record<string, GeneratedFileRef>>({});
   const openDocRef = useRef<GeneratedFileRef | null>(null);
+  // Chattens andel av bredden när ett dokument är öppet bredvid (§ 64.6) —
+  // dras med avdelaren och sparas per webbläsare (bekvämlighet, ingen datakälla).
+  // null = standardbredden (ingen har dragit, eller dubbelklick på avdelaren).
+  const splitRef = useRef<HTMLDivElement>(null);
+  const [chatSplit, setChatSplit] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      setChatSplit(parseStoredSplit(window.localStorage.getItem(CHAT_DOC_SPLIT_KEY)));
+    } catch {
+      /* localStorage kan vara avstängt — standardbredden gäller */
+    }
+  }, []);
+  const commitChatSplit = useCallback((fraction: number | null) => {
+    setChatSplit(fraction);
+    try {
+      if (fraction === null) window.localStorage.removeItem(CHAT_DOC_SPLIT_KEY);
+      else window.localStorage.setItem(CHAT_DOC_SPLIT_KEY, fraction.toFixed(4));
+    } catch {
+      /* se ovan */
+    }
+  }, []);
   const docPanelRef = useRef<DocumentPanelHandle>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const convsRef = useRef<Record<string, ConvState>>({});
@@ -903,7 +926,7 @@ export default function ChattWorkspace({
   ).length;
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div ref={splitRef} className="flex min-h-0 flex-1" style={{ '--mx-chat-w': chatSplit === null ? CHAT_DOC_SPLIT_DEFAULT_CSS : `${(chatSplit * 100).toFixed(3)}%` } as React.CSSProperties}>
       {meetingPanel && (
         <MeetingMode
           initial={meetingPanel}
@@ -913,7 +936,7 @@ export default function ChattWorkspace({
       )}
       <div
         className={`relative flex min-h-0 min-w-0 flex-col ${
-          openDoc ? 'flex-1 lg:max-w-[460px] lg:flex-none lg:basis-[38%]' : 'flex-1'
+          openDoc ? 'flex-1 lg:min-w-[300px] lg:flex-[0_1_var(--mx-chat-w)]' : 'flex-1'
         }`}
       >
         {resumableMeetings.length > 0 && !meetingPanel && (
@@ -982,6 +1005,17 @@ export default function ChattWorkspace({
         )}
       </div>
 
+      {openDoc && (
+        <SplitHandle
+          containerRef={splitRef}
+          cssVar="--mx-chat-w"
+          value={chatSplit}
+          limits={CHAT_DOC_SPLIT}
+          onCommit={commitChatSplit}
+          label="Bredd på chatten bredvid dokumentet"
+          className="hidden lg:block"
+        />
+      )}
       {openDoc && (
         <DocumentPanel
           key={openDoc.user_file_id}

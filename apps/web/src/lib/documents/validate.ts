@@ -14,6 +14,7 @@ import type {
   QuoteSpec,
   CellType
 } from './types';
+import { normalizeSlideOrder, slideBlocks, withSlideOrder } from './doc-layout';
 
 // Hårda tak — robusthet (EU AI Act art. 15 / CLAUDE.md § 10). Skyddar mot
 // token-/minnesexplosion och avvisar korrupt input (SOC 2 processing
@@ -157,6 +158,13 @@ function validateSlides(raw: unknown): SlideSpec[] {
     const chart = validateChart(o.chart);
     if (chart) out.chart = chart;
     if (o.notes) out.notes = str(o.notes, MAX_CELL);
+    // Blockens ordning (§ 64.6): bara kända block som finns på bilden, och
+    // bara när ordningen avviker från standard.
+    const order = normalizeSlideOrder(o.order);
+    if (order) {
+      const kept = withSlideOrder(out, slideBlocks({ ...out, order })).order;
+      if (kept) out.order = kept;
+    }
     return out;
   });
 }
