@@ -6,6 +6,7 @@ import type {
   QuoteSpec,
   SectionSpec,
   SheetSpec,
+  SlideBlockKey,
   SlideSpec,
   TableSpec
 } from './types';
@@ -129,6 +130,184 @@ export function newSection(): SectionSpec {
 export function newSheetRow(sheet: SheetSpec): Array<string | number> {
   return sheet.columns.map(() => '');
 }
+
+// ── Dra och släpp (§ 64.6) ────────────────────────────────────────────────
+// Dokumentet är en struktur, inte en fri yta: att "flytta" något betyder att
+// byta dess plats i strukturen (ordning i en lista, blockens ordning på bilden,
+// eller vilken bild det hör till). Renderaren läser samma ordning, så filen
+// följer det man ser.
+
+/** Standardordningen — den renderaren använde innan block kunde flyttas. */
+export const SLIDE_BLOCK_ORDER: readonly SlideBlockKey[] = ['kpis', 'bullets', 'callout', 'quote', 'chart', 'table'];
+
+export const SLIDE_BLOCK_LABEL: Record<SlideBlockKey, string> = {
+  kpis: 'nyckeltalen',
+  bullets: 'punkterna',
+  callout: 'insikten',
+  quote: 'citatet',
+  chart: 'diagrammet',
+  table: 'tabellen'
+};
+
+export const MAX_SLIDE_BULLETS = 50;
+export const MAX_SLIDE_KPIS = 8;
+
+export function isSlideBlockKey(v: unknown): v is SlideBlockKey {
+  return typeof v === 'string' && (SLIDE_BLOCK_ORDER as readonly string[]).includes(v);
+}
+
+export function hasSlideBlock(s: SlideSpec, key: SlideBlockKey): boolean {
+  if (key === 'bullets') return !!s.bullets?.length;
+  if (key === 'kpis') return !!s.kpis?.length;
+  if (key === 'table') return !!(s.table && s.table.columns.length > 0);
+  return !!s[key];
+}
+
+/** Tolkar en sparad ordning: bara kända block, varje block en gång. Tom ⇒ undefined. */
+export function normalizeSlideOrder(raw: unknown): SlideBlockKey[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: SlideBlockKey[] = [];
+  for (const v of raw) if (isSlideBlockKey(v) && !out.includes(v)) out.push(v);
+  return out.length ? out : undefined;
+}
+
+/**
+ * Bildens block i den ordning de visas: den sparade ordningen först, därefter
+ * block den inte nämner i standardordning. Block som saknas på bilden utelämnas.
+ */
+export function slideBlocks(s: SlideSpec): SlideBlockKey[] {
+  const wanted = normalizeSlideOrder(s.order) ?? [];
+  const all = [...wanted, ...SLIDE_BLOCK_ORDER.filter((k) => !wanted.includes(k))];
+  return all.filter((k) => hasSlideBlock(s, k));
+}
+
+/** Sätter blockens ordning — och tar bort fältet när ordningen är standard. */
+export function withSlideOrder(s: SlideSpec, order: SlideBlockKey[]): SlideSpec {
+  const next: SlideSpec = { ...s };
+  const present = order.filter((k) => hasSlideBlock(s, k));
+  const standard = SLIDE_BLOCK_ORDER.filter((k) => hasSlideBlock(s, k));
+  if (present.join() === standard.join()) delete next.order;
+  else next.order = present;
+  return next;
+}
+
+/** Flyttar ett block till platsen före eller efter ett annat block på samma bild. */
+export function moveSlideBlock(s: SlideSpec, key: SlideBlockKey, target: SlideBlockKey, place: 'before' | 'after'): SlideSpec {
+  const order = slideBlocks(s);
+  if (key === target || !order.includes(key) || !order.includes(target)) return s;
+  const rest = order.filter((k) => k !== key);
+  const at = rest.indexOf(target) + (place === 'after' ? 1 : 0);
+  rest.splice(at, 0, key);
+  if (rest.join() === order.join()) return s;
+  return withSlideOrder(s, rest);
+}
+
+/**
+ * Flyttar en post till platsen FÖRE `before` (index i den ursprungliga listan,
+ * 0…längd). Släpp på den egna platsen lämnar listan orörd (samma referens).
+ */
+export function reorderList<T>(list: T[], from: number, before: number): T[] {
+  if (from < 0 || from >= list.length || before < 0 || before > list.length) return list;
+  if (before === from || before === from + 1) return list;
+  const next = [...list];
+  const [it] = next.splice(from, 1);
+  next.splice(before > from ? before - 1 : before, 0, it);
+  return next;
+}
+
+export type SlideMove =
+  | { type: 'bullet'; index: number }
+  | { type: 'kpi'; index: number }
+  | { type: 'block'; key: SlideBlockKey };
+
+export interface SlideMoveResult {
+  slides: SlideSpec[];
+  /** Skäl på svenska när flytten inte går — bilderna är då orörda. */
+  error?: string;
+}
+
+function dropKey(s: SlideSpec, key: SlideBlockKey): SlideSpec {
+  const next: SlideSpec = { ...s };
+  delete next[key];
+  if (next.order) {
+    const order = next.order.filter((k) => k !== key);
+    if (order.length) next.order = order;
+    else delete next.order;
+  }
+  return next;
+}
+
+/**
+ * Flyttar en punkt, ett nyckeltal eller ett helt block från en bild till en
+ * annan. Punkter och nyckeltal läggs sist i målbildens lista; ett block som
+ * målbilden redan har slås ihop (punkter, nyckeltal) eller nekas (insikt,
+ * citat, diagram, tabell — en bild har ett av varje). Avsnittsbilder visar
+ * bara rubrik och punkter och tar därför inte emot annat.
+ */
+export function moveToSlide(slides: SlideSpec[], from: number, to: number, move: SlideMove): SlideMoveResult {
+  const src = slides[from];
+  const dst = slides[to];
+  if (!src || !dst || from === to) return { slides };
+  const fail = (error: string): SlideMoveResult => ({ slides, error });
+  const dstIsSection = slideVariant(dst) === 'section';
+  let nextSrc: SlideSpec = src;
+  let nextDst: SlideSpec = dst;
+
+  const addBullets = (items: string[]): string | null => {
+    const have = dst.bullets ?? [];
+    if (have.length + items.length > MAX_SLIDE_BULLETS) return 'Bilden har redan så många punkter den kan ha.';
+    nextDst = { ...nextDst, bullets: [...have, ...items] };
+    return null;
+  };
+  const addKpis = (items: KpiSpec[]): string | null => {
+    if (dstIsSection) return 'En avsnittsbild visar bara rubrik och punkter — välj en annan bild.';
+    const have = dst.kpis ?? [];
+    if (have.length + items.length > MAX_SLIDE_KPIS) return `En bild kan ha högst ${MAX_SLIDE_KPIS} nyckeltal.`;
+    nextDst = { ...nextDst, kpis: [...have, ...items] };
+    return null;
+  };
+
+  if (move.type === 'bullet') {
+    const list = src.bullets ?? [];
+    if (move.index < 0 || move.index >= list.length) return { slides };
+    const err = addBullets([list[move.index]]);
+    if (err) return fail(err);
+    const rest = list.filter((_, i) => i !== move.index);
+    nextSrc = rest.length ? { ...src, bullets: rest } : dropKey(src, 'bullets');
+  } else if (move.type === 'kpi') {
+    const list = src.kpis ?? [];
+    if (move.index < 0 || move.index >= list.length) return { slides };
+    const err = addKpis([list[move.index]]);
+    if (err) return fail(err);
+    const rest = list.filter((_, i) => i !== move.index);
+    nextSrc = rest.length ? { ...src, kpis: rest } : dropKey(src, 'kpis');
+  } else {
+    const key = move.key;
+    if (!hasSlideBlock(src, key)) return { slides };
+    if (key === 'bullets') {
+      const err = addBullets(src.bullets ?? []);
+      if (err) return fail(err);
+    } else if (key === 'kpis') {
+      const err = addKpis(src.kpis ?? []);
+      if (err) return fail(err);
+    } else {
+      if (dstIsSection) return fail('En avsnittsbild visar bara rubrik och punkter — välj en annan bild.');
+      if (hasSlideBlock(dst, key)) return fail(`Bilden har redan ${SLIDE_BLOCK_HAS[key]} — ta bort det först eller välj en annan bild.`);
+      nextDst = { ...nextDst, [key]: src[key] };
+    }
+    nextSrc = dropKey(src, key);
+  }
+  return { slides: slides.map((s, i) => (i === from ? nextSrc : i === to ? nextDst : s)) };
+}
+
+const SLIDE_BLOCK_HAS: Record<SlideBlockKey, string> = {
+  kpis: 'nyckeltal',
+  bullets: 'punkter',
+  callout: 'en insikt',
+  quote: 'ett citat',
+  chart: 'ett diagram',
+  table: 'en tabell'
+};
 
 /** Flyttar en post i en lista (index utanför listan lämnar den orörd). */
 export function moveItem<T>(list: T[], from: number, to: number): T[] {

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { DocumentAccent, DocumentSpec, SlideSpec } from '@/lib/documents/types';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { DocumentAccent, DocumentSpec, SlideBlockKey, SlideSpec } from '@/lib/documents/types';
 import type { DocumentPhotoRef } from '@/lib/documents/doc-edit';
 import {
   NEW_CALLOUT,
@@ -10,20 +10,27 @@ import {
   NEW_QUOTE,
   NEW_SLIDE_LABEL,
   NEW_TABLE,
+  SLIDE_BLOCK_LABEL,
   coverTitlePt,
   isAgendaSlide,
   moveItem,
+  moveSlideBlock,
+  moveToSlide,
   newSlide,
   quotePt,
+  reorderList,
+  slideBlocks,
   slideContexts,
   slideVariant,
   type NewSlideKind,
-  type SlideContext
+  type SlideContext,
+  type SlideMove
 } from '@/lib/documents/doc-layout';
 import { AI_DISCLAIMER } from '@/lib/documents/brand';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock } from './DocBlocks';
+import { Grip, placeFromPointer, useDocDnd, useSortable, type DropPlace } from './DocDnd';
 
 // Presentation i dokumentpanelen (§ 64): bild för bild i samma uppställning
 // som den nedladdade PowerPoint-filen (render-pptx.ts) — omslag, sektioner,
@@ -71,6 +78,130 @@ function FeatureFoot() {
         {AI_DISCLAIMER} · {today()}
       </span>
     </div>
+  );
+}
+
+/**
+ * Ett innehållsblock på bilden (§ 64.6). Handtaget ovanför blocket drar det
+ * till en annan plats på bilden — eller till en annan bild i listen. `sortable`
+ * är av där uppställningen bara har en plats för blocket.
+ */
+function SlideBlock({
+  k,
+  slide,
+  onSlide,
+  sortable,
+  chartSplit = false,
+  style,
+  children
+}: {
+  k: SlideBlockKey;
+  slide: SlideSpec;
+  onSlide?: (next: SlideSpec) => void;
+  sortable: boolean;
+  /** Diagram bredvid punkter: diagrammet byter sida, insikten byter plats mot punkterna. */
+  chartSplit?: boolean;
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}) {
+  const dnd = useDocDnd();
+  const [place, setPlace] = useState<DropPlace | null>(null);
+  const item = dnd?.item;
+  const dragged = item?.type === 'block' ? item.key : null;
+  const accepts =
+    !!onSlide &&
+    sortable &&
+    !!dragged &&
+    dragged !== k &&
+    (!chartSplit || dragged === 'bullets' || k === 'bullets');
+  useEffect(() => {
+    if (!accepts) setPlace(null);
+  }, [accepts]);
+
+  if (!onSlide || !dnd) {
+    return (
+      <div className="mx-doc-block" style={style}>
+        {children}
+      </div>
+    );
+  }
+  const sideways = chartSplit && (k === 'chart' || dragged === 'chart');
+  const axis = sideways ? 'x' : 'y';
+  const order = slideBlocks(slide);
+  const at = order.indexOf(k);
+  const step =
+    sortable && order.length > 1
+      ? (delta: -1 | 1) => {
+          const other = order[at + delta];
+          if (other) onSlide(moveSlideBlock(slide, k, other, delta < 0 ? 'before' : 'after'));
+        }
+      : undefined;
+  return (
+    <div
+      className="mx-doc-block"
+      style={style}
+      data-drag-item=""
+      data-dragging={dragged === k ? 'true' : undefined}
+      data-drop={accepts && place ? place : undefined}
+      data-drop-axis={axis}
+      onDragOver={
+        accepts
+          ? (e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              const p = placeFromPointer(e, axis);
+              if (p !== place) setPlace(p);
+            }
+          : undefined
+      }
+      onDragLeave={
+        accepts
+          ? (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPlace(null);
+            }
+          : undefined
+      }
+      onDrop={
+        accepts
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const p = placeFromPointer(e, axis);
+              setPlace(null);
+              dnd.end();
+              if (dragged) onSlide(moveSlideBlock(slide, dragged, k, p));
+            }
+          : undefined
+      }
+    >
+      <Grip item={{ type: 'block', key: k }} label={SLIDE_BLOCK_LABEL[k]} axis={chartSplit && k === 'chart' ? 'x' : 'y'} onStep={step} />
+      {children}
+    </div>
+  );
+}
+
+/** Punkterna på en avsnittsbild (agenda) — går att dra i ordning som andra punkter. */
+function AgendaList({ items, onChange }: { items: string[]; onChange?: (next: string[]) => void }) {
+  const list = useId();
+  const shown = items.slice(0, 8);
+  const sort = useSortable('bullet', list, shown.length, onChange ? (from, before) => onChange(reorderList(items, from, before)) : undefined);
+  return (
+    <ol className="mx-doc-agenda" style={{ marginTop: '2em', display: 'flex', flexDirection: 'column', gap: '0.7em' }}>
+      {shown.map((b, i) => (
+        <li key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '2em' }} {...sort.itemProps(i)}>
+          {onChange && <Grip item={{ type: 'bullet', index: i, list }} label="punkten" onStep={sort.enabled ? sort.step(i) : undefined} />}
+          <span style={{ fontSize: pt(11), letterSpacing: '0.16em', color: 'var(--doc-on-feature-muted)' }}>{String(i + 1).padStart(2, '0')}</span>
+          <div style={{ fontSize: pt(18), flex: 1 }}>
+            <EditableText
+              value={b}
+              onChange={onChange ? (v) => onChange(items.map((x, j) => (j === i ? v : x))) : undefined}
+              placeholder="Punkt"
+              onBackspaceEmpty={onChange ? () => onChange(items.filter((_, j) => j !== i)) : undefined}
+            />
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -162,23 +293,7 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
                 <EditableText value={s.subheading || ''} onChange={text('subheading')} placeholder="Ingress" multiline />
               </Opt>
             )}
-            {!!s.bullets?.length && (
-              <ol style={{ marginTop: '2em', display: 'flex', flexDirection: 'column', gap: '0.7em' }}>
-                {s.bullets.slice(0, 8).map((b, i) => (
-                  <li key={i} style={{ display: 'flex', alignItems: 'baseline', gap: '2em' }}>
-                    <span style={{ fontSize: pt(11), letterSpacing: '0.16em', color: 'var(--doc-on-feature-muted)' }}>{String(i + 1).padStart(2, '0')}</span>
-                    <div style={{ fontSize: pt(18), flex: 1 }}>
-                      <EditableText
-                        value={b}
-                        onChange={onSlide ? (v) => set({ bullets: s.bullets?.map((x, j) => (j === i ? v : x)) }) : undefined}
-                        placeholder="Punkt"
-                        onBackspaceEmpty={onSlide ? () => set({ bullets: s.bullets?.filter((_, j) => j !== i) }) : undefined}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
+            {!!s.bullets?.length && <AgendaList items={s.bullets} onChange={onSlide ? (next) => set({ bullets: next.length ? next : undefined }) : undefined} />}
           </div>
         </div>
         <FeatureFoot />
@@ -236,13 +351,20 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
       )}
     </div>
   );
-  const bulletList = (big: boolean) => (
-    <BulletList items={bullets} onChange={onSlide ? (next) => set({ bullets: next }) : undefined} fontEm={big ? 19 / 12 : 16 / 12} />
+  const chartSplit = variant === 'chart-split';
+  const block = (k: SlideBlockKey, node: React.ReactNode, style?: React.CSSProperties) => (
+    <SlideBlock k={k} slide={s} onSlide={onSlide} sortable={variant !== 'split'} chartSplit={chartSplit} style={style}>
+      {node}
+    </SlideBlock>
   );
-  const callout = s.callout ? (
-    <CalloutBox callout={s.callout} onChange={onSlide ? (next) => set({ callout: next }) : undefined} />
-  ) : null;
-  const chart = s.chart ? (ratio: number) => <ChartBlock chart={s.chart!} dark={dark} ratio={ratio} onEdit={onEditChart} /> : null;
+  const bulletList = (big: boolean) =>
+    block('bullets', <BulletList items={bullets} onChange={onSlide ? (next) => set({ bullets: next }) : undefined} fontEm={big ? 19 / 12 : 16 / 12} />);
+  const callout = s.callout ? block('callout', <CalloutBox callout={s.callout} onChange={onSlide ? (next) => set({ callout: next }) : undefined} />) : null;
+  const chart = s.chart
+    ? (ratio: number, style: React.CSSProperties) => block('chart', <ChartBlock chart={s.chart!} dark={dark} ratio={ratio} onEdit={onEditChart} />, style)
+    : null;
+  // Blockens ordning (§ 64.6) — samma som renderaren läser.
+  const order = slideBlocks(s);
 
   let body: React.ReactNode;
   if (variant === 'split') {
@@ -255,17 +377,25 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
         <div style={{ flex: 1, minWidth: 0, paddingTop: '3em' }}>{bulletList(true)}</div>
       </div>
     );
-  } else if (variant === 'chart-split' && chart) {
+  } else if (chartSplit && chart) {
+    const chartFirst = order.indexOf('chart') < order.indexOf('bullets');
+    const calloutFirst = !!s.callout && order.indexOf('callout') < order.indexOf('bullets');
+    const textCol = (
+      <div key="text" style={{ width: '25.2em', flex: 'none', display: 'flex', flexDirection: 'column', gap: '1.4em' }}>
+        {calloutFirst && callout}
+        {bulletList(false)}
+        {!calloutFirst && callout}
+      </div>
+    );
+    const chartCol = (
+      <div key="chart" style={{ flex: 1, minWidth: 0, display: 'flex' }}>
+        {chart(1.45, { flex: 1, display: 'flex', minHeight: 0 })}
+      </div>
+    );
     body = (
       <>
         {header(32)}
-        <div style={{ display: 'flex', gap: '4.2em', flex: 1, minHeight: 0, marginTop: '1.8em' }}>
-          <div style={{ width: '25.2em', flex: 'none', display: 'flex', flexDirection: 'column', gap: '1.4em' }}>
-            {bulletList(false)}
-            {callout}
-          </div>
-          <div style={{ flex: 1, minWidth: 0, display: 'flex' }}>{chart(1.45)}</div>
-        </div>
+        <div style={{ display: 'flex', gap: '4.2em', flex: 1, minHeight: 0, marginTop: '1.8em' }}>{chartFirst ? [chartCol, textCol] : [textCol, chartCol]}</div>
       </>
     );
   } else {
@@ -273,6 +403,20 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
     const hasTable = !!(s.table && s.table.columns.length);
     const alone = hasKpis && !bullets.length && !s.chart && !hasTable && !s.callout && !s.quote;
     const blocks = Number(hasKpis) + Number(bullets.length > 0) + Number(!!s.callout) + Number(!!s.quote);
+    const render = (k: SlideBlockKey): React.ReactNode => {
+      if (k === 'kpis' && s.kpis)
+        return block(
+          'kpis',
+          <KpiRow kpis={s.kpis} onChange={onSlide ? (next) => set({ kpis: next }) : undefined} valueEm={alone ? (s.kpis.length <= 4 ? 6 : 4.33) : 3.67} />
+        );
+      if (k === 'bullets') return bulletList(false);
+      if (k === 'callout') return callout;
+      if (k === 'quote' && s.quote) return block('quote', <QuoteBlock quote={s.quote} onChange={onSlide ? (next) => set({ quote: next }) : undefined} />);
+      if (k === 'chart' && chart) return chart(blocks ? 3.4 : 2.5, { flex: 1, minHeight: '10em', display: 'flex' });
+      if (k === 'table' && s.table)
+        return block('table', <DataTable table={s.table} onChange={onSlide ? (next) => set({ table: next }) : undefined} maxRows={s.chart ? 3 : blocks ? 5 : 9} />);
+      return null;
+    };
     body = (
       <>
         {header(32, '80%')}
@@ -287,20 +431,9 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
             justifyContent: alone ? 'center' : 'flex-start'
           }}
         >
-          {hasKpis && s.kpis && (
-            <KpiRow
-              kpis={s.kpis}
-              onChange={onSlide ? (next) => set({ kpis: next }) : undefined}
-              valueEm={alone ? (s.kpis.length <= 4 ? 6 : 4.33) : 3.67}
-            />
-          )}
-          {bullets.length > 0 && bulletList(false)}
-          {callout}
-          {s.quote && <QuoteBlock quote={s.quote} onChange={onSlide ? (next) => set({ quote: next }) : undefined} />}
-          {chart && <div style={{ flex: 1, minHeight: '10em', display: 'flex' }}>{chart(blocks ? 3.4 : 2.5)}</div>}
-          {hasTable && s.table && (
-            <DataTable table={s.table} onChange={onSlide ? (next) => set({ table: next }) : undefined} maxRows={s.chart ? 3 : blocks ? 5 : 9} />
-          )}
+          {order.map((k) => (
+            <Fragment key={k}>{render(k)}</Fragment>
+          ))}
         </div>
       </>
     );
@@ -331,6 +464,10 @@ const ACCENTS: Array<{ id: DocumentAccent; label: string; swatch: string }> = [
 const BTN =
   'inline-flex items-center gap-1.5 rounded-lg border border-default bg-surface px-2.5 py-1.5 text-[12px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40';
 const CHIP_ON = 'border-strong bg-canvas-muted text-foreground';
+
+function thumbAxis(rail: HTMLElement | null): 'x' | 'y' {
+  return rail && getComputedStyle(rail).flexDirection === 'column' ? 'y' : 'x';
+}
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -410,6 +547,12 @@ export function DeckView({
   const slide = slideIdx >= 0 && slideIdx < slides.length ? slides[slideIdx] : null;
   const contexts = useMemo(() => slideContexts(spec), [spec]);
   const railRef = useRef<HTMLDivElement>(null);
+  // Dra och släpp i bildlisten (§ 64.6): bilder byter ordning, och en punkt,
+  // ett nyckeltal eller ett block som släpps på en bild flyttas dit.
+  const dnd = useDocDnd();
+  const dragItem = onChange ? dnd?.item ?? null : null;
+  const [thumbOver, setThumbOver] = useState<{ i: number; place: DropPlace | 'into' } | null>(null);
+  const [dropNote, setDropNote] = useState<string | null>(null);
 
   // Foton delas ut i samma ordning som renderaren: omslag, sektioner, citat, avslut.
   const photoAt = useMemo(() => {
@@ -426,8 +569,14 @@ export function DeckView({
   }, [photos, slides]);
 
   useEffect(() => {
+    if (!dragItem) setThumbOver(null);
+    else setDropNote(null);
+  }, [dragItem]);
+
+  useEffect(() => {
     setEditChart(false);
     setAddOpen(false);
+    setDropNote(null);
     railRef.current?.querySelector<HTMLElement>(`[data-thumb-index="${cur}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [cur]);
 
@@ -454,6 +603,49 @@ export function DeckView({
     else if (key === 'callout') next.callout = { ...NEW_CALLOUT };
     else next.quote = { ...NEW_QUOTE };
     setSlide(next);
+  }
+
+  /** Var i bildlisten det som dras får släppas (null = inte här). */
+  function thumbPlace(i: number, e: React.DragEvent): DropPlace | 'into' | null {
+    if (!dragItem) return null;
+    const isSlide = i >= 1 && i <= slides.length;
+    if (dragItem.type === 'slide') {
+      // Omslaget står alltid först och avslutet sist.
+      if (i === 0) return 'after';
+      if (i === total - 1) return 'before';
+      const vertical = !!railRef.current && getComputedStyle(railRef.current).flexDirection === 'column';
+      return placeFromPointer(e, vertical ? 'y' : 'x');
+    }
+    if (dragItem.type === 'row') return null;
+    return isSlide && i !== cur ? 'into' : null;
+  }
+
+  function dropOnThumb(i: number, place: DropPlace | 'into') {
+    const item = dragItem;
+    dnd?.end();
+    setThumbOver(null);
+    if (!item) return;
+    if (item.type === 'slide') {
+      if (place === 'into') return;
+      const before = Math.min(slides.length, Math.max(0, i - 1 + (place === 'after' ? 1 : 0)));
+      const next = reorderList(slides, item.index, before);
+      if (next === slides) return;
+      setSlides(next);
+      setCurrent((before > item.index ? before - 1 : before) + 1);
+      return;
+    }
+    if (item.type === 'row' || slideIdx < 0 || slideIdx >= slides.length) return;
+    const move: SlideMove =
+      item.type === 'block' ? { type: 'block', key: item.key } : item.type === 'bullet' ? { type: 'bullet', index: item.index } : { type: 'kpi', index: item.index };
+    const res = moveToSlide(slides, slideIdx, i - 1, move);
+    if (res.error) {
+      setDropNote(res.error);
+      return;
+    }
+    if (res.slides === slides) return;
+    setSlides(res.slides);
+    // Visa var det hamnade.
+    setCurrent(i);
   }
 
   const canvas = (i: number, editable: boolean) => (
@@ -502,24 +694,80 @@ export function DeckView({
           className="flex shrink-0 gap-2 overflow-x-auto border-b border-default bg-canvas-subtle p-2.5 @2xl:w-[148px] @2xl:flex-col @2xl:overflow-y-auto @2xl:overflow-x-hidden @2xl:border-b-0 @2xl:border-r"
           aria-label="Bilder"
         >
-          {Array.from({ length: total }, (_, i) => (
-            <button
-              key={i}
-              type="button"
-              data-thumb-index={i}
-              onClick={() => setCurrent(i)}
-              aria-current={i === cur}
-              aria-label={`Bild ${i + 1}`}
-              className={`group relative w-[112px] shrink-0 rounded-lg p-1 text-left transition @2xl:w-full ${
-                i === cur ? 'bg-canvas-muted ring-2 ring-brand' : 'hover:bg-canvas-muted'
-              }`}
-            >
-              <div className="mx-slide-frame" data-thumb="true">
-                {canvas(i, false)}
+          {Array.from({ length: total }, (_, i) => {
+            const movable = !!onChange && !!dnd && i >= 1 && i <= slides.length && slides.length > 1;
+            const over = thumbOver?.i === i ? thumbOver.place : undefined;
+            return (
+              <div
+                key={i}
+                role="button"
+                tabIndex={0}
+                data-thumb-index={i}
+                onClick={() => setCurrent(i)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setCurrent(i);
+                  }
+                }}
+                aria-current={i === cur}
+                aria-label={`Bild ${i + 1}`}
+                title={movable ? 'Dra för att byta plats på bilden' : undefined}
+                draggable={movable}
+                onDragStart={
+                  movable
+                    ? (e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('application/x-movexum-doc', 'slide');
+                        requestAnimationFrame(() => dnd?.begin({ type: 'slide', index: i - 1 }));
+                      }
+                    : undefined
+                }
+                onDragEnd={movable ? () => dnd?.end() : undefined}
+                onDragOver={
+                  dragItem
+                    ? (e) => {
+                        const place = thumbPlace(i, e);
+                        if (!place) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (thumbOver?.i !== i || thumbOver.place !== place) setThumbOver({ i, place });
+                      }
+                    : undefined
+                }
+                onDragLeave={
+                  dragItem
+                    ? (e) => {
+                        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                        setThumbOver((prev) => (prev?.i === i ? null : prev));
+                      }
+                    : undefined
+                }
+                onDrop={
+                  dragItem
+                    ? (e) => {
+                        const place = thumbPlace(i, e);
+                        if (!place) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropOnThumb(i, place);
+                      }
+                    : undefined
+                }
+                data-dragging={dragItem?.type === 'slide' && dragItem.index === i - 1 ? 'true' : undefined}
+                data-drop={over}
+                data-drop-axis={over && over !== 'into' ? thumbAxis(railRef.current) : undefined}
+                className={`mx-doc-thumb group relative w-[112px] shrink-0 rounded-lg p-1 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila @2xl:w-full ${
+                  i === cur ? 'bg-canvas-muted ring-2 ring-brand' : 'hover:bg-canvas-muted'
+                }`}
+              >
+                <div className="mx-slide-frame" data-thumb="true">
+                  {canvas(i, false)}
+                </div>
+                <span className="mt-1 block text-[10.5px] tabular-nums text-foreground-subtle">{i + 1}</span>
               </div>
-              <span className="mt-1 block text-[10.5px] tabular-nums text-foreground-subtle">{i + 1}</span>
-            </button>
-          ))}
+            );
+          })}
           {onChange && (
             <div className="relative shrink-0">
               <button type="button" className={`${BTN} h-full w-[112px] justify-center @2xl:h-auto @2xl:w-full`} onClick={() => setAddOpen((v) => !v)} aria-expanded={addOpen}>
@@ -599,6 +847,12 @@ export function DeckView({
                 </>
               )}
             </div>
+
+            {dropNote && (
+              <p className="mt-3 rounded-lg bg-movexum-pastell-orange px-3 py-1.5 text-[12.5px] text-movexum-morkorange" role="status">
+                {dropNote}
+              </p>
+            )}
 
             {onChange && slide && !isSection && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12px] text-foreground-muted">

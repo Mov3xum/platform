@@ -1,9 +1,10 @@
 import pptxgen from 'pptxgenjs';
-import type { DocumentSpec, DocumentPhoto, SlideSpec, KpiSpec, CalloutSpec, QuoteSpec, ChartSpec, TableSpec } from './types';
+import type { DocumentSpec, DocumentPhoto, SlideSpec, SlideBlockKey, KpiSpec, CalloutSpec, QuoteSpec, ChartSpec, TableSpec } from './types';
 import { FONT_HEADING, FONT_BODY, hex, accentTheme, accentOnDark, trendColor, AI_DISCLAIMER, LOGO_RATIO } from './brand';
 import { loadLogoPng } from './assets';
 import { splitKpiValue, chartNumberFormat, estimateLines } from './deck-layout';
 import { seriesColors, shareRows, chartDecimals, valueLabel } from './chart-design';
+import { SLIDE_BLOCK_ORDER, slideBlocks } from './doc-layout';
 
 // PowerPoint-renderare (pptxgenjs, ren JS) i Movexums formspråk (§ 2, § 62),
 // samma som i Movexums sociala kanaler:
@@ -531,11 +532,73 @@ function addSectionSlide(ctx: Ctx, s: SlideSpec) {
   if (s.notes) slide.addNotes(s.notes);
 }
 
+function chartLegendH(chart: ChartSpec): number {
+  return chart.series.length > 1 && chart.type !== 'pie' && chart.type !== 'donut' ? 0.45 : 0;
+}
+
+/** Tar emot ritanrop utan att rita — för att mäta ett blocks höjd i förväg. */
+const DRY_SLIDE = new Proxy({}, { get: () => () => undefined }) as unknown as pptxgen.Slide;
+
+const QUOTE_BLOCK_H = 1.35;
+const TABLE_HEAD_H = 0.42;
+const TABLE_ROW_H = 0.46;
+
+function addQuoteBlock(slide: pptxgen.Slide, ctx: Ctx, q: QuoteSpec, y: number): number {
+  const { P } = ctx;
+  slide.addText(`“${q.text}”`, { x: MX, y, w: CW, h: 0.8, fontSize: 22, color: P.ink, fontFace: FONT_HEADING, margin: 0, valign: 'top', fit: 'shrink' });
+  if (q.attribution) eyebrow(slide, q.attribution, MX, y + 0.88, CW, P.muted, 9);
+  return y + QUOTE_BLOCK_H;
+}
+
+/**
+ * Staplar bildens block i den ordning användaren valt (§ 64.6). Block med
+ * given höjd (nyckeltal, punkter, insikt, citat) mäts först; diagram och
+ * tabell delar på det som blir över, så ett diagram mitt på bilden lämnar
+ * plats åt det som står under.
+ */
+function addOrderedStack(slide: pptxgen.Slide, ctx: Ctx, s: SlideSpec, order: SlideBlockKey[], top: number) {
+  const bullets = s.bullets ?? [];
+  const chart = order.includes('chart') ? s.chart : undefined;
+  const table = order.includes('table') ? s.table : undefined;
+  const heights: Partial<Record<SlideBlockKey, number>> = {};
+  if (s.kpis?.length) heights.kpis = addStats(DRY_SLIDE, ctx, s.kpis, MX, 0, CW, 44);
+  if (s.callout) heights.callout = addCallout(DRY_SLIDE, ctx, s.callout, MX, 0, CW);
+  if (s.quote) heights.quote = QUOTE_BLOCK_H;
+  const sum = () => Object.values(heights).reduce((a, b) => a + (b ?? 0), 0);
+  const listRoom = Math.max(1, chart || table ? Math.min(2.4, BOTTOM - top - sum() - 2.2) : BOTTOM - top - sum());
+  if (bullets.length) heights.bullets = addList(DRY_SLIDE, ctx, bullets, MX, 0, CW, listRoom, false);
+  const free = BOTTOM - top - sum();
+
+  const last = order[order.length - 1];
+  const tableRoom = chart ? Math.max(1.4, free * 0.45) : free;
+  const shown = table ? Math.min(table.rows.length, Math.max(1, Math.floor((tableRoom - 0.75) / TABLE_ROW_H))) : 0;
+  const tableH = table ? TABLE_HEAD_H + shown * TABLE_ROW_H + (shown < table.rows.length ? 0.4 : 0) + (last === 'table' ? 0 : 0.3) : 0;
+  const chartH = chart ? free - tableH : 0;
+
+  let y = top;
+  for (const key of order) {
+    if (key === 'kpis' && s.kpis?.length) y = addStats(slide, ctx, s.kpis, MX, y, CW, 44);
+    else if (key === 'bullets' && bullets.length) y = addList(slide, ctx, bullets, MX, y, CW, listRoom, false);
+    else if (key === 'callout' && s.callout) y = addCallout(slide, ctx, s.callout, MX, y, CW);
+    else if (key === 'quote' && s.quote) y = addQuoteBlock(slide, ctx, s.quote, y);
+    else if (key === 'chart' && chart) {
+      const legend = chartLegendH(chart);
+      const h = chartH - legend - (last === 'chart' ? 0 : 0.3);
+      if (h > 1.2) {
+        addChart(slide, ctx, chart, MX, y + legend, CW, h);
+        y += chartH;
+      }
+    } else if (key === 'table' && table && BOTTOM - y > 0.9) {
+      addTable(slide, ctx, table, MX, y, CW, 0.75 + shown * TABLE_ROW_H + 0.01);
+      y += tableH;
+    }
+  }
+}
+
 function addContentSlide(ctx: Ctx, s: SlideSpec) {
   if (s.layout === 'section' || s.layout === 'title') return addSectionSlide(ctx, s);
   if (s.quote && !s.bullets?.length && !s.kpis?.length && !s.chart && !s.table && !s.callout) return addQuoteSlide(ctx, s, s.quote);
 
-  const { P } = ctx;
   const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
   const bullets = s.bullets ?? [];
   const hasChart = !!s.chart;
@@ -553,21 +616,38 @@ function addContentSlide(ctx: Ctx, s: SlideSpec) {
     return;
   }
 
-  // 2) Diagram + punkter: insikterna till vänster, diagrammet till höger.
+  // 2) Diagram + punkter: insikterna till vänster, diagrammet till höger —
+  //    eller tvärtom när användaren dragit diagrammet före punkterna (§ 64.6).
+  const order = slideBlocks(s);
   if (hasChart && bullets.length && !hasTable && !hasKpis && s.chart) {
     const y = addHeader(slide, ctx, s, { x: MX, w: CW, size: 32 });
-    const leftW = 4.2;
-    const ly = addList(slide, ctx, bullets, MX, y, leftW, BOTTOM - y, false);
-    if (s.callout) addCallout(slide, ctx, s.callout, MX, ly + 0.1, leftW);
-    const cx = MX + leftW + 0.7;
-    const legend = s.chart.series.length > 1 && s.chart.type !== 'pie' && s.chart.type !== 'donut' ? 0.45 : 0;
-    addChart(slide, ctx, s.chart, cx, y + legend, W - MX - cx, BOTTOM - y - legend);
+    const textW = 4.2;
+    const gap = 0.7;
+    const chartW = CW - textW - gap;
+    const chartFirst = order.indexOf('chart') < order.indexOf('bullets');
+    const tx = chartFirst ? MX + chartW + gap : MX;
+    const cx = chartFirst ? MX : MX + textW + gap;
+    const calloutFirst = !!s.callout && order.indexOf('callout') < order.indexOf('bullets');
+    let ty = y;
+    if (calloutFirst && s.callout) ty = addCallout(slide, ctx, s.callout, tx, ty, textW);
+    const ly = addList(slide, ctx, bullets, tx, ty, textW, BOTTOM - ty, false);
+    if (!calloutFirst && s.callout) addCallout(slide, ctx, s.callout, tx, ly + 0.1, textW);
+    const legend = chartLegendH(s.chart);
+    addChart(slide, ctx, s.chart, cx, y + legend, chartW, BOTTOM - y - legend);
     if (s.notes) slide.addNotes(s.notes);
     return;
   }
 
   // 3) Allt annat staplas under rubriken i full bredd.
   let y = addHeader(slide, ctx, s, { x: MX, w: CW * 0.8, size: 32 });
+  // Egen blockordning (§ 64.6), eller diagram OCH tabell på samma bild: höjden
+  // fördelas i förväg så att varje block får plats i den ordning det står.
+  const standard = SLIDE_BLOCK_ORDER.filter((k) => order.includes(k));
+  if (order.join() !== standard.join() || (hasChart && hasTable)) {
+    addOrderedStack(slide, ctx, s, order, y);
+    if (s.notes) slide.addNotes(s.notes);
+    return;
+  }
   if (hasKpis && s.kpis) {
     const alone = !bullets.length && !hasChart && !hasTable && !s.callout && !s.quote;
     if (alone) {
@@ -583,14 +663,9 @@ function addContentSlide(ctx: Ctx, s: SlideSpec) {
     y = addList(slide, ctx, bullets, MX, y, CW, Math.max(1, room), false);
   }
   if (s.callout) y = addCallout(slide, ctx, s.callout, MX, y, CW);
-  if (s.quote) {
-    const q = s.quote;
-    slide.addText(`“${q.text}”`, { x: MX, y, w: CW, h: 0.8, fontSize: 22, color: P.ink, fontFace: FONT_HEADING, margin: 0, valign: 'top', fit: 'shrink' });
-    if (q.attribution) eyebrow(slide, q.attribution, MX, y + 0.88, CW, P.muted, 9);
-    y += 1.35;
-  }
+  if (s.quote) y = addQuoteBlock(slide, ctx, s.quote, y);
   if (hasChart && s.chart) {
-    const legend = s.chart.series.length > 1 && s.chart.type !== 'pie' && s.chart.type !== 'donut' ? 0.45 : 0;
+    const legend = chartLegendH(s.chart);
     if (BOTTOM - y - legend > 1.2) addChart(slide, ctx, s.chart, MX, y + legend, CW, BOTTOM - y - legend);
     y = BOTTOM;
   }

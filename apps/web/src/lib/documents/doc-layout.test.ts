@@ -4,6 +4,11 @@ import type { DocumentSpec, SheetSpec, SlideSpec } from './types';
 import { validateDocumentSpec } from './validate';
 import {
   moveItem,
+  moveSlideBlock,
+  moveToSlide,
+  normalizeSlideOrder,
+  reorderList,
+  slideBlocks,
   newSection,
   newSlide,
   parseCellInput,
@@ -109,4 +114,113 @@ test('flytt i lista: giltiga index flyttar, ogiltiga lämnar listan orörd', () 
   const list = ['a', 'b'];
   assert.equal(moveItem(list, 0, 5), list);
   assert.equal(moveItem(list, -1, 0), list);
+});
+
+// ── Dra och släpp (§ 64.6) ────────────────────────────────────────────────
+
+const CHART = { type: 'bar' as const, categories: ['a'], series: [{ name: 's', values: [1] }] };
+const KPI = { label: 'l', value: '1' };
+
+test('blockens ordning: sparad ordning först, saknade block utelämnas', () => {
+  const s: SlideSpec = { layout: 'content', bullets: ['a'], kpis: [KPI], chart: CHART };
+  assert.deepEqual(slideBlocks(s), ['kpis', 'bullets', 'chart']);
+  assert.deepEqual(slideBlocks({ ...s, order: ['chart', 'kpis'] }), ['chart', 'kpis', 'bullets']);
+  // Okända värden, dubbletter och block som inte finns på bilden ignoreras.
+  assert.deepEqual(slideBlocks({ ...s, order: ['table', 'chart', 'chart', 'x' as never] }), ['chart', 'kpis', 'bullets']);
+  assert.equal(normalizeSlideOrder('chart'), undefined);
+  assert.equal(normalizeSlideOrder([]), undefined);
+});
+
+test('flytta ett block före eller efter ett annat', () => {
+  const s: SlideSpec = { layout: 'content', bullets: ['a'], kpis: [KPI], chart: CHART };
+  const moved = moveSlideBlock(s, 'chart', 'kpis', 'before');
+  assert.deepEqual(moved.order, ['chart', 'kpis', 'bullets']);
+  assert.deepEqual(moveSlideBlock(moved, 'bullets', 'chart', 'after').order, ['chart', 'bullets', 'kpis']);
+  // Tillbaka till standardordningen tar bort fältet.
+  assert.equal(moveSlideBlock(moved, 'chart', 'bullets', 'after').order, undefined);
+  // Släpp på den egna platsen ändrar inget (samma referens).
+  assert.equal(moveSlideBlock(s, 'kpis', 'bullets', 'before'), s);
+  assert.equal(moveSlideBlock(s, 'kpis', 'kpis', 'after'), s);
+  assert.equal(moveSlideBlock(s, 'table', 'kpis', 'after'), s);
+});
+
+test('validatorn behåller en avvikande ordning och släpper standard och skräp', () => {
+  const base = { kind: 'pptx', title: 'T' };
+  const v = (slide: Record<string, unknown>) => {
+    const r = validateDocumentSpec({ ...base, slides: [slide] });
+    assert.ok(r.ok);
+    return r.ok ? r.spec.slides?.[0] : undefined;
+  };
+  assert.deepEqual(v({ layout: 'content', heading: 'h', bullets: ['a'], chart: CHART, order: ['chart', 'bullets'] })?.order, ['chart', 'bullets']);
+  assert.equal(v({ layout: 'content', heading: 'h', bullets: ['a'], chart: CHART, order: ['bullets', 'chart'] })?.order, undefined);
+  assert.equal(v({ layout: 'content', heading: 'h', bullets: ['a'], order: ['table', 'nope', 7] })?.order, undefined);
+  assert.equal(v({ layout: 'content', heading: 'h', bullets: ['a'], order: 'chart' })?.order, undefined);
+});
+
+test('reorderList: släpp före ett index', () => {
+  const l = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(reorderList(l, 0, 4), ['b', 'c', 'd', 'a']);
+  assert.deepEqual(reorderList(l, 3, 0), ['d', 'a', 'b', 'c']);
+  assert.deepEqual(reorderList(l, 1, 3), ['a', 'c', 'b', 'd']);
+  assert.equal(reorderList(l, 1, 1), l);
+  assert.equal(reorderList(l, 1, 2), l);
+  assert.equal(reorderList(l, 9, 0), l);
+  assert.equal(reorderList(l, 0, 9), l);
+});
+
+test('flytta en punkt till en annan bild', () => {
+  const slides: SlideSpec[] = [
+    { layout: 'content', heading: 'A', bullets: ['a1', 'a2'], order: ['bullets'] },
+    { layout: 'content', heading: 'B', bullets: ['b1'] }
+  ];
+  const r = moveToSlide(slides, 0, 1, { type: 'bullet', index: 0 });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.slides[0].bullets, ['a2']);
+  assert.deepEqual(r.slides[1].bullets, ['b1', 'a1']);
+  // Sista punkten: listan och dess plats i ordningen försvinner från källbilden.
+  const r2 = moveToSlide(r.slides, 0, 1, { type: 'bullet', index: 0 });
+  assert.equal(r2.slides[0].bullets, undefined);
+  assert.equal(r2.slides[0].order, undefined);
+  assert.deepEqual(r2.slides[1].bullets, ['b1', 'a1', 'a2']);
+  // Ogiltigt index eller samma bild lämnar allt orört.
+  assert.equal(moveToSlide(slides, 0, 1, { type: 'bullet', index: 7 }).slides, slides);
+  assert.equal(moveToSlide(slides, 0, 0, { type: 'bullet', index: 0 }).slides, slides);
+});
+
+test('flytta block mellan bilder: slå ihop listor, neka dubbla diagram', () => {
+  const slides: SlideSpec[] = [
+    { layout: 'chart', heading: 'A', chart: CHART, kpis: [KPI, KPI], bullets: ['a'] },
+    { layout: 'chart', heading: 'B', chart: CHART, kpis: [KPI] },
+    { layout: 'content', heading: 'C', bullets: ['c'] },
+    { layout: 'section', heading: 'Del' }
+  ];
+  const dup = moveToSlide(slides, 0, 1, { type: 'block', key: 'chart' });
+  assert.match(dup.error || '', /redan ett diagram/);
+  assert.equal(dup.slides, slides);
+
+  const ok = moveToSlide(slides, 0, 2, { type: 'block', key: 'chart' });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.slides[0].chart, undefined);
+  assert.deepEqual(ok.slides[2].chart, CHART);
+
+  const kpis = moveToSlide(slides, 0, 1, { type: 'block', key: 'kpis' });
+  assert.equal(kpis.slides[0].kpis, undefined);
+  assert.equal(kpis.slides[1].kpis?.length, 3);
+
+  const one = moveToSlide(slides, 0, 1, { type: 'kpi', index: 1 });
+  assert.equal(one.slides[0].kpis?.length, 1);
+  assert.equal(one.slides[1].kpis?.length, 2);
+
+  // Avsnittsbilder tar emot punkter men inget annat.
+  assert.deepEqual(moveToSlide(slides, 0, 3, { type: 'block', key: 'bullets' }).slides[3].bullets, ['a']);
+  assert.match(moveToSlide(slides, 0, 3, { type: 'block', key: 'chart' }).error || '', /avsnittsbild/);
+  assert.match(moveToSlide(slides, 0, 3, { type: 'kpi', index: 0 }).error || '', /avsnittsbild/);
+});
+
+test('nyckeltalstaket gäller även vid flytt', () => {
+  const full: SlideSpec = { layout: 'kpi', kpis: Array.from({ length: 8 }, () => KPI) };
+  const slides: SlideSpec[] = [{ layout: 'kpi', kpis: [KPI] }, full];
+  const r = moveToSlide(slides, 0, 1, { type: 'kpi', index: 0 });
+  assert.match(r.error || '', /högst 8/);
+  assert.equal(r.slides, slides);
 });

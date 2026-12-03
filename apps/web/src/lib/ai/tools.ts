@@ -266,7 +266,16 @@ const SLIDE_ITEM_SCHEMA = {
     quote: QUOTE_SCHEMA,
     table: TABLE_SCHEMA,
     chart: CHART_SCHEMA,
-    notes: { type: 'string' }
+    notes: { type: 'string' },
+    order: {
+      type: 'array',
+      items: { type: 'string', enum: ['kpis', 'bullets', 'callout', 'quote', 'chart', 'table'] },
+      description:
+        'Blockens ordning på bilden när den avviker från standard (kpis, bullets, callout, quote, chart, table). ' +
+        'Användaren kan ha dragit blocken till en annan plats — BEHÅLL fältet oförändrat när du ersätter en bild, ' +
+        'och ändra det bara när användaren ber om en annan ordning. På en bild med diagram och punkter betyder ' +
+        '"chart" före "bullets" att diagrammet står till vänster.'
+    }
   },
   required: ['layout']
 } as const;
