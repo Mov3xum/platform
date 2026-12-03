@@ -277,8 +277,7 @@ export type ToolCategory =
 export type ToolModel =
   | 'mistral-large-latest'
   | 'mistral-medium-latest'
-  | 'mistral-small-latest'
-  | 'pixtral-large-latest';
+  | 'mistral-small-latest';
 
 export type ToolOutputFormat = 'markdown' | 'json' | 'text';
 

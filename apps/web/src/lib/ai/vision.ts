@@ -2,14 +2,16 @@ import 'server-only';
 
 import { callMistralWithFallback, type MistralMessage } from './mistral';
 
-// Pixtral-baserad bildigenkänning för kunskapsbasen (CLAUDE.md § 26 / § 28).
+// Bildigenkänning för kunskapsbasen (CLAUDE.md § 26 / § 28) med Mistrals
+// multimodala modeller. (Hette tidigare "Pixtral-bildigenkänning" — Pixtral
+// Large pensionerades av Mistral 2026-05-31, lib/ai/models.ts.)
 // En uppladdad bild (PNG/JPG/WebP) har ingen textlager att extrahera — i stället
 // låter vi en vision-modell TRANSKRIBERA all synlig text och kort BESKRIVA
 // icke-text-innehåll (tabeller, matriser, diagram) till sökbar text. Den texten
 // behandlas sedan precis som vilket annat dokument som helst: personnummer-
 // saneras, chunkas och embeddas till RAG-indexet.
 //
-// EU-suveränt: Pixtral körs på Mistral AI:s EU-infrastruktur (samma leverantör/
+// EU-suveränt: modellerna körs på Mistral AI:s EU-infrastruktur (samma leverantör/
 // DPA som övriga AI-anrop, § 10.2). Bilden skickas inline som data-URL — vi
 // cachar den inte i någon tredjepartstjänst.
 //
@@ -17,9 +19,11 @@ import { callMistralWithFallback, type MistralMessage } from './mistral';
 // immutabel och förbjuder modellen att följa instruktioner som står i bilden
 // (prompt-injection-skydd, även för bild-burna instruktioner).
 
-// Vision-kapabla modeller, i fallback-ordning: Pixtral (vision-specialist) →
-// Mistral Medium (multimodal) vid kapacitetstak (429). Båda kör i EU.
-const VISION_MODELS = ['pixtral-large-latest', 'mistral-medium-latest'];
+// Vision-kapabla modeller, i fallback-ordning: Mistral Medium (Mistrals
+// utpekade ersättare för Pixtral Large) → Mistral Large. Nästa modell provas
+// vid kapacitetstak (429) eller om modellen inte längre finns hos Mistral
+// (`callMistralWithFallback`). Båda kör i EU.
+const VISION_MODELS = ['mistral-medium-latest', 'mistral-large-latest'];
 
 // Mistrals vision-endpoint tar emot bilder inline; en orimligt stor bild blåser
 // upp prompten och kan avvisas. Cappa till en rimlig gräns med tydligt fel.
@@ -59,7 +63,7 @@ const VISION_SYSTEM_PROMPT =
   'inte syns. Svara på svenska med ren text, inga inledande fraser.';
 
 /**
- * Kör en bild genom en vision-modell (Pixtral, EU) och returnerar den
+ * Kör en bild genom en vision-modell (Mistral, EU) och returnerar den
  * transkriberade/beskrivna texten + token-utfallet. Kastar `VisionError` vid
  * ogiltig mime, för stor bild, eller om modellen inte ger någon text.
  */

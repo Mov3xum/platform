@@ -92,7 +92,7 @@ const GUIDE: ChatGuideSection[] = [
       {
         title: 'Välj AI-modell',
         description:
-          'Modellväljaren i chattrutan (⚡) låter dig välja Mistral Large, Medium, Small eller Pixtral för nästa svar. Auto väljer själv efter frågans komplexitet. Alla modeller körs hos Mistral (EU) och vilken modell som svarade visas under varje svar.',
+          'Modellväljaren i chattrutan (⚡) låter dig välja Mistral Large, Medium eller Small för nästa svar — alla tre kan läsa bilder du bifogar. Auto väljer själv efter frågans komplexitet. Alla modeller körs hos Mistral (EU) och vilken modell som svarade visas under varje svar.',
         examples: [
           'Jämför de tre mest kapitalintensiva bolagen och sammanställ en styrelserapport'
         ]

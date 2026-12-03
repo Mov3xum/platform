@@ -12,15 +12,16 @@
  * mönster som fuzzy.ts/redaction.ts/rank.ts.
  */
 
-import { isAllowedModel, modelSupportsVision } from './models';
+import { isAllowedModel, modelSupportsVision, resolveModelId } from './models';
 
 const SMALL = 'mistral-small-latest';
 const MEDIUM = 'mistral-medium-latest';
 const LARGE = 'mistral-large-latest';
-// Vision-kedja när bilder bifogas: båda är registrerade (lib/ai/models.ts),
-// multimodala och stödjer function calling. Medium först (billigare, bra på
-// skärmdumpar + verktyg), Pixtral Large som reserv vid kapacitetstak.
-const VISION_CHAIN = [MEDIUM, 'pixtral-large-latest'];
+// Vision-kedja när bilder bifogas: alla tre är registrerade (lib/ai/models.ts),
+// multimodala och stödjer function calling. Medium först (den som burit
+// bildturerna hittills), Large som reserv, Small som sista utväg. Pixtral
+// finns inte längre hos Mistral (pensionerad 2026-05-31, se RETIRED_MODELS).
+const VISION_CHAIN = [MEDIUM, LARGE, SMALL];
 
 export type ComplexityTier = 'low' | 'medium' | 'high';
 
@@ -147,7 +148,9 @@ export interface RouteInput extends RouteSignals {
  * användaren först, annars klassa komplexitet → tier-kedja.
  */
 export function routeChatModels(input: RouteInput = {}): string[] {
-  const preferred = isAllowedModel(input.preferredModel) ? input.preferredModel : undefined;
+  // Ett pensionerat id (sparat val från före modellen togs bort) → ersättaren.
+  const requested = resolveModelId(input.preferredModel ?? '');
+  const preferred = isAllowedModel(requested) ? requested : undefined;
   if (input.hasImages) {
     // En vald vision-kapabel modell respekteras; annars standard-vision-kedjan.
     // (En vald modell UTAN vision avvisas uppströms med tydligt fel, § 9.9 —

@@ -93,7 +93,7 @@ går dessutom förlorade vid textextraktion, se § 4).
 | Behov i screeningen | Finns idag | Var |
 | --- | --- | --- |
 | Agent per bolag med egen roll/systemprompt, kunskapsbas, kvalitetsrubrik | ✅ | `tools` (§ 9.11 `system_prompt`, `tool_knowledge`, § 16.5 `verify_rubric`) |
-| Bifoga underlag vid körning (PDF/bild — utdrag, aktiebok, årsredovisning) | ✅ | Toolbox-körning + chatt, § 9.9 (PDF via `pdfjs-dist`, bilder via Pixtral) |
+| Bifoga underlag vid körning (PDF/bild — utdrag, aktiebok, årsredovisning) | ✅ | Toolbox-körning + chatt, § 9.9 (PDF via `pdfjs-dist`, bilder via Mistrals multimodala modeller) |
 | Ålder < 5 år, bolagsform, bolagsstatus, SNI, kommun | ✅ | `startups.company_registered_at`, `bolagsform`, `bolag_status`, `sni_code` (whitelistade i `lib/ai/context.ts`) |
 | Anställda, omsättning per år | ✅ | `startup_financials.employees`, `revenue_sek` (whitelistat) |
 | Mottaget de minimis-stöd, rullande 3 år, samlat tak | ✅ | `de_minimis_stod` + `buildDeMinimisSupportContext` (§ 20) — men bara **bolagets eget**, inte anknutna företags |

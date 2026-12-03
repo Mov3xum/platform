@@ -1,5 +1,10 @@
 import 'server-only';
-import { getModelMeta } from './models';
+import {
+  AVAILABLE_MODELS,
+  isModelUnavailableError,
+  resolveModelChain,
+  resolveModelId
+} from './models';
 import {
   conversationsUrl,
   embeddingsUrl,
@@ -205,8 +210,11 @@ export async function callMistral(
     throw new MistralError('MISTRAL_API_KEY saknas i miljövariablerna.', 0);
   }
 
+  // Ett pensionerat modell-id (t.ex. Pixtral, lib/ai/models.ts) skickas
+  // aldrig till Mistral — det byts mot sin ersättare här, så även sparade val
+  // och äldre konfiguration fortsätter fungera.
   const body: Record<string, unknown> = {
-    model,
+    model: resolveModelId(model),
     messages,
     max_tokens: options.maxTokens ?? MAX_TOKENS,
     temperature: options.temperature ?? 0.3
@@ -467,16 +475,19 @@ function backoffMs(attempt: number, retryAfterMs: number | null): number {
 }
 
 /**
- * Försöker en serie modeller i ordning. Vid 429 (kapacitetstak) byts
- * modell och vi försöker igen. Andra fel kastas direkt. Användbart när
- * en mindre modell är överbelastad och vi vill falla tillbaka på en
- * större (eller tvärtom).
+ * Försöker en serie modeller i ordning. Modellen byts och vi försöker igen
+ * vid 429 (kapacitetstak) och när Mistral svarar att MODELLEN inte finns
+ * (400 `invalid_model` — ett pensionerat id, se `isModelUnavailableError`).
+ * Övriga fel (fel i begäran, auth) kastas direkt — en annan modell hjälper
+ * inte. Pensionerade id:n i kedjan byts mot sina ersättare före första
+ * anropet (`resolveModelChain`), och `modelUsed` är modellen som svarade.
  */
 export async function callMistralWithFallback(
-  models: string[],
+  requestedModels: string[],
   messages: MistralMessage[],
   options: CallMistralOptions = {}
 ): Promise<MistralResponse & { modelUsed: string }> {
+  const models = resolveModelChain(requestedModels);
   if (models.length === 0) {
     throw new MistralError('Ingen modell angiven för fallback-kedja.', 0);
   }
@@ -490,23 +501,43 @@ export async function callMistralWithFallback(
     } catch (err) {
       lastError = err;
       const isCapacity = err instanceof MistralError && err.status === 429;
-      if (!isCapacity || i === models.length - 1) {
+      const modelGone = err instanceof MistralError && isModelUnavailableError(err);
+      if ((!isCapacity && !modelGone) || i === models.length - 1) {
         throw err;
       }
-      // Logga och fortsätt till nästa modell.
-      console.warn('[mistral] capacity exceeded, falling back', {
-        from: model,
-        to: models[i + 1]
-      });
+      // Logga och fortsätt till nästa modell. En modell som inte finns ska
+      // synas i loggen — då är registret (lib/ai/models.ts) inaktuellt.
+      if (modelGone) {
+        console.error('[mistral] model unavailable at provider, falling back', {
+          from: model,
+          to: models[i + 1],
+          status: (err as MistralError).status,
+          code: (err as MistralError).code
+        });
+      } else {
+        console.warn('[mistral] capacity exceeded, falling back', {
+          from: model,
+          to: models[i + 1]
+        });
+      }
     }
   }
   // Unreachable.
   throw lastError ?? new MistralError('Okänt fel vid AI-anrop.', 0);
 }
 
+// Listpris för okända modeller: det högsta i registret, så en modell utan
+// prisrad hellre överskattas än underskattas mot månadstaket (§ 9.6).
+const UNKNOWN_MODEL_PRICE: [number, number] = [
+  Math.max(...AVAILABLE_MODELS.map((m) => m.priceInPerMillion)),
+  Math.max(...AVAILABLE_MODELS.map((m) => m.priceOutPerMillion))
+];
+
 /**
- * Estimates cost in USD using the central model registry (lib/ai/models.ts).
- * Unknown models default to the Large-tier pricing.
+ * Estimates cost in USD. Chattmodellernas priser kommer ur modellregistret
+ * (lib/ai/models.ts — EN prislista); embeddings och röst har egna rader här.
+ * Ett pensionerat id prissätts som sin ersättare. Okända modeller får
+ * registrets högsta pris.
  */
 export function estimateCostUsd(
   model: string,
@@ -514,10 +545,9 @@ export function estimateCostUsd(
   tokensOut: number
 ): number {
   const pricing: Record<string, [number, number]> = {
-    'mistral-large-latest': [2.0, 6.0],
-    'mistral-medium-latest': [0.4, 1.2],
-    'mistral-small-latest': [0.1, 0.3],
-    'pixtral-large-latest': [0.15, 0.15],
+    ...Object.fromEntries(
+      AVAILABLE_MODELS.map((m) => [m.id, [m.priceInPerMillion, m.priceOutPerMillion]])
+    ),
     // Embeddings: ~€0.1/1M input-tokens, ingen output (vektorn räknas inte som
     // completion-tokens). Utan denna rad skulle estimateCostUsd defaulta till
     // Large-tier och kraftigt överskatta RAG-kostnaden.
@@ -533,8 +563,8 @@ export function estimateCostUsd(
   // bokförs med känd kostnad (`logAiUsage({ costUsd })`, voice-transcription
   // .ts). Den här raden är bara reserv när ljudlängden saknas — hellre
   // mini-nivån än Large-nivån som okända modeller annars får.
-  const fallback: [number, number] = /^voxtral/i.test(model) ? [0.04, 0.04] : [2.0, 6.0];
-  const [inPrice, outPrice] = pricing[model] ?? fallback;
+  const fallback: [number, number] = /^voxtral/i.test(model) ? [0.04, 0.04] : UNKNOWN_MODEL_PRICE;
+  const [inPrice, outPrice] = pricing[resolveModelId(model)] ?? fallback;
   return (tokensIn / 1_000_000) * inPrice + (tokensOut / 1_000_000) * outPrice;
 }
 
