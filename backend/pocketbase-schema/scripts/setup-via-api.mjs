@@ -5687,10 +5687,12 @@ await ensureCollection({
       { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
       { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
       { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
-      { name: 'section', type: 'select', required: true, maxSelect: 1, values: ['varumarke', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] },
+      { name: 'section', type: 'select', required: true, maxSelect: 1, values: ['varumarke', 'logotyper', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] },
       { name: 'title', type: 'text', required: true, max: 120 },
       { name: 'description', type: 'text', required: false, max: 400 },
       { name: 'badge', type: 'select', required: false, maxSelect: 1, values: ['extern', 'intern'] },
+      { name: 'backdrop', type: 'select', required: false, maxSelect: 1, values: ['light', 'dark'] },
+      { name: 'album', type: 'text', required: false, max: 60 },
       { name: 'link_url', type: 'text', required: false, max: 500 },
       {
         name: 'file',
@@ -5699,6 +5701,7 @@ await ensureCollection({
         maxSelect: 1,
         maxSize: 52428800,
         protected: true,
+        thumbs: ['640x0'],
         mimeTypes: [
           'application/pdf',
           'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -5732,9 +5735,19 @@ await ensureCollection({
   });
   // Migration 1700000228: bildbanken (§ 62). ensureCollection lägger bara till
   // saknade fält — en befintlig instans behöver select-värdet patchat (union).
-  await patchCollection('comm_resources', [], {
-    section: { values: ['varumarke', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] }
-  });
+  // Migration 1700000229 (§ 62): logotyper (sektionsvärdet + `backdrop`, ytan
+  // logotypen förhandsvisas på), album i bildbanken och miniatyrer till galleriet.
+  await patchCollection(
+    'comm_resources',
+    [
+      { name: 'backdrop', type: 'select', required: false, maxSelect: 1, values: ['light', 'dark'] },
+      { name: 'album', type: 'text', required: false, max: 60 }
+    ],
+    {
+      section: { values: ['varumarke', 'logotyper', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] },
+      file: { thumbs: ['640x0'] }
+    }
+  );
 }
 
 // Migration 1700000186 (§ 50): notifications.kind blir TEXT — ersätter de

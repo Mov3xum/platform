@@ -21,15 +21,19 @@ export const COMM_AGENT_ADMIN_ROLES = ['admin', 'incubator_lead'] as const;
 
 /**
  * Sektioner i portalen. MÅSTE spegla select-värdena i migration 1700000226
- * (+ `bildbank`, migration 1700000228).
+ * (+ `bildbank`, migration 1700000228; + `logotyper`, migration 1700000229).
  */
-export const COMM_RESOURCE_SECTIONS = ['varumarke', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] as const;
+export const COMM_RESOURCE_SECTIONS = ['varumarke', 'logotyper', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] as const;
 export type CommResourceSection = (typeof COMM_RESOURCE_SECTIONS)[number];
 
 export const COMM_RESOURCE_SECTION_META: Record<CommResourceSection, { label: string; description: string }> = {
   varumarke: {
     label: 'Varumärke & grafisk profil',
     description: 'Så ser Movexum ut i alla kanaler: logotyper, färger, typsnitt och bildspråk.'
+  },
+  logotyper: {
+    label: 'Logotyper',
+    description: 'Movexums logotypfiler i de format och färger som får användas.'
   },
   bildbank: {
     label: 'Bildbank',
@@ -146,6 +150,50 @@ export function validateCommResourceFile(file: { type: string; size: number; nam
   return { ok: true, mime };
 }
 
+// ─── Logotyper ──────────────────────────────────────────────────────────────
+
+/**
+ * Bakgrunden en logotyp förhandsvisas på: en vit logotyp behöver mörk yta för
+ * att synas. MÅSTE spegla select-värdena i migration 1700000229.
+ */
+export const COMM_LOGO_BACKDROPS = ['light', 'dark'] as const;
+export type CommLogoBackdrop = (typeof COMM_LOGO_BACKDROPS)[number];
+
+export const COMM_LOGO_BACKDROP_LABEL: Record<CommLogoBackdrop, string> = {
+  light: 'Ljus bakgrund',
+  dark: 'Mörk bakgrund'
+};
+
+/** Okänt/saknat värde ⇒ ljus bakgrund (även mot ett schema utan fältet). */
+export function normalizeCommLogoBackdrop(raw: unknown): CommLogoBackdrop {
+  return raw === 'dark' ? 'dark' : 'light';
+}
+
+/** Logotypfiler: vektor (SVG, EPS/AI, PDF), raster (PNG/JPG/WEBP) eller ett ZIP-paket. */
+export const COMM_LOGO_MIMES = [
+  'image/svg+xml',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/postscript',
+  'application/pdf',
+  'application/zip'
+] as const;
+
+/** Format som kan förhandsvisas som bild i portalen. */
+export const COMM_LOGO_PREVIEW_MIMES = ['image/svg+xml', 'image/png', 'image/jpeg', 'image/webp'] as const;
+
+export function isCommLogoPreviewable(mime: string | undefined): boolean {
+  return (COMM_LOGO_PREVIEW_MIMES as readonly string[]).includes(mime || '');
+}
+
+/** Validerar att ett material under Logotyper är en logotypfil. */
+export function validateCommLogo(mime: string): { ok: true } | { ok: false; error: string } {
+  return (COMM_LOGO_MIMES as readonly string[]).includes(mime)
+    ? { ok: true }
+    : { ok: false, error: 'Logotyper laddas upp som SVG, PNG, JPG, WEBP, EPS/AI, PDF eller ZIP.' };
+}
+
 /** Bildbanken tar bara foton som dokumenten kan bädda in (JPEG/PNG). */
 export const COMM_PHOTO_MIMES = ['image/jpeg', 'image/png'] as const;
 
@@ -160,6 +208,57 @@ export function validateCommPhoto(mime: string): { ok: true } | { ok: false; err
   return (COMM_PHOTO_MIMES as readonly string[]).includes(mime)
     ? { ok: true }
     : { ok: false, error: 'Bildbanken tar bara foton i JPEG eller PNG.' };
+}
+
+/** Albumnamnets längd. MÅSTE spegla max i migration 1700000229. */
+export const COMM_ALBUM_MAX = 60;
+
+/** Högst så här många filer per uppladdning (foton eller logotyper). */
+export const COMM_BULK_UPLOAD_MAX = 100;
+
+/** Rubrik ur ett filnamn: utan ändelse, med blanksteg i stället för - och _. */
+export function commTitleFromFilename(name: string): string {
+  const base = String(name || '')
+    .replace(/^.*[\\/]/, '')
+    .replace(/\.[a-z0-9]{1,5}$/i, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, COMM_RESOURCE_TITLE_MAX);
+  if (!base) return 'Namnlös';
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+export interface CommPhotoAlbum<T> {
+  /** Albumets namn; tom sträng = foton utan album. */
+  album: string;
+  label: string;
+  items: T[];
+}
+
+/**
+ * Grupperar bildbankens foton i album: namngivna album i svensk bokstavs-
+ * ordning (skiftlägesokänsligt — "event" och "Event" är samma album), foton
+ * utan album sist. Ordningen inom ett album är den inkommande (sort_order).
+ */
+export function groupCommPhotosByAlbum<T extends { album?: string }>(photos: T[]): CommPhotoAlbum<T>[] {
+  const named = new Map<string, CommPhotoAlbum<T>>();
+  const loose: T[] = [];
+  for (const p of photos) {
+    const name = (p.album || '').trim();
+    if (!name) {
+      loose.push(p);
+      continue;
+    }
+    const key = name.toLocaleLowerCase('sv');
+    const hit = named.get(key);
+    if (hit) hit.items.push(p);
+    else named.set(key, { album: name, label: name, items: [p] });
+  }
+  const out = [...named.values()].sort((a, b) => a.label.localeCompare(b.label, 'sv'));
+  if (loose.length) out.push({ album: '', label: out.length ? 'Övriga foton' : 'Alla foton', items: loose });
+  return out;
 }
 
 /**
@@ -220,6 +319,8 @@ export interface CommResourceInput {
   badge?: unknown;
   link_url?: unknown;
   sort_order?: unknown;
+  backdrop?: unknown;
+  album?: unknown;
 }
 
 export interface CleanCommResource {
@@ -229,6 +330,10 @@ export interface CleanCommResource {
   badge: CommResourceBadge | '';
   link_url: string;
   sort_order: number;
+  /** Bara logotyper bär en bakgrund; tomt för allt annat. */
+  backdrop: CommLogoBackdrop | '';
+  /** Bara bildbankens foton ligger i album; tomt för allt annat. */
+  album: string;
 }
 
 export type CommResourceValidation = { ok: true; value: CleanCommResource } | { ok: false; error: string };
@@ -261,7 +366,9 @@ export function validateCommResourceInput(input: CommResourceInput): CommResourc
       section: section as CommResourceSection,
       badge,
       link_url: link || '',
-      sort_order
+      sort_order,
+      backdrop: section === 'logotyper' ? normalizeCommLogoBackdrop(input.backdrop) : '',
+      album: section === 'bildbank' ? cleanLine(input.album, COMM_ALBUM_MAX) : ''
     }
   };
 }

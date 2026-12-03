@@ -11943,6 +11943,26 @@ kanaler och material är listor med åtgärden som understruken text, och
 bildbanken är ett bildgalleri. Enda färgen är paletten själv (färgrutorna)
 och logotypens svarta platta. Delade stilar i `app/kommunikation/ui.tsx`.
 
+**Full bredd på desktop (2026-12-03):** innehållet går ut till 1 760 px
+(tidigare en centrerad kolumn på 1 024 px). Avsnittsrubriken står kvar till
+vänster (sticky i långa avsnitt) och innehållsytan är en **`@container`** —
+listorna (mallar, skriv, kanaler, material) är rutnät av celler (`Cell`,
+`CELL_GRID` i `ui.tsx`: rubrik + etikett, text, åtgärd längst ned) vars
+kolumnantal följer YTAN, inte fönstret, så de stämmer även med sidopanelen
+öppen. Färgerna står i tre kolumner (en per grupp), typsnitten visas med ett
+prov per vikt. Lägg nya listor i samma rutnät — inga rader som sträcker sig
+över hela bredden.
+
+**Logotyper (migration 1700000229):** blocket Logotyp visar de logotypfiler
+personalen laddat upp (sektionen `logotyper` i `comm_resources`): SVG, PNG,
+JPG, WEBP, EPS/AI, PDF eller ZIP (`COMM_LOGO_MIMES`/`validateCommLogo`,
+prövas i klient, route och action), flera åt gången, med valet **ljus eller
+mörk bakgrund** (`backdrop`) så en vit logotyp syns i förhandsvisningen.
+Plattformens inbyggda ordbild (`BUILTIN_LOGOS`) visas bara tills första
+logotypen laddats upp. Gäller portalens block — `<Logo />` i sidmenyn
+(tenant-logotypen, Inställningar → Utseende) och dokumentmotorns wordmark
+(§ 17.3) är oförändrade.
+
 ### 62.2 Mallar = chatten med rätt agent
 
 Ett kort öppnar `/chatt?agent=<id>&q=<påbörjad fråga>`. Chattsidan
@@ -11991,8 +12011,9 @@ gör en onödig portföljläsning.
 
 ### 62.4 Material (`comm_resources`, migration 1700000226)
 
-`section` (varumarke/bildbank/mallar/kanaler/riktlinjer — `bildbank` i
-migration 1700000228), `title`, `description`,
+`section` (varumarke/logotyper/bildbank/mallar/kanaler/riktlinjer — `bildbank`
+i migration 1700000228, `logotyper` i 1700000229), `backdrop` (light/dark,
+bara logotyper), `album` (bara bildbanken), `title`, `description`,
 `badge` (extern = får delas utåt / intern), `link_url` (https eller intern
 sökväg, `normalizeCommResourceLink`) och/eller `file` (protected, 50 MB,
 PDF/Office/Office-mallar/bilder inkl. SVG/EPS/ZIP/text), `sort_order`.
@@ -12036,6 +12057,26 @@ migration **1700000228**, union på select-värdet; speglat i
   Instagram); märk `intern` om de inte får delas. Bildbanken når aldrig
   AI-modellen (filerna läses bara av renderaren); radering i portalen tar bort
   fotot från framtida dokument, inte från redan skapade filer.
+
+- **Många foton åt gången, i album (2026-12-03, migration 1700000229):**
+  "Ladda upp foton" tar upp till 100 filer per omgång (`COMM_BULK_UPLOAD_MAX`;
+  välj eller dra-och-släpp), laddar upp dem en i taget med status per fil och
+  ger varje foto rubriken ur filnamnet (`commTitleFromFilename`). Omgången
+  får ett **album** (`comm_resources.album`, text ≤ 60, förslag ur befintliga
+  album; kan ändras per foto). Bildbanken visar ett avsnitt per album
+  (`groupCommPhotosByAlbum`, ren + enhetstestad: svensk ordning,
+  skiftlägesokänsligt, foton utan album sist) med **en rad miniatyrer** —
+  hela albumet med rubriker, nedladdning och hantering visas först när man
+  öppnar det. Miniatyrerna kommer från PocketBase (`file.thumbs = 640x0`,
+  proxyn tar `?thumb=1` och låter dem ligga en timme i webbläsarens privata
+  cache; originalet är oförändrat `no-store`). Uppladdningsgränsen i routen
+  är 300 filer per 10 minuter och användare. Albumet är verksamhetsdata
+  (ingen PII) och påverkar inte vilka foton dokumenten väljer.
+- **Schema-drift (§ 24.4):** sparas album eller mörk bakgrund mot en instans
+  utan migrationen svarar routen med en varning som namnger den; saknas
+  sektionen `logotyper` blir det ett tydligt fel. Speglat i
+  `setup-via-api.mjs` (fält, sektionsvärde, miniatyrstorlek), asserterat i
+  `verify-baseline.mjs` (`REQUIRED_APP_FIELDS`, `REQUIRED_SELECT_VALUES`).
 
 ### 62.6 Regelefterlevnad
 

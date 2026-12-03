@@ -7,6 +7,7 @@ import {
   COMM_AGENT_ADMIN_ROLES,
   COMM_MANAGE_ROLES,
   COMM_RESOURCE_SECTION_META,
+  COMM_LOGO_MIMES,
   COMM_PHOTO_MIMES,
   isRecordId,
   validateCommResourceInput,
@@ -75,7 +76,9 @@ export async function saveCommResourceAction(formData: FormData): Promise<CommAc
     section: formData.get('section'),
     badge: formData.get('badge'),
     link_url: formData.get('link_url'),
-    sort_order: formData.get('sort_order')
+    sort_order: formData.get('sort_order'),
+    backdrop: formData.get('backdrop'),
+    album: formData.get('album')
   });
   if (!v.ok) return { ok: false, error: v.error };
 
@@ -84,6 +87,9 @@ export async function saveCommResourceAction(formData: FormData): Promise<CommAc
   const idRaw = String(formData.get('id') || '');
   if (v.value.section === 'bildbank' && !idRaw) {
     return { ok: false, error: 'Bildbanken tar bara uppladdade foton (JPEG eller PNG) — välj en bild.' };
+  }
+  if (v.value.section === 'logotyper' && !idRaw) {
+    return { ok: false, error: 'Välj en logotypfil att ladda upp.' };
   }
   const audit = {
     title: v.value.title,
@@ -104,6 +110,10 @@ export async function saveCommResourceAction(formData: FormData): Promise<CommAc
       // Bildbanken innehåller foton som dokumenten bäddar in — aldrig länkar.
       if (v.value.section === 'bildbank' && (!existing.file || !(COMM_PHOTO_MIMES as readonly string[]).includes(existing.mime))) {
         return { ok: false, error: 'Bildbanken tar bara uppladdade foton (JPEG eller PNG).' };
+      }
+      // Logotyper är alltid uppladdade filer i ett logotypformat — aldrig länkar.
+      if (v.value.section === 'logotyper' && (!existing.file || !(COMM_LOGO_MIMES as readonly string[]).includes(existing.mime))) {
+        return { ok: false, error: 'Logotyper laddas upp som SVG, PNG, JPG, WEBP, EPS/AI, PDF eller ZIP.' };
       }
       await writeWithFallback(pb, (c) =>
         c.collection(COMM_RESOURCES_COLLECTION).update(idRaw, { ...v.value, updated_by: user.id })

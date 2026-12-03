@@ -95,3 +95,65 @@ test('bildbanken: bara JPEG/PNG och stabilt fotourval', async () => {
   assert.deepEqual(pickCommPhotos([], 'x', 3), []);
   assert.equal(pickCommPhotos(photos, 'x', 9).length, 4);
 });
+
+test('logotyper: filformat, förhandsvisning och bakgrund', async () => {
+  const {
+    COMM_LOGO_MIMES,
+    COMM_RESOURCE_MIMES,
+    COMM_RESOURCE_SECTIONS,
+    isCommLogoPreviewable,
+    normalizeCommLogoBackdrop,
+    validateCommLogo
+  } = await import('./comm-portal.ts');
+  assert.ok(COMM_RESOURCE_SECTIONS.includes('logotyper'));
+  // Varje logotypformat måste vara en filtyp som kollektionen tar emot.
+  for (const m of COMM_LOGO_MIMES) assert.ok((COMM_RESOURCE_MIMES as readonly string[]).includes(m), m);
+  assert.equal(validateCommLogo('image/svg+xml').ok, true);
+  assert.equal(validateCommLogo('application/postscript').ok, true);
+  assert.equal(validateCommLogo('text/plain').ok, false);
+  assert.equal(
+    validateCommLogo('application/vnd.openxmlformats-officedocument.wordprocessingml.document').ok,
+    false
+  );
+  assert.equal(isCommLogoPreviewable('image/png'), true);
+  assert.equal(isCommLogoPreviewable('application/postscript'), false);
+  assert.equal(isCommLogoPreviewable(undefined), false);
+  assert.equal(normalizeCommLogoBackdrop('dark'), 'dark');
+  assert.equal(normalizeCommLogoBackdrop('svart'), 'light');
+  assert.equal(normalizeCommLogoBackdrop(undefined), 'light');
+
+  const logo = validateCommResourceInput({ title: 'Svart wordmark', section: 'logotyper', backdrop: 'dark' });
+  assert.equal(logo.ok && logo.value.backdrop, 'dark');
+  // Bakgrunden hör bara till logotyper — annat material får aldrig värdet.
+  const other = validateCommResourceInput({ title: 'Manual', section: 'varumarke', backdrop: 'dark' });
+  assert.equal(other.ok && other.value.backdrop, '');
+});
+
+test('bildbanken: rubrik ur filnamn och gruppering i album', async () => {
+  const { commTitleFromFilename, groupCommPhotosByAlbum } = await import('./comm-portal.ts');
+  assert.equal(commTitleFromFilename('daniel_portratt-2026.JPG'), 'Daniel portratt 2026');
+  assert.equal(commTitleFromFilename('C:\\bilder\\IMG_4532.png'), 'IMG 4532');
+  assert.equal(commTitleFromFilename('.jpg'), 'Namnlös');
+  assert.equal(commTitleFromFilename(''), 'Namnlös');
+
+  const photos = [
+    { id: '1', album: 'Porträtt' },
+    { id: '2', album: '' },
+    { id: '3', album: 'Event' },
+    { id: '4', album: 'porträtt ' },
+    { id: '5' }
+  ];
+  const groups = groupCommPhotosByAlbum(photos);
+  assert.deepEqual(groups.map((g) => g.label), ['Event', 'Porträtt', 'Övriga foton']);
+  assert.deepEqual(groups[1].items.map((p) => p.id), ['1', '4']);
+  assert.deepEqual(groups[2].items.map((p) => p.id), ['2', '5']);
+  // Utan album alls heter gruppen "Alla foton".
+  assert.deepEqual(groupCommPhotosByAlbum([{ id: 'a' }]).map((g) => g.label), ['Alla foton']);
+  assert.deepEqual(groupCommPhotosByAlbum([]), []);
+
+  const photo = validateCommResourceInput({ title: 'Daniel', section: 'bildbank', album: '  Porträtt\n2026 ' });
+  assert.equal(photo.ok && photo.value.album, 'Porträtt 2026');
+  // Album hör bara till bildbanken.
+  const other = validateCommResourceInput({ title: 'Manual', section: 'varumarke', album: 'Porträtt' });
+  assert.equal(other.ok && other.value.album, '');
+});
