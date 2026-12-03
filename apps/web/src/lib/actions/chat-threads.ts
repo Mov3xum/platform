@@ -198,6 +198,8 @@ export interface SendThreadOptions {
   attachments?: ChatAttachment[];
   /** Uttryckligt modellval från chatten (tomt = automatiskt, § 9.9). */
   model?: string;
+  /** Dokumentet som är öppet i dokumentpanelen (§ 64). */
+  openDocumentId?: string;
 }
 
 /**
@@ -224,6 +226,10 @@ export async function sendThreadMessageAction(
   return executeThreadTurn(pb, user, t, userText, {
     includeWebContext: options.includeWebContext,
     attachments: options.attachments,
-    model: model || undefined
+    model: model || undefined,
+    openDocumentId:
+      typeof options.openDocumentId === 'string' && /^[a-z0-9]{15}$/.test(options.openDocumentId)
+        ? options.openDocumentId
+        : undefined
   });
 }

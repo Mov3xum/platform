@@ -1021,6 +1021,7 @@ omsättning.
 | Impact Navigator (`lib/ai/impact-analysis.ts`, § 56) | begränsad | Hållbarhetsanalys av BOLAG (väsentlighet, tillräcklighet, slutanalys, uppdatering) via Mistral; människan startar varje steg, granskar väsentligheten och slutanalysen; ingen autopublicering |
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
+| `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
 | Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, tonalitet, sociala medier, nyhetsbrevsunderlag); människan läser och justerar innan något delas; ingen profilering |
 | `edu_irl_levels` | minimal | Generellt utbildningsmaterial |
 | `template_pitch_deck` | n/a | Statisk mall, ingen AI-inferens |
@@ -2513,6 +2514,10 @@ längre i `ChattWorkspace`/`DashboardChat`; komposern har i stället en
 modellväljare (§ 9.9). Djupjobbs-stacken (`lib/deep-jobs/`, `lib/actions/
 deep-jobs.ts`, kollektionen `deep_jobs`) ligger kvar vilande (RBAC-skyddad,
 ingen UI-väg) — ta bort eller återaktivera medvetet i en egen PR.
+
+**Dokument visas och redigeras i chatten (2026-12, § 64).** Ett genererat
+dokument öppnas i en panel bredvid chatten — man behöver inte ladda ned det
+för att läsa eller ändra det.
 
 **Kritiska filer:**
 
@@ -12161,3 +12166,160 @@ och kedjan rättats — det är ett eget arbete.
   data (§ 10.2). Det görs publikt eller får en registry-credential i Coolify.
 - Riskklass n/a; ingen ny dataväg. Markören visar commit och PB-version och
   kräver superuser.
+
+---
+
+## 64. Dokument i chatten — visa och redigera utan att ladda ned (2026-12)
+
+**Behov.** Presentationer, rapporter, brev och kalkylblad som chatten skapade
+gick bara att ladda ned: kortet i chatten visade en bild av första sidan, och
+varje ändring krävde ett helt nytt dokument. Nu öppnas dokumentet i en
+**dokumentpanel bredvid chatten** där man läser det bild för bild / sida för
+sida, **ändrar direkt i texten** och sparar — och chatten kan **ändra samma
+dokument** ("korta ned bild 3", "lägg till ett avsnitt om risker", "gör den
+mörk") i stället för att skapa ett nytt. Nedladdning finns kvar som ett val.
+
+| Fil | Syfte |
+|-----|-------|
+| `backend/pocketbase-schema/migrations/1700000230_extend_user_files_document_spec.js` | `user_files.spec` / `spec_rev` / `spec_history` |
+| `apps/web/src/lib/documents/doc-edit.ts` (+ `.test.ts`) | REN: sparad struktur (`StoredDocument`), versionshistorik med tak, operationer från chatten (`applyDocumentOps`), dokumentet som chatten läser det (`documentForModel`), blocket om trådens dokument (`chatDocumentsBlock`) |
+| `apps/web/src/lib/documents/doc-layout.ts` (+ `.test.ts`) | REN: bildens uppställning (`slideVariant`, `slideContexts` — samma regler som `render-pptx.ts`), standardinnehåll för nya bilder/avsnitt, celltolkning, summarad |
+| `apps/web/src/lib/documents/store.server.ts` | ENDA skrivvägen för ett dokuments struktur: skapa, läsa, spara ny version (filen byggs om), återställa, färska kort |
+| `apps/web/src/app/api/files/[id]/document/route.ts` | Panelens API: GET (struktur + versioner), PUT (spara), POST (återställ) |
+| `apps/web/src/app/api/files/documents/route.ts` | Färska kort för dokumenten i en tråd |
+| `apps/web/src/components/documents/{DocumentPanel,DeckView,PaperView,SheetView,DocBlocks,DocChart,EditableText}.tsx` | Panelen och vyerna |
+| `apps/web/src/lib/ai/tools.ts` | Chattverktygen `read_document` / `edit_document`; `generate_document` sparar strukturen |
+
+### 64.1 Principen: strukturen sparas med filen
+
+Modellen skriver fortfarande aldrig filformatet (§ 17.3): den lämnar en
+`DocumentSpec`, servern validerar och renderar. Det nya är att **specen sparas
+med filen** (`user_files.spec` = `{ v, spec, photo_ids, by, at }` — aldrig
+bilddata, bara bildbankens id:n). Varje ändring, oavsett om den kommer från
+panelen eller från chatten, går samma väg: `validateDocumentSpec` →
+`renderDocument` → fil + struktur + historik skrivs i **ett** anrop
+(`saveDocumentRevision`). Det man ser i panelen och filen man laddar ned kan
+därför inte glida isär. Samma foton används vid varje ombyggnad (en
+textändring byter aldrig bild på omslaget).
+
+- **Versioner:** `spec_rev` ökar vid varje sparning; de tio senaste
+  versionerna (högst 1,5 MB) ligger i `spec_history`. "Återställ" skapar en
+  NY version — inget skrivs över. Användarens egna sparningar inom tio
+  minuter blir en post i historiken (`isSameEditSession`), så att tio snabba
+  sparningar inte tränger ut versionen chatten skapade.
+- **Samtidighet:** läsning, versionskontroll och skrivning sker under ETT lås
+  per dokument (`withDistributedLock('doc:<id>')`), och chattens
+  `edit_document` körs i anropsordning (`isSequentialTool`, § 16.2) — två
+  ändringar i samma tur bygger på varandra i stället för att skriva över
+  varandra. Panelen skickar `baseRev`; har dokumentet ändrats sedan
+  dess (av chatten eller en annan flik) svarar servern 409 och panelen
+  erbjuder att läsa in senaste. Osparade ändringar sparas automatiskt innan
+  ett chattmeddelande skickas och innan man byter dokument eller tråd.
+- **Äldre dokument** (skapade före migrationen) saknar struktur: kortet har
+  bara "Ladda ned", och chatten svarar att dokumentet får skapas på nytt.
+  Vinnova-/eAir-exporterna sparar ingen struktur (de räknas ur data och ska
+  inte handredigeras).
+
+### 64.2 Dokumentpanelen
+
+- **Var:** bredvid chatten på bred skärm (trådlistan viker undan), helskärm på
+  mobil och via knappen "Visa i helskärm". Öppnas av kortets **Öppna** och
+  automatiskt när en tur skapat eller ändrat ett dokument (bara på bred skärm
+  och aldrig över osparade ändringar). Samma panel öppnas från **Filer**.
+- **Vyer:** presentation = bildlist + bild i samma uppställning som
+  PowerPoint-filen (omslag, sektioner, citat, innehållsbilder, avslut);
+  rapport/PDF = omslag + löpande sida; brev = brevmallen; kalkylblad = flikar
+  och celler. Vyerna är HTML i dokumentets egna färger (`.mx-doc`-blocket i
+  `prototype.css`: speglar `brand.ts`/`render-pptx.ts`, accenten är
+  `--movexum-*`). **Dokumentets yta följer inte appens tema** — ett dokument
+  ser likadant ut i ljust och mörkt läge, som filen. Gränssnitt som ligger PÅ
+  dokumentytan (knappar, menyer) ska bära sin egen bakgrund.
+- **Redigering:** klicka i en text och skriv (`EditableText`: ren text via
+  `textContent`/`innerText`, aldrig HTML; inklistring blir ren text). Lägg
+  till/ta bort/flytta/duplicera bilder och avsnitt, slå på och av innehåll
+  (punkter, nyckeltal, diagram, tabell, insikt, citat), ändra diagramdata i en
+  tabell, byt accent/tema/etikett. Valfria tomma fält tar ingen plats och syns
+  först när man pekar på bilden (`Opt`). Ångra (Ctrl+Z) och Spara (Ctrl+S).
+- **Skalning:** en bild ritas i `em` där 1 em = 1/80 av bildens bredd
+  (container-enheter), så samma komponent ritar miniatyrerna. Radbrytningar
+  kan skilja något mot filen (PowerPoint mäter text själv) — panelens sidfot
+  säger det.
+- **Validatorn gäller även här:** en bild utan innehåll släpps vid sparning
+  (§ 17.3) och panelen säger hur många som togs bort. Nya bilder och avsnitt
+  får därför alltid platshållartext — aldrig påhittade siffror.
+- **Kalkylblad:** tal känns igen på svenska ("1 240,5"); en summa i
+  summaraden räknas om bara när den VAR kolumnens summa (`withRows`) — ett
+  medelvärde eller eget tal lämnas orört.
+
+### 64.3 Chatten ändrar dokumentet
+
+- `read_document` (utan id: dokumenten i tråden; med id: innehållet, varje
+  bild/avsnitt/blad numrerad med `position`) och `edit_document`
+  (`operations`: `set_meta`, `replace`, `insert`, `append`, `remove`, `move`,
+  `replace_all`). Första felet avbryter allt; resultatet går genom validatorn;
+  formatet kan aldrig bytas. I en presentation är omslaget bild 1, så
+  `position` 1 visas som bild 2 — verktyget säger det (`shown_as`).
+- **Stora dokument:** blad visas för modellen med högst 40 rader, och ett blad
+  den bara sett en del av får den inte ersätta (raderna den aldrig såg skulle
+  försvinna). Passerar dokumentet 60 000 tecken ges bara rubrikerna och
+  modellen ber om enskilda positioner.
+- **Vilket dokument:** systemprompten får blocket DOKUMENT I CHATTEN (trådens
+  redigerbara dokument och vilket som är öppet i panelen). Klienten skickar
+  `openDocumentId`; det godtas bara om dokumentet hör till tråden.
+  Verktygen skickas bara i turer där tråden har dokument (prompt-kostnad,
+  § 28.4); loopens `resolveTool` laddar dem annars vid behov.
+- **Bara trådens dokument:** verktygen läser och ändrar bara dokument som
+  skapats i den aktuella tråden (eller tidigare i samma tur) —
+  `documentBelongsToChat`. Ägar-scopet är den hårda gränsen; det här hindrar
+  att text modellen läst (en bilaga, en webbsida) styr den till ett av
+  användarens andra dokument.
+- **Gate:** samma som `generate_document` (agent-actor + `includeDocuments`,
+  § 16.3). Det är en ändring av användarens egen artefakt, ingen
+  domänskrivning — inget kvitto enligt § 33.4; den nya versionen i panelen är
+  beviset. Ändringen kan återställas av människan.
+
+### 64.4 Regelefterlevnad
+
+- **Åtkomst (§ 17.2):** `user_files` är oförändrat STRIKT ägaren-bara.
+  Lagringen verifierar ägare + tenant i koden före varje läsning och skrivning;
+  superuser-reserven i skrivvägen är robusthet, aldrig behörighet (§ 21.3).
+  Chattverktygen är scopade till `ctx.ownerUserId`. PB-regeln är ägaren-bara
+  utan fältlås, så ägaren kan tekniskt skriva `spec` på sin egen fil via
+  API:t — strukturen LÄSES därför alltid genom validatorn
+  (`parseStoredDocument`) och litas aldrig på som den står. Klienten är aldrig
+  gränsen: PUT validerar strukturen med samma validator som vid skapandet,
+  kroppen är kapad (1,5 MB) och sparningar är rate-limitade (60 / 5 min).
+- **GDPR § 5 / § 9.3:** strukturen innehåller exakt det filen redan innehåller
+  — ingen ny dataväg. `user_files` är fortsatt denylistad för
+  `query_collection`; chatten når strukturen bara via de ägar-scopade
+  verktygen. cascade på owner/tenant tar bort struktur och historik med filen
+  (art. 17). Loggar bär status och fältnycklar, aldrig innehåll eller filnamn.
+- **XSS (§ 10.3):** ingen `dangerouslySetInnerHTML` i vyerna; diagram ritas som
+  React-SVG; foton visas via Kommunikationsportalens tenant-scopade proxy.
+- **EU AI Act:** `edit_document` har riskklass **begränsad** (§ 10.1) —
+  människan ber om ändringen, ser resultatet direkt och kan återställa.
+  AI-raden (§ 9.7) står kvar på varje bild/sida och i panelens sidfot.
+- **Schema-drift (§ 24.4):** saknas fälten sparas filen ändå men utan
+  struktur (kortet får bara "Ladda ned"), och en sparning svarar 503 med
+  migrationens namn. Speglat i `setup-via-api.mjs`, asserterat i
+  `verify-baseline.mjs` (`REQUIRED_APP_FIELDS`).
+- **Listor:** `/filer` och `listFilesAction` hämtar med `fields` — aldrig
+  `spec`/`spec_history`/`extracted_text`, som kan vara flera MB per fil.
+
+### 64.5 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt med en AI-attrapp (riktig Mistral nås
+inte från byggmiljön): skapa presentation/rapport/brev/kalkylblad → panelen
+öppnas; redigera text, lägg till punkt, ändra diagramdata, ångra; spara →
+ny version och ombyggd fil (kontrollerad i den nedladdade .pptx); chatten
+ändrar via `read_document` + `edit_document` → panelen läser in versionen;
+återställ; osparat sparas före chattmeddelande; mobil utan sidscroll; mörkt
+läge. **Inte verifierat:** hur väl Mistral väljer `edit_document` framför ett
+nytt dokument och hur träffsäkra operationerna blir på långa dokument — prova
+på riktiga underlag och justera verktygsbeskrivningen vid behov.
+
+**Inte byggt:** visning av uppladdade filer (PDF/Word man själv laddat upp)
+i panelen, byte av foto per bild, drag-och-släpp av bilder, kommentarer,
+delning av ett dokument med kollegor (Filer är ägaren-bara), presentationsläge
+i helskärm bild för bild, och sidbrytningar i rapportvyn.
+

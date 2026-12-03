@@ -335,6 +335,14 @@ export interface GeneratedFileRef {
   // inline-preview utan att rastrera Office-filer. Sanerad/escapad vid
   // generering; cappad i storlek. Valfri (bakåtkompatibelt).
   preview_svg?: string;
+  // Dokumentets struktur är sparad med filen, så det kan öppnas, läsas och
+  // redigeras direkt i chatten utan nedladdning (§ 64). Saknas på dokument
+  // skapade innan det fanns — de kan bara laddas ned.
+  editable?: boolean;
+  // Dokumentets version när referensen skapades (ökar vid varje ändring).
+  rev?: number;
+  // Dokumentets titel (kortets rubrik).
+  title?: string;
 }
 
 // Inline-visualisering (diagram och/eller nyckeltalskort) renderad
@@ -608,6 +616,11 @@ export interface UserFile {
   extracted_text?: string;
   indexed?: boolean;
   chunk_count?: number;
+  // Dokumentets struktur + versioner (migration 1700000230, § 64). `spec` är
+  // det renderaren byggde filen av; skrivs bara av servern efter validering.
+  spec?: unknown;
+  spec_rev?: number;
+  spec_history?: unknown;
   created: string;
   updated: string;
 }

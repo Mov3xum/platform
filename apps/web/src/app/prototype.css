@@ -3342,3 +3342,241 @@ html.dark .mx-tab-badge {
   from { opacity: 0; transform: translate(-50%, 8px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* ============================================================
+   Dokument i chatten (§ 64) — dokumentpanelens visning
+   ============================================================
+   Dokumentets egna färger. De speglar renderarna (lib/documents/brand.ts och
+   render-pptx.ts) och följer INTE appens ljusa/mörka tema: ett dokument ser
+   likadant ut oavsett tema, precis som den nedladdade filen. Accenten är
+   Movexums brand-tokens. */
+.mx-doc {
+  --doc-bg: #ffffff;
+  --doc-ink: #121212;
+  --doc-soft: #3f3f46;
+  --doc-muted: #76767e;
+  --doc-rule: #e4e4e7;
+  --doc-panel: #f4f4f5;
+  --doc-feature: #121212;
+  --doc-on-feature: #ffffff;
+  --doc-on-feature-soft: #e4e4e7;
+  --doc-on-feature-muted: #c8c8cc;
+  --doc-accent: var(--movexum-morkbla);
+  --doc-negative: var(--movexum-orange);
+  font-family: var(--font-body);
+  color: var(--doc-ink);
+}
+.mx-doc[data-accent='purple'] { --doc-accent: var(--movexum-lila); }
+.mx-doc[data-accent='teal'] { --doc-accent: var(--movexum-djupbla); }
+.mx-doc[data-accent='green'] { --doc-accent: var(--movexum-gron); }
+.mx-doc[data-theme='dark'] {
+  --doc-bg: #121212;
+  --doc-ink: #f2f2f2;
+  --doc-soft: #c8c8cc;
+  --doc-muted: #8a8a92;
+  --doc-rule: #2e2e33;
+  --doc-panel: #1f1f23;
+  --doc-accent: var(--movexum-bla);
+}
+.mx-doc[data-theme='dark'][data-accent='purple'] { --doc-accent: var(--movexum-ljuslila); }
+.mx-doc[data-theme='dark'][data-accent='green'] { --doc-accent: var(--movexum-ljusgron); }
+
+/* Redigerbar text: syns först när man pekar eller står i den. */
+.mx-doc-edit {
+  outline: 1px dashed transparent;
+  outline-offset: 0.18em;
+  border-radius: 0.2em;
+  cursor: text;
+  min-width: 1.5em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transition: outline-color 0.12s;
+}
+.mx-doc-edit:hover { outline-color: color-mix(in srgb, currentColor 35%, transparent); }
+.mx-doc-edit:focus { outline: 2px solid var(--movexum-bla); }
+.mx-doc-edit:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.4;
+  pointer-events: none;
+}
+.mx-doc-edit[data-inline='true'] { display: inline-block; white-space: pre; }
+/* Valfria fält som är tomma (underrubrik, förändring, vem som sa citatet):
+   tar ingen plats och syns inte, så dokumentet ser ut som den färdiga filen.
+   Platshållaren tonas fram när man pekar på bilden/avsnittet, och fältet får
+   sin plats först när man ställer sig i det. */
+.mx-doc-opt[data-empty='true']:not(:focus-within) { height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible; }
+.mx-doc-opt[data-empty='true']:not(:focus-within) .mx-doc-edit { outline-color: transparent; }
+.mx-doc-opt .mx-doc-edit:empty::before { transition: opacity 0.12s; }
+.mx-doc-opt .mx-doc-edit:empty:not(:focus)::before { opacity: 0; }
+:is(.mx-slide, .mx-doc-zone):hover .mx-doc-opt .mx-doc-edit:empty::before { opacity: 0.4; }
+
+/* Små knappar i dokumentet (lägg till / ta bort) — appens gränssnitt, inte
+   dokumentets: fast storlek oavsett bildens skala. */
+.mx-doc-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-default, #e4e4e7);
+  background: var(--color-surface);
+  color: var(--color-foreground-muted);
+  font: 500 11px/1 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mx-doc-tool:hover { color: var(--color-foreground); border-color: var(--color-border-strong, #a1a1aa); }
+.mx-doc-hover { position: relative; }
+.mx-doc-hover > .mx-doc-tools {
+  position: absolute;
+  top: -11px;
+  right: 0;
+  z-index: 3;
+  display: none;
+  gap: 4px;
+}
+.mx-doc-hover:hover > .mx-doc-tools,
+.mx-doc-hover:focus-within > .mx-doc-tools { display: inline-flex; }
+
+/* ── Bilder (presentation) ─────────────────────────────────── */
+.mx-slide-frame {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--doc-bg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--movexum-svart) 12%, transparent), 0 8px 24px color-mix(in srgb, var(--movexum-svart) 10%, transparent);
+}
+.mx-slide-frame[data-thumb='true'] { border-radius: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--movexum-svart) 14%, transparent); pointer-events: none; }
+/* 1em = 1/80 av bildens bredd (13,33 tum à 6 em; 12 pt = 1 em). */
+.mx-slide {
+  position: absolute;
+  inset: 0;
+  font-size: calc(100cqw / 80);
+  line-height: 1.3;
+  color: var(--doc-ink);
+  background: var(--doc-bg);
+  display: flex;
+  flex-direction: column;
+  padding: 4.2em 4.8em 5.4em;
+}
+.mx-slide[data-feature='true'] { background: var(--doc-feature); color: var(--doc-on-feature); }
+.mx-slide-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+.mx-slide-shade { position: absolute; inset: 0; background: var(--doc-feature); }
+.mx-slide > .mx-slide-body { position: relative; z-index: 1; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.mx-slide-foot {
+  position: absolute;
+  left: 4.8em;
+  right: 4.8em;
+  bottom: 1.5em;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  font-size: 0.667em;
+  color: var(--doc-muted);
+}
+.mx-slide[data-feature='true'] .mx-slide-foot { color: var(--doc-on-feature-muted); }
+.mx-doc-wordmark { display: block; height: 1.26em; width: auto; }
+.mx-doc-eyebrow { text-transform: uppercase; letter-spacing: 0.21em; color: var(--doc-muted); font-size: 0.83em; }
+.mx-slide[data-feature='true'] .mx-doc-eyebrow { color: var(--doc-on-feature-soft); }
+.mx-doc-h { font-family: var(--font-heading); font-weight: 400; line-height: 1.14; letter-spacing: -0.01em; }
+.mx-slide-vlabel {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-transform: uppercase;
+  letter-spacing: 0.33em;
+  font-size: 0.92em;
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+}
+.mx-slide-vlabel::before { content: ''; flex: 1; width: 1px; min-height: 3em; background: currentColor; opacity: 0.9; order: -1; }
+.mx-slide-pill { display: inline-flex; align-items: center; height: 2.5em; padding: 0 1.6em; border: 1px solid currentColor; border-radius: 99em; font-size: 0.75em; letter-spacing: 0.33em; text-transform: uppercase; }
+
+.mx-doc-list { display: flex; flex-direction: column; border-bottom: 1px solid var(--doc-rule); }
+.mx-doc-list > li { display: flex; gap: 0; border-top: 1px solid var(--doc-rule); padding: 0.55em 0 0.6em; position: relative; }
+.mx-doc-list .mx-doc-num { flex: none; width: 3em; color: var(--doc-muted); font-size: 0.68em; letter-spacing: 0.16em; padding-top: 0.5em; }
+.mx-doc-list .mx-doc-edit { flex: 1; }
+.mx-doc-list .mx-doc-rm { position: absolute; right: 0; top: 0.5em; display: none; }
+.mx-doc-list > li:hover .mx-doc-rm, .mx-doc-list > li:focus-within .mx-doc-rm { display: inline-flex; }
+
+.mx-doc-kpis { display: grid; gap: 0; }
+.mx-doc-kpi { padding: 0 1.8em; border-left: 1px solid var(--doc-rule); min-width: 0; }
+.mx-doc-kpi:first-child, .mx-doc-kpi[data-rowstart='true'] { padding-left: 0; border-left: 0; }
+.mx-doc-kpi-label { text-transform: uppercase; letter-spacing: 0.2em; font-size: 0.75em; color: var(--doc-muted); }
+.mx-doc-kpi-value { font-family: var(--font-heading); line-height: 1.1; margin-top: 0.25em; white-space: nowrap; }
+.mx-doc-kpi-value .mx-doc-edit { white-space: nowrap; overflow-wrap: normal; }
+.mx-doc-kpi-meta { font-size: 1em; color: var(--doc-soft); margin-top: 0.3em; display: flex; gap: 0.6em; flex-wrap: wrap; }
+.mx-doc-kpi-delta { font-weight: 700; color: var(--doc-accent); }
+.mx-doc-kpi-delta[data-trend='down'] { color: var(--doc-negative); }
+
+.mx-doc-callout { background: var(--doc-panel); border-radius: 0.96em; padding: 1.3em 1.8em; }
+.mx-doc-callout-title { text-transform: uppercase; letter-spacing: 0.3em; font-size: 0.79em; color: var(--doc-muted); margin-bottom: 0.5em; }
+
+.mx-doc-table { width: 100%; border-collapse: collapse; }
+.mx-doc-table th { text-align: left; text-transform: uppercase; letter-spacing: 0.24em; font-size: 0.75em; font-weight: 400; color: var(--doc-muted); padding: 0 0.7em 0.7em 0; border-bottom: 1px solid var(--doc-ink); vertical-align: bottom; }
+.mx-doc-table td { padding: 0.62em 0.7em 0.62em 0; border-bottom: 1px solid var(--doc-rule); font-size: 1.08em; vertical-align: middle; }
+.mx-doc-table td:first-child { font-family: var(--font-heading); }
+.mx-doc-table [data-num='true'] { text-align: right; }
+.mx-doc-table [data-emph='true'] { color: var(--doc-accent); font-family: var(--font-heading); }
+.mx-doc-table th:last-child, .mx-doc-table td:last-child { padding-right: 0; }
+.mx-doc-table .mx-doc-rowtool { width: 0; padding: 0; border: 0; position: relative; }
+.mx-doc-table .mx-doc-rowtool > button { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); display: none; }
+.mx-doc-table tr:hover .mx-doc-rowtool > button { display: inline-flex; }
+
+.mx-doc-chart { width: 100%; height: 100%; display: block; overflow: visible; }
+.mx-doc-chart text { font-family: var(--font-body); }
+.mx-doc-chart .mx-doc-chart-val { font-family: var(--font-heading); }
+
+/* ── Sidor (rapport, brev) ─────────────────────────────────── */
+/* 1em = 12 pt på en A4-sida (595 pt bred) visad något förstorad. */
+.mx-papers { container-type: inline-size; width: 100%; max-width: 860px; margin: 0 auto; }
+.mx-paper {
+  font-size: calc(100cqw / 46);
+  line-height: 1.5;
+  background: var(--doc-bg);
+  color: var(--doc-ink);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--movexum-svart) 12%, transparent), 0 8px 24px color-mix(in srgb, var(--movexum-svart) 8%, transparent);
+  position: relative;
+  overflow: hidden;
+}
+.mx-paper + .mx-paper { margin-top: 18px; }
+.mx-paper-cover { aspect-ratio: 595 / 842; background: var(--doc-feature); color: var(--doc-on-feature); padding: 4.2em; display: flex; flex-direction: column; }
+.mx-paper-body { padding: 4em 4.2em 4.6em; }
+.mx-paper-running { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding-bottom: 0.9em; margin-bottom: 2em; border-bottom: 1px solid var(--doc-rule); font-size: 0.7em; color: var(--doc-muted); }
+.mx-paper-section { position: relative; padding-top: 0.4em; }
+.mx-paper-section + .mx-paper-section { margin-top: 1.5em; }
+.mx-paper-p { font-size: 0.9em; color: var(--doc-soft); margin-top: 0.7em; }
+.mx-paper-bullets { margin-top: 0.6em; display: flex; flex-direction: column; gap: 0.35em; }
+.mx-paper-bullets > li { display: flex; gap: 0.8em; font-size: 0.9em; color: var(--doc-soft); position: relative; }
+.mx-paper-bullets > li::before { content: ''; flex: none; width: 0.6em; height: 1px; background: var(--doc-ink); margin-top: 0.75em; }
+.mx-paper-bullets .mx-doc-edit { flex: 1; }
+.mx-paper-bullets .mx-doc-rm { position: absolute; right: 0; top: 0; display: none; }
+.mx-paper-bullets > li:hover .mx-doc-rm, .mx-paper-bullets > li:focus-within .mx-doc-rm { display: inline-flex; }
+.mx-paper-block { margin-top: 1.4em; }
+.mx-paper-foot { margin-top: 3em; padding-top: 0.9em; border-top: 1px solid var(--doc-rule); font-size: 0.66em; color: var(--doc-muted); }
+
+/* ── Kalkylblad ────────────────────────────────────────────── */
+.mx-sheet-wrap { overflow: auto; border: 1px solid var(--color-border-default, #e4e4e7); border-radius: 10px; background: var(--doc-bg); }
+.mx-sheet { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; color: var(--doc-ink); }
+.mx-sheet th { position: sticky; top: 0; z-index: 2; background: var(--doc-accent); color: var(--doc-on-feature); font-family: var(--font-heading); font-weight: 600; text-align: left; padding: 0; white-space: nowrap; }
+.mx-sheet th > .mx-doc-edit { display: block; padding: 8px 10px; }
+.mx-sheet td { border-bottom: 1px solid var(--doc-rule); border-right: 1px solid var(--doc-rule); padding: 0; background: var(--doc-bg); }
+.mx-sheet tr:nth-child(even) td { background: #fafafa; }
+.mx-sheet td input { width: 100%; min-width: 90px; border: 0; background: transparent; padding: 6px 10px; font: inherit; color: inherit; outline: none; }
+.mx-sheet td input:focus { box-shadow: inset 0 0 0 2px var(--movexum-bla); }
+.mx-sheet td[data-num='true'] input { text-align: right; font-variant-numeric: tabular-nums; }
+.mx-sheet .mx-sheet-rowno { position: sticky; left: 0; z-index: 1; width: 44px; min-width: 44px; text-align: center; color: var(--doc-muted); font-size: 11px; background: var(--doc-panel) !important; }
+.mx-sheet th.mx-sheet-rowno { z-index: 3; background: var(--doc-accent) !important; }
+.mx-sheet tfoot td { font-family: var(--font-heading); font-weight: 600; padding: 7px 10px; background: var(--doc-panel) !important; border-top: 2px solid var(--doc-ink); }
+.mx-sheet tfoot td input { font-weight: 600; }

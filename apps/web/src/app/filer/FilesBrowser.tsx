@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState, useTransition } from 'react';
+import { DocumentPanel } from '@/components/documents/DocumentPanel';
 import { Icon } from '@/components/proto/Icon';
 import {
   FILE_TOPICS,
@@ -54,6 +55,8 @@ export default function FilesBrowser({
   const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [sortQueue, setSortQueue] = useState<UserFileListItem[] | null>(null);
+  // Dokument i chatten (§ 64): samma dokumentpanel som i chatten, över sidan.
+  const [openDoc, setOpenDoc] = useState<UserFileListItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const startupName = useMemo(() => {
@@ -217,6 +220,24 @@ export default function FilesBrowser({
 
   return (
     <div className="space-y-6">
+      {openDoc && (
+        <DocumentPanel
+          key={openDoc.id}
+          variant="modal"
+          file={{
+            user_file_id: openDoc.id,
+            filename: openDoc.filename,
+            mime: openDoc.mime || '',
+            doc_kind: openDoc.doc_kind || 'other',
+            size_bytes: openDoc.size_bytes || 0,
+            editable: true
+          }}
+          onClose={() => {
+            setOpenDoc(null);
+            void refresh();
+          }}
+        />
+      )}
       {/* Topprad: beskrivning + åtgärder */}
       <div className="rounded-3xl border border-default bg-gradient-to-br from-canvas-subtle to-surface p-5 dark:from-brand/10">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -398,6 +419,7 @@ export default function FilesBrowser({
                 key={f.id}
                 file={f}
                 companyName={f.startup ? startupName.get(f.startup) : undefined}
+                onOpen={f.editable ? () => setOpenDoc(f) : undefined}
                 onDownload={() => download(f)}
                 onRename={() => rename(f)}
                 onRemove={() => remove(f)}
@@ -470,6 +492,7 @@ function FolderCard({
 function FileRow({
   file,
   companyName,
+  onOpen,
   onDownload,
   onRename,
   onRemove,
@@ -477,6 +500,8 @@ function FileRow({
 }: {
   file: UserFileListItem;
   companyName?: string;
+  /** Dokument med sparad struktur öppnas och redigeras direkt (§ 64). */
+  onOpen?: () => void;
   onDownload: () => void;
   onRename: () => void;
   onRemove: () => void;
@@ -491,7 +516,18 @@ function FileRow({
         <Icon name={topicIcon(topic)} size={16} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13.5px] font-medium text-foreground">{file.filename}</p>
+        {onOpen ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            className="block max-w-full truncate text-left text-[13.5px] font-medium text-foreground transition hover:text-link"
+            title="Öppna och redigera"
+          >
+            {file.filename}
+          </button>
+        ) : (
+          <p className="truncate text-[13.5px] font-medium text-foreground">{file.filename}</p>
+        )}
         <p className="flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-foreground-subtle">
           <span>{KIND_LABEL[kind]}</span>
           {file.size_bytes ? <span>· {formatBytes(file.size_bytes)}</span> : null}
@@ -505,6 +541,7 @@ function FileRow({
           {file.source === 'agent_generated' ? <span>· genererad</span> : null}
         </p>
       </div>
+      {onOpen && <RowButton title="Öppna och redigera" icon="eye" onClick={onOpen} />}
       <RowButton title="Byt ämne" icon="filter" onClick={onMove} />
       <RowButton title="Ladda ned" icon="download" onClick={onDownload} />
       <RowButton title="Byt namn" icon="pencil" onClick={onRename} />

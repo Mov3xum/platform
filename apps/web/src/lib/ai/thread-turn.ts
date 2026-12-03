@@ -10,6 +10,7 @@ import {
 } from './staff-chat';
 import { normalizeAttachments, type ChatAttachment } from './chat-input';
 import type { AgentLoopStep } from './agent-runtime';
+import { chatDocumentsBlock, collectChatDocuments } from '@/lib/documents/doc-edit';
 import {
   applyChatAttachmentPersistBudget,
   buildChatPromptMessages,
@@ -42,6 +43,11 @@ export interface ThreadTurnOptions {
   attachments?: ChatAttachment[];
   /** Uttryckligt modellval från chatten (tomt = automatiskt, § 9.9). */
   model?: string;
+  /**
+   * Dokumentet användaren har öppet i dokumentpanelen (§ 64). Godtas bara om
+   * det skapats i den här tråden — annars ignoreras det.
+   */
+  openDocumentId?: string;
   /** Live-callback för verktygssteg (forwardas av streaming-endpointen). */
   onStep?: (step: AgentLoopStep) => void;
   /** Live-callback för text-deltan (löpande utskrift, streaming-endpoint). */
@@ -209,6 +215,7 @@ export async function executeThreadTurn(
     includeDocuments: true,
     ownerUserId: user.id,
     chatThreadId: thread.id,
+    documentsBlock: chatDocumentsBlock(collectChatDocuments(existing), options.openDocumentId),
     surface: 'dashboard_chat',
     model: options.model,
     onStep,

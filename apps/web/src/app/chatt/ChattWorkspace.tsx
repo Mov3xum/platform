@@ -11,6 +11,7 @@ import DashboardChat, {
 } from '@/components/DashboardChat';
 import { Icon } from '@/components/proto/Icon';
 import MeetingMode, { type MeetingInitial } from '@/components/meeting/MeetingMode';
+import { DocumentPanel, type DocumentPanelHandle } from '@/components/documents/DocumentPanel';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import type {
   AgentActivityStep,
@@ -142,6 +143,27 @@ const STATUS_DOT: Record<ThreadStatus, { cls: string; label: string }> = {
   done: { cls: 'bg-movexum-gron', label: 'Klart — nytt svar att läsa' }
 };
 
+// Dokument i chatten (§ 64): senaste kända läge per dokument. En referens med
+// högre (eller samma) version ersätter den som finns.
+function mergeFileRefs(
+  prev: Record<string, GeneratedFileRef>,
+  refs: GeneratedFileRef[]
+): Record<string, GeneratedFileRef> {
+  let next = prev;
+  for (const r of refs) {
+    if (!r?.user_file_id) continue;
+    const cur = next[r.user_file_id];
+    if (cur && (cur.rev ?? 0) > (r.rev ?? 0)) continue;
+    if (next === prev) next = { ...prev };
+    next[r.user_file_id] = r;
+  }
+  return next;
+}
+
+function refsIn(messages: Array<{ generated_files?: GeneratedFileRef[] }>): GeneratedFileRef[] {
+  return messages.flatMap((m) => m.generated_files ?? []);
+}
+
 function toUiMessages(messages: ToolRunMessage[]): UiMessage[] {
   return messages
     .filter((m) => m.role === 'user' || m.role === 'assistant')
@@ -207,6 +229,12 @@ export default function ChattWorkspace({
   // Mötesläget (§ 34): null = stängt; objektet bär ev. förifyllnad/återupptag.
   const [meetingPanel, setMeetingPanel] = useState<MeetingInitial | null>(null);
   const [resumableMeetings, setResumableMeetings] = useState<ResumableMeeting[]>([]);
+  // Dokument i chatten (§ 64): dokumentet som är öppet i panelen bredvid
+  // chatten, och senaste läget för de dokument som förekommer i trådarna.
+  const [openDoc, setOpenDoc] = useState<GeneratedFileRef | null>(null);
+  const [fileOverrides, setFileOverrides] = useState<Record<string, GeneratedFileRef>>({});
+  const openDocRef = useRef<GeneratedFileRef | null>(null);
+  const docPanelRef = useRef<DocumentPanelHandle>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const convsRef = useRef<Record<string, ConvState>>({});
   const activeThreadIdRef = useRef<string | null>(null);
@@ -230,6 +258,64 @@ export default function ChattWorkspace({
   function setActive(id: string | null) {
     activeThreadIdRef.current = id;
     setActiveThreadId(id);
+  }
+
+  function showDoc(file: GeneratedFileRef | null) {
+    openDocRef.current = file;
+    setOpenDoc(file);
+  }
+
+  // Byter eller stänger dokumentet. Osparade ändringar sparas först, så inget
+  // går förlorat när man klickar vidare.
+  async function openFile(file: GeneratedFileRef) {
+    if (openDocRef.current?.user_file_id === file.user_file_id) return;
+    if (docPanelRef.current?.isDirty()) await docPanelRef.current.saveIfDirty();
+    showDoc(file);
+  }
+
+  function closeDocOnLeave() {
+    if (docPanelRef.current?.isDirty()) void docPanelRef.current.saveIfDirty();
+    showDoc(null);
+  }
+
+  function rememberFiles(refs: GeneratedFileRef[]) {
+    if (refs.length) setFileOverrides((prev) => mergeFileRefs(prev, refs));
+  }
+
+  // Korten i en äldre tur bär dokumentets läge från när det skapades — hämta
+  // det aktuella (filnamn, förhandsbild, version) så de visar dokumentet som
+  // det ser ut nu. Fail-soft: utan svar visas korten som de sparades.
+  async function refreshFileRefs(messages: UiMessage[]) {
+    const ids = Array.from(new Set(refsIn(messages).filter((f) => f.editable).map((f) => f.user_file_id)));
+    if (!ids.length) return;
+    try {
+      const res = await fetch('/api/files/documents', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids })
+      });
+      if (!res.ok) return;
+      const body = (await res.json()) as { refs?: GeneratedFileRef[] };
+      rememberFiles(body.refs ?? []);
+    } catch {
+      /* korten visas som de sparades */
+    }
+  }
+
+  // En tur är klar: dokument som skapades eller ändrades i svaret öppnas i
+  // panelen (på bred skärm) — som när man ber om ett dokument och får se det.
+  function afterTurnFiles(threadId: string, messages: UiMessage[]) {
+    const last = messages[messages.length - 1];
+    const refs = last?.role === 'assistant' ? (last.generated_files ?? []) : [];
+    if (!refs.length) return;
+    rememberFiles(refs);
+    const first = refs.find((f) => f.editable);
+    if (!first || activeThreadIdRef.current !== threadId) return;
+    const open = openDocRef.current;
+    if (open?.user_file_id === first.user_file_id) return;
+    if (docPanelRef.current?.isDirty()) return;
+    if (!window.matchMedia('(min-width: 1024px)').matches) return;
+    showDoc(first);
   }
 
   const activeKey = activeThreadId ?? DRAFT_KEY;
@@ -306,6 +392,7 @@ export default function ChattWorkspace({
   }
 
   function newChat() {
+    closeDocOnLeave();
     // Kön i en pågående tråd lever kvar (den är per tråd) — bara utkastet nollas.
     dropConv(DRAFT_KEY);
     setActive(null);
@@ -314,6 +401,7 @@ export default function ChattWorkspace({
 
   async function openThread(id: string) {
     setMenuFor(null);
+    if (id !== activeThreadIdRef.current) closeDocOnLeave();
     setActive(id);
     // Öppnad → läst. (Gul "väntar på dig" härleds ur meddelandena och ligger
     // kvar tills godkännandet faktiskt besvaras.)
@@ -331,13 +419,15 @@ export default function ChattWorkspace({
         updateConv(id, (c) => ({ ...c, error: res.error! }));
         return;
       }
+      const loadedMessages = toUiMessages(res.messages || []);
       updateConv(id, (c) => ({
         ...c,
-        messages: toUiMessages(res.messages || []),
+        messages: loadedMessages,
         loaded: true,
         agentId: res.agent || null,
         unread: false
       }));
+      void refreshFileRefs(loadedMessages);
       setActiveAgent(res.agent ? agents.find((a) => a.id === res.agent) || null : null);
     } catch (err) {
       updateConv(id, (c) => ({
@@ -380,14 +470,17 @@ export default function ChattWorkspace({
     const res = await sendThreadMessageAction(threadId, text, {
       includeWebContext: opts.includeWebContext,
       attachments: opts.attachments,
-      model: opts.model || undefined
+      model: opts.model || undefined,
+      openDocumentId: openDocRef.current?.user_file_id
     });
     if (res.error) {
       updateConv(threadId, (c) => ({ ...c, error: res.error! }));
       return false;
     }
     if (res.messages) {
-      updateConv(threadId, (c) => ({ ...c, messages: toUiMessages(res.messages!), loaded: true }));
+      const msgs = toUiMessages(res.messages);
+      updateConv(threadId, (c) => ({ ...c, messages: msgs, loaded: true }));
+      afterTurnFiles(threadId, msgs);
     }
     await refreshThreads();
     return true;
@@ -409,7 +502,9 @@ export default function ChattWorkspace({
             text,
             includeWebContext: opts.includeWebContext,
             attachments: opts.attachments,
-            model: opts.model || undefined
+            model: opts.model || undefined,
+            // Dokumentet i panelen (§ 64) — "ändra bild 3" gäller det.
+            openDocumentId: openDocRef.current?.user_file_id
           })
         });
       } catch {
@@ -470,6 +565,7 @@ export default function ChattWorkspace({
             if (Array.isArray(ev.messages)) {
               const msgs = toUiMessages(ev.messages as ToolRunMessage[]);
               updateConv(threadId, (c) => ({ ...c, liveText: '', messages: msgs, loaded: true }));
+              afterTurnFiles(threadId, msgs);
             } else {
               updateConv(threadId, (c) => ({ ...c, liveText: '' }));
             }
@@ -489,7 +585,9 @@ export default function ChattWorkspace({
         const msgs = await getThreadMessagesAction(threadId).catch(() => null);
         if (msgs?.messages) {
           landed = true;
-          updateConv(threadId, (c) => ({ ...c, messages: toUiMessages(msgs.messages!), loaded: true }));
+          const reloaded = toUiMessages(msgs.messages);
+          updateConv(threadId, (c) => ({ ...c, messages: reloaded, loaded: true }));
+          afterTurnFiles(threadId, reloaded);
         }
       }
       await refreshThreads();
@@ -598,6 +696,9 @@ export default function ChattWorkspace({
   }
 
   async function dispatchSubmit(item: QueuedTurn) {
+    // Osparade ändringar i det öppna dokumentet sparas innan meddelandet går
+    // iväg — annars läser chatten en äldre version än den användaren ser.
+    if (docPanelRef.current?.isDirty()) await docPanelRef.current.saveIfDirty();
     const threadId = activeThreadIdRef.current;
     if (threadId) {
       updateConv(threadId, (c) => ({ ...c, error: null }));
@@ -810,7 +911,11 @@ export default function ChattWorkspace({
           onSendToChat={sendMeetingPromptToChat}
         />
       )}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        className={`relative flex min-h-0 min-w-0 flex-col ${
+          openDoc ? 'flex-1 lg:max-w-[460px] lg:flex-none lg:basis-[38%]' : 'flex-1'
+        }`}
+      >
         {resumableMeetings.length > 0 && !meetingPanel && (
           <div className="flex items-center justify-between gap-3 border-b border-default bg-movexum-pastell-gul px-4 py-2">
             <p className="min-w-0 truncate text-[12.5px] text-movexum-morkgul">
@@ -848,6 +953,9 @@ export default function ChattWorkspace({
           onReset={newChat}
           onSubmit={(text, opts) => submit(text, { ...opts, model })}
           onDownload={onDownload}
+          onOpenFile={(f) => void openFile(f)}
+          fileOverrides={fileOverrides}
+          openFileId={openDoc?.user_file_id ?? null}
           onCancelQueued={cancelQueued}
           onApproval={onApproval}
           onOpenMeeting={() => setMeetingPanel({})}
@@ -861,7 +969,7 @@ export default function ChattWorkspace({
             })
           }
         />
-        {!rightOpen && (
+        {!rightOpen && !openDoc && (
           <button
             type="button"
             onClick={() => setRightOpen(true)}
@@ -874,7 +982,19 @@ export default function ChattWorkspace({
         )}
       </div>
 
-      {rightOpen && (
+      {openDoc && (
+        <DocumentPanel
+          key={openDoc.user_file_id}
+          ref={docPanelRef}
+          file={fileOverrides[openDoc.user_file_id] ?? openDoc}
+          remoteRev={fileOverrides[openDoc.user_file_id]?.rev}
+          chatBusy={streaming || starting}
+          onClose={() => showDoc(null)}
+          onSaved={(ref) => rememberFiles([ref])}
+        />
+      )}
+
+      {rightOpen && !openDoc && (
         <aside className="hidden w-64 shrink-0 flex-col border-l border-default bg-canvas-subtle md:flex">
           <div className="flex items-center gap-2 p-3">
             <button

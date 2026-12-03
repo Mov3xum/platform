@@ -138,13 +138,18 @@ export function renderPreviewSvg(spec: DocumentSpec): string {
   const accent = dark ? '#00a8de' : accentTheme(spec.accent).base;
   const isWide = spec.kind === 'pptx';
   const H = isWide ? 315 : 340;
-  const bandH = isWide ? 160 : 132;
   const pad = 28;
   const fg = dark ? '#f2f2f2' : INK;
 
   const titleLines = wrapApprox(spec.title, 46, isWide ? 32 : 36, 2);
+  // En titel på två rader får ett högre omslag och börjar högre upp, så den
+  // varken krockar med undertiteln eller med wordmarken.
+  const extra = titleLines.length > 1 ? (isWide ? 0 : 24) : 0;
+  const bandH = (isWide ? 160 : 132) + extra;
+  const lineH = isWide ? 30 : 27;
+  const titleY = bandH - 58 - (titleLines.length - 1) * lineH;
   const titleSvg = titleLines
-    .map((l, i) => `<text x="${pad}" y="${bandH - 58 + i * 30}" font-family="Sora, sans-serif" font-size="${isWide ? 26 : 23}" fill="#ffffff">${svgEscape(l)}</text>`)
+    .map((l, i) => `<text x="${pad}" y="${titleY + i * lineH}" font-family="Sora, sans-serif" font-size="${isWide ? 26 : 23}" fill="#ffffff">${svgEscape(l)}</text>`)
     .join('');
   const subtitle = spec.subtitle
     ? `<text x="${pad}" y="${bandH - 14}" font-family="Nunito Sans, sans-serif" font-size="12" fill="#e4e4e7">${svgEscape(spec.subtitle.length > 70 ? spec.subtitle.slice(0, 70) + '…' : spec.subtitle)}</text>`

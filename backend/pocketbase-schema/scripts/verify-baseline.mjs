@@ -1413,6 +1413,10 @@ async function verifyHealthEndpoint() {
  * obligatoriskt i schemat → varje create svarar 400.
  */
 const REQUIRED_APP_FIELDS = [
+  // Dokument i chatten (§ 64, migration 1700000230): utan fälten sparas
+  // dokumentets struktur tyst bort — det kan då inte öppnas eller redigeras
+  // i chatten, bara laddas ned.
+  { collection: 'user_files', fields: ['spec', 'spec_rev', 'spec_history'] },
   // Kommunikationsportalen (§ 62, migration 1700000229): utan `backdrop` visas
   // en vit logotyp på ljus yta (osynlig); utan `album` hamnar alla foton i en
   // enda lång lista fast de laddats upp i album.

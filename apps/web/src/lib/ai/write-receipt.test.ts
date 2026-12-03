@@ -173,3 +173,12 @@ test('memory_write → kvitto med nyckel, kategori och länk till AI-minnet filt
   assert.equal(r.href, '/installningar/ai-minne?kategori=terminologi');
   assert.equal(r.summary, 'finansiering/rundor · kategori: Terminologi & definitioner');
 });
+
+test('edit_document körs i ordning som skrivverktygen men ger inget kvitto', async () => {
+  const { isSequentialTool } = await import('./write-receipt');
+  assert.equal(isSequentialTool('edit_document'), true);
+  assert.equal(isWriteTool('edit_document'), false);
+  assert.equal(isSequentialTool('create_task'), true);
+  assert.equal(isSequentialTool('read_document'), false);
+  assert.equal(isSequentialTool('generate_document'), false);
+});
