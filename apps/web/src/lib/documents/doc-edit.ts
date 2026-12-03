@@ -150,6 +150,8 @@ export interface DocumentState {
     mime: string;
     size_bytes: number;
     updated: string;
+    /** Tråden dokumentet skapades i (tomt = utanför en tråd). */
+    chat_thread: string;
   };
   /** false = skapat innan strukturen sparades; kan bara laddas ned. */
   editable: boolean;

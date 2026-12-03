@@ -2,6 +2,7 @@ import 'server-only';
 import type PocketBase from 'pocketbase';
 import type { GeneratedFileRef, UserFile, UserFileDocKind } from '@platform/shared';
 import { writeWithFallback } from '@/lib/core/write/helpers';
+import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { pbFieldCodes, pbStatus } from '@/lib/pb-error';
 import { extractAndIndexUserFile } from '@/lib/user-files-index.server';
 import { renderDocument } from './index';
@@ -96,7 +97,8 @@ function stateOf(rec: UserFile): DocumentState {
       doc_kind: (rec.doc_kind || 'other') as UserFileDocKind,
       mime: rec.mime || '',
       size_bytes: rec.size_bytes || 0,
-      updated: rec.updated
+      updated: rec.updated,
+      chat_thread: rec.chat_thread || ''
     },
     editable: !!doc,
     doc,
@@ -241,6 +243,32 @@ export async function saveDocumentRevision(
   by: DocumentEditor,
   opts: { baseRev?: number; photoIds?: string[] } = {}
 ): Promise<DocumentSaveResult> {
+  if (!/^[a-z0-9]{15}$/.test(fileId)) return { ok: false, status: 404, error: 'Dokumentet hittades inte.' };
+  // Läsning, versionskontroll och skrivning sker under ETT lås per dokument —
+  // annars kan två sparningar (två ändringar från chatten i samma tur, eller
+  // panelen och chatten samtidigt) båda utgå från version N och den ena tyst
+  // skriva över den andra.
+  try {
+    return await withDistributedLock(`doc:${fileId}`, () => saveRevisionLocked(pb, owner, fileId, spec, by, opts), {
+      ttlMs: 45_000,
+      waitMs: 25_000
+    });
+  } catch (err) {
+    if (err instanceof LockTimeoutError) {
+      return { ok: false, status: 409, error: 'Dokumentet sparas redan av en annan ändring. Försök igen om en stund.' };
+    }
+    throw err;
+  }
+}
+
+async function saveRevisionLocked(
+  pb: PocketBase,
+  owner: DocumentOwner,
+  fileId: string,
+  spec: DocumentSpec,
+  by: DocumentEditor,
+  opts: { baseRev?: number; photoIds?: string[] }
+): Promise<DocumentSaveResult> {
   const rec = await loadOwnedFile(pb, owner, fileId);
   if (!rec) return { ok: false, status: 404, error: 'Dokumentet hittades inte.' };
   const current = parseStoredDocument(rec.spec);
@@ -267,7 +295,9 @@ export async function saveDocumentRevision(
   const next: DocumentSpec = { ...spec };
   delete next.photos;
   const wanted = opts.photoIds ?? current.photo_ids ?? [];
-  let photoIds: string[] = [];
+  // Ett brev har inga foton — men valet av foton behålls, så de kommer
+  // tillbaka om brevlayouten tas bort igen.
+  let photoIds: string[] = photoSlots(next) > 0 ? [] : wanted;
   if (wanted.length && photoSlots(next) > 0) {
     const bank = await loadBildbankPhotos(pb, owner.tenant, { seed: next.title, max: wanted.length, preferIds: wanted });
     if (bank.photos.length) {

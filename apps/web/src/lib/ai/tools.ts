@@ -4196,6 +4196,19 @@ async function listThreadDocuments(ctx: ToolDispatchContext): Promise<Array<Reco
   }
 }
 
+/**
+ * Chatten får bara läsa och ändra dokument som hör till samtalet: skapade i
+ * den här tråden, eller tidigare i samma tur. Ägar-scopet är den hårda
+ * gränsen; det här hindrar att text som modellen läst (en bilaga, en
+ * webbsida) styr den till ett av användarens ANDRA dokument.
+ */
+function documentBelongsToChat(ctx: ToolDispatchContext, file: { id: string; chat_thread: string }): boolean {
+  if (ctx.chatThreadId && file.chat_thread === ctx.chatThreadId) return true;
+  return (ctx.generatedFiles ?? []).some((f) => f.user_file_id === file.id);
+}
+
+const NOT_IN_CHAT = 'Dokumentet hör inte till den här chatten. Anropa read_document utan argument för att se vilka dokument som finns här.';
+
 async function runReadDocument(args: Record<string, unknown>, ctx: ToolDispatchContext): Promise<ToolResult> {
   const actor = requireAgentActor(ctx);
   if ('error' in actor) return { ok: false, error: actor.error };
@@ -4215,6 +4228,7 @@ async function runReadDocument(args: Record<string, unknown>, ctx: ToolDispatchC
   }
   const state = await loadDocumentState(ctx.pb, { id: ctx.ownerUserId, tenant: ctx.tenantId }, fileId);
   if (!state) return { ok: false, error: 'Dokumentet hittades inte bland användarens filer.' };
+  if (!documentBelongsToChat(ctx, state.file)) return { ok: false, error: NOT_IN_CHAT };
   if (!state.doc) {
     return {
       ok: false,
@@ -4244,6 +4258,7 @@ async function runEditDocument(args: Record<string, unknown>, ctx: ToolDispatchC
   const owner = { id: ctx.ownerUserId, tenant: ctx.tenantId };
   const state = await loadDocumentState(ctx.pb, owner, fileId);
   if (!state) return { ok: false, error: 'Dokumentet hittades inte bland användarens filer.' };
+  if (!documentBelongsToChat(ctx, state.file)) return { ok: false, error: NOT_IN_CHAT };
   if (!state.doc) {
     return {
       ok: false,

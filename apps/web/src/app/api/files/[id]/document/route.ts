@@ -40,10 +40,12 @@ async function limited(userId: string): Promise<Response | null> {
   return null;
 }
 
-async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+const TOO_LARGE = Symbol('too-large');
+
+async function readJson(request: Request): Promise<Record<string, unknown> | typeof TOO_LARGE | null> {
   try {
     const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return null;
+    if (text.length > MAX_BODY_BYTES) return TOO_LARGE;
     const body = JSON.parse(text) as unknown;
     return body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
   } catch {
@@ -74,6 +76,7 @@ export async function PUT(
   if (blocked) return blocked;
 
   const body = await readJson(request);
+  if (body === TOO_LARGE) return fail('Dokumentet är för stort för att sparas härifrån. Dela upp det i mindre dokument.', 413);
   if (!body) return fail('Ogiltig begäran.', 400);
   const v = validateDocumentSpec(body.spec);
   if (!v.ok) return fail(v.error, 400);
@@ -98,7 +101,7 @@ export async function POST(
   if (blocked) return blocked;
 
   const body = await readJson(request);
-  const rev = Number(body?.restoreRev);
+  const rev = Number(body && body !== TOO_LARGE ? body.restoreRev : NaN);
   if (!Number.isInteger(rev) || rev < 1) return fail('Ogiltig version.', 400);
 
   const { id } = await params;

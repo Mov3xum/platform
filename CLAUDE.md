@@ -12207,7 +12207,11 @@ textändring byter aldrig bild på omslaget).
   NY version — inget skrivs över. Användarens egna sparningar inom tio
   minuter blir en post i historiken (`isSameEditSession`), så att tio snabba
   sparningar inte tränger ut versionen chatten skapade.
-- **Samtidighet:** panelen skickar `baseRev`; har dokumentet ändrats sedan
+- **Samtidighet:** läsning, versionskontroll och skrivning sker under ETT lås
+  per dokument (`withDistributedLock('doc:<id>')`), och chattens
+  `edit_document` körs i anropsordning (`isSequentialTool`, § 16.2) — två
+  ändringar i samma tur bygger på varandra i stället för att skriva över
+  varandra. Panelen skickar `baseRev`; har dokumentet ändrats sedan
   dess (av chatten eller en annan flik) svarar servern 409 och panelen
   erbjuder att läsa in senaste. Osparade ändringar sparas automatiskt innan
   ett chattmeddelande skickas och innan man byter dokument eller tråd.
@@ -12264,6 +12268,11 @@ textändring byter aldrig bild på omslaget).
   `openDocumentId`; det godtas bara om dokumentet hör till tråden.
   Verktygen skickas bara i turer där tråden har dokument (prompt-kostnad,
   § 28.4); loopens `resolveTool` laddar dem annars vid behov.
+- **Bara trådens dokument:** verktygen läser och ändrar bara dokument som
+  skapats i den aktuella tråden (eller tidigare i samma tur) —
+  `documentBelongsToChat`. Ägar-scopet är den hårda gränsen; det här hindrar
+  att text modellen läst (en bilaga, en webbsida) styr den till ett av
+  användarens andra dokument.
 - **Gate:** samma som `generate_document` (agent-actor + `includeDocuments`,
   § 16.3). Det är en ändring av användarens egen artefakt, ingen
   domänskrivning — inget kvitto enligt § 33.4; den nya versionen i panelen är
@@ -12274,7 +12283,10 @@ textändring byter aldrig bild på omslaget).
 - **Åtkomst (§ 17.2):** `user_files` är oförändrat STRIKT ägaren-bara.
   Lagringen verifierar ägare + tenant i koden före varje läsning och skrivning;
   superuser-reserven i skrivvägen är robusthet, aldrig behörighet (§ 21.3).
-  Chattverktygen är scopade till `ctx.ownerUserId`. Klienten är aldrig
+  Chattverktygen är scopade till `ctx.ownerUserId`. PB-regeln är ägaren-bara
+  utan fältlås, så ägaren kan tekniskt skriva `spec` på sin egen fil via
+  API:t — strukturen LÄSES därför alltid genom validatorn
+  (`parseStoredDocument`) och litas aldrig på som den står. Klienten är aldrig
   gränsen: PUT validerar strukturen med samma validator som vid skapandet,
   kroppen är kapad (1,5 MB) och sparningar är rate-limitade (60 / 5 min).
 - **GDPR § 5 / § 9.3:** strukturen innehåller exakt det filen redan innehåller

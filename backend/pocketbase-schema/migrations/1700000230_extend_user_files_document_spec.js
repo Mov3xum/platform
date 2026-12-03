@@ -13,7 +13,10 @@
 // GDPR/§ 9.3: `user_files` är oförändrat STRIKT ägaren-bara och denylistad
 // för AI. Strukturen innehåller exakt det filen redan innehåller — ingen ny
 // dataväg. owner/tenant cascadeDelete tar bort den med filen (art. 17).
-// Fälten skrivs bara av servern efter validering (lib/documents/store.server.ts).
+// Appen skriver fälten bara efter validering (lib/documents/store.server.ts).
+// Regeln är ägaren-bara, så ägaren kan tekniskt skriva sina egna fält via
+// API:t — därför LÄSES strukturen alltid genom samma validator och litas
+// aldrig på som den står.
 
 migrate(
   (app) => {

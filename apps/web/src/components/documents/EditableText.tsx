@@ -125,6 +125,14 @@ export function EditableText({
         const clean = multiline ? text : text.replace(/\s*\n\s*/g, ' ');
         document.execCommand('insertText', false, clean);
       }}
+      // Släppt innehåll (dra-och-släpp) kan bära HTML — ta bara emot text.
+      onDrop={(e) => {
+        e.preventDefault();
+        const text = e.dataTransfer.getData('text/plain');
+        if (!text) return;
+        e.currentTarget.focus();
+        document.execCommand('insertText', false, multiline ? text : text.replace(/\s*\n\s*/g, ' '));
+      }}
       onBlur={(e) => {
         // Städa bort ev. kvarlämnad markup och visa det sparade värdet.
         const el = e.currentTarget;

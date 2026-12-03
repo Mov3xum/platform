@@ -20,6 +20,7 @@ import { assertWithinAiBudget } from './budget.server';
 import {
   buildActionReceipt,
   FAILED_WRITE_WARNING,
+  isSequentialTool,
   isWriteTool,
   summarizeReceiptsForModel
 } from './write-receipt';
@@ -285,7 +286,7 @@ export async function runAgentLoop(
       return result;
     };
     const toolResults = await runToolCallsOrdered(toolCalls, runCall, {
-      isSequential: (call) => isWriteTool(call.function.name)
+      isSequential: (call) => isSequentialTool(call.function.name)
     });
     toolCalls.forEach((call, i) => {
       const toolResult = toolResults[i];

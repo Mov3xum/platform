@@ -60,6 +60,18 @@ export const DOMAIN_WRITE_TOOLS: ReadonlySet<string> = new Set([
   'memory_write'
 ]);
 
+/**
+ * Verktyg som ändrar användarens egen artefakt (inte domändata): körs i
+ * anropsordning som skrivverktygen — två ändringar av samma dokument i en tur
+ * ska bygga på varandra — men ger inget kvitto (§ 33.4, § 64.3).
+ */
+const ORDERED_ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['edit_document']);
+
+/** Ska anropet köras sekventiellt i modellens ordning (§ 16.2)? */
+export function isSequentialTool(name: string): boolean {
+  return DOMAIN_WRITE_TOOLS.has(name) || ORDERED_ARTIFACT_TOOLS.has(name);
+}
+
 export function isWriteTool(name: string): boolean {
   return DOMAIN_WRITE_TOOLS.has(name);
 }
