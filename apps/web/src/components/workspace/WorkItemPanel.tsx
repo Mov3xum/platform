@@ -207,6 +207,7 @@ export const WorkItemPanel = forwardRef<WorkItemPanelHandle, Props>(function Wor
               surveys={loaded.data.surveys}
               orgName={loaded.data.orgName}
               replyToConfigured={loaded.data.replyToConfigured}
+              logo={loaded.data.logo}
               meEmail={loaded.data.meEmail}
               embedded
               onChanged={refreshQuietly}

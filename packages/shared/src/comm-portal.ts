@@ -194,6 +194,70 @@ export function validateCommLogo(mime: string): { ok: true } | { ok: false; erro
     : { ok: false, error: 'Logotyper laddas upp som SVG, PNG, JPG, WEBP, EPS/AI, PDF eller ZIP.' };
 }
 
+// ─── Logotyper i dokument (§ 66) ─────────────────────────────────────────────
+// Presentationer, rapporter, brev och PDF:er bär tenantens uppladdade
+// logotyper — en för ljus yta och en för mörk. Dokumenten kan bara bädda in
+// PNG och JPEG, så en logotyp i SVG eller WEBP (eller en mycket stor bild) får
+// en PNG-version (`raster`) som webbläsaren gör vid uppladdningen.
+
+/** Format dokumenten kan bädda in direkt. */
+export const COMM_LOGO_EMBED_MIMES = ['image/png', 'image/jpeg'] as const;
+
+/** Större logotypfiler än så bäddas inte in som de är — de får en PNG-version. */
+export const COMM_LOGO_EMBED_MAX_BYTES = 1_000_000;
+
+/** PNG-versionens tak. MÅSTE spegla maxSize i migration 1700000231. */
+export const COMM_LOGO_RASTER_MAX_BYTES = 2_000_000;
+
+/** PNG-versionens längsta sida i bildpunkter (skarp även på ett omslag). */
+export const COMM_LOGO_RASTER_MAX_EDGE = 1600;
+
+/** Format webbläsaren kan göra en PNG-version av. */
+export const COMM_LOGO_RASTERIZABLE_MIMES = ['image/svg+xml', 'image/webp', 'image/png', 'image/jpeg'] as const;
+
+export interface CommLogoCandidate {
+  mime?: string;
+  size_bytes?: number;
+  /** Filnamnet i fältet `file` (tomt = ingen fil). */
+  file?: string;
+  /** Filnamnet i fältet `raster` (tomt = ingen PNG-version). */
+  raster?: string;
+  backdrop?: CommLogoBackdrop;
+  sort_order?: number;
+  title?: string;
+}
+
+/**
+ * Vilken fil dokumenten bäddar in för en logotyp: PNG-versionen när den
+ * finns, annars originalet om det är en PNG/JPEG av rimlig storlek. null =
+ * logotypen kan inte användas i dokument (än).
+ */
+export function commLogoEmbedSource(row: CommLogoCandidate): 'raster' | 'file' | null {
+  if (row.raster) return 'raster';
+  if (!row.file) return null;
+  if (!(COMM_LOGO_EMBED_MIMES as readonly string[]).includes(row.mime || '')) return null;
+  if (row.size_bytes && row.size_bytes > COMM_LOGO_EMBED_MAX_BYTES) return null;
+  return 'file';
+}
+
+/** Saknar logotypen en PNG-version som webbläsaren kan skapa? */
+export function commLogoNeedsRaster(row: CommLogoCandidate): boolean {
+  if (!row.file || commLogoEmbedSource(row)) return false;
+  return (COMM_LOGO_RASTERIZABLE_MIMES as readonly string[]).includes(row.mime || '');
+}
+
+/**
+ * Logotyperna dokumenten använder: den första (i portalens ordning) per
+ * bakgrund som går att bädda in. `light` = logotypen för ljus yta, `dark` =
+ * logotypen för mörk yta (den vita). null = ingen uppladdad logotyp passar.
+ */
+export function pickDocumentLogos<T extends CommLogoCandidate>(rows: T[]): { light: T | null; dark: T | null } {
+  const sorted = sortCommResources(rows);
+  const pick = (backdrop: CommLogoBackdrop) =>
+    sorted.find((r) => normalizeCommLogoBackdrop(r.backdrop) === backdrop && commLogoEmbedSource(r) !== null) ?? null;
+  return { light: pick('light'), dark: pick('dark') };
+}
+
 /** Bildbanken tar bara foton som dokumenten kan bädda in (JPEG/PNG). */
 export const COMM_PHOTO_MIMES = ['image/jpeg', 'image/png'] as const;
 

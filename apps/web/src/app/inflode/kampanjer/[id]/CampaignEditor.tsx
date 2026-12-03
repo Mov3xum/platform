@@ -61,6 +61,7 @@ import {
   type EmailEventGroup,
   type EmailLayout
 } from '@platform/shared';
+import type { EmailLogo } from '@platform/shared';
 
 /**
  * Kampanjeditorn (CLAUDE.md § 55.3–54.8): blockbaserat innehåll, mallens
@@ -293,6 +294,7 @@ export function CampaignEditor({
   surveys,
   orgName,
   replyToConfigured,
+  logo,
   meEmail,
   embedded = false,
   onChanged,
@@ -306,6 +308,8 @@ export function CampaignEditor({
   surveys: SurveyOption[];
   orgName: string;
   replyToConfigured: boolean;
+  /** Logotypen överst i mejlet (§ 66); null = ingen bild finns. */
+  logo?: EmailLogo | null;
   meEmail: string;
   /**
    * Inbäddad i panelen bredvid chatten (§ 65): ingen tillbaka-länk, och på en
@@ -431,9 +435,10 @@ export function CampaignEditor({
         merge: previewMerge,
         links: { unsubscribe: '#', preferences: '#', rsvpYes: event ? '#' : null, rsvpNo: event ? '#' : null, calendar: event ? '#' : null },
         reasonText: emailReasonText('contact', category, consentMode),
-        orgName
+        orgName,
+        logo
       }),
-    [subject, preheader, blocks, design, previewMerge, orgName, event, category, consentMode]
+    [subject, preheader, blocks, design, previewMerge, orgName, event, category, consentMode, logo]
   );
   const findings = useMemo(
     () =>

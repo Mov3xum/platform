@@ -1,8 +1,10 @@
 import 'server-only';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { BRAND, LOGO_RATIO, rgb01 } from '@/lib/documents/brand';
-import { loadLogoPng, loadPdfFonts } from '@/lib/documents/assets';
+import { BRAND, rgb01 } from '@/lib/documents/brand';
+import { loadBuiltinLogo, loadPdfFonts } from '@/lib/documents/assets';
+import { drawPdfLogo, embedPdfLogo, type PdfLogo } from '@/lib/documents/render-pdf';
+import type { DocumentLogo } from '@/lib/documents/types';
 import {
   EXPORT_CULTURE_COMPARISON_LABELS,
   EXPORT_DIMENSION_LABELS,
@@ -34,6 +36,8 @@ export interface ExportPlanReportInput {
   assessment: { version: number; createdAt: string; completedAt: string | null; modelName: string | null };
   plan: ExportPlan;
   irlSnapshot: IrlProfile | null;
+  /** Logotypen för ljus yta (tenantens uppladdade, § 66). Saknas den används plattformens inbyggda bild. */
+  logo?: DocumentLogo | null;
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -59,7 +63,7 @@ interface Ctx {
   bold: PDFFont;
   heading: PDFFont;
   unicode: boolean;
-  logo: PDFImage | null;
+  logo: PdfLogo | null;
   y: number;
   width: number;
   height: number;
@@ -101,8 +105,7 @@ function textHeight(ctx: Ctx, text: string, font: PDFFont, size: number, maxWidt
 function drawHeader(ctx: Ctx, page: PDFPage) {
   page.drawRectangle({ x: 0, y: ctx.height - 4, width: A4[0], height: 4, color: col(PRIMARY) });
   page.drawLine({ start: { x: MARGIN, y: ctx.height - 40 }, end: { x: A4[0] - MARGIN, y: ctx.height - 40 }, thickness: 0.6, color: col(BORDER) });
-  if (ctx.logo) page.drawImage(ctx.logo, { x: MARGIN, y: ctx.height - 30, width: 12 * LOGO_RATIO, height: 12 });
-  else page.drawText('movexum', { x: MARGIN, y: ctx.height - 30, size: 11, font: ctx.heading, color: col(PRIMARY) });
+  drawPdfLogo(page, ctx.logo, MARGIN, ctx.height - 30, 12);
   const label = clean(ctx, 'MOVEXUM EXPORT LAB');
   page.drawText(label, { x: A4[0] - MARGIN - ctx.bold.widthOfTextAtSize(label, 7.5), y: ctx.height - 29, size: 7.5, font: ctx.bold, color: col(PRIMARY) });
   page.drawText(wrap(clean(ctx, ctx.companyName), ctx.body, 7.5, 250)[0], { x: MARGIN + 110, y: ctx.height - 29, size: 7.5, font: ctx.body, color: col(MUTED) });
@@ -228,8 +231,7 @@ function drawCover(ctx: Ctx, input: ExportPlanReportInput) {
   page.drawRectangle({ x: 0, y: 0, width: A4[0], height: A4[1], color: col(SURFACE) });
   page.drawRectangle({ x: 0, y: 0, width: 18, height: A4[1], color: col(PRIMARY) });
   page.drawRectangle({ x: 18, y: 0, width: 8, height: A4[1], color: col(ACCENT) });
-  if (ctx.logo) page.drawImage(ctx.logo, { x: 58, y: A4[1] - 84, width: 16 * LOGO_RATIO, height: 16 });
-  else page.drawText('movexum', { x: 58, y: A4[1] - 84, size: 15, font: ctx.heading, color: col(PRIMARY) });
+  drawPdfLogo(page, ctx.logo, 58, A4[1] - 84, 16);
   page.drawText(clean(ctx, 'MOVEXUM EXPORT LAB'), { x: 58, y: A4[1] - 104, size: 9, font: ctx.bold, color: col(PRIMARY) });
   page.drawText(clean(ctx, 'Exportplan'), { x: 58, y: A4[1] - 200, size: 34, font: ctx.heading, color: col(INK) });
   let y = A4[1] - 246;
@@ -292,8 +294,7 @@ export async function buildExportPlanPdf(input: ExportPlanReportInput): Promise<
     bold = await pdf.embedFont(StandardFonts.HelveticaBold);
     heading = bold;
   }
-  const logoPng = await loadLogoPng('light');
-  const logo = logoPng ? await pdf.embedPng(logoPng) : null;
+  const logo = await embedPdfLogo(pdf, input.logo ?? (await loadBuiltinLogo('light')));
 
   const cover = pdf.addPage(A4);
   const ctx: Ctx = { pdf, page: cover, body, bold, heading, unicode, logo, y: A4[1] - 66, width: A4[0] - MARGIN * 2, height: A4[1], companyName: input.company.name };

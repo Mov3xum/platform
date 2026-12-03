@@ -1,5 +1,5 @@
 import type { DocumentSpec, KpiSpec, ChartSpec } from './types';
-import { BRAND, accentTheme, svgEscape, WORDMARK } from './brand';
+import { BRAND, accentTheme, svgEscape } from './brand';
 
 // Kompakt, deterministisk SVG-förhandsgranskning av ett dokuments första sida.
 // Visas inline i chatten (som <img src=data:image/svg+xml…>) så användaren ser
@@ -120,7 +120,6 @@ function renderLetterPreview(spec: DocumentSpec): string {
     : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${svgEscape(spec.title)}">
   <rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="16" fill="#ffffff" stroke="${BRAND.border}"/>
-  <text x="${pad}" y="50" font-family="Sora, sans-serif" font-size="18" font-weight="700" fill="#121212">${WORDMARK}</text>
   ${rec}
   <text x="${W - pad}" y="96" text-anchor="end" font-family="Nunito Sans, sans-serif" font-size="11" fill="${BRAND.muted}">${svgEscape(dateLine)}</text>
   <text x="${pad}" y="${subjectY}" font-family="Sora, sans-serif" font-size="15" fill="#121212">${svgEscape(spec.title.length > 56 ? spec.title.slice(0, 56) + '…' : spec.title)}</text>
@@ -170,8 +169,7 @@ export function renderPreviewSvg(spec: DocumentSpec): string {
   <g clip-path="url(#clip)">
     <rect x="8" y="8" width="${W - 16}" height="${H - 16}" fill="${dark ? INK : '#ffffff'}"/>
     <rect x="8" y="8" width="${W - 16}" height="${bandH}" fill="${INK}"/>
-    <text x="${pad}" y="40" font-family="Sora, sans-serif" font-size="16" font-weight="700" fill="#ffffff">movexum</text>
-    ${spaced(spec.eyebrow || 'Movexum', W - pad, 38, 8, '#e4e4e7', 'end')}
+    ${spec.eyebrow?.trim() ? spaced(spec.eyebrow.trim(), W - pad, 38, 8, '#e4e4e7', 'end') : ''}
     ${titleSvg}
     ${subtitle}
     ${body}

@@ -17,9 +17,16 @@ interface Props {
   children: React.ReactNode;
   counts?: Record<string, number>;
   switchableStartups?: SwitchableStartup[];
+  /**
+   * Logotyperna i sidmenyn (§ 66), lösta av AppShell: det som valts under
+   * Inställningar → Utseende, annars Kommunikationsportalens logotyp. Den här
+   * filen når klientpaketet via `components/proto/index.ts` och får därför
+   * inte själv importera serverkod.
+   */
+  logos?: { light?: string; dark?: string };
 }
 
-export function ProtoShell({ user, children, counts, switchableStartups }: Props) {
+export function ProtoShell({ user, children, counts, switchableStartups, logos }: Props) {
   // Bottom-menyn (§ 35) — samma RBAC-filter som railen, beräknad server-side.
   const mobileNav = buildMobileNav(user.roles, user.enabledModules, counts ?? {}, canAccessModuleForUser);
   // Klockan (§ 50): "Visa alla" leder till Mina uppgifter när personen har den
@@ -39,8 +46,8 @@ export function ProtoShell({ user, children, counts, switchableStartups }: Props
           name: user.name,
           email: user.email,
           avatarUrl: user.avatarUrl,
-          tenantLogoLightUrl: user.tenantLogoLightUrl,
-          tenantLogoDarkUrl: user.tenantLogoDarkUrl,
+          tenantLogoLightUrl: logos?.light ?? user.tenantLogoLightUrl,
+          tenantLogoDarkUrl: logos?.dark ?? user.tenantLogoDarkUrl,
           roles: user.roles,
           enabledModules: user.enabledModules
         }}

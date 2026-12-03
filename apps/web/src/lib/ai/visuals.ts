@@ -6,7 +6,6 @@ import { chartToSvg } from '@/lib/documents/chart';
 import {
   AI_DISCLAIMER,
   BRAND,
-  WORDMARK,
   svgEscape,
   trendColor
 } from '@/lib/documents/brand';
@@ -129,7 +128,6 @@ export function renderInlineVisual(input: InlineVisualInput): InlineVisualRef {
   const date = new Date().toLocaleDateString('sv-SE');
   const footer = `
     <line x1="${PAD}" y1="${H - 44}" x2="${W - PAD}" y2="${H - 44}" stroke="${BRAND.hairline}" stroke-width="1"/>
-    <text x="${PAD}" y="${H - 18}" font-family="Sora, sans-serif" font-size="15" font-weight="700" fill="${BRAND.primary}">${WORDMARK}</text>
     <text x="${W - PAD}" y="${H - 18}" text-anchor="end" font-family="Nunito Sans, sans-serif" font-size="11.5" fill="${BRAND.muted}">${svgEscape(AI_DISCLAIMER)} · ${date}</text>`;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${svgEscape(title || 'Visualisering')}">

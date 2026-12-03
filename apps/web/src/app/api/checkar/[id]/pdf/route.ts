@@ -3,6 +3,7 @@ import { getCurrentUser, getServerPb } from '@/lib/auth.server';
 import { hasRole } from '@/lib/rbac';
 import { safeFilename } from '@/lib/documents/brand';
 import { buildApplicationPdf } from '@/lib/support-checks/application-pdf';
+import { loadTenantLogo } from '@/lib/documents/logos.server';
 import { getApplication, getCheckType, listRevisions } from '@/lib/support-checks/data';
 import { getFundingProject, listWorkPackages } from '@/lib/funding/data';
 import { workPackageLabel, type Role, type SupportCheckRevisionSnapshot } from '@platform/shared';
@@ -49,6 +50,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   }
   try {
     const pdf = await buildApplicationPdf({
+      logo: await loadTenantLogo(pb, user.tenant),
       checkTypeTitle: type?.title ?? 'Stödcheck',
       title: app.title || type?.title || 'Ansökan',
       startupName: app.startup_name || app.expand?.startup?.name || 'Bolaget',

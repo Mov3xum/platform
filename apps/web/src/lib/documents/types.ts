@@ -134,7 +134,7 @@ export interface LetterSignature {
 export interface LetterSpec {
   /** Mottagarens adressrader (namn, organisation, adress). */
   recipient?: string[];
-  /** Avsändarens rader i brevhuvudet. Default: Movexum. */
+  /** Avsändarens rader under logotypen i brevhuvudet. Tomt = bara logotypen. */
   sender?: string[];
   /** Ort, t.ex. "Gävle". */
   place?: string;
@@ -161,6 +161,23 @@ export interface DocumentPhoto {
   alt?: string;
 }
 
+/**
+ * Logotyp som bäddas in i dokumentet (PNG eller JPEG). Sätts av servern ur
+ * Kommunikationsportalens logotyper (§ 66) — aldrig av modellen.
+ */
+export interface DocumentLogo {
+  data: Buffer;
+  type: 'png' | 'jpeg';
+  width: number;
+  height: number;
+}
+
+/** `light` = logotypen för ljus yta (mörk logotyp), `dark` = för mörk yta (vit logotyp). */
+export interface DocumentLogos {
+  light?: DocumentLogo;
+  dark?: DocumentLogo;
+}
+
 export interface DocumentSpec {
   kind: DocumentKind;
   title: string;
@@ -182,6 +199,8 @@ export interface DocumentSpec {
   sections?: SectionSpec[];
   /** Foton ur bildbanken (server-satta, se DocumentPhoto). */
   photos?: DocumentPhoto[];
+  /** Logotyper (server-satta, se DocumentLogo). Saknas de används plattformens inbyggda bild. */
+  logos?: DocumentLogos;
 }
 
 export interface RenderedDocument {

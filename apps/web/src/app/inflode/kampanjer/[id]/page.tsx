@@ -45,6 +45,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         surveys={data.surveys}
         orgName={data.orgName}
         replyToConfigured={data.replyToConfigured}
+        logo={data.logo}
         meEmail={data.meEmail}
       />
     </PageShell>

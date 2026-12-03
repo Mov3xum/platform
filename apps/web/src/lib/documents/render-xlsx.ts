@@ -6,7 +6,6 @@ import {
   FONT_BODY,
   argb,
   generatedFooter,
-  WORDMARK,
   accentTheme,
   tint,
   type AccentTheme
@@ -83,7 +82,7 @@ function addSheet(wb: ExcelJS.Workbook, spec: DocumentSpec, sheet: SheetSpec, ac
 
   ws.mergeCells(2, 1, 2, ncols);
   const subCell = ws.getCell(2, 1);
-  subCell.value = spec.subtitle || WORDMARK;
+  subCell.value = spec.subtitle || '';
   subCell.font = { name: FONT_BODY, size: 11, color: { argb: argb(tint(accent.base, 0.25)) } };
   subCell.alignment = { vertical: 'middle', indent: 1 };
   ws.getRow(2).height = 18;

@@ -1275,6 +1275,9 @@ function mapRow(
     // Kommunikationsportalen (§ 62): material och installerade AI-agenter.
     case 'comm_resources': {
       const title = str(after.title) || 'material';
+      // PNG-versionen av en logotyp (§ 66) är en teknisk följd av uppladdningen
+      // — den loggas för spårbarhet men är ingen nyhet i flödet.
+      if (after.png_version === true) return null;
       if (after.deleted === true) {
         return { title: `Kommunikationsportalen: "${title}" togs bort`, href: '/kommunikation', icon: 'trash' };
       }

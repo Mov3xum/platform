@@ -157,3 +157,40 @@ test('bildbanken: rubrik ur filnamn och gruppering i album', async () => {
   const other = validateCommResourceInput({ title: 'Manual', section: 'varumarke', album: 'Porträtt' });
   assert.equal(other.ok && other.value.album, '');
 });
+
+test('logotyper i dokument: vilken fil som bäddas in och vilken logotyp som väljs', async () => {
+  const { commLogoEmbedSource, commLogoNeedsRaster, pickDocumentLogos, COMM_LOGO_EMBED_MAX_BYTES } = await import(
+    './comm-portal.ts'
+  );
+  // PNG/JPEG av rimlig storlek bäddas in som de är.
+  assert.equal(commLogoEmbedSource({ mime: 'image/png', file: 'a.png', size_bytes: 20_000 }), 'file');
+  assert.equal(commLogoEmbedSource({ mime: 'image/jpeg', file: 'a.jpg' }), 'file');
+  // SVG/WEBP och mycket stora bilder kräver en PNG-version …
+  assert.equal(commLogoEmbedSource({ mime: 'image/svg+xml', file: 'a.svg' }), null);
+  assert.equal(commLogoEmbedSource({ mime: 'image/png', file: 'a.png', size_bytes: COMM_LOGO_EMBED_MAX_BYTES + 1 }), null);
+  assert.equal(commLogoNeedsRaster({ mime: 'image/svg+xml', file: 'a.svg' }), true);
+  assert.equal(commLogoNeedsRaster({ mime: 'image/webp', file: 'a.webp' }), true);
+  // … och har de en används den.
+  assert.equal(commLogoEmbedSource({ mime: 'image/svg+xml', file: 'a.svg', raster: 'a.png' }), 'raster');
+  assert.equal(commLogoNeedsRaster({ mime: 'image/svg+xml', file: 'a.svg', raster: 'a.png' }), false);
+  // EPS/PDF/ZIP kan webbläsaren inte rita — de används aldrig i dokument.
+  assert.equal(commLogoEmbedSource({ mime: 'application/postscript', file: 'a.eps' }), null);
+  assert.equal(commLogoNeedsRaster({ mime: 'application/postscript', file: 'a.eps' }), false);
+  assert.equal(commLogoNeedsRaster({ mime: 'image/png', file: '' }), false);
+
+  const rows = [
+    { id: 'eps', mime: 'application/postscript', file: 'l.eps', backdrop: 'light' as const, sort_order: 1, title: 'A' },
+    { id: 'svg', mime: 'image/svg+xml', file: 'l.svg', backdrop: 'light' as const, sort_order: 2, title: 'B' },
+    { id: 'png', mime: 'image/png', file: 'l.png', backdrop: 'light' as const, sort_order: 3, title: 'C' },
+    { id: 'vit', mime: 'image/svg+xml', file: 'v.svg', raster: 'v.png', backdrop: 'dark' as const, sort_order: 9, title: 'D' }
+  ];
+  const picked = pickDocumentLogos(rows);
+  // Första logotypen i portalens ordning som GÅR att bädda in vinner.
+  assert.equal(picked.light?.id, 'png');
+  assert.equal(picked.dark?.id, 'vit');
+  // Får SVG:n en PNG-version går den före (lägre ordning).
+  assert.equal(pickDocumentLogos([...rows.slice(0, 1), { ...rows[1], raster: 'l2.png' }, ...rows.slice(2)]).light?.id, 'svg');
+  assert.deepEqual(pickDocumentLogos([]), { light: null, dark: null });
+  // Saknad bakgrund tolkas som ljus yta.
+  assert.equal(pickDocumentLogos([{ id: 'x', mime: 'image/png', file: 'x.png' }]).light?.id, 'x');
+});

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import type { DocumentSpec, LetterSpec, SectionSpec } from '@/lib/documents/types';
 import type { DocumentPhotoRef } from '@/lib/documents/doc-edit';
 import { NEW_CALLOUT, NEW_CHART, NEW_KPIS, NEW_QUOTE, NEW_TABLE, moveItem, newSection } from '@/lib/documents/doc-layout';
-import { AI_DISCLAIMER, LETTER_DEFAULT_SENDER, letterDate } from '@/lib/documents/brand';
+import { DocLogo } from './DocLogo';
+import { AI_DISCLAIMER, letterDate } from '@/lib/documents/brand';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock, Tool } from './DocBlocks';
@@ -15,8 +16,6 @@ import { AppearanceBar } from './DeckView';
 // visas inte — texten flödar som en lång sida; den nedladdade filen bryter
 // sidor själv.
 
-const WORDMARK_ON_DARK = '/brand/movexum-wordmark-dark.png';
-const WORDMARK_ON_LIGHT = '/brand/movexum-wordmark-light.png';
 const pt = (n: number) => `${(n / 12).toFixed(3)}em`;
 
 type ElementKey = 'paragraphs' | 'bullets' | 'kpis' | 'chart' | 'table' | 'callout' | 'quote';
@@ -245,10 +244,9 @@ function Letter({ spec, onChange, sections }: { spec: DocumentSpec; onChange?: (
       <div className="mx-paper-body">
         <div className="mx-doc-zone" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '2em' }}>
           <div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="mx-doc-wordmark" style={{ height: '1.67em' }} src={WORDMARK_ON_LIGHT} alt="Movexum" draggable={false} />
+            <DocLogo dark={false} em={1.67} />
             <Lines
-              value={letter.sender?.length ? letter.sender : LETTER_DEFAULT_SENDER}
+              value={letter.sender ?? []}
               onChange={onChange ? (v) => set({ sender: v }) : undefined}
               placeholder="Avsändare"
               style={{ fontSize: pt(8.5), color: 'var(--doc-muted)', marginTop: '0.9em' }}
@@ -378,11 +376,12 @@ export function PaperView({
                 )}
                 <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', flex: 1 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img className="mx-doc-wordmark" style={{ height: '1.33em' }} src={WORDMARK_ON_DARK} alt="Movexum" draggable={false} />
-                    <span style={{ fontSize: pt(7.5), letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--doc-on-feature-soft)' }}>
-                      {spec.eyebrow || 'Movexum'}
-                    </span>
+                    <DocLogo dark em={1.33} />
+                    {spec.eyebrow?.trim() ? (
+                      <span style={{ fontSize: pt(7.5), letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--doc-on-feature-soft)', marginLeft: 'auto' }}>
+                        {spec.eyebrow}
+                      </span>
+                    ) : null}
                   </div>
                   <div style={{ flex: 1 }} />
                   <div className="mx-doc-h" style={{ fontSize: pt(spec.title.length > 60 ? 30 : 38), lineHeight: 1.1 }}>
@@ -405,9 +404,8 @@ export function PaperView({
             <div className="mx-paper">
               <div className="mx-paper-body">
                 <div className="mx-paper-running">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className="mx-doc-wordmark" style={{ height: '1.3em' }} src={WORDMARK_ON_LIGHT} alt="Movexum" draggable={false} />
-                  <span>{spec.title}</span>
+                  <DocLogo dark={false} em={1.3} />
+                  <span style={{ marginLeft: 'auto' }}>{spec.title}</span>
                 </div>
                 {body}
                 <div className="mx-paper-foot">{AI_DISCLAIMER}</div>

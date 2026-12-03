@@ -7,6 +7,7 @@ import { PB_COLLECTIONS } from '@/lib/pocketbase-collections';
 import { getUnreadCount, getUnseenCount } from '@/lib/notifications-server';
 import { unstable_cache } from 'next/cache';
 import { ProtoShell } from './proto/ProtoShell';
+import { chromeLogoUrls } from '@/lib/documents/logos.server';
 import type { SwitchableStartup } from './proto/StartupSwitcher';
 
 type AppShellProps = {
@@ -105,9 +106,13 @@ export async function AppShell({ user, children }: AppShellProps) {
     inkorgUnread = 0;
   }
 
+  // Logotypen i sidmenyn (§ 66): aldrig texten när en uppladdad logotyp finns.
+  const logos = await chromeLogoUrls(user.tenant, { light: user.tenantLogoLightUrl, dark: user.tenantLogoDarkUrl });
+
   return (
     <ProtoShell
       user={user}
+      logos={logos}
       counts={{
         education: assignedWorkshopCount,
         mina_aktiviteter: assignedWorkshopCount,

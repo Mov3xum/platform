@@ -4,6 +4,7 @@ import { canAccessModuleForUser } from '@/lib/rbac';
 import { phaseLabels } from '@/lib/labels';
 import { getExportCompany, latestCompletePlan, listExportAssessments } from '@/lib/export-lab/data';
 import { buildExportPlanPdf, exportPlanFilename } from '@/lib/export-lab/report-pdf';
+import { loadTenantLogo } from '@/lib/documents/logos.server';
 import { canViewExportCompany, type StartupPhase } from '@platform/shared';
 
 /** Exportera exportplanen som PDF (CLAUDE.md § 58). Senaste färdiga planen; läser med användarens token (RLS staff/observer) + modulgrinden. */
@@ -33,7 +34,8 @@ export async function GET(_request: Request, context: { params: Promise<{ startu
       company: { name: company.name, industry: company.industry, phaseLabel: phaseLabels[company.phase as StartupPhase] ?? company.phase },
       assessment: { version: assessment.version, createdAt: assessment.createdAt, completedAt: assessment.completedAt, modelName: assessment.modelName || null },
       plan: assessment.plan,
-      irlSnapshot: assessment.irlSnapshot
+      irlSnapshot: assessment.irlSnapshot,
+      logo: await loadTenantLogo(pb, user.tenant)
     });
     return new NextResponse(new Uint8Array(pdf), {
       headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${exportPlanFilename(company.name)}"`, 'cache-control': 'private, no-store' }

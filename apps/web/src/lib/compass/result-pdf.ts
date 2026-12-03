@@ -3,6 +3,8 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 import fontkit from '@pdf-lib/fontkit';
 import { BRAND, rgb01 } from '@/lib/documents/brand';
 import { loadPdfFonts } from '@/lib/documents/assets';
+import { drawPdfLogo, embedPdfLogo, type PdfLogo } from '@/lib/documents/render-pdf';
+import type { DocumentLogo } from '@/lib/documents/types';
 
 // Dedikerad PDF-byggare för Startupkompassens quiz-/resultatprofil. En ren,
 // brandad en-sidare som laddas ned i stället för det tidigare HTML-blobet
@@ -41,6 +43,7 @@ interface Ctx {
   heading: PDFFont;
   unicode: boolean;
   accent: RGB;
+  logo: PdfLogo | null;
   y: number;
   width: number;
   height: number;
@@ -93,11 +96,11 @@ function drawLines(
   if (opts.gap) ctx.y -= opts.gap;
 }
 
-// Header — accentband upptill + "movexum"-wordmark som text (Sora), ingen
-// PNG-asset behövs (samma princip som dokumentlagret, § 17.3).
+// Header — accentband upptill + organisationens logotyp som bild (§ 66).
+// Saknas logotypen ritas bara bandet — den skrivs aldrig ut som text.
 function drawHeader(ctx: Ctx) {
   ctx.page.drawRectangle({ x: 0, y: ctx.height - 4, width: ctx.width + MARGIN * 2, height: 4, color: col(ctx.accent) });
-  ctx.page.drawText('movexum', { x: MARGIN, y: ctx.height - 34, size: 16, font: ctx.heading, color: col(ctx.accent) });
+  drawPdfLogo(ctx.page, ctx.logo, MARGIN, ctx.height - 40, 18);
 }
 
 export interface QuizResultPdfInput {
@@ -121,6 +124,8 @@ export interface QuizResultPdfInput {
   eyebrow?: string;
   /** Besökarens språk (§ 23.13) — styr PDF:ens fasta texter. Default svenska. */
   locale?: 'sv' | 'en';
+  /** Organisationens logotyp för ljus yta (§ 66). */
+  logo?: DocumentLogo | null;
 }
 
 const PDF_TEXT = {
@@ -185,6 +190,7 @@ export async function buildQuizResultPdf(input: QuizResultPdfInput): Promise<Buf
     heading,
     unicode,
     accent,
+    logo: await embedPdfLogo(pdf, input.logo),
     y: A4[1] - 64,
     width: A4[0] - MARGIN * 2,
     height: A4[1]

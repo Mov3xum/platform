@@ -55,6 +55,19 @@ export interface EmailRenderInput {
    * lämnas sökvägen (editorns förhandsgranskning på samma origin).
    */
   assetBase?: string | null;
+  /**
+   * Organisationens logotyp överst i kortet (§ 66): en bild, aldrig text.
+   * Adressen är app-relativ och görs absolut med `assetBase`, som övriga
+   * bilder. Saknas den visas ingen logotyp.
+   */
+  logo?: EmailLogo | null;
+}
+
+/** Logotypens adress och mått i bildpunkter (för en plats ~28 px hög). */
+export interface EmailLogo {
+  url: string;
+  width: number;
+  height: number;
 }
 
 export interface EmailRenderOutput {
@@ -250,8 +263,13 @@ export function renderCampaignEmail(input: EmailRenderInput): EmailRenderOutput 
   const footer = `<p style="margin:24px 0 0;${FONT}font-size:11px;line-height:1.6;color:#8a8a8a;">${escapeEmailHtml(input.reasonText)}${footerLinks.length ? ` ${footerLinks.join(' · ')}` : ''}<br />${escapeEmailHtml(input.orgName)}</p>`;
 
   const body = htmlParts.join('\n');
-  const logo = input.design.show_logo && !plain
-    ? `<tr><td style="padding-bottom:24px;"><span style="${HEAD_FONT}font-size:22px;font-weight:700;color:${INK};letter-spacing:-0.5px;">movexum</span></td></tr>`
+  // Logotypen är alltid en bild (§ 66) — alt-texten (organisationens namn)
+  // är det mottagaren ser om mejlklienten blockerar bilder.
+  const logoSrc = input.logo?.url ? absolutizeEmailAssetUrl(input.logo.url, input.assetBase) : '';
+  const logoW = Math.max(1, Math.round(input.logo?.width || 0));
+  const logoH = Math.max(1, Math.round(input.logo?.height || 0));
+  const logo = input.design.show_logo && !plain && logoSrc
+    ? `<tr><td style="padding-bottom:24px;"><img src="${escapeEmailHtml(logoSrc)}" alt="${escapeEmailHtml(input.orgName)}" width="${logoW}" height="${logoH}" style="display:block;border:0;outline:none;text-decoration:none;width:${logoW}px;height:${logoH}px;max-width:100%;" /></td></tr>`
     : '';
   const inner = plain
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;"><tr><td style="padding:32px 16px;">${body}${footer}</td></tr></table>`

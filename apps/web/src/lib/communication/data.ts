@@ -38,6 +38,8 @@ export interface CommResourceRow {
   backdrop: CommLogoBackdrop;
   /** Album i bildbanken (tomt = utan album). */
   album: string;
+  /** Logotypens PNG-version för dokumenten (§ 66); tomt = saknas. */
+  raster: string;
   updated: string;
 }
 
@@ -73,6 +75,7 @@ function toRow(r: Record<string, unknown>): CommResourceRow | null {
     sort_order: Number.isFinite(Number(r.sort_order)) ? Number(r.sort_order) : 100,
     backdrop: normalizeCommLogoBackdrop(r.backdrop),
     album: String(r.album ?? '').trim(),
+    raster: String(r.raster ?? ''),
     updated: String(r.updated ?? '')
   };
 }
@@ -82,7 +85,7 @@ export async function listCommResources(pb: PocketBase, tenant: string): Promise
   try {
     const res = await pb.collection(COMM_RESOURCES_COLLECTION).getList(1, 500, {
       filter: pb.filter('tenant = {:tenant}', { tenant }),
-      fields: 'id,section,title,description,badge,link_url,file,filename,mime,size_bytes,sort_order,backdrop,album,updated'
+      fields: 'id,section,title,description,badge,link_url,file,filename,mime,size_bytes,sort_order,backdrop,album,raster,updated'
     });
     for (const raw of res.items) {
       const row = toRow(raw as unknown as Record<string, unknown>);

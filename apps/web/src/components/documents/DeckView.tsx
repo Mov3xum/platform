@@ -31,27 +31,18 @@ import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock } from './DocBlocks';
 import { Grip, placeFromPointer, useDocDnd, useSortable, type DropPlace } from './DocDnd';
+import { DocLogo } from './DocLogo';
 
 // Presentation i dokumentpanelen (§ 64): bild för bild i samma uppställning
 // som den nedladdade PowerPoint-filen (render-pptx.ts) — omslag, sektioner,
 // citat, innehållsbilder och avslut. Text ändras direkt i bilden; bilder
 // läggs till, flyttas och tas bort i listen bredvid.
 
-const WORDMARK_ON_DARK = '/brand/movexum-wordmark-dark.png';
-const WORDMARK_ON_LIGHT = '/brand/movexum-wordmark-light.png';
-
 /** pt → em (12 pt = 1 em i bildens skala). */
 const pt = (n: number) => `${(n / 12).toFixed(3)}em`;
 
 function today(): string {
   return new Date().toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' });
-}
-
-function Wordmark({ dark, height = '1.26em' }: { dark: boolean; height?: string }) {
-  // Dokumentets yta är alltid ljus eller mörk oavsett appens tema, och filen
-  // bär samma rastrerade wordmark — därför filen direkt, inte <Logo />.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img className="mx-doc-wordmark" style={{ height }} src={dark ? WORDMARK_ON_DARK : WORDMARK_ON_LIGHT} alt="Movexum" draggable={false} />;
 }
 
 function Feature({ photo, shade, children }: { photo?: string; shade: number; children: React.ReactNode }) {
@@ -73,7 +64,7 @@ function Feature({ photo, shade, children }: { photo?: string; shade: number; ch
 function FeatureFoot() {
   return (
     <div className="mx-slide-foot">
-      <Wordmark dark height="1.44em" />
+      <DocLogo dark em={1.44} />
       <span>
         {AI_DISCLAIMER} · {today()}
       </span>
@@ -228,10 +219,12 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
       <Feature photo={photo} shade={48}>
         <div className="mx-slide-body">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flex: 1, minHeight: 0 }}>
-            <Wordmark dark height="1.8em" />
-            <div className="mx-slide-vlabel" style={{ height: '24em' }}>
-              <span>{spec.eyebrow || 'Movexum'}</span>
-            </div>
+            <DocLogo dark em={1.8} />
+            {spec.eyebrow?.trim() ? (
+              <div className="mx-slide-vlabel" style={{ height: '24em', marginLeft: 'auto' }}>
+                <span>{spec.eyebrow}</span>
+              </div>
+            ) : null}
           </div>
           <div style={{ maxWidth: '61em' }}>
             <div className="mx-doc-h" style={{ fontSize: pt(size), lineHeight: 1.04 }}>
@@ -262,9 +255,8 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
   if (index >= slides.length) {
     return (
       <Feature photo={photo} shade={45}>
-        <div className="mx-slide-body" style={{ alignItems: 'center', justifyContent: 'center', gap: '1.6em' }}>
-          <Wordmark dark height="3.7em" />
-          <span style={{ fontSize: pt(11), letterSpacing: '0.5em', color: 'var(--doc-on-feature-soft)' }}>MOVEXUM.SE</span>
+        <div className="mx-slide-body" style={{ alignItems: 'center', justifyContent: 'center' }}>
+          <DocLogo dark em={3.7} />
         </div>
       </Feature>
     );
@@ -443,7 +435,7 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
     <div className="mx-slide">
       <div className="mx-slide-body">{body}</div>
       <div className="mx-slide-foot">
-        <Wordmark dark={dark} />
+        <DocLogo dark={dark} />
         <span>
           {AI_DISCLAIMER} · {today()} · {pageNo}
         </span>

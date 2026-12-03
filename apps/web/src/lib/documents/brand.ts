@@ -91,10 +91,9 @@ export const CHART_COLORS = [
 export const FONT_HEADING = 'Sora';
 export const FONT_BODY = 'Nunito Sans';
 
-// Wordmark som text — alltid skarp, inget PNG-beroende. Gemener enligt profil.
-export const WORDMARK = 'movexum';
-
-// Aspekt-ratio för ev. PNG-wordmark (viewBox 600×140) — kvar för bakåtkomp.
+// Logotypens PLATS i dokumenten är ritad för en liggande ordbild (600×140).
+// En logotyp med annan form passas in med `fitLogo` (deck-layout.ts).
+// Logotypen är alltid en bild — den skrivs aldrig ut som text (§ 66).
 export const LOGO_RATIO = 600 / 140;
 
 /** Buffer → data-URI (pptxgenjs `addImage({ data })`). */
@@ -104,9 +103,6 @@ export function pngDataUri(buf: Buffer): string {
 
 // EU AI Act art. 50 / CLAUDE.md § 9.7 — transparensmärkning i varje dokument.
 export const AI_DISCLAIMER = 'Genererat av AI – verifiera innan delning';
-
-/** Avsändare i brevhuvudet när brevet inte anger någon (§ 62). */
-export const LETTER_DEFAULT_SENDER = ['Movexum'];
 
 /** Dagens datum som i ett brev: "29 november 2026" (svensk tid, § 38). */
 export function letterDate(now: Date = new Date()): string {
@@ -179,7 +175,7 @@ export const MIME: Record<string, string> = {
 };
 
 export const generatedFooter = (): string =>
-  `${AI_DISCLAIMER} · Movexum OS · ${new Date().toLocaleDateString('sv-SE')}`;
+  `${AI_DISCLAIMER} · ${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' })}`;
 
 /** Kort, kompakt SVG-säker text-escape (för preview-SVG). */
 export function svgEscape(s: string): string {

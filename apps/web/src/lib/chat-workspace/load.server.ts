@@ -1,4 +1,6 @@
 import 'server-only';
+import type { EmailLogo } from '@platform/shared';
+import { brandLogoRef, EMAIL_LOGO_SLOT_PX } from '@/lib/documents/logos.server';
 import type PocketBase from 'pocketbase';
 import { startOfStockholmDay, toPocketBaseDateTime, type EventType, type SurveyQuestion } from '@platform/shared';
 import { listStaffUsers } from '@/lib/contacts/data';
@@ -30,6 +32,8 @@ export interface CampaignEditorData {
   orgName: string;
   replyToConfigured: boolean;
   meEmail: string;
+  /** Logotypen överst i mejlet (§ 66) — samma bild som det skickade mejlet bär. */
+  logo: EmailLogo | null;
 }
 
 export type CampaignWorkspace =
@@ -106,7 +110,8 @@ export async function loadCampaignWorkspace(pb: PocketBase, viewer: WorkspaceVie
     surveys,
     orgName: viewer.tenantName || 'Movexum',
     replyToConfigured: Boolean(resolveReplyTo(process.env)),
-    meEmail: viewer.email
+    meEmail: viewer.email,
+    logo: await brandLogoRef(viewer.tenant, EMAIL_LOGO_SLOT_PX)
   };
 }
 

@@ -5728,6 +5728,8 @@ await ensureCollection({
           'text/markdown'
         ]
       },
+      // Migration 1700000231 (§ 66): logotypens PNG-version för dokumenten.
+      { name: 'raster', type: 'file', required: false, maxSelect: 1, maxSize: 2000000, protected: true, mimeTypes: ['image/png'] },
       { name: 'filename', type: 'text', required: false, max: 200 },
       { name: 'mime', type: 'text', required: false, max: 150 },
       { name: 'size_bytes', type: 'number', required: false, min: 0 },
@@ -5746,11 +5748,13 @@ await ensureCollection({
   // saknade fält — en befintlig instans behöver select-värdet patchat (union).
   // Migration 1700000229 (§ 62): logotyper (sektionsvärdet + `backdrop`, ytan
   // logotypen förhandsvisas på), album i bildbanken och miniatyrer till galleriet.
+  // Migration 1700000231 (§ 66): `raster` — logotypens PNG-version för dokumenten.
   await patchCollection(
     'comm_resources',
     [
       { name: 'backdrop', type: 'select', required: false, maxSelect: 1, values: ['light', 'dark'] },
-      { name: 'album', type: 'text', required: false, max: 60 }
+      { name: 'album', type: 'text', required: false, max: 60 },
+      { name: 'raster', type: 'file', required: false, maxSelect: 1, maxSize: 2000000, protected: true, mimeTypes: ['image/png'] }
     ],
     {
       section: { values: ['varumarke', 'logotyper', 'bildbank', 'mallar', 'kanaler', 'riktlinjer'] },

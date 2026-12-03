@@ -3,6 +3,7 @@ import { isValidChatSessionToken } from '@/lib/compass/chat-lead';
 import { buildChatSummaryPdf, readStoredSummary } from '@/lib/compass/chat-summary';
 import { resolvePublicModule, visitorLocale } from '@/lib/compass/public';
 import { findConversationBySession } from '@/lib/compass/store';
+import { loadPublicLogo } from '@/lib/documents/logos.server';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -49,7 +50,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     summary: stored.summary,
     answers: stored.answers,
     accent: module.theme_color,
-    locale: stored.locale
+    locale: stored.locale,
+    logo: await loadPublicLogo(tenant)
   });
   return new Response(new Uint8Array(pdf), {
     status: 200,

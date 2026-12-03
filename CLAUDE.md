@@ -56,6 +56,14 @@ Använd alltid komponenten `<Logo />` (i `apps/web/src/components/Logo.tsx`)
 för att garantera korrekt logotyp per mode. Skala aldrig under 96 px bredd
 i UI och bevara minst 16 px luft runtomkring.
 
+**Logotypen är alltid en bild — aldrig ordet "movexum" satt i text
+(2026-12, § 66).** Bilden är den som laddats upp under Kommunikation →
+Logotyp (en för ljus och en för mörk yta), annars logotypen under
+Inställningar → Utseende, annars plattformens inbyggda bild
+(`movexum-wordmark-{light,dark}.png`). Det gäller sidmenyn, inloggningen,
+publika sidor, mejl och alla dokument plattformen skapar. Saknas en bild
+ritas ingenting.
+
 ### 2.2 Färgpalett (BINDANDE — exakt enligt grafisk profil)
 
 #### Mörka toner
@@ -1074,6 +1082,7 @@ omsättning.
 | Impact Navigator (`lib/ai/impact-analysis.ts`, § 56) | begränsad | Hållbarhetsanalys av BOLAG (väsentlighet, tillräcklighet, slutanalys, uppdatering) via Mistral; människan startar varje steg, granskar väsentligheten och slutanalysen; ingen autopublicering |
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
+| `export_document` (chatt-verktyg, § 66) | n/a | Deterministisk omrendering av ett dokument chatten redan skapat till ett annat filformat (PowerPoint/PDF/Word); ingen inferens, ingen ny dataväg |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
 | `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
 | `update_event` / `update_survey` / `update_lead` / `read_campaign` / `read_event` / `read_survey` (chatt-verktyg, § 65) | n/a | Deterministiska ändringar och läsningar via skrivlagret; läsverktygen lämnar bara antal, aldrig vilka mottagare eller deltagare är; beslut (anta/avböja lead, ställa in event, publicera enkät) är agent-nekade |
@@ -2646,8 +2655,10 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
   - **Inga kort, skuggor, ringar, prickar eller gradienter.** Tunna linjer
     skiljer innehåll; insikter (`callout`) ligger på en mjukt rundad grå yta
     utan kant; staplar har rundade hörn/ändar.
-  - **Logotypen är den riktiga wordmarken** (`public/brand/movexum-wordmark-{light,dark}.png`,
-    rastrerad av `scripts/render-pwa-icons.mjs`) — aldrig text i ett annat typsnitt.
+  - **Logotypen är en bild — aldrig text.** Organisationens uppladdade
+    logotyper (Kommunikation → Logotyp, § 66) används i alla dokument; utan
+    uppladdad logotyp gäller plattformens inbyggda bild
+    (`public/brand/movexum-wordmark-{light,dark}.png`).
   - `DocumentSpec.eyebrow` (≤ 48 tecken, t.ex. "Frukostmöte") är etiketten på
     omslag och sidor. AI-raden i sidfoten (§ 9.7) är oförändrad.
 - **Primitiver (`documents/types.ts`, validerade i `validate.ts`):** `kpis`
@@ -11001,7 +11012,8 @@ sidan av — skapa en mall (`EMAIL_TEMPLATES`) och gå via kampanjmotorn.
   `{{avsändare}}` — i ämnesrad och text; okända tas bort, en tom länk tar
   bort knappen (aldrig en trasig knapp).
 - **Design**: accent ur brand-tokens (hex krävs i mejl), layout `card`
-  (kort med accentbalk och wordmark) eller `plain` (personligt mejl).
+  (kort med accentbalk och logotypen som bild, § 66.4) eller `plain`
+  (personligt mejl, ingen logotyp).
   Systemtypsnitt som reserv — webbfonter laddas inte i mejl.
 
 ### 55.4 Utskick, schemaläggning och systemkampanjer
@@ -12027,9 +12039,11 @@ JPG, WEBP, EPS/AI, PDF eller ZIP (`COMM_LOGO_MIMES`/`validateCommLogo`,
 prövas i klient, route och action), flera åt gången, med valet **ljus eller
 mörk bakgrund** (`backdrop`) så en vit logotyp syns i förhandsvisningen.
 Plattformens inbyggda ordbild (`BUILTIN_LOGOS`) visas bara tills första
-logotypen laddats upp. Gäller portalens block — `<Logo />` i sidmenyn
-(tenant-logotypen, Inställningar → Utseende) och dokumentmotorns wordmark
-(§ 17.3) är oförändrade.
+logotypen laddats upp. **Sedan 2026-12 (§ 66) är det de här logotyperna som
+används överallt** — i dokument, mejl, sidmenyn, inloggningen och på publika
+sidor: den första i ordningen för ljus respektive mörk bakgrund. Blocket
+visar vilka två som används ("I dokument") och varje ruta som används är
+märkt.
 
 ### 62.2 Mallar = chatten med rätt agent
 
@@ -12063,8 +12077,9 @@ gör en onödig portföljläsning.
   gradienter/ringar/kort) beskrivs i § 17.3 och gäller allt agenterna skapar.
 - `DocumentSpec.theme` (`light` | `dark`, bara pptx): mörk variant på svart
   (`#121212`) med vit text och accenten i sin ljusa variant (`accentOnDark`).
-- `DocumentSpec.letter` (docx/pdf): brevmallen — brevhuvud (wordmark +
-  avsändare, default "Movexum" | ort, datum, vår referens), mottagare,
+- `DocumentSpec.letter` (docx/pdf): brevmallen — brevhuvud (logotypen som
+  bild + avsändare när en sådan angetts — ingen standardtext sedan § 66 |
+  ort, datum, vår referens), mottagare,
   ämnesrad (= `title`), hälsning, brödtext ur `sections`, avslutning och
   signatur. Inget omslag. Datum default i svensk tid (`letterDate`).
 - Mallar: `presentation_light`, `presentation_dark`, `report`, `letter`,
@@ -12320,7 +12335,8 @@ textändring byter aldrig bild på omslaget).
   bild/avsnitt/blad numrerad med `position`) och `edit_document`
   (`operations`: `set_meta`, `replace`, `insert`, `append`, `remove`, `move`,
   `replace_all`). Första felet avbryter allt; resultatet går genom validatorn;
-  formatet kan aldrig bytas. I en presentation är omslaget bild 1, så
+  formatet kan aldrig bytas (ett annat format är en EXPORT, § 66 —
+  `export_document`). I en presentation är omslaget bild 1, så
   `position` 1 visas som bild 2 — verktyget säger det (`shown_as`).
 - **Stora dokument:** blad visas för modellen med högst 40 rader, och ett blad
   den bara sett en del av får den inte ersätta (raderna den aldrig såg skulle
@@ -12626,3 +12642,188 @@ enskilda kompassfrågor och resultatprofiler från chatten, bilduppladdning
 till mejl från chatten, att ta bort mottagare från chatten, lead-statistik
 och analysvyerna som egna chattverktyg (de läses via `query_collection`), och
 Community (platshållare).
+
+---
+
+## 66. Logotyper överallt & export av dokument som PowerPoint, PDF och Word (2026-12)
+
+**Behov.** (1) Logotyperna som laddats upp i Kommunikationsportalen ska
+användas överallt, och ordet "movexum" satt i text ska bort. Tidigare ritade
+dokument, mejl och sidmenyn en textlogotyp ("movexum" i Sora) eller en
+inbyggd PNG, oavsett vad som laddats upp. (2) En presentation ska kunna
+laddas ned som PowerPoint, PDF och Word.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/comm-portal.ts` (+ test) | REN: vilka logotyper som går att bädda in (`commLogoEmbedSource`, `commLogoNeedsRaster`), urvalet per yta (`pickDocumentLogos`), gränser för PNG-versionen |
+| `backend/pocketbase-schema/migrations/1700000231_extend_comm_resources_logo_raster.js` | `comm_resources.raster` — PNG-version av en SVG/WEBP-logotyp |
+| `apps/web/src/lib/logo-raster.ts` | Webbläsaren gör om SVG/WEBP till PNG vid uppladdning (canvas) |
+| `apps/web/src/app/api/kommunikation/resources/[id]/raster/route.ts` | Sparar PNG-versionen för en logotyp som redan finns |
+| `apps/web/src/lib/documents/logos.server.ts` | ENDA läsvägen: `loadDocumentLogos` (dokument), `loadTenantLogo` (övriga PDF:er), `loadBrandLogos`/`loadPublicLogo` (utan session), `brandLogoRef` (mejl), `chromeLogoUrls` (appens ytor) |
+| `apps/web/src/app/api/public/logo/[tenant]/[surface]/route.ts` | Organisationens logotyp som bild (publik) |
+| `apps/web/src/app/api/documents/logo/route.ts` | Samma bild för dokumentpanelen (inloggad) |
+| `apps/web/src/lib/documents/deck-layout.ts` | `fitLogo` — passar in en logotyp med valfria proportioner på platsen |
+| `apps/web/src/lib/documents/deck-canvas.ts` | Ritytan en presentation ritas på (`DeckBackend`/`DeckSlide`) |
+| `apps/web/src/lib/documents/render-deck-pdf.ts` | Presentation som PDF, bild för bild (pdf-lib) |
+| `apps/web/src/lib/documents/export.ts` (+ test) | REN: vilka format ett dokument kan laddas ned i, bilder → avsnitt (`planExport`) |
+| `apps/web/src/app/api/files/[id]/export/route.ts` | Nedladdning i valt format |
+| `apps/web/src/components/documents/DocLogo.tsx` | Logotypen i dokumentpanelens vyer |
+
+### 66.1 Vilken logotyp som används
+
+En kedja, samma överallt, per yta (ljus/mörk):
+
+1. **Kommunikation → Logotyp**: den första logotypen i ordningen för ytan
+   (`backdrop` ljus/mörk) som går att bädda in — PNG eller JPEG upp till
+   1 MB, eller en SVG/WEBP som har en PNG-version.
+2. **Inställningar → Utseende**: tenantens logotyp när den är PNG/JPEG.
+3. **Plattformens inbyggda bild** (`public/brand/movexum-wordmark-*.png`).
+
+Finns ingen bild alls ritas ingenting. Logotypen skrivs aldrig som text.
+
+- **PNG-versionen (`comm_resources.raster`).** Dokumentbiblioteken och
+  mejlklienter kan inte visa SVG, och servern har ingen rastrerare. När en
+  SVG eller WEBP laddas upp gör webbläsaren om den till PNG (längsta sida
+  1 600 px, högst 2 MB) och skickar den med. Portalen visar under **I
+  dokument** vilka två logotyper som används; för en logotyp som laddats upp
+  före ändringen finns knappen **Skapa PNG-versionen**. EPS, AI, PDF och ZIP
+  kan inte användas i dokument — ladda upp en PNG eller SVG av samma logotyp.
+  En SVG som bygger på text i ett typsnitt webbläsaren saknar ritas med ett
+  reservtypsnitt; gör om texten till konturer innan uppladdning.
+- **Proportioner.** Platserna i mallarna är ritade för en liggande ordbild
+  (600 × 140). `fitLogo` (ren, enhetstestad) passar in andra proportioner: en
+  kvadratisk symbol får bli upp till 1,7 gånger högre, en mycket bred logotyp
+  hålls inom 1,35 gånger platsens bredd, och bilden centreras på platsens
+  mittlinje.
+- **Formatet läses ur filens innehåll** (`readImageInfo`), aldrig ur den
+  lagrade mime-typen.
+- **Minnet.** Bildfilerna hålls i processminnet per (post, uppdaterad, fil);
+  listan över logotyper läses varje gång, så ett byte i portalen slår igenom
+  direkt. Utan session (mejl, publika sidor, sidmenyn) hålls urvalet en minut
+  per tenant. **Plattformen äger en egen kopia av bilden** (incident under
+  bygget: bufferten som `fetch` lämnar blev ogiltig när requesten var klar,
+  och logotypens adress svarade 500 vid nästa visning). Lägg aldrig svaret
+  från `res.arrayBuffer()` i en cache som lever över flera requests utan att
+  kopiera det.
+
+### 66.2 Dokument
+
+- `DocumentSpec.logos` sätts av servern före varje rendering
+  (`store.server.ts`) och sparas aldrig med dokumentet (`toStoredDocument`
+  tar bort fältet). Modellen kan inte skicka bilddata. Ett dokument som
+  sparas eller exporteras på nytt får dagens logotyper; en redan skapad fil
+  ändras inte förrän den sparas igen.
+- **Texten är borta ur renderarna:** textlogotypen, standardetiketten
+  "Movexum" på omslag (etiketten visas bara när `eyebrow` är satt),
+  "MOVEXUM.SE" på avslutningsbilden (logotypen står ensam), brevets
+  standardavsändare och "Movexum OS" i sidfoten. AI-raden (§ 9.7) står kvar.
+- **Övriga PDF:er** bär samma logotyp: de minimis-försäkran, Impact
+  Navigators och Export Labs rapporter, stödcheckens ansökan, Bedömning
+  excellens och Startupkompassens resultat- och sammanfattnings-PDF
+  (`loadTenantLogo` / `loadPublicLogo` → `embedPdfLogo`/`drawPdfLogo`).
+  Kalkylblad, förhandsbilden i chatten och diagram som bild (§ 17.9) har
+  ingen logotyp.
+- **Dokumentpanelen** (§ 64.2) visar samma logotyp som filen (`DocLogo`,
+  bilden hämtas från `/api/documents/logo`).
+
+### 66.3 Export — PowerPoint, PDF och Word
+
+| Dokument | Kan laddas ned som |
+|---|---|
+| Presentation | PowerPoint (originalet), **PDF** (bild för bild), **Word** (samma innehåll som löpande dokument) |
+| Rapport, brev | Word och PDF |
+| Kalkylblad | Excel |
+
+- **En uppställning, två filformat.** `buildDeck(backend, spec, logos)` i
+  `render-pptx.ts` ritar presentationen mot ritytan i `deck-canvas.ts`.
+  pptxgenjs är en rityta, `PdfDeck` (pdf-lib, sida 960 × 540 pt) en annan.
+  PDF:en följer därför PowerPoint-filen bild för bild: samma foton,
+  typsnitt (Sora/Nunito Sans inbäddade), diagram och logotyper. Ändra
+  uppställningen i `buildDeck` — aldrig i en av ritytorna.
+- **Word** byggs ur samma struktur (`planExport` → `slidesToSections`): varje
+  bild blir ett avsnitt, blocken i bildens ordning (§ 64.6).
+- **Talarmanuset följer bara med i PowerPoint.** PDF och Word är till för
+  att delas, och manuset är talarens egna anteckningar.
+- **Exporten ändrar inte dokumentet.** Den byggs ur den sparade strukturen
+  varje gång och följer senaste versionen. Det egna formatet lämnar den
+  sparade filen (omdirigering till `/api/files/<id>`).
+- **Var:** dokumentpanelens meny **Ladda ned** (sparar osparade ändringar
+  först), raden "Ladda ned som PowerPoint · PDF · Word" på kortet i chatten,
+  och chattverktyget **`export_document`** ("exportera presentationen som
+  PDF") som lägger filen i användarens Filer och visar ett kort. Verktyget
+  gäller bara dokument i den aktuella tråden (§ 64.3) och har samma gate som
+  `generate_document`.
+- **Gränser:** routen kräver inloggning, ägaren prövas i `exportDocument`
+  (samma `loadOwnedFile` som panelen), 30 exporter per 5 minuter och
+  användare. Äldre dokument utan sparad struktur kan bara laddas ned som de
+  är.
+
+### 66.4 Mejl och appens egna ytor
+
+- **Adressen.** `/api/public/logo/<tenant-id | default>/<light | dark>[-<version>]`
+  svarar alltid med en bild (kedjan i § 66.1). `default` är tenanten som
+  inloggningssidan visar (§ 48.3). Versionen i sökvägen byts när logotypen
+  byts, så webbläsare och mejlklienter kan cacha bilden (en timme).
+- **Kampanjmejl** (§ 55): logotypen överst i kortlayouten är en bild
+  (`EmailRenderInput.logo`, mått ur `fitLogo`, alt-text = organisationens
+  namn) i stället för ordet "movexum". Personliga mejl (`plain`) har ingen
+  logotyp, som förut. Editorns förhandsvisning och testmejlet visar samma
+  bild.
+- **Systemmejl** (kontoverifiering, inflödesnotis, chattsammanfattning,
+  studentmejl):
+  samma bild via `emailLogoImg`. Den kräver att appens adress är satt
+  (`APP_URL`/`NEXT_PUBLIC_APP_URL`); annars skickas mejlet utan logotyp.
+- **Ingen spårning.** Bilden har samma adress för alla mottagare, och
+  hämtningar loggas inte per mottagare. Det är ingen spårningspixel
+  (§ 55.5): den kan inte säga vem som öppnat ett mejl.
+- **`<Logo />`** (sidmenyn, inloggningen, publika sidor) är alltid en bild:
+  logotypen under Inställningar → Utseende gäller först, annars
+  organisationens logotyp via adressen ovan. Texten "movexum" finns inte
+  kvar i komponenten. **Offline-sidan (§ 35) har ingen logotyp** — bilden
+  hämtas från servern och går inte att visa utan nät (service workerns
+  version är höjd så den förcachade sidan byts).
+
+### 66.5 Regelefterlevnad
+
+- **Den publika adressen** lämnar bara ut logotypen — organisationens
+  ansikte utåt, som redan står i varje mejl och dokument. Den läser med den
+  cachade superusern (ingen session finns), tenant-filtrerar i koden och
+  serverar bara PNG/JPEG med `nosniff` och `default-src 'none'; sandbox`. En
+  uppladdad SVG serveras aldrig därifrån. Ingen annan fil ur
+  `comm_resources` går att nå via adressen.
+- **`raster`** är ett skyddat filfält (fil-token krävs). Routen som sparar
+  det kräver samma roller som övrig hantering av portalens material
+  (admin/incubator_lead/coach), tenant-verifierar posten, kräver sektionen
+  `logotyper` och prövar att filen är en PNG. Sparas fältet mot en instans
+  utan migrationen svarar routen 503 och namnger den (§ 24.4). Speglat i
+  `setup-via-api.mjs`, asserterat i `verify-baseline.mjs`
+  (`REQUIRED_APP_FIELDS`).
+- **GDPR § 5:** en logotyp är inte en personuppgift. Inga nya fält når
+  AI-kontexten; `user_files` är fortsatt ägaren-bara och denylistad.
+- **EU AI Act:** `export_document` är en deterministisk omrendering (n/a).
+  AI-raden står kvar i varje exporterad fil.
+- **XSS (§ 10.3):** logotypen visas som `<img>`; rastreringen sker i
+  webbläsaren från en bild-URL (skript i en SVG körs inte i en bild).
+
+### 66.6 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt: migrationen, synken och baseline;
+SVG-logotyper laddas upp och får PNG-version; en äldre SVG får den via
+knappen; sidmenyn, inloggningen (dator och mobil, ljust och mörkt) och
+kampanjeditorns förhandsvisning visar den uppladdade logotypen; en
+presentation skapas i chatten med logotyperna, laddas ned som PowerPoint,
+PDF (10 sidor, granskade som bilder) och Word från panelens meny, och
+exporteras från chatten. Startupkompassens resultat-PDF och PDF-ritytan är
+provade med liggande, breda och kvadratiska logotyper.
+
+**Inte verifierat:** systemmejlen och kampanjmejl i en riktig mejlklient
+(ingen e-posttjänst och ingen `APP_URL` lokalt), hur Outlook visar bilden när
+bilder blockeras (alt-texten visas då), de fem övriga PDF:erna i webbläsaren
+(de ritar logotypen med samma funktion som resultat-PDF:en), och
+produktionsmiljön.
+
+**Inte byggt:** talarmanus i PDF/Word, export av en rapport till
+PowerPoint, logotyp i kalkylblad och i diagram som bild, val av logotyp per
+dokument (den första i ordningen gäller), rastrering på servern (EPS/AI/PDF
+kan inte användas) och byte av ordbilden i favicon och hemskärmsikon (§ 35.4
+— de ritas av ett skript).

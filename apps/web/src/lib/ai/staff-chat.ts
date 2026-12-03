@@ -135,6 +135,13 @@ const STAFF_TOOL_GUIDANCE =
   'blir en ny version av samma fil och visas direkt; föregående version kan ' +
   'återställas av användaren. Dokumenten i chatten (och vilket som är öppet) ' +
   'står under DOKUMENT I CHATTEN när sådana finns.\n' +
+  '- `export_document` (när tillgängligt): samma dokument i ett annat FORMAT. ' +
+  'Ber användaren om "som pdf", "exportera till word", "pdf av presentationen": ' +
+  'anropa `export_document` — skapa aldrig ett nytt dokument för att byta ' +
+  'format. En presentation kan bli PDF (bild för bild) eller Word; en rapport ' +
+  'eller ett brev kan bli PDF eller Word. Filen blir ett kort att ladda ned; ' +
+  'originalet är fortfarande det som redigeras. Användaren kan också välja ' +
+  'format själv under "Ladda ned" i dokumentet.\n' +
   '  • PRESENTATIONER (pptx): skapa ett RIKT deck — minst 5–6 innehållsslides. ' +
   'Lägg en KPI-slide (layout "kpi") med nyckeltal, visualisera trender med ' +
   '`chart`, och avsluta med en slutsats/nästa-steg-slide. Skapa ALDRIG en slide ' +
@@ -330,7 +337,7 @@ export async function generateChatTitle(
   }
 }
 
-const DOCUMENT_EDIT_TOOLS: ReadonlySet<string> = new Set(['read_document', 'edit_document']);
+const DOCUMENT_EDIT_TOOLS: ReadonlySet<string> = new Set(['read_document', 'edit_document', 'export_document']);
 
 export interface StaffTurnResult {
   text: string;

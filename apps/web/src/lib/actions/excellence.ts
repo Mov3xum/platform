@@ -30,6 +30,7 @@ import { parseAssessmentContext, type AssessmentContext } from '@/lib/excellence
 import type { ExcellenceAssessment } from '@/lib/excellence/types';
 import { upsertGroupCompany } from '@/lib/excellence/merge';
 import { renderExcellenceAssessmentPdf, storeExcellenceAssessmentPdf } from '@/lib/excellence/assessment-store.server';
+import { loadTenantLogo } from '@/lib/documents/logos.server';
 import { loadLatestScreeningContext, storeScreeningRun } from '@/lib/excellence/history.server';
 import { computeAssessment, loadCaseAssessment, refreshOpenScreeningCase, refreshPlatformInContext } from '@/lib/excellence/compute.server';
 import { findOpenScreeningCase, loadScreeningCase, saveAssessmentToCase, setScreeningCaseStatus } from '@/lib/excellence/cases.server';
@@ -83,7 +84,7 @@ function actorOf(user: SessionUser): Actor {
  * bolagskortet (§ 51.6). Båda fail-soft (felet följer med i resultatet).
  */
 async function archiveAssessment(pb: PocketBase, user: SessionUser, assessment: ExcellenceAssessment): Promise<ExcellenceAssessment> {
-  const pdf = await renderExcellenceAssessmentPdf(assessment);
+  const pdf = await renderExcellenceAssessmentPdf(assessment, await loadTenantLogo(pb, user.tenant));
   let out = await storeExcellenceAssessmentPdf(pb, user, assessment, pdf);
   if (assessment.subject.startupId) {
     const stored = await storeScreeningRun(pb, actorOf(user), out, pdf);

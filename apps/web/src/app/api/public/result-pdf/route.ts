@@ -3,6 +3,7 @@ import { buildQuizResultPdf } from '@/lib/compass/result-pdf';
 import { getPublicTenantBranding, resolvePublicModule, visitorLocale } from '@/lib/compass/public';
 import { getCompassStaffTenant } from '@/lib/compass/staff-viewer';
 import type { CompassModule } from '@/lib/compass/types';
+import { loadPublicLogo } from '@/lib/documents/logos.server';
 import { getSuperuserPb } from '@/lib/integrations/credentials';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 import { applyCompassModuleTranslation, isResultBucketArray, translateResultBucket } from '@platform/shared';
@@ -126,7 +127,8 @@ export async function POST(req: Request) {
       tips,
       moduleName: (visibleModule.welcome_title || visibleModule.name || '').slice(0, 200) || undefined,
       locale,
-      brandName: branding.name ? branding.name.slice(0, 120) : undefined
+      brandName: branding.name ? branding.name.slice(0, 120) : undefined,
+      logo: module.tenant ? await loadPublicLogo(module.tenant) : null
     });
     const today = new Date().toISOString().slice(0, 10);
     const filename = `startupkompassen-${slugify(title)}-${today}.pdf`;

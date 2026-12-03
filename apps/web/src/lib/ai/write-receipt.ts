@@ -71,7 +71,7 @@ export const DOMAIN_WRITE_TOOLS: ReadonlySet<string> = new Set([
  * anropsordning som skrivverktygen — två ändringar av samma dokument i en tur
  * ska bygga på varandra — men ger inget kvitto (§ 33.4, § 64.3).
  */
-const ORDERED_ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['edit_document']);
+const ORDERED_ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['edit_document', 'export_document']);
 
 /** Ska anropet köras sekventiellt i modellens ordning (§ 16.2)? */
 export function isSequentialTool(name: string): boolean {

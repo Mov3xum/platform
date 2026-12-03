@@ -1,23 +1,21 @@
 import { PDFDocument, StandardFonts, LineCapStyle, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import type { DocumentSpec, SectionSpec, TableSpec, ChartSpec, KpiSpec, CalloutSpec, QuoteSpec, LetterSpec } from './types';
+import type { DocumentLogo, DocumentSpec, SectionSpec, TableSpec, ChartSpec, KpiSpec, CalloutSpec, QuoteSpec, LetterSpec } from './types';
 import {
   BRAND,
   rgb01,
   generatedFooter,
-  WORDMARK,
   accentTheme,
   trendColor,
   tint,
   roundedRectPath,
   type AccentTheme,
-  LETTER_DEFAULT_SENDER,
   letterDate,
   LOGO_RATIO,
   AI_DISCLAIMER
 } from './brand';
-import { loadPdfFonts, loadLogoPng } from './assets';
-import { splitKpiValue, formatChartValue } from './deck-layout';
+import { loadPdfFonts, resolveLogos } from './assets';
+import { splitKpiValue, formatChartValue, fitLogo } from './deck-layout';
 import { seriesColors, shareRows, chartDecimals } from './chart-design';
 
 // PDF-renderare (pdf-lib, ren JS — ingen headless browser). Egen layout-motor
@@ -62,14 +60,41 @@ interface Ctx {
   heading: PDFFont;
   unicode: boolean;
   accent: AccentTheme;
-  /** Riktig wordmark (svart resp. vit PNG) — null om filen saknas. */
-  logoLight: PDFImage | null;
-  logoDark: PDFImage | null;
+  /** Logotypen för ljus resp. mörk yta — null om ingen bild finns. */
+  logoLight: PdfLogo | null;
+  logoDark: PdfLogo | null;
   /** Dokumentets titel — löpande rubrik i sidhuvudet. */
   runningTitle: string;
   y: number;
   width: number;
   height: number;
+}
+
+export interface PdfLogo {
+  img: PDFImage;
+  width: number;
+  height: number;
+}
+
+/** Bäddar in en logotyp (PNG/JPEG). null om bilden inte kan läsas. */
+export async function embedPdfLogo(pdf: PDFDocument, logo: DocumentLogo | undefined | null): Promise<PdfLogo | null> {
+  if (!logo) return null;
+  try {
+    const img = logo.type === 'png' ? await pdf.embedPng(logo.data) : await pdf.embedJpg(logo.data);
+    return { img, width: logo.width, height: logo.height };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ritar logotypen på en plats med höjden `h` vars underkant är `y`. Saknas
+ * logotypen ritas ingenting — den skrivs aldrig ut som text.
+ */
+export function drawPdfLogo(page: PDFPage, logo: PdfLogo | null, x: number, y: number, h: number) {
+  if (!logo) return;
+  const box = fitLogo(logo, h, LOGO_RATIO);
+  page.drawImage(logo.img, { x, y: y + box.dy, width: box.w, height: box.h });
 }
 
 function clean(ctx: Ctx, s: string): string {
@@ -140,12 +165,7 @@ function spacedWidth(ctx: Ctx, text: string, size: number, spacing = size * 0.22
 }
 
 function drawWordmark(ctx: Ctx, page: PDFPage, x: number, y: number, h: number, dark: boolean) {
-  const img = dark ? ctx.logoDark : ctx.logoLight;
-  if (img) {
-    page.drawImage(img, { x, y, width: h * LOGO_RATIO, height: h });
-  } else {
-    page.drawText(clean(ctx, WORDMARK), { x, y: y + h * 0.15, size: h * 1.05, font: ctx.heading, color: dark ? WHITE : col(INK) });
-  }
+  drawPdfLogo(page, dark ? ctx.logoDark : ctx.logoLight, x, y, h);
 }
 
 function drawHeader(ctx: Ctx, page: PDFPage) {
@@ -603,7 +623,7 @@ function drawLetter(ctx: Ctx, spec: DocumentSpec, letter: LetterSpec) {
   drawWordmark(ctx, page, MARGIN, top - 64, 20, false);
 
   let sy = top - 80;
-  for (const l of letter.sender && letter.sender.length ? letter.sender : LETTER_DEFAULT_SENDER) {
+  for (const l of letter.sender ?? []) {
     page.drawText(clean(ctx, l), { x: MARGIN, y: sy, size: 8.5, font: ctx.body, color: col(MUTED) });
     sy -= 12;
   }
@@ -665,15 +685,8 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
   }
 
   const accent = accentTheme(spec.accent);
-  const [logoLightBuf, logoDarkBuf] = await Promise.all([loadLogoPng('light'), loadLogoPng('dark')]);
-  const embedPng = async (b: Buffer | null) => {
-    try {
-      return b ? await pdf.embedPng(b) : null;
-    } catch {
-      return null;
-    }
-  };
-  const [logoLight, logoDark] = await Promise.all([embedPng(logoLightBuf), embedPng(logoDarkBuf)]);
+  const logos = await resolveLogos(spec);
+  const [logoLight, logoDark] = await Promise.all([embedPdfLogo(pdf, logos.light), embedPdfLogo(pdf, logos.dark)]);
   const cover = pdf.addPage(A4);
   const ctx: Ctx = {
     pdf,
@@ -715,8 +728,8 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
     }
   }
   drawWordmark(ctx, cover, MARGIN, A4[1] - MARGIN - 14, 16, true);
-  const label = spec.eyebrow || 'Movexum';
-  drawSpaced(ctx, cover, label, A4[0] - MARGIN - spacedWidth(ctx, label, 7.5), A4[1] - MARGIN - 9, 7.5, rgb01('#e4e4e7'));
+  const label = (spec.eyebrow || '').trim();
+  if (label) drawSpaced(ctx, cover, label, A4[0] - MARGIN - spacedWidth(ctx, label, 7.5), A4[1] - MARGIN - 9, 7.5, rgb01('#e4e4e7'));
 
   const titleSize = spec.title.length > 60 ? 30 : 38;
   const titleLines = wrap(clean(ctx, spec.title), heading, titleSize, ctx.width - 20);

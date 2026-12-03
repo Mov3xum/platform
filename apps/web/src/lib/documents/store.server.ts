@@ -8,8 +8,11 @@ import { extractAndIndexUserFile } from '@/lib/user-files-index.server';
 import { renderDocument } from './index';
 import { saveGeneratedFile } from './save';
 import { loadBildbankPhotos } from './photos.server';
+import { loadDocumentLogos, type LoadedDocumentLogos } from './logos.server';
 import { renderPreviewSvg } from './preview';
 import { MIME, safeFilename } from './brand';
+import { EXPORT_FORMAT_NAME, planExport, type ExportFormat } from './export';
+import { renderDeckPdf } from './render-deck-pdf';
 import type { DocumentSpec } from './types';
 import {
   isSameEditSession,
@@ -19,6 +22,7 @@ import {
   toStoredDocument,
   versionInfo,
   type DocumentEditor,
+  type DocumentLogoRefs,
   type DocumentPhotoRef,
   type DocumentState,
   type DocumentVersionInfo,
@@ -82,7 +86,18 @@ function refOf(rec: UserFile, doc: StoredDocument | null, rev: number): Generate
   };
 }
 
-function stateOf(rec: UserFile): DocumentState {
+/** Logotyperna som panelen visar — serveras av /api/documents/logo (samma bild som i filen). */
+function logoRefs(brand: LoadedDocumentLogos): DocumentLogoRefs {
+  const ref = (surface: 'light' | 'dark') => {
+    const logo = brand.logos[surface];
+    return logo
+      ? { url: `/api/documents/logo?yta=${surface}&v=${encodeURIComponent(brand.version)}`, width: logo.width, height: logo.height }
+      : null;
+  };
+  return { light: ref('light'), dark: ref('dark') };
+}
+
+function stateOf(rec: UserFile, brand: LoadedDocumentLogos): DocumentState {
   const doc = parseStoredDocument(rec.spec);
   const rev = doc ? Math.max(1, Number(rec.spec_rev) || 1) : 0;
   const history = doc ? parseDocumentHistory(rec.spec_history) : [];
@@ -104,7 +119,8 @@ function stateOf(rec: UserFile): DocumentState {
     doc,
     rev,
     versions: versions.sort((a, b) => b.rev - a.rev),
-    photos: photoRefs(doc?.photo_ids)
+    photos: photoRefs(doc?.photo_ids),
+    logos: logoRefs(brand)
   };
 }
 
@@ -152,6 +168,7 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
       photoIds = bank.ids;
     } else if (bank.available === 0) bankEmpty = true;
   }
+  spec.logos = (await loadDocumentLogos(p.pb, p.tenant)).logos;
   const rendered = await renderDocument(spec);
   const ref = await saveGeneratedFile({
     pb: p.pb,
@@ -192,7 +209,7 @@ export async function loadDocumentState(
   fileId: string
 ): Promise<DocumentState | null> {
   const rec = await loadOwnedFile(pb, owner, fileId);
-  return rec ? stateOf(rec) : null;
+  return rec ? stateOf(rec, await loadDocumentLogos(pb, owner.tenant)) : null;
 }
 
 /**
@@ -306,6 +323,11 @@ async function saveRevisionLocked(
     }
   }
 
+  // Logotyperna hämtas på nytt vid varje ombyggnad, så ett byte i
+  // Kommunikationsportalen slår igenom nästa gång dokumentet sparas.
+  const brand = await loadDocumentLogos(pb, owner.tenant);
+  next.logos = brand.logos;
+
   let rendered: Awaited<ReturnType<typeof renderDocument>>;
   try {
     rendered = await renderDocument(next);
@@ -362,7 +384,7 @@ async function saveRevisionLocked(
   if (rec.indexed) {
     void extractAndIndexUserFile(pb, owner.tenant, owner.id, rec.id).catch(() => 0);
   }
-  return { ok: true, ref: refOf(saved, savedDoc, nextRev), state: stateOf(saved) };
+  return { ok: true, ref: refOf(saved, savedDoc, nextRev), state: stateOf(saved, brand) };
 }
 
 /** Återställer en tidigare version — som en NY version, så inget skrivs över. */
@@ -378,4 +400,110 @@ export async function restoreDocumentVersion(
   const version = parseDocumentHistory(rec.spec_history).find((v) => v.rev === rev);
   if (!version) return { ok: false, status: 404, error: 'Versionen finns inte kvar.' };
   return saveDocumentRevision(pb, owner, fileId, version.doc.spec, by, { photoIds: version.doc.photo_ids ?? [] });
+}
+
+// ── Exportera ─────────────────────────────────────────────────────────────
+
+export type DocumentExportResult =
+  /** Formatet dokumentet redan är sparat i — den lagrade filen lämnas ut. */
+  | { ok: true; stored: true; ref: GeneratedFileRef }
+  | { ok: true; stored: false; buffer: Buffer; filename: string; mime: string; format: ExportFormat }
+  | { ok: false; status: number; error: string };
+
+const KIND_NOUN: Record<string, string> = {
+  pptx: 'En presentation',
+  docx: 'Ett dokument',
+  pdf: 'Ett dokument',
+  xlsx: 'Ett kalkylblad'
+};
+
+/**
+ * Bygger dokumentet i ett annat format (§ 66): en presentation som PDF (bild
+ * för bild) eller Word, en rapport eller ett brev som PDF eller Word. Filen
+ * byggs ur den SPARADE strukturen varje gång — med samma foton och aktuella
+ * logotyper — och lagras inte: exporten är en kopia, dokumentet ändras aldrig.
+ * Ägare och tenant verifieras som vid all annan läsning.
+ */
+export async function exportDocument(
+  pb: PocketBase,
+  owner: DocumentOwner,
+  fileId: string,
+  format: ExportFormat
+): Promise<DocumentExportResult> {
+  const rec = await loadOwnedFile(pb, owner, fileId);
+  if (!rec) return { ok: false, status: 404, error: 'Dokumentet hittades inte.' };
+  const doc = parseStoredDocument(rec.spec);
+  if (!doc) {
+    if (format === rec.doc_kind) return { ok: true, stored: true, ref: refOf(rec, null, 0) };
+    return {
+      ok: false,
+      status: 409,
+      error: 'Det här dokumentet skapades innan export fanns och kan bara laddas ned som det är — be chatten skapa det på nytt.'
+    };
+  }
+  const plan = planExport(doc.spec, format);
+  if (!plan) {
+    return {
+      ok: false,
+      status: 400,
+      error: `${KIND_NOUN[doc.spec.kind] ?? 'Dokumentet'} kan inte laddas ned som ${EXPORT_FORMAT_NAME[format]}.`
+    };
+  }
+  if (plan.mode === 'stored') {
+    return { ok: true, stored: true, ref: refOf(rec, doc, Math.max(1, Number(rec.spec_rev) || 1)) };
+  }
+
+  const spec: DocumentSpec = { ...plan.spec };
+  delete spec.photos;
+  // Samma foton som i dokumentet: alla i en presentation, omslagets i ett dokument.
+  const ids = doc.photo_ids ?? [];
+  const wanted = plan.mode === 'deck-pdf' ? ids : ids.slice(0, 1);
+  if (wanted.length && !spec.letter) {
+    const bank = await loadBildbankPhotos(pb, owner.tenant, { seed: spec.title, max: wanted.length, preferIds: wanted });
+    if (bank.photos.length) spec.photos = bank.photos;
+  }
+  spec.logos = (await loadDocumentLogos(pb, owner.tenant)).logos;
+
+  try {
+    const buffer = plan.mode === 'deck-pdf' ? await renderDeckPdf(spec) : (await renderDocument(spec)).buffer;
+    return { ok: true, stored: false, buffer, filename: safeFilename(spec.title, format), mime: MIME[format], format };
+  } catch (err) {
+    console.error('[documents] export failed', { format, message: err instanceof Error ? err.message : String(err) });
+    return { ok: false, status: 500, error: 'Dokumentet kunde inte byggas i det formatet. Försök igen.' };
+  }
+}
+
+export type DocumentExportFileResult =
+  | { ok: true; ref: GeneratedFileRef; created: boolean; format: ExportFormat }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Exporten som en egen fil i ägarens Filer — för chatten, som lämnar filen
+ * som ett kort i tråden. Filen är en kopia utan struktur: den kan laddas ned
+ * men inte redigeras (originalet är fortfarande dokumentet man ändrar i).
+ */
+export async function exportDocumentToFile(
+  pb: PocketBase,
+  owner: DocumentOwner,
+  fileId: string,
+  format: ExportFormat,
+  chatThreadId?: string
+): Promise<DocumentExportFileResult> {
+  const out = await exportDocument(pb, owner, fileId, format);
+  if (!out.ok) return out;
+  if (out.stored) return { ok: true, ref: out.ref, created: false, format };
+  try {
+    const ref = await saveGeneratedFile({
+      pb,
+      tenant: owner.tenant,
+      ownerUserId: owner.id,
+      rendered: { buffer: out.buffer, filename: out.filename, mime: out.mime },
+      docKind: format,
+      chatThreadId
+    });
+    return { ok: true, ref, created: true, format };
+  } catch (err) {
+    console.error('[documents] export save failed', { status: pbStatus(err), fields: Object.keys(pbFieldCodes(err)) });
+    return { ok: false, status: 502, error: 'Exporten kunde inte sparas i Filer. Försök igen.' };
+  }
 }

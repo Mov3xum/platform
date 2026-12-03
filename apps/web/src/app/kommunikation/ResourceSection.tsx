@@ -12,10 +12,12 @@ import {
   COMM_RESOURCE_BADGE_LABEL,
   COMM_RESOURCE_DESCRIPTION_MAX,
   COMM_RESOURCE_TITLE_MAX,
+  commLogoNeedsRaster,
   commResourceKindLabel,
   commTitleFromFilename,
   groupCommPhotosByAlbum,
   isCommLogoPreviewable,
+  pickDocumentLogos,
   resolveCommResourceMime,
   validateCommLogo,
   validateCommPhoto,
@@ -24,6 +26,7 @@ import {
   type CommResourceSection
 } from '@platform/shared';
 import { resizeImageFile } from '@/lib/image-resize';
+import { rasterizeLogo } from '@/lib/logo-raster';
 import { deleteCommResourceAction, saveCommResourceAction } from '@/lib/actions/communication';
 import { actionErrorMessage } from '@/lib/action-error';
 import type { CommResourceRow } from '@/lib/communication/data';
@@ -83,7 +86,7 @@ function metaOf(row: CommResourceRow): string {
     .join(' · ');
 }
 
-type Prepared = { ok: true; file: File } | { ok: false; error: string };
+type Prepared = { ok: true; file: File; raster?: Blob } | { ok: false; error: string };
 
 /** Förvaliderar en fil för sektionen; bildbankens foton skalas ned först. */
 async function prepareFile(section: CommResourceSection, input: File): Promise<Prepared> {
@@ -95,13 +98,45 @@ async function prepareFile(section: CommResourceSection, input: File): Promise<P
     // JPEG/PNG — aldrig WebP, som dokumenten inte kan bädda in.
     file = await resizeImageFile(file, { maxEdge: COMM_PHOTO_MAX_EDGE, allowWebp: false, skipBelowBytes: 1_500_000 });
   }
+  let raster: Blob | undefined;
   if (section === 'logotyper') {
     const check = validateCommLogo(mime);
     if (!check.ok) return check;
+    // Dokumenten kan bara bädda in PNG/JPEG: en logotyp i SVG eller WEBP (eller
+    // en mycket stor bild) får en PNG-version som ritas här i webbläsaren (§ 66).
+    if (commLogoNeedsRaster({ mime, size_bytes: file.size, file: file.name })) {
+      raster = (await rasterizeLogo(file, mime)) ?? undefined;
+    }
   }
   const check = validateCommResourceFile({ type: file.type, size: file.size, name: file.name });
   if (!check.ok) return check;
-  return { ok: true, file };
+  return { ok: true, file, raster };
+}
+
+/** Skapar PNG-versionen av en redan uppladdad logotyp (hämtas via proxyn, ritas här, sparas). */
+async function createLogoRaster(row: CommResourceRow): Promise<string | null> {
+  const href = fileHrefOf(row);
+  if (!href) return 'Logotypen saknar fil.';
+  let blob: Blob;
+  try {
+    const res = await fetch(href, { cache: 'no-store' });
+    if (!res.ok) return `Kunde inte hämta logotypen (HTTP ${res.status}).`;
+    blob = await res.blob();
+  } catch {
+    return 'Kunde inte hämta logotypen — kontrollera uppkopplingen.';
+  }
+  const png = await rasterizeLogo(blob, row.mime);
+  if (!png) return 'Logotypen kunde inte ritas om till PNG — ladda upp en PNG-version i stället.';
+  const fd = new FormData();
+  fd.set('raster', png, 'logotyp.png');
+  try {
+    const res = await fetch(`/api/kommunikation/resources/${row.id}/raster`, { method: 'POST', body: fd });
+    if (res.ok) return null;
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return body.error || `Kunde inte spara PNG-versionen (HTTP ${res.status}).`;
+  } catch {
+    return 'Kunde inte spara PNG-versionen — kontrollera uppkopplingen.';
+  }
 }
 
 type UploadResult = { ok: true; warning?: string } | { ok: false; error: string };
@@ -223,6 +258,7 @@ function ResourceForm({
           return;
         }
         fd.set('file', prepared.file);
+        if (prepared.raster) fd.set('raster', prepared.raster, 'logotyp.png');
         const res = await uploadResource(fd);
         if (!res.ok) {
           setError(res.error);
@@ -436,6 +472,7 @@ function BulkUploadForm({
         if (isPhoto) fd.set('album', shared.album);
         else fd.set('backdrop', shared.backdrop);
         fd.set('file', prepared.file);
+        if (prepared.raster) fd.set('raster', prepared.raster, 'logotyp.png');
         const res = await uploadResource(fd);
         if (!res.ok) {
           failed += 1;
@@ -655,9 +692,77 @@ function PhotoCard({ row, canManage, onEdit }: { row: CommResourceRow; canManage
   );
 }
 
-function LogoTile({ row, canManage, onEdit }: { row: CommResourceRow; canManage: boolean; onEdit: () => void }) {
+/**
+ * Vilka logotyper dokumenten använder (§ 66): den första i ordningen per
+ * bakgrund som går att bädda in. Visar också vad som saknas, och låter den
+ * som hanterar portalen skapa PNG-versioner av logotyper i SVG/WEBP.
+ */
+function LogoDocumentStatus({ rows, canManage }: { rows: CommResourceRow[]; canManage: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const picked = pickDocumentLogos(rows);
+  const pending = rows.filter((r) => commLogoNeedsRaster(r));
+
+  async function createAll() {
+    setBusy(true);
+    setNote(null);
+    const failed: string[] = [];
+    for (const row of pending) {
+      const error = await createLogoRaster(row);
+      if (error) failed.push(`${row.title}: ${error}`);
+    }
+    setBusy(false);
+    setNote(failed.length ? failed.join(' ') : null);
+    router.refresh();
+  }
+
+  const line = (label: string, row: CommResourceRow | null, hint: string) => (
+    <li>
+      <span className="text-foreground">{label}:</span>{' '}
+      {row ? <span className="font-semibold text-foreground">{row.title}</span> : <span>{hint}</span>}
+    </li>
+  );
+  return (
+    <div className="max-w-prose space-y-2 text-[12.5px] text-foreground-muted">
+      <div className={LABEL}>I dokument</div>
+      <p>
+        Presentationer, rapporter, brev och PDF:er som plattformen skapar bär de här logotyperna — den första i ordningen för
+        varje bakgrund.
+      </p>
+      <ul className="space-y-1">
+        {line('På ljus yta', picked.light, 'ingen logotyp passar — plattformens inbyggda bild används')}
+        {line('På mörk yta', picked.dark, 'ingen logotyp passar — ladda upp en vit logotyp med mörk bakgrund')}
+      </ul>
+      {pending.length > 0 ? (
+        <p>
+          {pending.length === 1 ? 'En logotyp saknar' : `${pending.length} logotyper saknar`} den PNG-version som dokumenten
+          behöver (SVG och WEBP kan inte bäddas in som de är).{' '}
+          {canManage ? (
+            <button type="button" onClick={() => void createAll()} disabled={busy} className={LINK}>
+              {busy ? 'Skapar …' : pending.length === 1 ? 'Skapa PNG-versionen' : 'Skapa PNG-versionerna'}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {note ? <Notice>{note}</Notice> : null}
+    </div>
+  );
+}
+
+function LogoTile({
+  row,
+  canManage,
+  onEdit,
+  usedInDocuments
+}: {
+  row: CommResourceRow;
+  canManage: boolean;
+  onEdit: () => void;
+  usedInDocuments?: boolean;
+}) {
   const dark = row.backdrop === 'dark';
-  const meta = metaOf(row);
+  const meta = [metaOf(row), usedInDocuments ? 'Används i dokument' : null].filter(Boolean).join(' · ');
   return (
     <figure className="min-w-0">
       <LogoFrame dark={dark}>
@@ -817,17 +922,27 @@ export function ResourceSection({
   } else if (isPhotos) {
     body = <PhotoGallery rows={rows} canManage={canManage} editing={editing} setEditing={setEditing} albums={albums} />;
   } else if (isLogos) {
+    const used = pickDocumentLogos(rows);
     body = (
-      <div className={LOGO_GRID}>
-        {rows.map((row) =>
-          editing === row.id ? (
-            <div key={row.id} className="col-span-full">
-              <ResourceForm section={section} initial={row} albums={albums} onDone={() => setEditing(null)} />
-            </div>
-          ) : (
-            <LogoTile key={row.id} row={row} canManage={canManage} onEdit={() => setEditing(row.id)} />
-          )
-        )}
+      <div className="space-y-6">
+        <div className={LOGO_GRID}>
+          {rows.map((row) =>
+            editing === row.id ? (
+              <div key={row.id} className="col-span-full">
+                <ResourceForm section={section} initial={row} albums={albums} onDone={() => setEditing(null)} />
+              </div>
+            ) : (
+              <LogoTile
+                key={row.id}
+                row={row}
+                canManage={canManage}
+                onEdit={() => setEditing(row.id)}
+                usedInDocuments={used.light?.id === row.id || used.dark?.id === row.id}
+              />
+            )
+          )}
+        </div>
+        <LogoDocumentStatus rows={rows} canManage={canManage} />
       </div>
     );
   } else {

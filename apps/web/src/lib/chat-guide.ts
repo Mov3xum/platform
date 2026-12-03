@@ -90,6 +90,12 @@ const GUIDE: ChatGuideSection[] = [
         examples: ['Ta fram en kvartalsrapport som PowerPoint för ett av bolagen']
       },
       {
+        title: 'Exportera i annat format',
+        description:
+          'En presentation kan laddas ned som PowerPoint, PDF (bild för bild) eller Word; en rapport eller ett brev som PDF eller Word. Välj format under "Ladda ned" i dokumentet, eller be chatten. Dokumenten bär logotyperna ni laddat upp i Kommunikationsportalen.',
+        examples: ['Exportera presentationen som PDF', 'Ge mig rapporten som Word']
+      },
+      {
         title: 'Välj AI-modell',
         description:
           'Modellväljaren i chattrutan (⚡) låter dig välja Mistral Large, Medium, Small eller Pixtral för nästa svar. Auto väljer själv efter frågans komplexitet. Alla modeller körs hos Mistral (EU) och vilken modell som svarade visas under varje svar.',

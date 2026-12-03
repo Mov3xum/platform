@@ -18,6 +18,7 @@ import ChatHelpGuide from '@/components/ChatHelpGuide';
 import { modelCostTier, modelLabel, type ModelMeta } from '@/lib/ai/models';
 import type { Role } from '@platform/shared';
 import { chatMarkdownToHtml } from '@/lib/safe-html';
+import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { formatStepDuration, groupTrailSteps, type TrailStep } from '@/lib/ai/step-detail';
 import {
   CHAT_ATTACHMENT_MAX_FILE_BYTES,
@@ -1237,6 +1238,7 @@ export default function DashboardChat({
           const canOpen = !!onOpenFile && !!f.editable;
           const isOpen = openFileId === f.user_file_id;
           const activate = () => (canOpen ? onOpenFile!(f) : onDownload(f));
+          const exportFormats = f.editable && isExportFormat(f.doc_kind) ? exportFormatsFor(f.doc_kind) : [];
           return (
             <li key={f.user_file_id}>
               <div
@@ -1305,6 +1307,25 @@ export default function DashboardChat({
                     </button>
                   )}
                 </div>
+                {exportFormats.length > 1 ? (
+                  // Export (§ 66): samma dokument i ett annat format, byggt ur senaste sparade versionen.
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-default px-3 py-1.5 text-[11.5px] text-foreground-subtle">
+                    <span>Ladda ned som</span>
+                    {exportFormats.map((format) => (
+                      <a
+                        key={format}
+                        href={
+                          format === f.doc_kind
+                            ? `/api/files/${f.user_file_id}`
+                            : `/api/files/${f.user_file_id}/export?format=${format}`
+                        }
+                        className="font-medium text-foreground-muted underline decoration-transparent underline-offset-2 transition hover:text-foreground hover:decoration-current"
+                      >
+                        {EXPORT_FORMAT_NAME[format]}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </li>
           );
