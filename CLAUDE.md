@@ -1075,7 +1075,7 @@ omsättning.
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
-| Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, tonalitet, sociala medier, nyhetsbrevsunderlag); människan läser och justerar innan något delas; ingen profilering |
+| Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, e-postsignatur, pressmeddelande, inbjudan, program/körschema, kommunikationsplan, tonalitet, sociala medier, nyhetsbrevsunderlag, mejl, nyhet/bolagsporträtt, talmanus); människan läser och justerar innan något delas; ingenting skickas eller publiceras av agenten; ingen profilering |
 | `edu_irl_levels` | minimal | Generellt utbildningsmaterial |
 | `template_pitch_deck` | n/a | Statisk mall, ingen AI-inferens |
 
@@ -12032,7 +12032,9 @@ vår chatt har egen agent-loop med RLS, maskning och skrivlager.
 | Fil | Syfte |
 |-----|-------|
 | `packages/shared/src/comm-portal.ts` (+ `.test.ts`) | REN: sektioner, märkning (extern/intern), roller, validering av material (metadata, länk, filtyp/storlek), sortering, chattlänken (`chatAgentHref`, `parseChatDeepLink`) |
-| `apps/web/src/lib/communication/agents.ts` (+ `.test.ts`) | Portalens sju AI-agenter (ren data) + `COMM_BRAND_GUIDE` (Movexums ton och grafiska profil, gemensam för alla) |
+| `apps/web/src/lib/communication/agents.ts` (+ `.test.ts`) | Portalens femton AI-agenter (ren data, inkl. frågemall och skrivhjälp per agent) + `COMM_BRAND_GUIDE` (Movexums ton och grafiska profil, gemensam för alla) |
+| `apps/web/src/lib/communication/prompt-guide.ts` (+ `.test.ts`) | REN, klient-säker: `CommPromptGuide`, den allmänna formeln `PROMPT_FORMULA`, platshållare i frågemallar (`findPlaceholders`, `nextPlaceholder`, `previousPlaceholder`) — § 62.7 |
+| `apps/web/src/components/PromptTips.tsx` | Skrivtipsen ovanför chattrutan när en portalagent är vald |
 | `apps/web/src/lib/communication/data.ts` | Läsväg för material + `loadCommAgents`/`ensureCommAgents` (installerar saknade agenter) |
 | `apps/web/src/lib/actions/communication.ts` | Server actions: installera agenter, spara länk-material, ta bort |
 | `apps/web/src/app/api/kommunikation/resources/route.ts` | Upload av material med fil (route handler, § 18.2) |
@@ -12090,10 +12092,19 @@ automatiskt** (människa-i-loopen); parametrarna tas bort ur adressfältet.
 `parseChatDeepLink` tar bara ett PocketBase-id och kapar frågan (1 500 tecken).
 
 **Agenterna** (`tools`-rader, nyckel `comm_*`, `ai_system_wide`,
-roller admin/incubator_lead/coach/mentor): Presentation (ljus/mörk PPTX),
-Rapport (PDF/Word), Brev (brevmall), Onepager, Tonalitet, Sociala medier och
+roller admin/incubator_lead/coach/mentor) — femton sedan 2026-12-03.
+*Mallar (9):* Presentation (ljus/mörk PPTX), Rapport (PDF/Word), Brev
+(brevmall), Onepager, **E-postsignatur** (text: en fullständig och en kort,
+som citatblock så raderna hålls ihop; namn = den inloggade, titel/telefon/
+e-post frågas efter), **Pressmeddelande** (Word/PDF), **Inbjudan** (en sida
+som PDF + mejltext med ämnesrader), **Program och körschema** (Word/PDF) och
+**Kommunikationsplan** (Word). *Skriv med AI (6):* Tonalitet, Sociala medier,
 Nyhetsbrevsunderlag (läser plattformen + Vinnova/Almi/Breakit via § 9.8:s
-whitelist). Alla bär `COMM_BRAND_GUIDE`: ton, skrivregler, grafisk profil,
+whitelist), **Mejl** (ämnesrader + mejl, skickar aldrig), **Nyhet och
+bolagsporträtt** (webbtext med sidtitel/sökbeskrivning; frågar om bolaget
+godkänt publiceringen) och **Talmanus** (130 ord/minut). Antalet per grupp
+är låst av test (9 och 6 går jämnt upp i portalens trekolumnsrutnät).
+Alla bär `COMM_BRAND_GUIDE`: ton, skrivregler, grafisk profil,
 "hitta aldrig på fakta — skriv [fyll i: …]" och att riktlinjer i
 Kunskapsbasen (`search_knowledge`) går före. **Installation:** saknade
 agenter skapas när admin/incubator_lead öppnar sidan (eller med knappen) —
@@ -12116,8 +12127,9 @@ gör en onödig portföljläsning.
   ämnesrad (= `title`), hälsning, brödtext ur `sections`, avslutning och
   signatur. Inget omslag. Datum default i svensk tid (`letterDate`).
 - Mallar: `presentation_light`, `presentation_dark`, `report`, `letter`,
-  `program_onepager`. En mall kan bära `theme`/`letter`; `generate_document`
-  sätter dem om modellen utelämnat dem.
+  `program_onepager` och (2026-12-03) `press_release`, `event_invitation`,
+  `event_program`, `communication_plan`. En mall kan bära `theme`/`letter`;
+  `generate_document` sätter dem om modellen utelämnat dem.
 - **Inget AI-märke (beslut av maintainer 2026-11-29):** genererade filer får
   ingen synlig AI-badge eller -ikon. Den befintliga textraden i sidfoten
   ("Genererat av AI – verifiera innan delning", § 9.7) är oförändrad.
@@ -12206,6 +12218,57 @@ nedladdning, ändra/ta bort och feeden; dark mode och mobil utan sidscroll.
 **Inte verifierat:** agenternas svar mot Mistral (byggmiljön når inte API:t)
 — prova varje mall på ett riktigt underlag och finjustera prompterna i
 Verktygslådan.
+
+### 62.7 Skrivhjälp — frågemallar och skrivtips (2026-12-03)
+
+**Behov.** Personalen visste inte vad de skulle skriva till agenterna; en
+tom ruta med "Gör en presentation om " gav tunna frågor och tunna resultat.
+Nu får användaren hjälp på tre ställen, ur EN källa per agent
+(`CommAgentDef.guide` + `starterPrompt`):
+
+- **Frågemall i chattrutan.** Kortet öppnar chatten med en mall där
+  [hakparenteser] visar vad som ska fyllas i ("Gör en presentation (ljus) om
+  [ämne] för [målgrupp]. Syfte: […]"). Den första hakparentesen är markerad,
+  **Tab / Shift+Tab hoppar mellan dem** (finns ingen kvar åt det hållet beter
+  sig Tab som vanligt), och en rad under rutan säger hur många som står kvar.
+  Mallen skickas aldrig automatiskt (§ 62.2).
+- **Skrivtips ovanför rutan** (`PromptTips`): "Ta med" (3–6 delar med
+  förklaring) och 2+ färdiga exempel som läggs i rutan vid klick. Öppna i
+  startvyn, stängda när samtalet är igång; knappen **Skrivtips** i komposern
+  slår av och på. På mobil står rutan först. `chatt/page.tsx` slår upp
+  hjälpen på agentens `key` och skickar den som `DashboardAgent.promptGuide`
+  — klienten importerar aldrig `agents.ts` (systempromptarna).
+- **Instruktion i portalen:** "Så skriver du en bra fråga" (`PROMPT_FORMULA`:
+  Vad · För vem · Varför · Underlag · Ramar) överst under Mallar, och raden
+  "Ta med: …" på varje kort.
+
+**Oifyllda hakparenteser gissas aldrig.** `PROMPT_TEMPLATE_GUIDANCE`
+(`lib/ai/guidance.ts`) läggs i chattens systemprompt när en agent är vald:
+en kvarstående hakparentes är en platshållare — fråga efter uppgiften, skriv
+aldrig ut den som fakta. Regeln ligger där (inte bara i `COMM_BRAND_GUIDE`)
+så att även agenter som installerats tidigare följer den.
+
+**Regler.** Platshållare = `[…]` på en rad, högst 80 tecken, inte följd av
+`(` (markdown-länk). Testet låser att varje agent har 3–6 delar, minst två
+exempel som ryms i `CHAT_PREFILL_MAX` och en frågemall med minst två
+platshållare. Exemplen är generiska — inga riktiga personer eller bolag.
+Ny agent ⇒ `guide` + `starterPrompt` är obligatoriska (typen kräver det).
+
+**Befintliga installationer.** Nya agenter installeras när
+admin/incubator_lead öppnar portalen (§ 62.2). Frågemallar, skrivtips och
+platshållarregeln gäller direkt även för redan installerade agenter (de
+ligger i koden, inte i `tools`-raden); deras systemprompt skrivs som
+tidigare aldrig över.
+
+Riskklass n/a för skrivhjälpen (ren presentation, ingen dataväg); de nya
+agenterna är **begränsad** (§ 10.1). Verifierat lokalt mot PocketBase 0.39.3:
+femton agenter installeras, kortens länkar öppnar chatten med mall och
+skrivtips, Tab-hopp, exempel, av/på, mörkt läge och mobil utan sidscroll.
+**Inte verifierat:** agenternas svar mot Mistral (ingen nyckel i
+byggmiljön) — prova varje ny mall på ett riktigt underlag och finjustera
+i Verktygslådan. **Inte byggt:** en signatur med logotyp och formatering
+(HTML att klistra in i Outlook) — agenten ger text; samt en knapp som
+uppdaterar redan installerade agenters systemprompt till kodens version.
 
 ---
 

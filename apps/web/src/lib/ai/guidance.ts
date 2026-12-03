@@ -161,6 +161,19 @@ export const WEB_SEARCH_OFF_HINT =
   'söker du på internet.';
 
 /**
+ * Frågemallar (CLAUDE.md § 62.7): Kommunikationsportalen öppnar chatten med en
+ * mall där användaren byter [hakparenteser] mot sitt eget innehåll. Regeln
+ * ligger här — inte bara i agenternas systemprompt — så att även agenter som
+ * installerats tidigare (och aldrig skrivs över) följer den.
+ */
+export const PROMPT_TEMPLATE_GUIDANCE =
+  '\n\nFRÅGEMALLAR: En hakparentes som står kvar i användarens meddelande ' +
+  '(t.ex. [ämne], [målgrupp], [datum]) är en oifylld platshållare ur en ' +
+  'frågemall, inte innehåll. Behövs uppgiften för uppdraget — fråga efter just ' +
+  'den, kort och samlat, innan du skapar något. Gissa aldrig vad som skulle ' +
+  'ha stått där, och skriv aldrig ut hakparentesen som om den vore fakta.';
+
+/**
  * Domänordlista som mappar vardagsspråk till datamodellen så att modellen
  * filtrerar på rätt enum-värden (CLAUDE.md § 9.4, § 15).
  */
