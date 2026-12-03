@@ -27,7 +27,8 @@ import {
   WRITE_HONESTY_GUIDANCE,
   CHAT_WRITE_ACTIONS_GUIDANCE,
   WEB_SEARCH_GUIDANCE,
-  WEB_SEARCH_OFF_HINT
+  WEB_SEARCH_OFF_HINT,
+  BRAND_OUTPUT_GUIDANCE
 } from '@/lib/ai/guidance';
 import { buildChatTools, buildMemoryRecallBlock } from '@/lib/ai/tools';
 import { makeToolResolver, scopeTools } from '@/lib/ai/tool-scope';
@@ -551,6 +552,7 @@ async function runStaffChatWithTools(
     STAFF_TOOL_GUIDANCE +
     AUTHORING_GUIDANCE +
     SEARCH_STRATEGY_GUIDANCE +
+    BRAND_OUTPUT_GUIDANCE +
     (includeWebSearch ? WEB_SEARCH_GUIDANCE : WEB_SEARCH_OFF_HINT) +
     DOMAIN_GLOSSARY +
     memoryBlock +

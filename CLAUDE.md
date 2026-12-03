@@ -2785,22 +2785,49 @@ klient-UX — ingen ny dataväg, ingen ny AI-funktion, riskklass oförändrad):
 
 ### 17.9 Inline-visualiseringar i chatten (`render_visual`)
 
-Agenten kan visa **stora, brandade diagram och nyckeltalskort (statistik)
-direkt inline i chatten** — i konversationens fulla bredd, med
-klick-till-fullskärm och **nedladdning som PNG/JPEG**. Samma
-determinism-princip som dokumentgenereringen (§ 17.3): modellen levererar ett
-TYPAT spec (`chart` och/eller `kpis`, samma scheman som `generate_document`),
-servern renderar en SVG via det brandade ECharts-temat (`charts/ssr.ts`) +
-KPI-kort i 2026-designspråket — modellen skriver aldrig bildformatet och
-siffrorna ska komma från verktygssvar i samma konversation.
+Agenten kan visa **stora diagram och nyckeltal direkt inline i chatten** — i
+konversationens fulla bredd, med klick-till-fullskärm och **nedladdning som
+PNG/JPEG**. Samma determinism-princip som dokumentgenereringen (§ 17.3):
+modellen levererar ett TYPAT spec (`chart` och/eller `kpis`, samma scheman som
+`generate_document`), servern renderar en SVG — modellen skriver aldrig
+bildformatet och siffrorna ska komma från verktygssvar i samma konversation.
 
-- **Kritiska filer:** `lib/ai/visuals.ts` (`renderInlineVisual` — komposition
-  header + KPI-kort + nästlat ECharts-SVG + transparens-footer),
-  `lib/ai/tools.ts` (verktyget `render_visual` + `inlineVisuals`-sink),
-  `DashboardChat.tsx` (full-bredd-rendering, lightbox, klient-side rastrering
-  SVG→canvas→PNG/JPEG i 2x-upplösning). Persisteras som
+**Samma formspråk som dokumenten (2026-12-03).** Incident: bilden ritades med
+en äldre mall (ECharts-temat med hela paletten, nyckeltal som kort med skugga
+och accentbalk) och visades i Arial. Nu byggs den av den rena, enhetstestade
+`lib/ai/visual-svg.ts` enligt § 17.3/§ 62: svart, vitt och EN accent
+(mörkblå; fler serier i gråskala), Sora i normal vikt för rubrik och stora
+siffror med enheten mindre, Nunito Sans för text, versala etiketter med
+spärrning, tunna linjer — inga kort, skuggor eller gradienter. Diagrammet
+ritas av `minimalChartSvg` (`documents/chart-design.ts`, samma renderare som
+Word-dokumenten): andelar som liggande staplar, värdet utskrivet vid varje
+stapel även med flera serier, och en serie utan värde i raden ritas inte
+(en ministapel såg ut som ett litet belopp). Lägg aldrig tillbaka en egen
+diagramstil här — ändra `chart-design.ts`, så följer dokument och chatt med.
+
+**Typsnitten bäddas in i bilden.** En SVG som visas som `<img>` (eller ritas
+på en canvas inför nedladdning) laddar inga externa resurser och når inte
+sidans typsnitt — `font-family="Sora"` föll därför tillbaka på Arial.
+`lib/svg-fonts.ts` hämtar Sora och Nunito Sans en gång från appens egna
+`/fonts` och lägger dem som data-URL i en `<style>` i SVG:n
+(`embedSvgFonts`); `components/BrandSvgImage.tsx` visar bilden via en
+blob-URL först när typsnitten är klara, och nedladdningen bäddar in dem före
+rastreringen — PNG/JPEG som lämnar plattformen har alltså rätt typsnitt.
+Den SPARADE SVG:n anger bara typsnitten vid namn (ingen typsnittsdata i
+`chat_threads`). Samma komponent visar dokumentkortens förhandsbild
+(`preview_svg`) i chatten och dokumentpanelen. Visa aldrig en server-renderad
+SVG med `<img src=data:…>` direkt — använd `BrandSvgImage`.
+
+- **Kritiska filer:** `lib/ai/visual-svg.ts` (+ `.test.ts`; komposition
+  rubrik + nyckeltal + diagram + sidfot), `lib/ai/visuals.ts` (tunn
+  server-omslag), `lib/svg-fonts.ts` (+ `.test.ts`),
+  `components/BrandSvgImage.tsx`, `lib/ai/tools.ts` (verktyget
+  `render_visual` + `inlineVisuals`-sink), `DashboardChat.tsx` (full bredd,
+  lightbox, rastrering SVG→canvas→PNG/JPEG i 2x). Persisteras som
   `ToolRunMessage.visuals` (`InlineVisualRef[]` i `@platform/shared`) så
   återöppnade trådar visar visualiseringarna.
+- **Äldre bilder** i sparade trådar behåller sin gamla uppställning (SVG:n är
+  lagrad), men visas nu med rätt typsnitt.
 - **Exponering:** samma gate som `generate_document` (`includeDocuments` +
   agent-actor) → interaktiva trådar/streaming + djupjobbens aggregeringssteg.
   Ingen persistens utanför chatt-meddelandet (inget `user_files`-skrivande).
@@ -2809,9 +2836,9 @@ siffrorna ska komma från verktygssvar i samma konversation.
   dokumentlagrets `validateChart`/`validateKpis` (cappade kategorier/serier).
 - **PII/transparens:** ingen ny dataväg — spec:et kan bara innehålla data
   agenten redan såg via verktygen (maskning/denylist gäller uppströms). All
-  text SVG-escapas; visas via `<img src=data:image/svg+xml>` (ingen
-  `dangerouslySetInnerHTML`). AI-disclaimern (art. 50) bakas in i själva
-  bilden eftersom nedladdade PNG/JPEG lämnar plattformen.
+  text SVG-escapas; visas som bild (ingen `dangerouslySetInnerHTML`).
+  AI-disclaimern (art. 50) bakas in i själva bilden eftersom nedladdade
+  PNG/JPEG lämnar plattformen.
 - **Riskklass (art. 11): begränsad** — deterministisk rendering av agent-spec,
   människa granskar i chatten; ingen profilering, ingen autopublicering.
 
@@ -12135,9 +12162,8 @@ automatiskt** (människa-i-loopen); parametrarna tas bort ur adressfältet.
 **Agenterna** (`tools`-rader, nyckel `comm_*`, `ai_system_wide`,
 roller admin/incubator_lead/coach/mentor) — femton sedan 2026-12-03.
 *Mallar (9):* Presentation (ljus/mörk PPTX), Rapport (PDF/Word), Brev
-(brevmall), Onepager, **E-postsignatur** (text: en fullständig och en kort,
-som citatblock så raderna hålls ihop; namn = den inloggade, titel/telefon/
-e-post frågas efter), **Pressmeddelande** (Word/PDF), **Inbjudan** (en sida
+(brevmall), Onepager, **E-postsignatur** (kortet leder till
+signaturbyggaren § 62.9; agenten ger samma signatur som text i chatten), **Pressmeddelande** (Word/PDF), **Inbjudan** (en sida
 som PDF + mejltext med ämnesrader), **Program och körschema** (Word/PDF) och
 **Kommunikationsplan** (Word). *Skriv med AI (6):* Tonalitet, Sociala medier,
 Nyhetsbrevsunderlag (läser plattformen + Vinnova/Almi/Breakit via § 9.8:s
@@ -12327,9 +12353,75 @@ skrivtips, Tab-hopp, exempel, intervjuknappen, av/på, mörkt läge och mobil
 utan sidscroll. **Inte verifierat:** agenternas svar mot Mistral (ingen
 nyckel i byggmiljön) — särskilt att intervjun verkligen blir en fråga i
 taget; prova varje ny mall på ett riktigt underlag och finjustera i
-Verktygslådan. **Inte byggt:** en signatur med logotyp och formatering
-(HTML att klistra in i Outlook) — agenten ger text; samt en knapp som
-uppdaterar redan installerade agenters systemprompt till kodens version.
+Verktygslådan. **Inte byggt:** en knapp som uppdaterar redan installerade agenters
+systemprompt till kodens version. (Signatur med logotyp och formatering
+finns i signaturbyggaren, § 62.9.)
+
+### 62.8 Profilen gäller allt chatten skapar (2026-12-03)
+
+Riktlinjerna under Kommunikation gäller **all generering via chattmotorn**,
+inte bara när en portalagent är vald:
+
+- **Formspråket ritas deterministiskt** — dokument av `generate_document`
+  (§ 17.3) och diagram/nyckeltal av `render_visual` (§ 17.9), båda med samma
+  regler och samma diagramrenderare. Bilder som visas eller laddas ned bär
+  Sora och Nunito Sans inbäddade.
+- **Det modellen själv avgör** (ton, skrivregler, etiketter) styrs av
+  `BRAND_OUTPUT_GUIDANCE` (`lib/ai/guidance.ts`), som ligger i systemprompten
+  för både trådchatten och den efemära chatten: tydlig, varm och saklig ton,
+  datum/klockslag/belopp enligt skrivreglerna, svenska etiketter utan interna
+  fältnamn, enheten i `unit`, högst fyra serier — och aldrig förslag på andra
+  färger eller typsnitt. Riktlinjer i kunskapsbasen går före. Portalens
+  agenter bär dessutom den utförliga `COMM_BRAND_GUIDE`.
+- **Ny yta som genererar något** (bild, fil, text som ska delas) ska gå via de
+  delade renderarna och `BrandSvgImage` — aldrig en egen stil eller ett eget
+  typsnitt.
+
+**Inte verifierat:** att Mistral följer ton- och etikettreglerna i praktiken
+(ingen nyckel i byggmiljön). Formspråket i bilder och filer är deterministiskt
+och provat.
+
+### 62.9 Signaturbyggaren (`/kommunikation/signatur`, 2026-12-03)
+
+Kortet **E-postsignatur** under Mallar leder till en byggare där man fyller i
+namn, titel, organisation, telefon, e-post, webb och valfritt LinkedIn och
+bokningslänk — och får två signaturer i Movexums format: **Fullständig** (nya
+mejl, med logotyp) och **Kort** (svar: namn, titel och organisation, telefon).
+Deterministisk, ingen AI: alla får samma uppställning.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/communication/email-signature.ts` (+ `.test.ts`) | REN: tvätt och validering (`cleanSignatureInput`), HTML (`buildSignatureHtml`), text, fristående fil |
+| `apps/web/src/app/kommunikation/signatur/{page,SignatureBuilder}.tsx` | Sidan (förifyller namn/e-post från kontot och titel från profilen) + formulär, förhandsvisning och kopiering |
+
+- **Kopiera signaturen** lägger både formaterad HTML och ren text i urklipp
+  (`ClipboardItem`; reserv: markera förhandsvisningen och kopiera).
+  "Kopiera som text" och "Ladda ned som fil" (.htm) finns som alternativ.
+- **HTML:en** är en tabell med inline-stilar (det mejlklienter förstår),
+  färger ur paletten (hex krävs i mejl) och `'Nunito Sans',Arial` som
+  typsnitt — mejlprogram laddar inte webbfonter, så mottagaren ser Nunito
+  Sans bara om det är installerat (samma avvägning som i kampanjmejlen,
+  § 55.3). Sidan säger det.
+- **Logotypen bäddas in** som data-URL (hämtas av den inloggade från
+  `/brand/movexum-wordmark-light.png`). `/brand/` kräver inloggning, så en
+  länkad bild skulle inte gå att läsa för mottagarens mejlprogram — och ingen
+  ny publik sökväg öppnas. Kan stängas av med en kryssruta.
+- **Säkerhet (§ 10.3):** varje värde går genom `escapeHtml`; länkar släpps
+  bara igenom som `tel:`, `mailto:` eller http(s) via `normalizeWebsite`;
+  bildkällan måste vara `data:image/png|jpeg` eller https. Förhandsvisningen
+  renderar exakt den HTML som kopieras (`dangerouslySetInnerHTML` på en
+  sträng byggd enbart av escapade värden). Ett ogiltigt fält töms och får
+  ett fel — det hamnar aldrig i signaturen.
+- **Dataminimering:** inget sparas på servern. Det man fyllt i ligger i
+  webbläsarens `localStorage` (`movexum-signature-v1`) som bekvämlighet.
+  Uppgifterna är användarens egna kontaktuppgifter.
+- **Åtkomst:** alla som når Kommunikationsportalen (ingen AI körs, så även
+  observer). Agenten `comm_signatur` finns kvar som andrahandsval ("I
+  chatten") och hänvisar till byggaren för en formaterad signatur.
+  `CommAgentDef.tool` är fältet som låter ett kort länka till ett eget verktyg.
+- Riskklass n/a (ingen AI). **Inte verifierat:** inklistring i Outlook
+  (skrivbord, nya Outlook och webben) — särskilt att den inbäddade logotypen
+  följer med. Kopiering till urklipp och filen är provade i Chromium.
 
 ---
 

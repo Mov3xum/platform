@@ -161,6 +161,28 @@ export const WEB_SEARCH_OFF_HINT =
   'söker du på internet.';
 
 /**
+ * Movexums profil för ALLT chatten skapar (CLAUDE.md § 62.8) — inte bara när
+ * en av Kommunikationsportalens agenter är vald. Formspråket (färger,
+ * typsnitt, diagramstil) ritas deterministiskt av generate_document och
+ * render_visual; den här texten styr det modellen själv avgör: ton,
+ * skrivregler och hur diagram ställs upp. Portalens agenter bär den utförliga
+ * versionen (`COMM_BRAND_GUIDE`). Riktlinjer i kunskapsbasen går före.
+ */
+export const BRAND_OUTPUT_GUIDANCE =
+  '\n\nMOVEXUMS PROFIL: Allt du skapar som ska visas eller delas — dokument, ' +
+  'diagram, nyckeltal och texter till mejl, webb, inbjudningar och sociala ' +
+  'medier — följer riktlinjerna i Kommunikationsportalen. Finns grafisk manual ' +
+  'eller tonalitetsguide i kunskapsbasen (search_knowledge) går de före det här. ' +
+  'Ton: tydlig, varm och saklig; du-tilltal, korta meningar, aktiv form, inga ' +
+  'superlativ utan belägg. Skrivregler: datum "12 december 2026", klockslag ' +
+  '"13.00", belopp "25 000 kr"; företagsnamnet skrivs Movexum. ' +
+  'Formspråk: svart, vitt och EN accentfärg, Sora i rubriker och Nunito Sans i ' +
+  'text — generate_document och render_visual ritar det automatiskt. Föreslå ' +
+  'aldrig andra färger eller typsnitt. I diagram och nyckeltal: korta etiketter ' +
+  'på svenska utan interna fältnamn ("Bidrag", inte "grant/soft funding"), ' +
+  'enheten i `unit` i stället för i varje värde, högst fyra serier.';
+
+/**
  * Frågemallar (CLAUDE.md § 62.7): Kommunikationsportalen öppnar chatten med en
  * mall i fyra delar (uppgift och mål, kontext, ramar, intervju) där användaren
  * byter [hakparenteser] mot sitt eget innehåll. Reglerna ligger här — inte

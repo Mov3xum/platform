@@ -139,11 +139,18 @@ function AgentCell({
       meta={def.formats.join(' · ')}
       action={
         <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          {ready ? (
-            <Link href={chatAgentHref(installed.id, def.starterPrompt)} className={LINK}>
-              Öppna i chatten
+          {/* Mallar med eget verktyg (signaturbyggaren) länkar dit först —
+              det fungerar för alla som når portalen, även utan agent. */}
+          {def.tool ? (
+            <Link href={def.tool.href} className={LINK}>
+              {def.tool.label}
             </Link>
-          ) : (
+          ) : null}
+          {ready ? (
+            <Link href={chatAgentHref(installed.id, def.starterPrompt)} className={def.tool ? QUIET : LINK}>
+              {def.tool ? 'I chatten' : 'Öppna i chatten'}
+            </Link>
+          ) : def.tool ? null : (
             <span className="text-foreground-subtle">{installed ? 'Avstängd' : 'Inte installerad'}</span>
           )}
           {installed && canEditAgents ? (
