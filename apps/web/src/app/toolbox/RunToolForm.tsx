@@ -3,11 +3,7 @@
 import { useTransition, useState, useRef, useMemo } from 'react';
 import { runToolAction } from '@/lib/actions/tools';
 import { useRouter } from 'next/navigation';
-import {
-  AVAILABLE_MODELS,
-  DEFAULT_MODEL,
-  getModelMeta
-} from '@/lib/ai/models';
+import type { ModelMeta } from '@/lib/ai/models';
 import type { ToolModel } from '@platform/shared';
 
 interface RunToolFormProps {
@@ -17,6 +13,8 @@ interface RunToolFormProps {
   startups: Array<{ id: string; name: string }>;
   defaultStartupId?: string;
   defaultModel?: ToolModel;
+  /** Aktuella modeller (från servern — följer Mistrals modellista). */
+  models: ModelMeta[];
 }
 
 const ACCEPT_MIME =
@@ -34,19 +32,22 @@ export function RunToolForm({
   isAiTool,
   startups,
   defaultStartupId,
-  defaultModel
+  defaultModel,
+  models
 }: RunToolFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [startupId, setStartupId] = useState(defaultStartupId ?? '');
-  const [model, setModel] = useState<ToolModel>(defaultModel ?? DEFAULT_MODEL);
+  const [model, setModel] = useState<ToolModel>(
+    defaultModel && models.some((m) => m.id === defaultModel) ? defaultModel : (models[0]?.id ?? '')
+  );
   const [files, setFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasImages = useMemo(() => files.some((f) => f.type.startsWith('image/')), [files]);
-  const meta = getModelMeta(model);
-  const visionMismatch = hasImages && !meta.supportsVision;
+  const meta = models.find((m) => m.id === model) ?? models[0];
+  const visionMismatch = hasImages && !meta?.supportsVision;
 
   const handleFiles = (incoming: FileList | null) => {
     if (!incoming || incoming.length === 0) return;
@@ -118,7 +119,7 @@ export function RunToolForm({
             onChange={(e) => setModel(e.target.value as ToolModel)}
             className="mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
           >
-            {AVAILABLE_MODELS.map((m) => {
+            {models.map((m) => {
               const disabled = hasImages && !m.supportsVision;
               return (
                 <option key={m.id} value={m.id} disabled={disabled}>
@@ -129,10 +130,13 @@ export function RunToolForm({
               );
             })}
           </select>
-          <p className="mt-1 text-xs text-foreground-subtle">
-            Pris: ${meta.priceInPerMillion}/$ {meta.priceOutPerMillion} per 1M tokens (in/ut).
-            {meta.supportsVision ? ' Stödjer bilder.' : ' Endast text.'}
-          </p>
+          {meta && (
+            <p className="mt-1 text-xs text-foreground-subtle">
+              Pris: ${meta.priceInPerMillion}/$ {meta.priceOutPerMillion} per 1M tokens (in/ut)
+              {meta.priceKnown ? '.' : ' — uppskattat.'}
+              {meta.supportsVision ? ' Stödjer bilder.' : ' Endast text.'}
+            </p>
+          )}
         </div>
       )}
 

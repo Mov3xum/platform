@@ -8,7 +8,8 @@ import { AI_OUTPUT_WARNING_TEXT } from '@/lib/ai/ui-text';
 import { ConnectorChatForm } from './ConnectorChatForm';
 import { getBuiltin } from '@/lib/ai/builtins';
 import { listActiveConnectors } from '@/lib/ai/connectors';
-import { isAllowedModel, defaultModelForConnectors } from '@/lib/ai/models';
+import { defaultModelForConnectors, resolveModelId } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import type { ToolModel, ToolRunMessage } from '@platform/shared';
 
 interface ConnectorRun {
@@ -87,9 +88,8 @@ export default async function ConnectorChatPage({
     }
   }
 
-  const defaultModel: ToolModel = isAllowedModel(run?.model)
-    ? (run!.model as ToolModel)
-    : defaultModelForConnectors();
+  const catalog = await ensureModelCatalog();
+  const defaultModel: ToolModel = resolveModelId(run?.model) ?? defaultModelForConnectors();
 
   const messages: ToolRunMessage[] = run?.messages ?? [];
 
@@ -138,6 +138,7 @@ export default async function ConnectorChatPage({
           connectorId={connectorId}
           runId={run?.id}
           defaultModel={defaultModel}
+          models={catalog.models}
         />
       </div>
     </PageShell>

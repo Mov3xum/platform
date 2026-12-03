@@ -3,7 +3,7 @@
 import { useTransition, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createToolAction, updateToolAction } from '@/lib/actions/tools';
-import { AVAILABLE_MODELS } from '@/lib/ai/models';
+import type { ModelMeta } from '@/lib/ai/models';
 import type { Tool, ToolCategory, ToolOutputFormat, Role } from '@platform/shared';
 
 const CATEGORIES: Array<{ value: ToolCategory; label: string }> = [
@@ -13,11 +13,6 @@ const CATEGORIES: Array<{ value: ToolCategory; label: string }> = [
   { value: 'template', label: 'Mall' },
   { value: 'checklist', label: 'Checklista' }
 ];
-
-const MODELS = AVAILABLE_MODELS.map((m) => ({
-  value: m.id,
-  label: `${m.label} — ${m.blurb} ($${m.priceInPerMillion}/$${m.priceOutPerMillion} per 1M${m.supportsVision ? ', vision' : ''})`
-}));
 
 const OUTPUT_FORMATS: Array<{ value: ToolOutputFormat; label: string }> = [
   { value: 'markdown', label: 'Markdown' },
@@ -39,9 +34,19 @@ interface ToolFormProps {
   tool?: Tool;
   /** Admin och incubator_lead får redigera prompt + modell. */
   canEditPrompt?: boolean;
+  /** Aktuella modeller som kan sparas som standardmodell (från servern). */
+  models: ModelMeta[];
 }
 
-export function ToolForm({ mode, tool, canEditPrompt = false }: ToolFormProps) {
+function modelOptionLabel(m: ModelMeta): string {
+  const price = `$${m.priceInPerMillion}/$${m.priceOutPerMillion} per 1M`;
+  return `${m.label} — ${m.blurb} (${price}${m.supportsVision ? ', bilder' : ''})`;
+}
+
+export function ToolForm({ mode, tool, canEditPrompt = false, models }: ToolFormProps) {
+  // En sparad modell som Mistral avvecklat visas tills någon väljer en aktuell.
+  const retiredModel =
+    tool?.model && !models.some((m) => m.id === tool.model) ? tool.model : null;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -184,9 +189,14 @@ export function ToolForm({ mode, tool, canEditPrompt = false }: ToolFormProps) {
           className={`mt-1 ${inputClass} ${!canEditPrompt ? 'cursor-not-allowed opacity-60' : ''}`}
         >
           <option value="">-- Ingen (icke-AI) --</option>
-          {MODELS.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
+          {retiredModel && (
+            <option value={retiredModel}>
+              {retiredModel} — avvecklas hos Mistral, välj en aktuell
+            </option>
+          )}
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {modelOptionLabel(m)}
             </option>
           ))}
         </select>

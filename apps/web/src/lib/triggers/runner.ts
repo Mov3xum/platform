@@ -1,7 +1,8 @@
 import 'server-only';
 import { getSuperuserPb } from '@/lib/integrations/credentials';
 import { executeAgentRun } from '@/lib/scheduling/runner';
-import { DEFAULT_MODEL, isAllowedModel } from '@/lib/ai/models';
+import { defaultModelId, resolveModelId } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import { canRunTool } from '@/lib/rbac';
 import type { Tool, ToolModel, Role } from '@platform/shared';
 
@@ -105,9 +106,9 @@ export async function runTriggeredTool(
       error: 'Endast AI-verktyg med systemprompt och modell kan triggas.'
     };
   }
-  const selectedModel: ToolModel = isAllowedModel(tool.model)
-    ? (tool.model as ToolModel)
-    : DEFAULT_MODEL;
+  // Agentens sparade modell; en avvecklad byts mot sin ersättare.
+  await ensureModelCatalog();
+  const selectedModel: ToolModel = resolveModelId(tool.model) ?? defaultModelId();
   const verifyRubric =
     typeof tool.verify_rubric === 'string' ? tool.verify_rubric.trim() : '';
 

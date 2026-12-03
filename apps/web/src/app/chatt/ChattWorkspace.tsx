@@ -37,7 +37,7 @@ import {
 } from '@/lib/actions/chat-threads';
 import { getFileDownloadUrlAction } from '@/lib/actions/files';
 import { actionErrorMessage } from '@/lib/action-error';
-import { isAllowedModel } from '@/lib/ai/models';
+import type { ModelMeta } from '@/lib/ai/models';
 import type { Role } from '@platform/shared';
 
 interface Props {
@@ -48,6 +48,8 @@ interface Props {
   /** Inloggad användares roller — hjälp-guiden är rollspecifik (§ 33.3). */
   userRoles: Role[];
   initialThreads: ThreadListResult;
+  /** Aktuella modeller för modellväljaren (från servern, följer Mistrals lista). */
+  models: ModelMeta[];
   /** Förvald agent från en länk (`/chatt?agent=<id>`, § 62). Validerad på servern. */
   initialAgentId?: string | null;
   /** Förifylld fråga från en länk (`?q=`). Skickas aldrig automatiskt. */
@@ -57,13 +59,18 @@ interface Props {
 type SubmitOpts = { includeWebContext: boolean; attachments: ChatAttachment[]; model?: string };
 
 // Modellvalet (§ 9.9) sparas per webbläsare — bekvämlighet, ingen datakälla
-// (servern validerar alltid mot registret i lib/ai/models.ts).
+// (servern validerar alltid mot modellkatalogen i lib/ai/models.ts).
 const MODEL_STORAGE_KEY = 'movexum-chat-model';
 
-function readStoredModel(): string {
+/** Sparat val — eller Auto när modellen inte längre finns hos Mistral. */
+function readStoredModel(models: ModelMeta[]): string {
   try {
     const v = window.localStorage.getItem(MODEL_STORAGE_KEY) || '';
-    return isAllowedModel(v) ? v : '';
+    if (v && !models.some((m) => m.id === v)) {
+      window.localStorage.removeItem(MODEL_STORAGE_KEY);
+      return '';
+    }
+    return v;
   } catch {
     return '';
   }
@@ -198,6 +205,7 @@ export default function ChattWorkspace({
   activities,
   userRoles,
   initialThreads,
+  models,
   initialAgentId = null,
   initialPrompt = ''
 }: Props) {
@@ -354,11 +362,11 @@ export default function ChattWorkspace({
   }, [refreshResumableMeetings]);
 
   useEffect(() => {
-    setModel(readStoredModel());
-  }, []);
+    setModel(readStoredModel(models));
+  }, [models]);
 
   function changeModel(next: string) {
-    const clean = isAllowedModel(next) ? next : '';
+    const clean = models.some((m) => m.id === next) ? next : '';
     setModel(clean);
     try {
       if (clean) window.localStorage.setItem(MODEL_STORAGE_KEY, clean);
@@ -944,6 +952,7 @@ export default function ChattWorkspace({
           error={activeConv?.error ?? null}
           activeAgent={activeAgent}
           model={model}
+          models={models}
           onModelChange={changeModel}
           liveSteps={activeConv?.liveSteps ?? []}
           liveText={activeConv?.liveText ?? ''}

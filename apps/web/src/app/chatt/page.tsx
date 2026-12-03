@@ -13,6 +13,7 @@ import { getBuiltin } from '@/lib/ai/builtins';
 import { listActiveConnectors } from '@/lib/ai/connectors';
 import { loadPersonalActivityFeed } from '@/lib/feed/activity-feed';
 import { parseChatDeepLink, swedishGreeting } from '@platform/shared';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 
 interface ToolRow {
   id: string;
@@ -154,6 +155,8 @@ export default async function ChattPage({
   const hello = `${swedishGreeting()}, ${firstName}.`;
 
   const initialThreads = await listThreadsAction();
+  // Modellväljarens lista följer Mistrals egen modellista (§ 9.9).
+  const { models } = await ensureModelCatalog();
 
   return (
     <PageShell title="" scroll={false} noPad>
@@ -164,6 +167,7 @@ export default async function ChattPage({
         activities={activities}
         userRoles={user.roles}
         initialThreads={initialThreads}
+        models={models}
         initialAgentId={initialAgentId}
         initialPrompt={deepLink.prompt}
       />

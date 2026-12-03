@@ -27,10 +27,11 @@ import {
 } from '@/lib/ai/agent-prompt';
 import { fetchWebContext, type WebFetchResult } from '@/lib/ai/web';
 import {
-  DEFAULT_MODEL,
-  isAllowedModel,
-  modelSupportsVision
+  defaultModelId,
+  modelSupportsVision,
+  resolveModelId
 } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import {
   prepareAttachmentsForModel,
   AttachmentError
@@ -50,13 +51,17 @@ import { snapshotToolVersion } from '@/lib/tools/versioning';
 
 const MAX_CHAT_TURNS = 20; // max user-turns per tool_run
 
-function resolveModel(
+/**
+ * Modellen för en körning: användarens val, annars agentens standard, annars
+ * katalogens standardmodell. Ett avvecklat id byts mot sin ersättare
+ * (lib/ai/models.ts följer Mistrals egen modellista).
+ */
+async function resolveModel(
   override: string | undefined | null,
   toolDefault: string | undefined | null
-): ToolModel {
-  if (isAllowedModel(override)) return override;
-  if (isAllowedModel(toolDefault)) return toolDefault;
-  return DEFAULT_MODEL;
+): Promise<ToolModel> {
+  await ensureModelCatalog();
+  return resolveModelId(override) ?? resolveModelId(toolDefault) ?? defaultModelId();
 }
 
 function extractFiles(formData: FormData): File[] {
@@ -545,7 +550,7 @@ export async function runToolAction(formData: FormData): Promise<ToolActionState
     tool.category === 'ai_per_startup' || tool.category === 'ai_system_wide';
 
   // Modellen som faktiskt används denna körning (override > tool default > systemets default)
-  const selectedModel = resolveModel(modelOverride, tool.model as string | undefined);
+  const selectedModel = await resolveModel(modelOverride, tool.model as string | undefined);
   const supportsVision = modelSupportsVision(selectedModel);
 
   // Create tool_run record with status=running
@@ -857,7 +862,7 @@ export async function continueToolChatAction(
     };
   }
 
-  const selectedModel = resolveModel(modelOverride, run.model);
+  const selectedModel = await resolveModel(modelOverride, run.model);
   const supportsVision = modelSupportsVision(selectedModel);
 
   // Bearbeta bilagor

@@ -21,7 +21,8 @@ import {
   WEB_SEARCH_OFF_HINT
 } from './guidance';
 import { routeChatModels } from './model-router';
-import { getModelMeta, isAllowedModel, modelSupportsVision } from './models';
+import { getModelMeta, listModels, modelSupportsVision, resolveModelId } from './models';
+import { ensureModelCatalog } from './model-catalog.server';
 import { fetchWebContext as fetchEuWebSources, type WebFetchResult } from './web';
 import { withAttachedImages } from './chat-input';
 import { logAiUsage } from './usage';
@@ -45,14 +46,6 @@ import type {
 // en divergerande kopia av prompt-injection-skyddet vore en regression
 // (CLAUDE.md § 9.3, § 10).
 
-export const CHAT_FALLBACK_MODELS = [
-  'mistral-small-latest',
-  'mistral-medium-latest',
-  'mistral-large-latest'
-];
-// Vision-kapabla modeller när bilder bifogas (båda stödjer function calling).
-// Bara registrerade modeller (lib/ai/models.ts) — pris och etikett blir rätt.
-export const VISION_FALLBACK_MODELS = ['mistral-medium-latest', 'pixtral-large-latest'];
 // Interaktiv staff-chatt: ett intent-flöde blir lätt search_records →
 // describe_collection → query → aggregate → svar — och kräver ibland ett par
 // självkorrigeringar (fel kollektion/fält först). Taket höjs därför rejält
@@ -60,10 +53,6 @@ export const VISION_FALLBACK_MODELS = ['mistral-medium-latest', 'pixtral-large-l
 // dubblett-vakten i runAgentLoop hindrar att höjningen bränns på upprepningar.
 export const MAX_TOOL_ITERATIONS = 12;
 export const DEFAULT_CHAT_WEB_SOURCES: WebSourceKey[] = ['breakit', 'sifted', 'vinnova'];
-
-export function pickModels(hasImages: boolean): string[] {
-  return hasImages ? VISION_FALLBACK_MODELS : CHAT_FALLBACK_MODELS;
-}
 
 /** Senaste användarturen — driver komplexitets-routingen av modellval. */
 function latestUserMessage(messages: Array<{ role: string; content: string }>): string {
@@ -441,13 +430,20 @@ export async function runStaffChatTurn(
 
   const images = opts.images ?? [];
 
-  // Uttryckligt modellval: bara registrerade modeller (lib/ai/models.ts).
+  // Uttryckligt modellval: bara aktuella modeller ur katalogen (lib/ai/models.ts,
+  // följer Mistrals egen modellista); ett avvecklat id byts mot sin ersättare.
   // Bilder + vald modell utan vision → tydligt fel, aldrig tyst fallback (§ 9.9).
-  const preferredModel = isAllowedModel(opts.model) ? opts.model : undefined;
+  await ensureModelCatalog();
+  const preferredModel = resolveModelId(opts.model);
   if (preferredModel && images.length > 0 && !modelSupportsVision(preferredModel)) {
+    const withVision = listModels()
+      .filter((m) => m.supportsVision)
+      .map((m) => m.label);
     return {
       ok: false,
-      error: `${getModelMeta(preferredModel).label} stödjer inte bilder. Välj Mistral Medium eller Pixtral Large — eller "Auto" — för att skicka bilder.`
+      error: `${getModelMeta(preferredModel).label} stödjer inte bilder. Välj ${
+        withVision.length > 0 ? `${withVision.join(' eller ')} — eller "Auto"` : '"Auto"'
+      } för att skicka bilder.`
     };
   }
 
@@ -459,10 +455,9 @@ export async function runStaffChatTurn(
     agentId: opts.agentId
   };
 
-  // Bild-turer kör MED verktyg: vision-kedjan (Mistral Medium → Pixtral
-  // Large) stödjer function calling, så "lägg in det här i årshjulet" med en
-  // skärmdump fungerar. (Tidigare kördes bildturer verktygslöst på en
-  // oregistrerad pixtral-12b — modellen kunde då varken läsa data eller agera.)
+  // Bild-turer kör MED verktyg: vision-kedjan (katalogens modeller med
+  // bildstöd) klarar verktygsanrop, så "lägg in det här i årshjulet" med en
+  // skärmdump fungerar.
   const fullTools = buildChatTools(collections, {
     actor,
     includeMemory: true,
