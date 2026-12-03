@@ -221,16 +221,14 @@ export default async function InkorgPage() {
               </span>
             )}
           </h2>
-          {isStaff && (
-            <div className="mb-4">
-              <QuickAdd startupOptions={startupOptions} />
-            </div>
-          )}
           <OverviewWork
             items={overview.items}
+            agenda={overview.agenda}
+            outlookState={overview.outlookState}
             editable={overview.boardEditable}
             meId={user.id}
             startupOptions={startupOptions}
+            toolbar={isStaff ? <QuickAdd startupOptions={startupOptions} /> : undefined}
           />
         </section>
 
