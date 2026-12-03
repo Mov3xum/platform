@@ -147,7 +147,7 @@ function AgentCell({
             </Link>
           ) : null}
           {ready ? (
-            <Link href={chatAgentHref(installed.id, def.starterPrompt)} className={def.tool ? QUIET : LINK}>
+            <Link href={chatAgentHref(installed.id)} className={def.tool ? QUIET : LINK}>
               {def.tool ? 'I chatten' : 'Öppna i chatten'}
             </Link>
           ) : def.tool ? null : (
@@ -166,16 +166,16 @@ function AgentCell({
 
 /**
  * Uppgiftsprompten i fyra delar (§ 62.7) — gäller alla mallar. Ren
- * instruktion; varje mall öppnar chatten med en frågemall i samma fyra delar
- * och egna exempel.
+ * instruktion; i chatten finns samma fyra delar under "Skrivtips", anpassade
+ * för den valda mallen.
  */
 function PromptFormula() {
   return (
     <div>
       <h3 className={LABEL}>Så skriver du en bra fråga — i fyra delar</h3>
       <p className="mt-2 max-w-prose text-[13px] leading-relaxed text-foreground-muted">
-        Varje mall öppnar chatten med en frågemall i de här fyra delarna. Byt hakparenteserna mot ditt eget innehåll
-        och stryk det du inte behöver.
+        En mall öppnar chatten med rätt agent. Under Skrivtips i chattrutan står vad de fyra delarna bör innehålla
+        för just den mallen.
       </p>
       <ol className="mt-4 grid gap-x-12 @xl:grid-cols-2 @6xl:grid-cols-4">
         {PROMPT_FORMULA.map((part, i) => (
@@ -263,8 +263,7 @@ export default async function KommunikationPage() {
       </RailSection>
       <RailSection label="Om agenterna">
         <RailNote>
-          En mall öppnar chatten med rätt agent och en frågemall i fyra delar — uppgift och mål, kontext, ramar och
-          intervju. Filen skapas i Movexums profil och sparas i dina Filer. Agenterna drivs av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom
+          En mall öppnar chatten med rätt agent. Filen skapas i Movexums profil och sparas i dina Filer. Agenterna drivs av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom
           innan du delar.
         </RailNote>
       </RailSection>
@@ -497,7 +496,7 @@ export default async function KommunikationPage() {
         <Section
           id={SECTION_IDS.mallar}
           title={COMM_RESOURCE_SECTION_META.mallar.label}
-          text="Välj en mall — chatten öppnas med rätt agent och en frågemall att fylla i. Filer sparas i dina Filer."
+          text="Välj en mall — chatten öppnas med rätt agent. Filer sparas i dina Filer."
         >
           {installNote ? <Notice>{installNote}</Notice> : null}
           {missingAgents > 0 ? (

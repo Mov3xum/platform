@@ -1,5 +1,5 @@
 import type { ToolModel, WebSourceKey } from '@platform/shared';
-import { promptTemplate, type CommPromptGuide } from './prompt-guide';
+import type { CommPromptGuide } from './prompt-guide';
 
 // Kommunikationsportalens AI-agenter (CLAUDE.md § 62) — ren data, ingen IO.
 //
@@ -31,13 +31,7 @@ export interface CommAgentDef {
   cardText: string;
   /** Filformat som visas som etikett på kortet. */
   formats: string[];
-  /**
-   * Förifylld fråga när kortet öppnar chatten (skickas aldrig automatiskt).
-   * En mall i fyra delar (uppgift och mål, kontext, ramar, intervju) med
-   * [hakparenteser] som användaren byter mot sitt eget innehåll.
-   */
-  starterPrompt: string;
-  /** Skrivhjälp: vad varje del bör innehålla för mallen + exempel (§ 62.7). */
+  /** Skrivhjälp: vad varje del av frågan bör innehålla för mallen (§ 62.7). */
   guide: CommPromptGuide;
   /**
    * Mallen har ett eget verktyg i portalen (t.ex. signaturbyggaren, § 62.9).
@@ -71,7 +65,7 @@ export const COMM_BRAND_GUIDE = [
   '- Skrivregler: datum som "12 december 2026", klockslag "13.00", belopp "25 000 kr". Företagsnamnet skrivs Movexum i löptext; ordbilden "movexum" i gemener är bara logotypen.',
   '- Formspråk (som i Movexums sociala kanaler): foto bär ytan, vit text på mörk ton över bilden, versala etiketter med spärrning, tunna linjer, mycket luft. Svart, vitt och EN accentfärg per material — aldrig hela färgpaletten. Inga gradienter, inga ikoner som dekor. Typsnitt: Sora för rubriker (normal vikt), Nunito Sans för brödtext. Filer från generate_document följer formspråket automatiskt och hämtar foton ur bildbanken; sätt en kort `eyebrow` (t.ex. "Frukostmöte").',
   '- Fakta: hitta aldrig på siffror, namn, datum, citat eller länkar. Hämta dem ur plattformens data (query_collection/search_records) eller fråga användaren. Saknas något — skriv [fyll i: …] och säg det.',
-  '- Står en hakparentes kvar oifylld i användarens fråga (t.ex. [ämne] eller [målgrupp]) är den en platshållare ur frågemallen: fråga efter just den uppgiften om den behövs, gissa aldrig.',
+  '- Står en hakparentes kvar oifylld i användarens fråga (t.ex. [ämne] eller [målgrupp]) är den en platshållare: fråga efter just den uppgiften om den behövs, gissa aldrig.',
   '- Ber användaren dig ställa frågor innan du börjar: ställ EN fråga i taget, bara sådant som påverkar resultatet, högst fem — och gör sedan uppgiften utan fler frågor.',
   '- Personuppgifter: nämn inga personer eller bolag utåt utan att användaren bekräftat att det är okej.',
   '- Allt du skapar är ett utkast som en människa läser och justerar innan det delas.'
@@ -93,19 +87,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Presentation',
     cardText: 'Presentation i Movexums profil. Välj ljus eller mörk design.',
     formats: ['PPTX'],
-    starterPrompt: promptTemplate(
-      'Gör en presentation om [ämne]. Efteråt ska [målgrupp] [veta, känna eller göra vad].',
-      '[vilka som lyssnar och vad de redan vet — och underlaget: klistra in text, bifoga en fil eller säg var uppgifterna finns]',
-      '[antal bilder eller minuter], [ljus eller mörk design]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vad presentationen handlar om och vad publiken ska veta eller göra efteråt.',
       context: 'Vilka som lyssnar, tillfället och underlaget — text, siffror eller en bifogad fil.',
-      frame: 'Antal bilder eller minuter, ljus eller mörk design, och sådant som inte ska med.',
-      examples: [
-        'Gör en presentation till vårt frukostmöte 12 mars som får företagare i Gävleborg att boka ett första möte med oss. De känner inte till Movexum. Jag bifogar förra årets verksamhetsberättelse som underlag. Åtta bilder, mörk design, inga interna förkortningar. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Gör en presentation för styrelsen om läget i portföljen, så att de kan fatta de tre beslut vi behöver. Hämta antal bolag per fas och höstens event ur plattformen. Tio bilder, ljus design, bara siffror som går att belägga.'
-      ]
+      frame: 'Antal bilder eller minuter, ljus eller mörk design, och sådant som inte ska med.'
     },
     templates: ['presentation_light', 'presentation_dark', 'pitch_deck', 'board_deck'],
     model: 'mistral-large-latest',
@@ -131,19 +116,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Rapporter',
     cardText: 'Rapport i Movexums profil som PDF, eller Word om du vill redigera vidare.',
     formats: ['PDF', 'DOCX'],
-    starterPrompt: promptTemplate(
-      'Skriv en rapport om [ämne] som [mottagare] ska använda till [beslut, uppföljning eller redovisning].',
-      '[period, bakgrund och underlag — bifoga en fil, klistra in text eller säg vad som ska hämtas ur plattformen]',
-      '[PDF eller Word], [antal sidor]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vad rapporten redovisar, vem som läser den och vad den ska användas till.',
       context: 'Period, bakgrund och underlag — filer, text eller data i plattformen.',
-      frame: 'PDF eller Word, längd, ton och det som inte ska med.',
-      examples: [
-        'Skriv en rapport till Region Gävleborg om vårens inflöde, som underlag för deras uppföljning av finansieringen. Period januari–juni 2026: antal leads, hur många som gått vidare och vilka kanaler de kom från — hämta siffrorna ur plattformen. PDF, högst fyra sidor, saklig ton. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv en rapport om höstens event för ledningsgruppen, så att vi kan bestämma vad vi gör om till våren. Jag bifogar utvärderingarna. Word, två sidor: tre saker som fungerade och tre vi ska ändra.'
-      ]
+      frame: 'PDF eller Word, längd, ton och det som inte ska med.'
     },
     templates: ['report', 'quarterly_report', 'status_memo'],
     model: 'mistral-large-latest',
@@ -166,19 +142,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Brev',
     cardText: 'Brev i Movexums brevmall: brevhuvud, mottagare, datum, ämnesrad och signatur.',
     formats: ['DOCX', 'PDF'],
-    starterPrompt: promptTemplate(
-      'Skriv ett brev till [mottagare] om [ärende]. Mottagaren ska [veta eller göra vad, senast när].',
-      '[mottagarens namn, organisation och adress, er relation och bakgrunden till brevet]',
-      '[formell eller personlig ton], högst en sida. Avsändare: [namn och titel]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vem brevet går till, vad det gäller och vad mottagaren ska göra.',
       context: 'Mottagarens namn och adress, er relation och bakgrunden.',
-      frame: 'Ton, längd, vem som skriver under och det som inte ska med.',
-      examples: [
-        'Skriv ett brev till Anna Andersson, Exempel AB, Storgatan 1, 803 20 Gävle, där vi tackar för samarbetet under 2026 och bjuder in till ett uppföljningsmöte i januari. Vi har arbetat ihop i två år kring pilotkunder. Personlig ton, högst en halv sida, jag skriver under som affärscoach. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv ett brev till bolagen i inkubatorprogrammet om nya rutiner för stödcheckar, så att alla ansöker rätt till våren. Från 1 januari görs ansökan i plattformen och sista dag för vårens omgång är 15 februari. Tydligt och kort, inga paragrafhänvisningar. Fråga mig om vem som skriver under.'
-      ]
+      frame: 'Ton, längd, vem som skriver under och det som inte ska med.'
     },
     templates: ['letter'],
     model: 'mistral-medium-latest',
@@ -200,19 +167,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Onepager',
     cardText: 'En sida om ett projekt, program eller event — eller en investerar-onepager för ett bolag.',
     formats: ['PDF'],
-    starterPrompt: promptTemplate(
-      'Gör en onepager om [projekt, program, event eller bolag] som får [målgrupp] att [anmäla sig, höra av sig eller investera].',
-      '[vad det är, varför det är relevant för målgruppen, och det praktiska: datum, plats, kostnad, kontaktperson]',
-      'En sida, PDF. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vad onepagern handlar om och vad läsaren ska göra efteråt.',
       context: 'Vad det är, varför det är relevant och det praktiska: datum, plats, kostnad, kontakt.',
-      frame: 'En sida. Säg vad som måste med och vad som kan strykas.',
-      examples: [
-        'Gör en onepager om vårt acceleratorprogram som får grundare att skicka in en ansökan. Tolv veckor med start 2 februari, kostnadsfritt, träffar i Gävle varannan vecka. En sida, konkret och utan jargong. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Gör en investerar-onepager för [bolagets namn] inför ett möte med affärsänglar. Hämta fas, bransch och nyckeltal ur plattformen och fråga mig om det som saknas. Inga prognoser som inte kommer från bolaget.'
-      ]
+      frame: 'En sida. Säg vad som måste med och vad som kan strykas.'
     },
     templates: ['program_onepager', 'investor_onepager'],
     model: 'mistral-large-latest',
@@ -235,19 +193,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
       'Din mejlsignatur i Movexums format: fyll i, kopiera och klistra in i Outlook. En fullständig för nya mejl och en kort för svar.',
     formats: ['HTML', 'Text'],
     tool: { href: '/kommunikation/signatur', label: 'Skapa signatur' },
-    starterPrompt: promptTemplate(
-      'Gör min e-postsignatur — en fullständig för nya mejl och en kort för svar.',
-      'Namn: [för- och efternamn]. Titel: [titel]. Telefon: [mobilnummer]. E-post: [adress].',
-      '[bara svenska, eller även engelska]. Länk som ska med: [LinkedIn eller bokningslänk — annars stryk].'
-    ),
     guide: {
       task: 'En signatur i Movexums format — fullständig för nya mejl, kort för svar.',
       context: 'Namn, titel, telefon och e-post precis som de ska stå.',
-      frame: 'Svenska eller även engelska, och om en länk ska med.',
-      examples: [
-        'Gör min e-postsignatur. Jag heter [för- och efternamn], är affärscoach och nås på [mobilnummer] och [e-postadress]. Bara svenska, ingen länk.',
-        'Gör min e-postsignatur på svenska och engelska. Namn: [för- och efternamn]. Titel: kommunikatör / Communications Officer. Telefon: [mobilnummer]. E-post: [adress]. Lägg till min LinkedIn: [länk]. Ställ frågor till mig, en i taget, innan du börjar.'
-      ]
+      frame: 'Svenska eller även engelska, och om en länk ska med.'
     },
     templates: [],
     model: 'mistral-small-latest',
@@ -277,19 +226,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Pressmeddelande',
     cardText: 'Pressmeddelande med rubrik, ingress, citat, fakta och presskontakt — som Word att redigera vidare.',
     formats: ['DOCX', 'PDF'],
-    starterPrompt: promptTemplate(
-      'Skriv ett pressmeddelande om [nyheten]. Målet är att [vilka medier eller läsare] ska [skriva om det, komma eller höra av sig].',
-      '[varför det är en nyhet just nu, fakta med siffror, datum och plats, vem som citeras och vad personen vill säga, presskontakt]',
-      'Högst en sida, Word. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Nyheten i en mening och vad pressmeddelandet ska leda till.',
       context: 'Vinkeln, fakta, vem som citeras och presskontakt.',
-      frame: 'Längd, format och det som inte får sägas ännu.',
-      examples: [
-        'Skriv ett pressmeddelande om att Movexum startar en accelerator inom energi i februari 2027, så att regional press skriver om det och bolag ansöker. Tolv bolag antas och programmet finansieras av [finansiär]. Citat från [namn, titel] om varför regionen behöver satsningen. Presskontakt: [namn, telefon, e-post]. Högst en sida. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv ett pressmeddelande om att [bolagets namn] har tagit in kapital. Bolaget har godkänt att vi går ut med det. Hämta bransch och fas ur plattformen och fråga mig om belopp, investerare och citat. Nämn inga belopp som inte är bekräftade.'
-      ]
+      frame: 'Längd, format och det som inte får sägas ännu.'
     },
     templates: ['press_release'],
     model: 'mistral-large-latest',
@@ -314,19 +254,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Inbjudan',
     cardText: 'Inbjudan till ett event: en sida som PDF och texten till mejlet, med ämnesrad.',
     formats: ['PDF', 'Text'],
-    starterPrompt: promptTemplate(
-      'Skriv en inbjudan till [eventets namn] som får [målgrupp] att anmäla sig.',
-      '[datum, tid och plats, varför man ska komma, program och talare, hur man anmäler sig och senast när]',
-      '[en sida som PDF, mejltext eller båda]. Ton: [personlig eller formell]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vilket event och vilka som ska vilja komma.',
       context: 'Datum, tid, plats, program, talare och hur man anmäler sig.',
-      frame: 'PDF, mejltext eller båda — och tonen.',
-      examples: [
-        'Skriv en inbjudan till frukostmötet "Så finansierar du din första kund" som får grundare och företagare i regionen att anmäla sig. 12 mars kl. 7.30–9.00 hos Movexum i Gävle, två talare: [namn]. Kostnadsfritt, frukost ingår, anmälan senast 6 mars via länken i mejlet. Både PDF och mejltext. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv en inbjudan till nästa event i kalendern. Hämta namn, tid och plats ur plattformen och fråga mig om program och sista anmälningsdag. Bara mejltexten, kort och personlig.'
-      ]
+      frame: 'PDF, mejltext eller båda — och tonen.'
     },
     templates: ['event_invitation', 'program_onepager'],
     model: 'mistral-large-latest',
@@ -351,19 +282,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Program och körschema',
     cardText: 'Program för deltagarna och körschema för er som arrangerar — tider, ansvariga och förberedelser.',
     formats: ['DOCX', 'PDF'],
-    starterPrompt: promptTemplate(
-      'Gör program och körschema för [eventets namn], så att deltagarna vet vad som händer och vi som arrangerar vet vem som gör vad.',
-      '[datum, start- och sluttid, plats, punkter och talare, antal deltagare, ansvariga hos oss]',
-      'Word. Måste få plats: [pauser, förtäring, teknik]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vilket event och vem schemat är till för — deltagare, arrangörer eller båda.',
       context: 'Datum, tider, plats, punkter, talare, antal deltagare och ansvariga.',
-      frame: 'Pauser, förtäring, teknik och format.',
-      examples: [
-        'Gör program och körschema för en halvdag om export 22 april kl. 13.00–17.00 i våra lokaler. Tre talare à 30 minuter, en workshop på 60 minuter och fika. Cirka 40 deltagare, jag är värd och [namn] sköter tekniken. Lägg in marginal mellan punkterna. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Gör ett körschema för vårt frukostmöte 12 mars kl. 7.30–9.00, bara för oss som arrangerar. Dörrarna öppnar 7.15, två talare, frågestund och mingel. Lägg in när utvärderingen ska skickas.'
-      ]
+      frame: 'Pauser, förtäring, teknik och format.'
     },
     templates: ['event_program'],
     model: 'mistral-large-latest',
@@ -387,19 +309,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Kommunikationsplan',
     cardText: 'Plan för en lansering, ett event eller ett projekt: mål, målgrupper, budskap, aktiviteter och uppföljning.',
     formats: ['DOCX'],
-    starterPrompt: promptTemplate(
-      'Gör en kommunikationsplan för [lansering, event eller projekt]. Målet är [vad kommunikationen ska leda till, helst mätbart].',
-      '[målgrupper, period, kanaler vi har och vilka som kan göra jobbet]',
-      'Word, [antal sidor]. Bara aktiviteter vi hinner med. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vad planen gäller och vad kommunikationen ska leda till.',
       context: 'Målgrupper, period, kanaler och resurser.',
-      frame: 'Omfattning och ambitionsnivå — hellre få aktiviteter som blir gjorda.',
-      examples: [
-        'Gör en kommunikationsplan för lanseringen av vårens acceleratorprogram. Målet är 40 ansökningar före 15 januari. Målgrupper: grundare i Gävleborg och rådgivare som kan tipsa dem. Period 1 november–15 januari. Vi har webb, LinkedIn, nyhetsbrev och lokalpress, och en kommunikatör på halvtid — planen ska gå att genomföra med det. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Gör en kommunikationsplan för vårt öppna hus i september. Mål: synas i regional press och fylla 150 platser. Högst två sidor. Fråga mig om budget och ansvariga.'
-      ]
+      frame: 'Omfattning och ambitionsnivå — hellre få aktiviteter som blir gjorda.'
     },
     templates: ['communication_plan'],
     model: 'mistral-large-latest',
@@ -424,20 +337,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Tonalitet',
     cardText: 'Skriver nya texter och skriver om befintliga i Movexums ton — webb, mejl, inbjudningar, pressmeddelanden.',
     formats: ['Text'],
-    starterPrompt: promptTemplate(
-      'Skriv om texten nedan i Movexums ton, så att [målgrupp] [förstår, anmäler sig eller hör av sig].',
-      'Texten ska användas i [kanal: webb, mejl, inbjudan eller pressmeddelande].',
-      '[kortare, samma längd eller högst antal tecken]. Ändra inte: [namn, siffror eller formuleringar som ska stå kvar].',
-      'Texten:\n[klistra in texten här]'
-    ),
     guide: {
       task: 'Vilken text det gäller och vad den ska åstadkomma hos läsaren.',
       context: 'Kanalen, målgruppen och själva texten.',
-      frame: 'Längd och det som inte får ändras.',
-      examples: [
-        'Skriv om texten nedan för vår webb så att grundare som aldrig varit i kontakt med en inkubator förstår vad vi gör. Halvera längden och ändra inga datum.\n\nTexten:\n[klistra in texten här]',
-        'Skriv en ny text till vår webbsida om stödcheckar, så att bolag i programmet vet om de kan söka och hur. Högst 150 ord, inga förkortningar. Ställ frågor till mig, en i taget, innan du börjar.'
-      ]
+      frame: 'Längd och det som inte får ändras.'
     },
     templates: [],
     model: 'mistral-medium-latest',
@@ -459,19 +362,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Sociala medier',
     cardText: 'LinkedIn-inlägg i två längder, med förslag på bildtext och alt-text.',
     formats: ['Text'],
-    starterPrompt: promptTemplate(
-      'Skriv ett LinkedIn-inlägg om [nyhet eller händelse] som får [målgrupp] att [anmäla sig, läsa mer eller höra av sig].',
-      '[vad som hänt, länk, och vilka personer och bolag som godkänt att nämnas]',
-      '[kort eller längre], [även Instagram eller Facebook]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Nyheten och vad läsaren ska göra.',
       context: 'Vad som hänt, länken och vilka som får nämnas vid namn.',
-      frame: 'Längd, kanaler och det som inte ska med.',
-      examples: [
-        'Skriv ett LinkedIn-inlägg om att anmälan till vårens acceleratorprogram har öppnat, så att grundare i Gävleborg med en idé de vill testa ansöker. Sista dag är 15 januari. Länk: [adress]. Kort version, inga emojis. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv ett inlägg om gårdagens frukostmöte med 60 deltagare. Tacka talarna [namn — bekräftade] och bjud in till nästa träff 9 april. Ge mig även en version för Instagram.'
-      ]
+      frame: 'Längd, kanaler och det som inte ska med.'
     },
     templates: [],
     model: 'mistral-medium-latest',
@@ -494,19 +388,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Nyhetsbrevsunderlag',
     cardText: 'Samlar det som hänt i plattformen och omvärlden och föreslår notiser till nästa nyhetsbrev.',
     formats: ['Text'],
-    starterPrompt: promptTemplate(
-      'Sammanställ underlag till nästa nyhetsbrev, så att [mottagare: bolagen, partners eller alla] får veta [det viktigaste].',
-      'Period: [senaste månaden]. Måste med: [event, nyheter eller utlysningar].',
-      '[antal notiser], [korta eller utförliga]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vilket nyhetsbrev och vad mottagarna ska få ut av det.',
       context: 'Perioden och det som måste med.',
-      frame: 'Antal notiser, längd och det som inte ska ut.',
-      examples: [
-        'Sammanställ underlag till nyhetsbrevet för november till bolagen i programmet, så att de inte missar kommande event och aktuella utlysningar från Vinnova och Almi. Fem korta notiser. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Sammanställ underlag till ett nyhetsbrev för partners om hösten: tre notiser om vad som hänt i portföljen och två om vad som är på gång. Markera det jag behöver bekräfta innan det går ut.'
-      ]
+      frame: 'Antal notiser, längd och det som inte ska ut.'
     },
     templates: [],
     model: 'mistral-large-latest',
@@ -534,19 +419,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Mejl',
     cardText: 'Mejl i Movexums ton — utskick, svar och uppföljningar — med förslag på ämnesrad.',
     formats: ['Text'],
-    starterPrompt: promptTemplate(
-      'Skriv ett mejl till [mottagare] om [ärende]. Mottagaren ska [göra vad, senast när].',
-      '[er relation och det mottagaren behöver veta — eller klistra in mejlet du svarar på]',
-      '[personlig eller formell ton], [kort eller utförligt]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vem du skriver till, vad det gäller och vad du vill ska hända.',
       context: 'Er relation, bakgrunden eller mejlet du svarar på.',
-      frame: 'Ton, längd och det som inte ska med.',
-      examples: [
-        'Skriv ett mejl till en vd på ett industriföretag som jag träffade på ett event i går. Jag vill boka ett möte på 30 minuter om att vara pilotkund åt ett av våra bolag. Kort och personligt, inga säljfraser. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv ett svar på mejlet nedan. Vi kan inte ta emot fler bolag i vårens program, men vill att de söker till hösten. Vänligt och tydligt, högst 100 ord.\n\n[klistra in mejlet här]'
-      ]
+      frame: 'Ton, längd och det som inte ska med.'
     },
     templates: [],
     model: 'mistral-large-latest',
@@ -571,19 +447,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Nyhet och bolagsporträtt',
     cardText: 'Nyhetsartikel eller porträtt av ett bolag till webben — rubrik, ingress, brödtext och sökbeskrivning.',
     formats: ['Text'],
-    starterPrompt: promptTemplate(
-      'Skriv en nyhet till webben om [vad som hänt], så att [målgrupp] [förstår, anmäler sig eller hör av sig].',
-      '[fakta med datum, siffror och namn, vem som citeras och vad personen vill säga, länk för den som vill veta mer]',
-      '[antal ord]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Vad nyheten eller porträttet handlar om och vem det är skrivet för.',
       context: 'Fakta, citat och vart läsaren ska gå vidare.',
-      frame: 'Längd och det som inte får publiceras.',
-      examples: [
-        'Skriv en nyhet till webben om att åtta bolag har antagits till höstens inkubatorprogram, så att blivande grundare ser att det går att komma in. Citat från [namn, titel]. Länk: [adress]. 250 ord, inga bolagsnamn förrän de godkänt det. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv ett porträtt av [bolagets namn] till vår webb. Bolaget har godkänt det. Hämta bransch, fas och vad de gör ur plattformen och ge mig fem frågor jag kan ställa till grundaren för citat.'
-      ]
+      frame: 'Längd och det som inte får publiceras.'
     },
     templates: [],
     model: 'mistral-large-latest',
@@ -608,19 +475,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     cardTitle: 'Talmanus och talepunkter',
     cardText: 'Manus eller stödpunkter till ett tal, en invigning eller en pitch — anpassat efter din taltid.',
     formats: ['Text'],
-    starterPrompt: promptTemplate(
-      'Skriv ett tal till [tillfälle]. Efteråt ska publiken [veta, känna eller göra vad].',
-      '[vilka som lyssnar, mitt viktigaste budskap, och det som måste med: personer att tacka, siffror, exempel]',
-      '[antal minuter], [manus eller stödpunkter]. Undvik: [det som inte ska med].'
-    ),
     guide: {
       task: 'Tillfället och vad publiken ska ta med sig.',
       context: 'Publiken, budskapet och det som måste med — tack, siffror, exempel.',
-      frame: 'Taltid, manus eller stödpunkter, och det som inte ska sägas.',
-      examples: [
-        'Skriv ett välkomsttal till vårt frukostmöte, så att publiken känner sig välkommen och förstår att Movexum finns för den som vill testa en idé. 60 företagare och grundare lyssnar. Tacka värden [namn] och presentera dagens två talare. Tre minuter, stödpunkter. Ställ frågor till mig, en i taget, innan du börjar.',
-        'Skriv ett manus på fem minuter till en panel om innovation i Gävleborg. Jag vill lyfta att regionen behöver fler pilotkunder. Hämta antal bolag i portföljen ur plattformen och ge mig två svar på frågor jag kan få.'
-      ]
+      frame: 'Taltid, manus eller stödpunkter, och det som inte ska sägas.'
     },
     templates: [],
     model: 'mistral-large-latest',

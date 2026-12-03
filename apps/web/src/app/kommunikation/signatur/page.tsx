@@ -34,7 +34,7 @@ export default async function SignaturPage() {
   const canChat = hasRole(user.roles, ['admin', 'incubator_lead', 'coach', 'mentor']);
   const def = getCommAgent('comm_signatur');
   const agent = canChat ? (await loadCommAgents(pb, user.tenant)).get('comm_signatur') : undefined;
-  const chatHref = def && agent?.active ? chatAgentHref(agent.id, def.starterPrompt) : null;
+  const chatHref = def && agent?.active ? chatAgentHref(agent.id) : null;
 
   return (
     <PageShell title="E-postsignatur">
