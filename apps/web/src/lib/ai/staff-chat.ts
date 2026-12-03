@@ -19,7 +19,8 @@ import {
   CHAT_WRITE_ACTIONS_GUIDANCE,
   WEB_SEARCH_GUIDANCE,
   WEB_SEARCH_OFF_HINT,
-  PROMPT_TEMPLATE_GUIDANCE
+  PROMPT_TEMPLATE_GUIDANCE,
+  BRAND_OUTPUT_GUIDANCE
 } from './guidance';
 import { routeChatModels } from './model-router';
 import { getModelMeta, listModels, modelSupportsVision, resolveModelId } from './models';
@@ -508,6 +509,8 @@ export async function runStaffChatTurn(
     MEETING_GUIDANCE +
     SEARCH_STRATEGY_GUIDANCE +
     KNOWLEDGE_GUIDANCE +
+    // Movexums profil gäller allt chatten skapar (§ 62.8).
+    BRAND_OUTPUT_GUIDANCE +
     (opts.includeWebSearch ? WEB_SEARCH_GUIDANCE : WEB_SEARCH_OFF_HINT) +
     // Frågemallens platshållare (§ 62.7) — bara när en agent är vald.
     (opts.agentBlock ? PROMPT_TEMPLATE_GUIDANCE : '');

@@ -39,6 +39,11 @@ export interface CommAgentDef {
   starterPrompt: string;
   /** Skrivhjälp: vad varje del bör innehålla för mallen + exempel (§ 62.7). */
   guide: CommPromptGuide;
+  /**
+   * Mallen har ett eget verktyg i portalen (t.ex. signaturbyggaren, § 62.9).
+   * Kortet länkar då dit i första hand; agenten i chatten blir andrahandsval.
+   */
+  tool?: { href: string; label: string };
   /** Dokumentmallar agenten använder (måste finnas i lib/documents/templates.ts). */
   templates: string[];
   model: ToolModel;
@@ -226,8 +231,10 @@ export const COMM_AGENTS: CommAgentDef[] = [
     icon: '🖊️',
     group: 'mallar',
     cardTitle: 'E-postsignatur',
-    cardText: 'Din mejlsignatur i Movexums format — en fullständig för nya mejl och en kort för svar.',
-    formats: ['Text'],
+    cardText:
+      'Din mejlsignatur i Movexums format: fyll i, kopiera och klistra in i Outlook. En fullständig för nya mejl och en kort för svar.',
+    formats: ['HTML', 'Text'],
+    tool: { href: '/kommunikation/signatur', label: 'Skapa signatur' },
     starterPrompt: promptTemplate(
       'Gör min e-postsignatur — en fullständig för nya mejl och en kort för svar.',
       'Namn: [för- och efternamn]. Titel: [titel]. Telefon: [mobilnummer]. E-post: [adress].',
@@ -252,7 +259,8 @@ export const COMM_AGENTS: CommAgentDef[] = [
         '"Kort" för svar och vidarebefordran — namn, titel, Movexum och telefon. ' +
         'Namnet är den inloggades om inget annat sägs. Titel, telefon och e-post frågar du efter om de saknas — hitta aldrig på dem. ' +
         'Telefonnummer skrivs 070-123 45 67. Vill användaren ha en engelsk version: samma rader med titeln översatt och numret som +46 70 123 45 67. ' +
-        'Ingen slogan, inga citat, inga emojis och inga bilder i texten. Vill användaren ha logotyp: hänvisa till logotypfilerna under Varumärke i Kommunikationsportalen. ' +
+        'Ingen slogan, inga citat, inga emojis och inga bilder i texten. Vill användaren ha en formaterad signatur med logotyp: ' +
+        'hänvisa till signaturbyggaren i Kommunikationsportalen (Kommunikation → Mallar → E-postsignatur), som ger samma uppställning färdig att klistra in. ' +
         'Finns en signaturstandard i kunskapsbasen gäller den före formatet ovan. ' +
         'Avsluta med hur signaturen läggs in: Outlook → Inställningar → Signaturer, klistra in, välj den fullständiga för nya mejl och den korta för svar; ' +
         'typsnitt Nunito Sans om det finns installerat, annars Arial, 10–11 punkter, svart text.'

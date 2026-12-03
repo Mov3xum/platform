@@ -16,6 +16,8 @@ import { Icon } from '@/components/proto/Icon';
 import VoiceInputButton from '@/components/VoiceInputButton';
 import ChatHelpGuide from '@/components/ChatHelpGuide';
 import PromptTips from '@/components/PromptTips';
+import BrandSvgImage from '@/components/BrandSvgImage';
+import { embedSvgFonts, loadBrandFontCss, svgToDataUrl } from '@/lib/svg-fonts';
 import {
   countPlaceholders,
   hasInterviewRequest,
@@ -515,12 +517,10 @@ function formatBytes(n: number): string {
 
 // ── Inline-visualiseringar (diagram/nyckeltal) ──────────────────────────────
 // SVG:n kommer redan escapad/cappad från servern (render_visual). Den visas
-// som <img src=data:image/svg+xml…> (ingen dangerouslySetInnerHTML) och
-// rastreras klient-side till PNG/JPEG vid nedladdning.
-
-function svgDataUrl(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
+// som bild via `BrandSvgImage` (ingen dangerouslySetInnerHTML) och rastreras
+// klient-side till PNG/JPEG vid nedladdning. I båda fallen bäddas Sora och
+// Nunito Sans in först (`lib/svg-fonts.ts`) — en SVG-bild når inte sidans
+// typsnitt och skulle annars visas i Arial.
 
 function visualFilename(title: string | undefined, ext: string): string {
   const slug =
@@ -537,7 +537,9 @@ function visualFilename(title: string | undefined, ext: string): string {
 // Rastrerar SVG:n till PNG/JPEG i 2x-upplösning och triggar nedladdning.
 // Vit bakgrund fylls alltid (JPEG saknar alfakanal; SVG:n är redan vit).
 async function downloadVisualImage(v: InlineVisualRef, format: 'png' | 'jpeg'): Promise<void> {
-  const img = await loadImage(svgDataUrl(v.svg));
+  const img = await loadImage(svgToDataUrl(embedSvgFonts(v.svg, await loadBrandFontCss())));
+  // Vänta in de inbäddade typsnitten innan bilden ritas på canvasen.
+  await img.decode().catch(() => undefined);
   const scale = 2;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(v.width * scale);
@@ -1330,9 +1332,8 @@ export default function DashboardChat({
                     className="block w-full bg-canvas-subtle"
                     title={canOpen ? `Öppna ${f.title || f.filename} här i chatten` : `Ladda ned ${f.filename}`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(f.preview_svg)}`}
+                    <BrandSvgImage
+                      svg={f.preview_svg}
                       alt={`Förhandsgranskning av ${f.filename}`}
                       className="block w-full"
                     />
@@ -1663,11 +1664,12 @@ export default function DashboardChat({
               className="block w-full cursor-zoom-in bg-movexum-vit"
               title="Klicka för fullskärm"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={svgDataUrl(v.svg)}
+              <BrandSvgImage
+                svg={v.svg}
                 alt={v.title || 'Visualisering'}
                 className="block w-full"
+                width={v.width}
+                height={v.height}
               />
             </button>
           </figure>
@@ -1721,11 +1723,12 @@ export default function DashboardChat({
               </span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto bg-movexum-vit">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={svgDataUrl(lightbox.svg)}
+              <BrandSvgImage
+                svg={lightbox.svg}
                 alt={lightbox.title || 'Visualisering'}
                 className="block w-full"
+                width={lightbox.width}
+                height={lightbox.height}
               />
             </div>
           </div>
