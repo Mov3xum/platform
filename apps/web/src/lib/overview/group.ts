@@ -1,6 +1,7 @@
-// Ren, enhetstestad logik för "Mina uppgifter" (/inkorg): tidsindelning av
-// arbetsposter efter förfallodatum, sortering och räkning. Ingen IO, inga
-// React-beroenden — delas av server (aggregate.ts) och klient (OverviewWork).
+// Ren, enhetstestad logik för "Mina uppgifter" (/inkorg): förfallodatum
+// (försenad/idag/…), sortering inom tavlans kolumner och räkning. Ingen IO,
+// inga React-beroenden — delas av server (aggregate.ts) och klient
+// (OverviewBoard, WorkItemCard).
 //
 // All datumlogik räknas på SVENSKA kalenderdygn (CLAUDE.md § 38): `due_at`
 // lagras som datum utan klockslag (PB: "YYYY-MM-DD 00:00:00.000Z"), så en
@@ -10,14 +11,6 @@ import { stockholmDateKey, stockholmDayDiff } from '@platform/shared';
 import type { WorkItem } from './status';
 
 export type DueBucket = 'overdue' | 'today' | 'week' | 'later' | 'undated';
-
-export const DUE_BUCKETS: { id: DueBucket; label: string }[] = [
-  { id: 'overdue', label: 'Försenat' },
-  { id: 'today', label: 'Idag' },
-  { id: 'week', label: 'Denna vecka' },
-  { id: 'later', label: 'Senare' },
-  { id: 'undated', label: 'Utan datum' }
-];
 
 /** Antal hela dygn (svenska kalenderdatum) från `now` till `dueAt`; null om ogiltigt/saknas. */
 export function dueDayDiff(dueAt: string | undefined, now: Date): number | null {
@@ -83,37 +76,6 @@ export function compareWorkItems(a: WorkItem, b: WorkItem): number {
 
 export function sortWorkItems(items: WorkItem[]): WorkItem[] {
   return [...items].sort(compareWorkItems);
-}
-
-export interface DueGroup {
-  id: DueBucket;
-  label: string;
-  items: WorkItem[];
-}
-
-/**
- * Grupperar ÖPPNA poster (status ≠ done) i tidshinkar i fast ordning:
- * Försenat · Idag · Denna vecka · Senare · Utan datum. Tomma hinkar utelämnas.
- */
-export function groupByDue(items: WorkItem[], now: Date): DueGroup[] {
-  const buckets = new Map<DueBucket, WorkItem[]>();
-  for (const it of items) {
-    if (it.status === 'done') continue;
-    const b = dueBucket(it.dueAt, now);
-    const list = buckets.get(b) ?? [];
-    list.push(it);
-    buckets.set(b, list);
-  }
-  return DUE_BUCKETS.filter((b) => (buckets.get(b.id)?.length ?? 0) > 0).map((b) => ({
-    id: b.id,
-    label: b.label,
-    items: sortWorkItems(buckets.get(b.id) ?? [])
-  }));
-}
-
-/** Klara poster, senast förfallna/senast först (för "Klart nyligen"). */
-export function recentlyDone(items: WorkItem[]): WorkItem[] {
-  return sortWorkItems(items.filter((it) => it.status === 'done')).reverse();
 }
 
 /** Antal öppna poster (det som rubriken ska visa — aldrig inklusive klara). */

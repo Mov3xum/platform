@@ -6791,10 +6791,15 @@ segment).
    visar sparmålet för vald typ, och "Föreslå uppgifter i chatten" föreslår
    uppgifter/events/anslagstavla i stället för bolagskort för interna/externa
    möten.
-6. **Vidare i chatten:** "Föreslå uppgifter i chatten" skickar protokollet som
-   en vanlig user-tur (mänskligt klick, § 33-mönstret) → agenten föreslår/
-   utför `create_task`/`update_startup_field`/`create_event` med
-   `request_approval` där det behövs.
+   **Åtgärdspunkterna blir kort i coachens Mina uppgifter** (§ 44.3):
+   granskningsvyn listar protokollets åtgärdspunkter med kryssrutor, och de
+   som är ikryssade vid Spara skapas som kort i kolumnen Att göra.
+6. **Vidare i chatten:** "Föreslå uppgifter i chatten" ("Föreslå nästa steg i
+   chatten" när korten redan skapats — meddelandet säger då att de inte ska
+   skapas igen) skickar protokollet som en vanlig user-tur (mänskligt klick,
+   § 33-mönstret) → agenten föreslår/utför `create_task`/
+   `update_startup_field`/`create_event` med `request_approval` där det
+   behövs.
 
 **Outlook-förifyllnad (§ 14.4):** pågår ett matchat kalendermöte förifylls
 titel (+ bolag vid ENTYDIG kontaktmatchning). E-post läses transient, aldrig
@@ -8212,24 +8217,31 @@ Outlook-möten, notiser och uppdrag jag deltar i. Sidan hette tidigare "Min
 
 | Fil | Syfte |
 |-----|-------|
-| `apps/web/src/lib/overview/group.ts` (+ `.test.ts`) | Ren, enhetstestad tidsindelning (`dueBucket`, `groupByDue`, `isOverdue`, `formatDueLabel`, räkningar) — svenska kalenderdygn (§ 38) |
+| `apps/web/src/lib/overview/group.ts` (+ `.test.ts`) | Ren, enhetstestad datumlogik (`dueBucket`, `isOverdue`, `formatDueLabel`, sortering inom kolumnerna, räkningar) — svenska kalenderdygn (§ 38) |
 | `apps/web/src/lib/overview/status.ts` | Board-modell (`WorkItem`, kolumner, status-mappning tasks/activities) |
 | `apps/web/src/lib/overview/aggregate.ts` | `getOverviewData` (tasks + activities + events + Outlook, fail-soft MED `readNotices`), `listStartupOptions` |
-| `apps/web/src/components/overview/OverviewWork.tsx` | Klient-container: optimistiskt state, alla mutationer, vyväxling lista/tavla |
-| `apps/web/src/components/overview/{OverviewList,OverviewBoard}.tsx` | Tidsindelad lista (default) respektive kanban (presentationella) |
+| `apps/web/src/components/overview/OverviewWork.tsx` | Klient-container: optimistiskt state och alla mutationer |
+| `apps/web/src/components/overview/OverviewBoard.tsx` | Tavlan (kanban, fyra kolumner, drag-and-drop) — den enda vyn |
 | `apps/web/src/components/overview/{WorkItemCard,WorkItemEditor,QuickAdd,AgendaStrip}.tsx` | Kort med handlingar, inline-redigering, snabbtillägg, agenda |
 | `apps/web/src/lib/actions/tasks.ts` | `createTaskAction`, `updateTaskStatusAction`, `updateTaskDetailsAction`, `deleteTaskAction` |
 | `apps/web/src/lib/actions/overview-activities.ts` | `updateActivityStatusAction`, `updateActivityDetailsAction` (via skrivlagret) |
-| `apps/web/src/app/inkorg/page.tsx` | Sidan: agenda, huvudspalt (uppgifter) + högerspalt (notiser, uppdrag) |
+| `apps/web/src/app/inkorg/page.tsx` | Sidan: agenda, tavlan i full bredd, därunder notiser och uppdrag |
 
 ### 44.2 Regler (bindande)
 
-- **Tidsindelad lista är default**, kanban är växlingsbar vy (valet sparas
-  per webbläsare i `localStorage` `movexum-overview-view` — bekvämlighet,
-  ingen datakälla). Hinkar i fast ordning: Försenat · Idag · Denna vecka
-  (1–7 dagar) · Senare · Utan datum; klara poster ligger hopfällda under
-  "Klart nyligen". Rubriksiffran räknar **bara öppna** poster + antal
-  försenade.
+- **Kanban är enda vyn (2026-12).** Den tidsindelade listan och vyväxlingen
+  är borttagna. Fyra kolumner — Att göra · Pågående · Väntar · Klar — i full
+  sidbredd; kolumnantalet följer ytan (container query: en kolumn på
+  telefon, två, sedan fyra). Inom en kolumn sorteras korten på
+  förfallodatum, så försenade ligger överst med orange kant. Rubriksiffran
+  räknar **bara öppna** poster + antal försenade.
+- **Kort som en kollega tilldelat mig** (`tasks.assignees`, § 15.7/§ 29.4)
+  visas även när jag varken äger kortet eller är kopplad till bolaget,
+  märkta "Tilldelad dig". De läses i en egen fråga (`assignees ~ jag &&
+  owner != jag`, exakt kontroll av id:t i koden) så att bolagsgruppernas
+  disjunkta frågor och totaler är orörda; ett läsfel ger en banner.
+- **Ursprungsraden** under kortets titel (`WorkItem.note`) är första raden
+  ren text ur `tasks.details` — bara på kort jag äger eller är tilldelad.
 - **"Försenad" räknas på svenskt kalenderdygn** (`dueDayDiff` →
   `stockholmDayDiff`), aldrig mot `Date.now()`: `due_at` lagras utan
   klockslag (UTC-midnatt), så en jämförelse mot nu gjorde "idag" försenad
@@ -8269,10 +8281,10 @@ Outlook-möten, notiser och uppdrag jag deltar i. Sidan hette tidigare "Min
   Uppföljningar med `rule_key`/`link_kind='procurement'` kan inte raderas
   här (synken skulle återskapa dem) — markera klar eller ändra regeln.
 - **Snabbtillägget** tar titel + valfritt datum + valfritt bolag
-  (`createTaskAction`, tenant-verifierat bolag) så nya kort får en plats i
-  tidsindelningen direkt.
-- **Notiser i högerspalten** (≥ 1280 px; under huvudspalten på mindre
-  skärm) med olästa-antal även vid sidtiteln (`#notiser`-ankare). Tom agenda
+  (`createTaskAction`, tenant-verifierat bolag); nya kort hamnar i Att göra.
+- **Notiser och "Mina projekt & uppdrag" ligger under tavlan** (två spalter
+  från 1024 px) — tavlan behöver hela bredden för fyra kolumner. Olästa-
+  antalet står även vid sidtiteln (`#notiser`-ankare). Tom agenda
   kollapsar till en rad i stället för en stor tom ruta. Listan, klockan i
   topplisten och inställningarna beskrivs i § 50.
 - **Pollning:** `useLiveWorkspace` på fokus + 60 s (tidigare 15 s), pausad
@@ -8286,6 +8298,50 @@ Outlook-möten, notiser och uppdrag jag deltar i. Sidan hette tidigare "Min
   Microsoft Graph-anrop per omladdning.
 - **GDPR/AI:** inga nya fält eller kollektioner; `contactName` på kortet är
   fortsatt UI-only (§ 15.3). Riskklass n/a (ingen AI-inferens).
+
+### 44.3 Åtgärdspunkter från möten blir kort (2026-12)
+
+När ett möte sparas i mötesläget (§ 34.3 steg 5) skapas protokollets
+åtgärdspunkter som kort i **coachens egna Mina uppgifter** — kolumnen Att
+göra, coachen som ägare, typ `followup`.
+
+- **Människan väljer.** Granskningsvyn (`MeetingMode`) listar punkterna under
+  rubriken "Åtgärdspunkter:" med en kryssruta per punkt och visar tolkad
+  deadline. Allt är ikryssat som standard; coachen kryssar ur det som inte
+  är hens (t.ex. bolagets egna åtaganden) eller stänger av helt. Texten
+  ändras i protokollet. Inget skapas förrän coachen trycker Spara.
+- **Ren logik** i `packages/shared/src/meeting.ts` (enhetstestad):
+  `meetingProtocolActionItems` (punktlistans rader, "Inga …" och dubbletter
+  bort, högst `MAX_MEETING_ACTION_ITEMS` = 20, 500 tecken) och
+  `meetingActionDueDate` — ett datum tolkas som deadline **bara** direkt
+  efter ett deadline-ord ("senast 15 december", "deadline: 2026-12-15",
+  "klart till den 3 mars"); utan årtal väljs nästa förekomst. Ett datum i
+  löptexten gissas aldrig till en deadline. Protokollprompten ber modellen
+  skriva en nämnd deadline som "senast <datum>" och aldrig räkna om
+  "på fredag".
+- **Skrivväg:** `saveMeetingToStartupAction` tar `actionItems` (de valda
+  texterna), normaliserar dem igen på servern och skapar korten via det
+  delade skrivlagret (`createTask`: roll, personnummer-sanering,
+  `agent_actions`-audit → feeden). Korten skapas efter att anteckningen/filen
+  sparats; ett kort som inte kan skapas stoppar aldrig sparandet utan ger en
+  varning med antalet. Mötet kan bara sparas en gång (lås + status), så
+  korten dubbleras inte.
+- **Koppling och synlighet.** Ett icke-konfidentiellt bolagsmöte ger kort
+  kopplade till bolaget (syns även på bolagets tavla; protokollet de kommer
+  ur är redan synligt där). **Konfidentiell anteckning ⇒ fristående kort
+  utan mötestitel, och valet stängs av när coachen kryssar i Konfidentiell**
+  — `tasks` kan läsas av Movexums personal och av chattens
+  `query_collection`, så coachen måste aktivt välja att lägga punkterna där
+  (panelen säger det). Interna/externa möten ger fristående kort.
+- **Ursprung:** `tasks.details` får raden "Från möte ÅÅÅÅ-MM-DD: <titel>"
+  (`CreateTaskParams.details`, bara för människo-drivna flöden — agenten
+  skriver aldrig `details`), som visas under kortets titel.
+- **Chatten:** en uppgift "åt mig" utan bolag/uppdrag skapas med
+  `create_task` utan `startup_id`/`mission_id` och hamnar i användarens
+  Mina uppgifter (ägare = den inloggade). `MEETING_GUIDANCE` säger att kort
+  som redan skapats vid sparandet inte ska skapas igen.
+- **Riskklass:** n/a för kortskapandet (deterministisk tolkning av en text
+  människan granskat). Inga nya fält, kollektioner eller migrationer.
 
 
 ## 45. Kontaktboken — gemensam kontaktbok med interna ägare & förfrågningar

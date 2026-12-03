@@ -32,7 +32,15 @@ export interface CreateTaskParams {
   status?: string | null;
   kind?: string | null;
   dueAt?: string | null;
+  /**
+   * Kort ursprungsrad ("Från möte 2026-12-03: Styrelsemöte") — visas under
+   * kortets titel i Mina uppgifter. Sätts bara av människo-drivna flöden;
+   * agenten skriver aldrig `details` (§ 9.3).
+   */
+  details?: string | null;
 }
+
+const MAX_TASK_DETAILS = 300;
 
 export interface CreatedTaskResult {
   taskId: string;
@@ -104,6 +112,13 @@ export async function createTask(
   if (startupId) payload.startup = startupId;
   if (missionId) payload.mission = missionId;
   if (dueAt.value) payload.due_at = dueAt.value;
+  if (actor.kind === 'user' && typeof params.details === 'string') {
+    const details = sanitizePersonnummer(params.details.replace(/\s+/g, ' ').trim()).slice(
+      0,
+      MAX_TASK_DETAILS
+    );
+    if (details) payload.details = details;
+  }
 
   let created: { id: string };
   try {

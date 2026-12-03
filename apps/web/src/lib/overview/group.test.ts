@@ -4,11 +4,9 @@ import {
   dueBucket,
   dueDateInputValue,
   formatDueLabel,
-  groupByDue,
   isOverdue,
   openCount,
   overdueCount,
-  recentlyDone,
   sortWorkItems
 } from './group';
 import type { WorkItem } from './status';
@@ -56,29 +54,6 @@ test('hinkar: idag, 1–7 dagar = denna vecka, därefter senare, saknas = utan d
   assert.equal(dueBucket('inte ett datum', NOW), 'undated');
 });
 
-test('groupByDue utelämnar klara, tomma hinkar och sorterar tidigast först', () => {
-  const groups = groupByDue(
-    [
-      item({ id: 'later', dueAt: '2026-11-01' }),
-      item({ id: 'done', dueAt: '2026-09-01', status: 'done' }),
-      item({ id: 'week2', dueAt: '2026-10-03' }),
-      item({ id: 'week1', dueAt: '2026-10-01' }),
-      item({ id: 'nodate' }),
-      item({ id: 'over', dueAt: '2026-09-20' })
-    ],
-    NOW
-  );
-  assert.deepEqual(
-    groups.map((g) => [g.id, g.items.map((i) => i.id)]),
-    [
-      ['overdue', ['over']],
-      ['week', ['week1', 'week2']],
-      ['later', ['later']],
-      ['undated', ['nodate']]
-    ]
-  );
-});
-
 test('sortering: daterade före odaterade, sedan titel', () => {
   const sorted = sortWorkItems([
     item({ id: 'b', title: 'Beta' }),
@@ -99,10 +74,6 @@ test('räkningar: öppna exkluderar klara, försenade räknas bara bland öppna'
   ];
   assert.equal(openCount(items), 2);
   assert.equal(overdueCount(items, NOW), 1);
-  assert.deepEqual(
-    recentlyDone(items).map((i) => i.id),
-    ['b']
-  );
 });
 
 test('dueDateInputValue ger svenskt kalenderdatum för date-inputen', () => {

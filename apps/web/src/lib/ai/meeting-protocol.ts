@@ -42,8 +42,10 @@ const PROTOCOL_SYSTEM_PROMPT =
   'Svara på svenska, i ren text utan markdown-fetstil. Struktur:\n' +
   'Sammanfattning:\n(3–6 meningar om vad mötet handlade om)\n\n' +
   'Beslut:\n- (ett beslut per rad; skriv "Inga formella beslut." om inga togs)\n\n' +
-  'Åtgärdspunkter:\n- (en konkret åtgärd per rad, med ansvarig roll om det framgår ' +
-  'och deadline om en nämndes; skriv "Inga åtgärdspunkter." om inga framkom)\n\n' +
+  'Åtgärdspunkter:\n- (en konkret åtgärd per rad, med ansvarig roll om det framgår; ' +
+  'nämndes ett bestämt datum som deadline skriver du det sist på raden som ' +
+  '"senast 15 december" — hitta aldrig på ett datum och räkna inte om "på fredag" ' +
+  'till ett datum; skriv "Inga åtgärdspunkter." om inga framkom)\n\n' +
   'Håll dig STRIKT till vad som faktiskt sades — hitta aldrig på beslut, siffror ' +
   'eller åtaganden. Transkriptet kan innehålla felhörda ord; skriv [oklart] där ' +
   'innebörden inte går att utläsa. Skriv aldrig personnummer eller ' +

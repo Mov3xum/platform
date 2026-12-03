@@ -228,8 +228,13 @@ test('isStaleMeeting: äldre än purge-fönstret ⇒ true, färsk/ogiltig ⇒ fa
 
 import {
   formatMeetingDuration,
+  meetingActionDueDate,
+  meetingProtocolActionItems,
   meetingProtocolCounts,
   meetingProtocolSummary,
+  normalizeMeetingActionItem,
+  MAX_MEETING_ACTION_CHARS,
+  MAX_MEETING_ACTION_ITEMS,
   meetingSegmentsDuration,
   meetingTranscriptSpeakers,
   meetingWallDuration,
@@ -383,4 +388,50 @@ test('anonymizeMeetingSpeakers: namn blir Talare N, anonyma etiketter behålls',
     '[0:00] Talare 2: Hej.\n\n[0:10] Talare 1: Hej Anna.\n\n[0:20] Talare 3: Tja.\n\nTalare 2: Igen.'
   );
   assert.equal(anonymizeMeetingSpeakers('Bara text.'), 'Bara text.');
+});
+
+test('meetingProtocolActionItems: åtgärdspunkterna blir korttitlar, "Inga …" och dubbletter räknas inte', () => {
+  const protocol =
+    'Sammanfattning:\nVi gick igenom budgeten.\n\n' +
+    'Beslut:\n- Budgeten fastställdes\n\n' +
+    'Åtgärdspunkter:\n- Coachen bokar möte med banken (senast 15 december)\n' +
+    '* Skicka avtalet till bolaget\n1. Uppdatera pitchen\n- [ ] Ring revisorn\n' +
+    '- Skicka avtalet till bolaget\nLöptext utan punkt räknas inte\n';
+  assert.deepEqual(meetingProtocolActionItems(protocol), [
+    'Coachen bokar möte med banken (senast 15 december)',
+    'Skicka avtalet till bolaget',
+    'Uppdatera pitchen',
+    'Ring revisorn'
+  ]);
+  assert.deepEqual(meetingProtocolActionItems('Åtgärdspunkter:\n- Inga åtgärdspunkter.'), []);
+  assert.deepEqual(meetingProtocolActionItems('Fri text utan rubriker.'), []);
+  // Beslut blir aldrig kort.
+  assert.deepEqual(meetingProtocolActionItems('Beslut:\n- Vi kör\n'), []);
+});
+
+test('meetingProtocolActionItems: tak på antal och längd', () => {
+  const many = 'Åtgärder:\n' + Array.from({ length: 30 }, (_, i) => `- Punkt ${i + 1}`).join('\n');
+  assert.equal(meetingProtocolActionItems(many).length, MAX_MEETING_ACTION_ITEMS);
+  const long = normalizeMeetingActionItem(`- ${'ord '.repeat(300)}`);
+  assert.ok(long.length <= MAX_MEETING_ACTION_CHARS && long.endsWith('…'));
+  assert.equal(normalizeMeetingActionItem('  -   Inga åtgärdspunkter. '), '');
+  assert.equal(normalizeMeetingActionItem(null), '');
+});
+
+test('meetingActionDueDate: bara datum efter ett deadline-ord tolkas', () => {
+  const today = '2026-12-03';
+  assert.equal(meetingActionDueDate('Boka banken (senast 15 december)', today), '2026-12-15');
+  assert.equal(meetingActionDueDate('Skicka avtalet, deadline: 2027-01-10.', today), '2027-01-10');
+  assert.equal(meetingActionDueDate('Klart till den 3 mars', today), '2027-03-03');
+  assert.equal(meetingActionDueDate('Senast den 15:e dec. 2026', today), '2026-12-15');
+  assert.equal(meetingActionDueDate('Senast 3 december', today), '2026-12-03');
+  assert.equal(meetingActionDueDate('Senast 2 december', today), '2027-12-02');
+  // Ett datum i löptexten är ingen deadline.
+  assert.equal(meetingActionDueDate('Följ upp mötet den 15 december med banken', today), null);
+  assert.equal(meetingActionDueDate('Uppdatera pitchen', today), null);
+  // Ogiltiga datum och okända månader gissas aldrig.
+  assert.equal(meetingActionDueDate('Senast 31 februari', today), null);
+  assert.equal(meetingActionDueDate('Senast 2026-13-40', today), null);
+  assert.equal(meetingActionDueDate('Senast 5 veckor', today), null);
+  assert.equal(meetingActionDueDate('Senast 15 december', 'inte-ett-datum'), null);
 });
