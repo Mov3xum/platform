@@ -3771,6 +3771,15 @@ await patchCollection('user_files', [
   { name: 'chunk_count', type: 'number', required: false, min: 0, onlyInt: true }
 ]);
 
+// Migration 1700000230: dokument i chatten (§ 64) — dokumentets struktur och
+// versioner sparas med filen. Utan fälten släpper PB dem tyst och dokumenten
+// kan varken öppnas eller redigeras i chatten (bara laddas ned).
+await patchCollection('user_files', [
+  { name: 'spec', type: 'json', required: false, maxSize: 2000000 },
+  { name: 'spec_rev', type: 'number', required: false, min: 0, onlyInt: true },
+  { name: 'spec_history', type: 'json', required: false, maxSize: 5000000 }
+]);
+
 // Migration 1700000118: org_knowledge — tenant-bred kunskapsbas.
 await ensureCollection({
   id: 'org_knowledge_col',

@@ -42,6 +42,8 @@ export interface UserFileListItem {
   // RAG (§ 27): sökbar i ägarens egen chatt.
   indexed?: boolean;
   chunk_count?: number;
+  /** Dokumentets struktur är sparad — kan öppnas och redigeras (§ 64). */
+  editable?: boolean;
 }
 
 export interface FileActionResult {
@@ -57,6 +59,9 @@ export interface CategorizeResult {
   /** Antal filer som flaggades för granskning (osäker AI). */
   needsReview?: number;
 }
+
+const LIST_FIELDS =
+  'id,tenant,owner,file,filename,mime,size_bytes,source,doc_kind,chat_thread,created,updated,topic,topic_status,topic_confidence,startup,categorized_at,indexed,chunk_count,spec_rev,expand.startup.name';
 
 function toListItem(f: UserFile & { expand?: { startup?: { name?: string } } }): UserFileListItem {
   return {
@@ -75,7 +80,8 @@ function toListItem(f: UserFile & { expand?: { startup?: { name?: string } } }):
     startup_name: f.expand?.startup?.name,
     categorized_at: f.categorized_at,
     indexed: f.indexed,
-    chunk_count: f.chunk_count
+    chunk_count: f.chunk_count,
+    editable: Number(f.spec_rev) > 0
   };
 }
 
@@ -86,7 +92,10 @@ export async function listFilesAction(): Promise<UserFileListItem[]> {
     const res = await pb.collection('user_files').getList(1, 200, {
       filter: pb.filter('owner = {:o} && tenant = {:t}', { o: user.id, t: user.tenant }),
       sort: '-created',
-      expand: 'startup'
+      expand: 'startup',
+      // Bara det listan visar — aldrig filens text eller dokumentets struktur
+      // och versioner (§ 64), som kan vara flera MB per fil.
+      fields: LIST_FIELDS
     });
     return res.items.map((r) => toListItem(r as unknown as UserFile));
   } catch {

@@ -39,7 +39,11 @@ export interface FileListItem {
   startup?: string;
   startup_name?: string;
   categorized_at?: string;
+  editable?: boolean;
 }
+
+const LIST_FIELDS =
+  'id,tenant,owner,file,filename,mime,size_bytes,source,doc_kind,chat_thread,created,updated,topic,topic_status,topic_confidence,startup,categorized_at,indexed,chunk_count,spec_rev,expand.startup.name';
 
 function toListItem(f: UserFile & { expand?: { startup?: { name?: string } } }): FileListItem {
   return {
@@ -56,7 +60,8 @@ function toListItem(f: UserFile & { expand?: { startup?: { name?: string } } }):
     topic_confidence: f.topic_confidence,
     startup: f.startup,
     startup_name: f.expand?.startup?.name,
-    categorized_at: f.categorized_at
+    categorized_at: f.categorized_at,
+    editable: Number(f.spec_rev) > 0
   };
 }
 
@@ -132,7 +137,10 @@ async function loadFiles(pb: Awaited<ReturnType<typeof getServerPb>>, owner: str
     const res = await pb.collection('user_files').getList(1, 200, {
       filter: pb.filter('owner = {:o} && tenant = {:t}', { o: owner, t: tenant }),
       sort: '-created',
-      expand: 'startup'
+      expand: 'startup',
+      // Bara det listan visar — aldrig filens text eller dokumentets struktur
+      // och versioner (§ 64), som kan vara flera MB per fil.
+      fields: LIST_FIELDS
     });
     return res.items.map((r) => toListItem(r as unknown as UserFile));
   } catch {

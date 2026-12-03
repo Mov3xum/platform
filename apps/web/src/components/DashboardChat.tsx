@@ -638,6 +638,13 @@ interface Props {
     opts: { includeWebContext: boolean; attachments: ChatAttachment[] }
   ) => void;
   onDownload: (file: GeneratedFileRef) => void;
+  // Dokument i chatten (§ 64): öppna dokumentet i panelen bredvid chatten.
+  onOpenFile?: (file: GeneratedFileRef) => void;
+  // Senaste läget per dokument (filnamn, förhandsbild, version) — kortet i en
+  // äldre tur visar då dokumentet som det ser ut NU.
+  fileOverrides?: Record<string, GeneratedFileRef>;
+  // Dokumentet som är öppet i panelen (markeras i sitt kort).
+  openFileId?: string | null;
   // Ta bort ett ännu icke-körat köat meddelande.
   onCancelQueued?: (id: string) => void;
   // Svar på agentens godkännandefråga (Godkänn/Avbryt-knapparna, § 33).
@@ -684,6 +691,9 @@ export default function DashboardChat({
   onReset,
   onSubmit,
   onDownload,
+  onOpenFile,
+  fileOverrides,
+  openFileId,
   onCancelQueued,
   onApproval,
   onOpenMeeting,
@@ -1145,53 +1155,91 @@ export default function DashboardChat({
     </div>
   );
 
+  // Dokument i chatten (§ 64): kortet öppnar dokumentet i panelen bredvid
+  // chatten, där det läses och redigeras direkt. Nedladdning finns kvar som
+  // ett eget val. Äldre dokument (utan sparad struktur) öppnas inte — de
+  // laddas ned som förut.
   function renderGeneratedFiles(files?: GeneratedFileRef[]) {
     if (!files || files.length === 0) return null;
     return (
       <ul className="mt-3 flex flex-wrap gap-3">
-        {files.map((f) => (
-          <li key={f.user_file_id}>
-            <div className="w-[300px] max-w-full overflow-hidden rounded-2xl border border-default bg-surface shadow-movexum-svart/5 shadow-lg transition hover:border-strong">
-              {f.preview_svg ? (
-                <button
-                  type="button"
-                  onClick={() => onDownload(f)}
-                  className="block w-full bg-canvas-subtle"
-                  title={`Öppna ${f.filename}`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(f.preview_svg)}`}
-                    alt={`Förhandsgranskning av ${f.filename}`}
-                    className="block w-full"
-                  />
-                </button>
-              ) : null}
-              <div className="flex items-center gap-2 px-3 py-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-movexum-pastell-lila text-movexum-morklila">
-                  <Icon name={DOC_ICON[f.doc_kind] || 'doc'} size={14} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-medium text-foreground" title={f.filename}>
-                    {f.filename}
+        {files.map((f0) => {
+          const f = fileOverrides?.[f0.user_file_id] ?? f0;
+          const canOpen = !!onOpenFile && !!f.editable;
+          const isOpen = openFileId === f.user_file_id;
+          const activate = () => (canOpen ? onOpenFile!(f) : onDownload(f));
+          return (
+            <li key={f.user_file_id}>
+              <div
+                className={`w-[300px] max-w-full overflow-hidden rounded-2xl border bg-surface shadow-lg shadow-movexum-svart/5 transition hover:border-strong ${
+                  isOpen ? 'border-strong ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'border-default'
+                }`}
+              >
+                {f.preview_svg ? (
+                  <button
+                    type="button"
+                    onClick={activate}
+                    className="block w-full bg-canvas-subtle"
+                    title={canOpen ? `Öppna ${f.title || f.filename} här i chatten` : `Ladda ned ${f.filename}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(f.preview_svg)}`}
+                      alt={`Förhandsgranskning av ${f.filename}`}
+                      className="block w-full"
+                    />
+                  </button>
+                ) : null}
+                <div className="flex items-center gap-2 px-3 py-2">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-movexum-pastell-lila text-movexum-morklila">
+                    <Icon name={DOC_ICON[f.doc_kind] || 'doc'} size={14} />
                   </span>
-                  <span className="block text-[11px] uppercase tracking-wide text-foreground-subtle">
-                    {f.doc_kind} · {Math.max(1, Math.round((f.size_bytes || 0) / 1024))} kB
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] font-medium text-foreground" title={f.title || f.filename}>
+                      {f.title || f.filename}
+                    </span>
+                    <span className="block truncate text-[11px] uppercase tracking-wide text-foreground-subtle">
+                      {f.doc_kind}
+                      {f.rev && f.rev > 1 ? ` · v${f.rev}` : ''} · {Math.max(1, Math.round((f.size_bytes || 0) / 1024))} kB
+                    </span>
                   </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onDownload(f)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-default bg-canvas-subtle px-2.5 py-1.5 text-[12px] font-medium text-foreground transition hover:border-strong hover:bg-canvas-muted"
-                  title={`Ladda ned ${f.filename}`}
-                >
-                  <Icon name="download" size={13} />
-                  Ladda ned
-                </button>
+                  {canOpen ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onOpenFile!(f)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand px-2.5 py-1.5 text-[12px] font-medium text-brand-foreground transition hover:bg-brand-hover"
+                        title="Öppna och redigera här i chatten"
+                      >
+                        <Icon name={isOpen ? 'eye' : 'pencil'} size={13} />
+                        {isOpen ? 'Öppet' : 'Öppna'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDownload(f)}
+                        className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-default bg-canvas-subtle text-foreground-muted transition hover:border-strong hover:text-foreground"
+                        title={`Ladda ned ${f.filename}`}
+                        aria-label={`Ladda ned ${f.filename}`}
+                      >
+                        <Icon name="download" size={13} />
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onDownload(f)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-default bg-canvas-subtle px-2.5 py-1.5 text-[12px] font-medium text-foreground transition hover:border-strong hover:bg-canvas-muted"
+                      title={`Ladda ned ${f.filename}`}
+                    >
+                      <Icon name="download" size={13} />
+                      Ladda ned
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     );
   }

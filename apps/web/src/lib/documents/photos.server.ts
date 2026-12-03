@@ -22,6 +22,8 @@ interface PhotoRow {
 
 export interface BildbankPhotos {
   photos: DocumentPhoto[];
+  /** Fotonas id:n (comm_resources) i samma ordning som `photos` — sparas med dokumentet (§ 64). */
+  ids: string[];
   /** Antal foton i bildbanken (för att kunna säga "lägg in foton" när det är 0). */
   available: number;
 }
@@ -45,19 +47,20 @@ export async function loadBildbankPhotos(
         (!r.size_bytes || r.size_bytes <= COMM_PHOTO_EMBED_MAX_BYTES)
     );
   } catch {
-    return { photos: [], available: 0 };
+    return { photos: [], ids: [], available: 0 };
   }
-  if (!rows.length) return { photos: [], available: 0 };
+  if (!rows.length) return { photos: [], ids: [], available: 0 };
 
   const chosen = pickCommPhotos(rows, opts.seed, opts.max, opts.preferIds ?? []);
   let token = '';
   try {
     token = await pb.files.getToken();
   } catch {
-    return { photos: [], available: rows.length };
+    return { photos: [], ids: [], available: rows.length };
   }
   const base = getServerPbUrl().replace(/\/$/, '');
   const photos: DocumentPhoto[] = [];
+  const ids: string[] = [];
   for (const r of chosen) {
     try {
       const url = `${base}/api/files/${COMM_RESOURCES_COLLECTION}/${r.id}/${encodeURIComponent(r.file)}?token=${encodeURIComponent(token)}`;
@@ -68,9 +71,10 @@ export async function loadBildbankPhotos(
       const info = readImageInfo(data);
       if (!info) continue;
       photos.push({ data, type: info.type, width: info.width, height: info.height, alt: r.title });
+      ids.push(r.id);
     } catch {
       /* hoppa över fotot */
     }
   }
-  return { photos, available: rows.length };
+  return { photos, ids, available: rows.length };
 }

@@ -52,13 +52,13 @@ import {
   type OrgPostAudience,
   type OrgPostKind
 } from '@platform/shared';
-import { renderDocument, validateDocumentSpec } from '@/lib/documents';
+import { validateDocumentSpec } from '@/lib/documents';
 import { validateChart, validateKpis } from '@/lib/documents/validate';
 import { renderInlineVisual } from './visuals';
 import { describeStepArgs } from './step-detail';
 import { getTemplate, listTemplateSummaries, TEMPLATE_IDS } from '@/lib/documents/templates';
-import { saveGeneratedFile } from '@/lib/documents/save';
-import { loadBildbankPhotos } from '@/lib/documents/photos.server';
+import { createGeneratedDocument, loadDocumentState, saveDocumentRevision } from '@/lib/documents/store.server';
+import { applyDocumentOps, documentForModel, sheetTooLargeForAgent } from '@/lib/documents/doc-edit';
 import {
   agentWritableFields,
   agentCreatableCollections,
@@ -249,6 +249,61 @@ const CHART_SCHEMA = {
         properties: { name: { type: 'string' }, values: { type: 'array', items: { type: 'number' } } }
       }
     }
+  }
+} as const;
+
+// En post i ett dokument: bild (pptx), blad (xlsx) eller avsnitt (docx/pdf).
+// Delas av generate_document och edit_document så formen aldrig divergerar.
+const SLIDE_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    layout: { type: 'string', enum: ['title', 'content', 'section', 'table', 'chart', 'kpi', 'quote'], description: '"section" = sektionsdelare, "kpi" = nyckeltalsslide.' },
+    heading: { type: 'string' },
+    subheading: { type: 'string' },
+    bullets: { type: 'array', items: { type: 'string' } },
+    kpis: KPIS_SCHEMA,
+    callout: CALLOUT_SCHEMA,
+    quote: QUOTE_SCHEMA,
+    table: TABLE_SCHEMA,
+    chart: CHART_SCHEMA,
+    notes: { type: 'string' }
+  },
+  required: ['layout']
+} as const;
+const SHEET_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    kpis: KPIS_SCHEMA,
+    columns: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          key: { type: 'string' },
+          label: { type: 'string' },
+          type: { type: 'string', enum: ['text', 'number', 'currency', 'percent', 'date'] }
+        },
+        required: ['key', 'label']
+      }
+    },
+    rows: { type: 'array', items: { type: 'array', items: {} } },
+    totals: { type: 'array', items: {} }
+  },
+  required: ['name', 'columns', 'rows']
+} as const;
+const SECTION_ITEM_SCHEMA = {
+  type: 'object',
+  properties: {
+    heading: { type: 'string' },
+    level: { type: 'integer', enum: [1, 2, 3] },
+    paragraphs: { type: 'array', items: { type: 'string' } },
+    bullets: { type: 'array', items: { type: 'string' } },
+    kpis: KPIS_SCHEMA,
+    callout: CALLOUT_SCHEMA,
+    quote: QUOTE_SCHEMA,
+    table: TABLE_SCHEMA,
+    chart: CHART_SCHEMA
   }
 } as const;
 
@@ -2171,8 +2226,10 @@ export function buildChatTools(
       function: {
         name: 'generate_document',
         description:
-          'Skapar ett snyggt, brandat och nedladdningsbart dokument ' +
-          '(PowerPoint/Excel/Word/PDF) av sammanställd data. VIKTIGT: alla siffror ' +
+          'Skapar ett snyggt, brandat dokument (PowerPoint/Excel/Word/PDF) av sammanställd ' +
+          'data. Dokumentet öppnas direkt i chatten där användaren kan läsa och redigera det ' +
+          '— och ladda ned filen. Ska ett dokument som redan finns i chatten ÄNDRAS: använd ' +
+          '`edit_document`, inte detta verktyg. VIKTIGT: alla siffror ' +
           'och fakta MÅSTE komma från tidigare query_collection-svar i denna ' +
           'konversation — hitta ALDRIG på data. Systemet renderar filen ' +
           'deterministiskt i Movexums formspråk (samma som Movexums sociala kanaler: ' +
@@ -2244,72 +2301,96 @@ export function buildChatTools(
                 }
               }
             },
-            slides: {
-              type: 'array',
-              description: 'PPTX: en post per slide.',
-              items: {
-                type: 'object',
-                properties: {
-                  layout: { type: 'string', enum: ['title', 'content', 'section', 'table', 'chart', 'kpi', 'quote'], description: '"section" = sektionsdelare, "kpi" = nyckeltalsslide.' },
-                  heading: { type: 'string' },
-                  subheading: { type: 'string' },
-                  bullets: { type: 'array', items: { type: 'string' } },
-                  kpis: KPIS_SCHEMA,
-                  callout: CALLOUT_SCHEMA,
-                  quote: QUOTE_SCHEMA,
-                  table: TABLE_SCHEMA,
-                  chart: CHART_SCHEMA,
-                  notes: { type: 'string' }
-                },
-                required: ['layout']
-              }
-            },
+            slides: { type: 'array', description: 'PPTX: en post per slide.', items: SLIDE_ITEM_SCHEMA },
             sheets: {
               type: 'array',
               description: 'XLSX: ett blad per post. rows[] är rader med värden i kolumnordning.',
-              items: {
-                type: 'object',
-                properties: {
-                  name: { type: 'string' },
-                  kpis: KPIS_SCHEMA,
-                  columns: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        key: { type: 'string' },
-                        label: { type: 'string' },
-                        type: { type: 'string', enum: ['text', 'number', 'currency', 'percent', 'date'] }
-                      },
-                      required: ['key', 'label']
-                    }
-                  },
-                  rows: { type: 'array', items: { type: 'array', items: {} } },
-                  totals: { type: 'array', items: {} }
-                },
-                required: ['name', 'columns', 'rows']
-              }
+              items: SHEET_ITEM_SCHEMA
             },
-            sections: {
+            sections: { type: 'array', description: 'DOCX/PDF: en post per sektion.', items: SECTION_ITEM_SCHEMA }
+          },
+          required: ['kind', 'title']
+        }
+      }
+    });
+
+    // Dokument i chatten (§ 64): läsa och ändra ett dokument som redan finns i
+    // samtalet. Ändringen bygger om SAMMA fil (ny version) — användaren ser
+    // den direkt i dokumentpanelen och kan återställa föregående version.
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'read_document',
+        description:
+          'Läser ett dokument som skapats i chatten (presentation, rapport, brev, kalkylblad) så att du kan ' +
+          'ändra det. Utan `user_file_id`: listar dokumenten i den här chatten. Med `user_file_id`: ' +
+          'returnerar dokumentets innehåll, där varje bild/avsnitt/blad har en `position` som ' +
+          '`edit_document` pekar på. Anropa ALLTID detta före `edit_document` — användaren kan ha ' +
+          'redigerat dokumentet själv sedan du skapade det.',
+        parameters: {
+          type: 'object',
+          properties: {
+            user_file_id: { type: 'string', description: 'Dokumentets id (ur listan över dokument i chatten).' },
+            positions: {
               type: 'array',
-              description: 'DOCX/PDF: en post per sektion.',
+              items: { type: 'integer' },
+              description: 'Valfritt: bara dessa positioner (för stora dokument).'
+            }
+          }
+        }
+      }
+    });
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'edit_document',
+        description:
+          'Ändrar ett BEFINTLIGT dokument i chatten i stället för att skapa ett nytt. Använd det när ' +
+          'användaren vill justera något i ett dokument som redan finns ("korta ned bild 3", "lägg till ' +
+          'ett avsnitt om risker", "byt titel", "gör den mörk"). Skicka bara de ändringar som behövs — ' +
+          'allt annat lämnas orört. Filen byggs om och den nya versionen visas direkt för användaren, ' +
+          'som kan återställa den föregående. `position` är postens plats enligt `read_document` ' +
+          '(1 = första posten). I en presentation är omslaget bild 1 och styrs av title/subtitle/eyebrow ' +
+          '(set_meta); position 1 visas alltså som bild 2. Samma regler som för generate_document: ' +
+          'hitta aldrig på siffror. Skapa ett NYTT dokument med generate_document bara när användaren ' +
+          'ber om ett annat dokument eller ett annat format.',
+        parameters: {
+          type: 'object',
+          properties: {
+            user_file_id: { type: 'string', description: 'Dokumentet som ska ändras.' },
+            operations: {
+              type: 'array',
+              description: 'Ändringarna, i ordning. Positioner räknas mot läget EFTER föregående ändring.',
               items: {
                 type: 'object',
                 properties: {
-                  heading: { type: 'string' },
-                  level: { type: 'integer', enum: [1, 2, 3] },
-                  paragraphs: { type: 'array', items: { type: 'string' } },
-                  bullets: { type: 'array', items: { type: 'string' } },
-                  kpis: KPIS_SCHEMA,
-                  callout: CALLOUT_SCHEMA,
-                  quote: QUOTE_SCHEMA,
-                  table: TABLE_SCHEMA,
-                  chart: CHART_SCHEMA
-                }
+                  op: {
+                    type: 'string',
+                    enum: ['set_meta', 'replace', 'insert', 'append', 'remove', 'move', 'replace_all'],
+                    description:
+                      'set_meta = titel/undertitel/etikett/accent/tema/brevuppgifter. replace = ersätt posten på `position`. ' +
+                      'insert = ny post på `position`. append = ny post sist. remove = ta bort posten på `position`. ' +
+                      'move = flytta `from` till `to`. replace_all = ersätt hela listan med `items`.'
+                  },
+                  position: { type: 'integer', description: '1-baserad plats (replace, insert, remove).' },
+                  from: { type: 'integer' },
+                  to: { type: 'integer' },
+                  slide: SLIDE_ITEM_SCHEMA,
+                  section: SECTION_ITEM_SCHEMA,
+                  sheet: SHEET_ITEM_SCHEMA,
+                  items: { type: 'array', items: {}, description: 'replace_all: alla poster (slides, sections eller sheets).' },
+                  title: { type: 'string' },
+                  subtitle: { type: 'string' },
+                  eyebrow: { type: 'string' },
+                  accent: { type: 'string', enum: ['blue', 'purple', 'teal', 'green'] },
+                  theme: { type: 'string', enum: ['light', 'dark'] },
+                  letter: { type: 'object', description: 'Brevuppgifter (samma fält som i generate_document).' }
+                },
+                required: ['op']
               }
             }
           },
-          required: ['kind', 'title']
+          required: ['user_file_id', 'operations']
         }
       }
     });
@@ -2527,6 +2608,10 @@ function toolCallLabel(name: string, args: Record<string, unknown>): string {
       const kind = typeof args.kind === 'string' ? args.kind : '';
       return `Skapar ${DOC_LABELS[kind] || 'dokument'}`;
     }
+    case 'read_document':
+      return typeof args.user_file_id === 'string' && args.user_file_id ? 'Läser dokumentet' : 'Listar dokumenten i chatten';
+    case 'edit_document':
+      return 'Ändrar dokumentet';
     case 'render_visual':
       return args.chart ? 'Ritar diagram' : 'Tar fram nyckeltalskort';
     default:
@@ -3802,6 +3887,10 @@ export async function dispatchToolCall(
       return runMemoryWrite(args, ctx);
     case 'generate_document':
       return runGenerateDocument(args, ctx);
+    case 'read_document':
+      return runReadDocument(args, ctx);
+    case 'edit_document':
+      return runEditDocument(args, ctx);
     case 'render_visual':
       return runRenderVisual(args, ctx);
     default:
@@ -4041,26 +4130,21 @@ async function runGenerateDocument(
   }
   const v = validateDocumentSpec(args);
   if (!v.ok) return { ok: false, error: v.error };
-  // Foton ur bildbanken till omslag/sektioner/citat (inte Excel, inte brev).
-  let photoNote: string | null = null;
-  if (v.spec.kind !== 'xlsx' && !v.spec.letter) {
-    const preferIds = Array.isArray(args.photo_ids)
-      ? (args.photo_ids as unknown[]).filter((x): x is string => typeof x === 'string' && /^[a-z0-9]{15}$/.test(x)).slice(0, 8)
-      : [];
-    const bank = await loadBildbankPhotos(ctx.pb, ctx.tenantId, { seed: v.spec.title, max: v.spec.kind === 'pptx' ? 4 : 1, preferIds });
-    if (bank.photos.length) v.spec.photos = bank.photos;
-    else if (bank.available === 0) photoNote = 'Bildbanken är tom — omslaget fick en svart yta. Tipsa användaren om att lägga in Movexums foton under Kommunikation → Bildbank.';
-  }
+  // Foton ur bildbanken till omslag/sektioner/citat (inte Excel, inte brev) —
+  // `photo_ids` bara när användaren valt bilder uttryckligen.
+  const preferIds = Array.isArray(args.photo_ids)
+    ? (args.photo_ids as unknown[]).filter((x): x is string => typeof x === 'string' && /^[a-z0-9]{15}$/.test(x)).slice(0, 8)
+    : [];
   try {
-    const rendered = await renderDocument(v.spec);
-    const ref = await saveGeneratedFile({
+    const created = await createGeneratedDocument({
       pb: ctx.pb,
       tenant: ctx.tenantId,
       ownerUserId: ctx.ownerUserId,
-      rendered,
-      docKind: v.spec.kind,
+      spec: v.spec,
+      preferPhotoIds: preferIds,
       chatThreadId: ctx.chatThreadId
     });
+    const ref = created.ref;
     if (ctx.generatedFiles) ctx.generatedFiles.push(ref);
     return {
       ok: true,
@@ -4068,10 +4152,15 @@ async function runGenerateDocument(
         user_file_id: ref.user_file_id,
         filename: ref.filename,
         kind: v.spec.kind,
-        photos_used: v.spec.photos?.length ?? 0,
+        photos_used: created.photosUsed,
         note:
-          'Dokumentet renderades, sparades i användarens privata Filer och bifogades svaret som nedladdning. Säg till användaren att det är klart och kan laddas ned — påstå inte att du klistrat in innehållet i chatten.' +
-          (photoNote ? ` ${photoNote}` : '')
+          (ref.editable
+            ? 'Dokumentet är skapat och visas i chatten: användaren kan öppna det, läsa och redigera det direkt, och ladda ned filen. Säg kort att det är klart och vad det innehåller. Vill användaren ändra något: använd edit_document med detta user_file_id (skapa inte ett nytt dokument).'
+            : 'Dokumentet renderades, sparades i användarens privata Filer och bifogades svaret som nedladdning. Säg till användaren att det är klart och kan laddas ned.') +
+          ' Påstå inte att du klistrat in innehållet i chatten.' +
+          (created.bankEmpty
+            ? ' Bildbanken är tom — omslaget fick en svart yta. Tipsa användaren om att lägga in Movexums foton under Kommunikation → Bildbank.'
+            : '')
       }
     };
   } catch (err) {
@@ -4080,6 +4169,124 @@ async function runGenerateDocument(
       error: err instanceof Error ? err.message : 'Kunde inte generera dokumentet.'
     };
   }
+}
+
+/** Dokumenten som skapats i den här chatten (ägarens egna), nyast först. */
+async function listThreadDocuments(ctx: ToolDispatchContext): Promise<Array<Record<string, unknown>>> {
+  if (!ctx.ownerUserId || !ctx.chatThreadId) return [];
+  try {
+    const res = await ctx.pb.collection('user_files').getList(1, 20, {
+      filter: ctx.pb.filter('owner = {:owner} && tenant = {:tenant} && chat_thread = {:thread}', {
+        owner: ctx.ownerUserId,
+        tenant: ctx.tenantId,
+        thread: ctx.chatThreadId
+      }),
+      fields: 'id,filename,doc_kind,spec_rev,updated',
+      sort: '-updated'
+    });
+    return res.items.map((r) => ({
+      user_file_id: r.id,
+      filename: r.filename,
+      kind: r.doc_kind,
+      version: r.spec_rev || 0,
+      editable: Number(r.spec_rev) > 0
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function runReadDocument(args: Record<string, unknown>, ctx: ToolDispatchContext): Promise<ToolResult> {
+  const actor = requireAgentActor(ctx);
+  if ('error' in actor) return { ok: false, error: actor.error };
+  if (!ctx.ownerUserId) return { ok: false, error: 'Dokument kräver en inloggad ägare i kontexten.' };
+  const fileId = typeof args.user_file_id === 'string' ? args.user_file_id.trim() : '';
+  if (!fileId) {
+    const documents = await listThreadDocuments(ctx);
+    return {
+      ok: true,
+      data: {
+        documents,
+        note: documents.length
+          ? 'Anropa read_document med user_file_id för det dokument som ska läsas eller ändras.'
+          : 'Inga dokument har skapats i den här chatten än.'
+      }
+    };
+  }
+  const state = await loadDocumentState(ctx.pb, { id: ctx.ownerUserId, tenant: ctx.tenantId }, fileId);
+  if (!state) return { ok: false, error: 'Dokumentet hittades inte bland användarens filer.' };
+  if (!state.doc) {
+    return {
+      ok: false,
+      error: 'Dokumentet skapades innan det gick att redigera i chatten. Skapa det på nytt med generate_document om det ska ändras.'
+    };
+  }
+  const positions = Array.isArray(args.positions)
+    ? (args.positions as unknown[]).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0).slice(0, 60)
+    : undefined;
+  return {
+    ok: true,
+    data: {
+      user_file_id: state.file.id,
+      filename: state.file.filename,
+      version: state.rev,
+      document: documentForModel(state.doc.spec, positions)
+    }
+  };
+}
+
+async function runEditDocument(args: Record<string, unknown>, ctx: ToolDispatchContext): Promise<ToolResult> {
+  const actor = requireAgentActor(ctx);
+  if ('error' in actor) return { ok: false, error: actor.error };
+  if (!ctx.ownerUserId) return { ok: false, error: 'Dokument kräver en inloggad ägare i kontexten.' };
+  const fileId = typeof args.user_file_id === 'string' ? args.user_file_id.trim() : '';
+  if (!fileId) return { ok: false, error: 'user_file_id saknas. Anropa read_document utan argument för att lista dokumenten.' };
+  const owner = { id: ctx.ownerUserId, tenant: ctx.tenantId };
+  const state = await loadDocumentState(ctx.pb, owner, fileId);
+  if (!state) return { ok: false, error: 'Dokumentet hittades inte bland användarens filer.' };
+  if (!state.doc) {
+    return {
+      ok: false,
+      error: 'Dokumentet skapades innan det gick att redigera i chatten. Skapa det på nytt med generate_document.'
+    };
+  }
+  // Ett blad som bara visats delvis för modellen får inte skrivas över av den
+  // — raderna den aldrig såg skulle försvinna.
+  if (state.doc.spec.kind === 'xlsx' && Array.isArray(args.operations)) {
+    const sheets = state.doc.spec.sheets ?? [];
+    for (const raw of args.operations as unknown[]) {
+      const op = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+      const hitsLarge =
+        (op.op === 'replace_all' && sheets.some((sh) => sheetTooLargeForAgent(sh))) ||
+        (op.op === 'replace' && sheetTooLargeForAgent(sheets[Number(op.position) - 1]));
+      if (hitsLarge) {
+        return {
+          ok: false,
+          error: 'Bladet har fler rader än du fått se och kan inte ersättas härifrån. Be användaren ändra cellerna direkt i dokumentet, eller skapa ett nytt kalkylblad med generate_document.'
+        };
+      }
+    }
+  }
+  const applied = applyDocumentOps(state.doc.spec, args.operations);
+  if (!applied.ok) return { ok: false, error: applied.error };
+  const saved = await saveDocumentRevision(ctx.pb, owner, fileId, applied.spec, 'agent', { baseRev: state.rev });
+  if (!saved.ok) return { ok: false, error: saved.error };
+  if (ctx.generatedFiles) {
+    // Samma dokument visas en gång per svar — med senaste versionen.
+    const i = ctx.generatedFiles.findIndex((f) => f.user_file_id === saved.ref.user_file_id);
+    if (i >= 0) ctx.generatedFiles[i] = saved.ref;
+    else ctx.generatedFiles.push(saved.ref);
+  }
+  return {
+    ok: true,
+    data: {
+      user_file_id: saved.ref.user_file_id,
+      filename: saved.ref.filename,
+      version: saved.state.rev,
+      changes: applied.summary,
+      note: 'Ändringen är sparad som en ny version och visas direkt i dokumentet i chatten. Beskriv kort vad du ändrade. Användaren kan återställa föregående version i dokumentpanelen.'
+    }
+  };
 }
 
 /**

@@ -134,9 +134,18 @@ const STAFF_TOOL_GUIDANCE =
   '`template` som matchar uppgiften och följ dess struktur. Gör dokumentet ' +
   'visuellt: använd `kpis` (nyckeltal som kort), `callout` (insikter), och ' +
   '`chart` för trender i stället för långa siffertabeller. Filen renderas ' +
-  'deterministiskt med rundade kort, skuggor och diagram, sparas i användarens ' +
-  'privata Filer, bifogas svaret för nedladdning OCH visas som inline-' +
-  'förhandsgranskning i chatten.\n' +
+  'deterministiskt, sparas i användarens privata Filer och ÖPPNAS I CHATTEN: ' +
+  'användaren läser och redigerar dokumentet direkt där (och kan ladda ned ' +
+  'filen).\n' +
+  '- `read_document` / `edit_document` (när tillgängligt): ÄNDRA ett dokument ' +
+  'som redan finns i chatten. Vill användaren justera en presentation, rapport, ' +
+  'ett brev eller kalkylblad ("korta ned bild 3", "lägg till en slutsats", "byt ' +
+  'titel", "gör den mörk") ska du läsa det med `read_document` och ändra det med ' +
+  '`edit_document` — skapa INTE ett nytt dokument med `generate_document`. ' +
+  'Användaren kan ha redigerat dokumentet själv, så läs alltid först. Ändringen ' +
+  'blir en ny version av samma fil och visas direkt; föregående version kan ' +
+  'återställas av användaren. Dokumenten i chatten (och vilket som är öppet) ' +
+  'står under DOKUMENT I CHATTEN när sådana finns.\n' +
   '  • PRESENTATIONER (pptx): skapa ett RIKT deck — minst 5–6 innehållsslides. ' +
   'Lägg en KPI-slide (layout "kpi") med nyckeltal, visualisera trender med ' +
   '`chart`, och avsluta med en slutsats/nästa-steg-slide. Skapa ALDRIG en slide ' +
@@ -332,6 +341,8 @@ export async function generateChatTitle(
   }
 }
 
+const DOCUMENT_EDIT_TOOLS: ReadonlySet<string> = new Set(['read_document', 'edit_document']);
+
 export interface StaffTurnResult {
   text: string;
   model: string;
@@ -385,6 +396,11 @@ export interface RunStaffChatTurnOptions {
   ownerUserId?: string;
   /** Tråd som genererade dokument knyts till. */
   chatThreadId?: string;
+  /**
+   * Färdigt block om dokumenten i tråden och vilket som är öppet i
+   * dokumentpanelen (§ 64) — byggt av `buildDocumentsBlock`.
+   */
+  documentsBlock?: string;
   /** ai_usage_events-surface (default dashboard_chat). */
   surface?: AiUsageSurface;
   /**
@@ -482,7 +498,12 @@ export async function runStaffChatTurn(
     scopeSource.filter((m) => m.role === 'assistant').at(-1)?.content ?? '',
     opts.agentBlock ?? ''
   ].join('\n');
-  const tools = scopeTools(fullTools, toolScopeText);
+  // read_document/edit_document (§ 64) skickas bara när tråden har dokument
+  // att ändra — annars är de ren prompt-kostnad. Loopens resolveTool laddar
+  // dem ändå om modellen skulle be om dem.
+  const tools = scopeTools(fullTools, toolScopeText).filter(
+    (t) => Boolean(opts.documentsBlock) || !DOCUMENT_EDIT_TOOLS.has(t.function.name)
+  );
   const toolGuidanceBlocks =
     STAFF_TOOL_GUIDANCE +
     WRITE_HONESTY_GUIDANCE +
@@ -502,6 +523,7 @@ export async function runStaffChatTurn(
     `\n\n---\n${identityBlock}\n---` +
     schemaBlock +
     (opts.webBlock ? `\n\n---\n${opts.webBlock}\n---` : '') +
+    (opts.documentsBlock ? `\n\n---\n${opts.documentsBlock}\n---` : '') +
     STYLE_REMINDER;
 
   const conversation: MistralMessage[] = [

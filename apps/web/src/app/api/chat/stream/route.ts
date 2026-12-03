@@ -68,6 +68,7 @@ export async function POST(req: Request): Promise<Response> {
     includeWebContext?: unknown;
     attachments?: unknown;
     model?: unknown;
+    openDocumentId?: unknown;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -84,6 +85,13 @@ export async function POST(req: Request): Promise<Response> {
   const rawModel = typeof body.model === 'string' ? body.model.trim() : '';
   if (rawModel && !isAllowedModel(rawModel)) return jsonError('Okänd modell.', 400);
   const model = rawModel || undefined;
+
+  // Dokumentet i dokumentpanelen (§ 64) — bara formatet prövas här; att det
+  // hör till tråden avgörs i turen (collectChatDocuments).
+  const openDocumentId =
+    typeof body.openDocumentId === 'string' && /^[a-z0-9]{15}$/.test(body.openDocumentId)
+      ? body.openDocumentId
+      : undefined;
 
   const includeWebContext = body.includeWebContext === true;
   const attachments = Array.isArray(body.attachments)
@@ -130,6 +138,7 @@ export async function POST(req: Request): Promise<Response> {
           includeWebContext,
           attachments,
           model,
+          openDocumentId,
           onStep: (step) => send({ type: 'step', ...step }),
           onToken: (delta) => send({ type: 'token', delta })
         });
