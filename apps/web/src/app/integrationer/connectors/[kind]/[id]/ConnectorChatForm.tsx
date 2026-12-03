@@ -3,11 +3,7 @@
 import { useTransition, useState, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { runConnectorTurnAction } from '@/lib/actions/connectors';
-import {
-  AVAILABLE_MODELS,
-  defaultModelForConnectors,
-  getModelMeta
-} from '@/lib/ai/models';
+import type { ModelMeta } from '@/lib/ai/models';
 import type { ToolModel } from '@platform/shared';
 
 interface ConnectorChatFormProps {
@@ -15,6 +11,8 @@ interface ConnectorChatFormProps {
   connectorId: string;
   runId?: string;
   defaultModel?: ToolModel;
+  /** Aktuella modeller (från servern — följer Mistrals modellista). */
+  models: ModelMeta[];
 }
 
 const ACCEPT_MIME =
@@ -30,30 +28,35 @@ export function ConnectorChatForm({
   kind,
   connectorId,
   runId,
-  defaultModel
+  defaultModel,
+  models
 }: ConnectorChatFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [model, setModel] = useState<ToolModel>(
-    defaultModel ?? defaultModelForConnectors()
+    defaultModel && models.some((m) => m.id === defaultModel)
+      ? defaultModel
+      : (models.find((m) => m.supportsBuiltinTools)?.id ?? models[0]?.id ?? '')
   );
   const [files, setFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasImages = useMemo(() => files.some((f) => f.type.startsWith('image/')), [files]);
-  const meta = getModelMeta(model);
-  const visionMismatch = hasImages && !meta.supportsVision;
-  const builtinMismatch = !meta.supportsBuiltinTools;
+  const meta = models.find((m) => m.id === model) ?? models[0];
+  const visionMismatch = hasImages && !meta?.supportsVision;
+  const builtinMismatch = !meta?.supportsBuiltinTools;
+  const withTools = models.filter((m) => m.supportsBuiltinTools).map((m) => m.label);
+  const toolsHint = withTools.length > 0 ? `Välj ${withTools.join(' eller ')}.` : '';
 
   const submit = () => {
     if (visionMismatch) {
-      setError('Vald modell saknar stöd för bilder. Byt till Mistral Medium eller Pixtral Large.');
+      setError('Vald modell saknar stöd för bilder. Byt till en modell som stödjer bilder.');
       return;
     }
     if (builtinMismatch) {
-      setError('Connectors stöds bara av Mistral Large eller Medium.');
+      setError(`Vald modell stödjer inte connectors. ${toolsHint}`.trim());
       return;
     }
     if (!text.trim() && files.length === 0) {
@@ -133,13 +136,13 @@ export function ConnectorChatForm({
 
       {visionMismatch && (
         <p className="text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">
-          Du har bifogat bilder. Välj Mistral Medium eller Pixtral Large.
+          Du har bifogat bilder. Välj en modell som stödjer bilder.
         </p>
       )}
 
       {builtinMismatch && (
         <p className="text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">
-          Vald modell stödjer inte connectors. Välj Mistral Large eller Medium.
+          Vald modell stödjer inte connectors. {toolsHint}
         </p>
       )}
 
@@ -176,7 +179,7 @@ export function ConnectorChatForm({
           onChange={(e) => setModel(e.target.value as ToolModel)}
           className="rounded-full border border-default bg-surface px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
         >
-          {AVAILABLE_MODELS.map((m) => {
+          {models.map((m) => {
             const optDisabled =
               (hasImages && !m.supportsVision) || !m.supportsBuiltinTools;
             return (
@@ -189,9 +192,11 @@ export function ConnectorChatForm({
           })}
         </select>
 
-        <span className="text-xs text-foreground-subtle">
-          ${meta.priceInPerMillion}/${meta.priceOutPerMillion} per 1M
-        </span>
+        {meta && (
+          <span className="text-xs text-foreground-subtle">
+            ${meta.priceInPerMillion}/${meta.priceOutPerMillion} per 1M
+          </span>
+        )}
 
         <button
           type="submit"

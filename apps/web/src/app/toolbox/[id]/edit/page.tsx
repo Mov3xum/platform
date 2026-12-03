@@ -3,6 +3,7 @@ import { getServerPb, requireUser } from '@/lib/auth.server';
 import { hasRole } from '@/lib/rbac';
 import { escFilter } from '@/lib/pb-filter';
 import { ToolForm } from '../../ToolForm';
+import { listPersistableToolModels } from '@/lib/ai/model-catalog.server';
 import { deleteToolFormAction } from '@/lib/actions/tools';
 import { ConfirmDeleteButton } from '@/components/ConfirmDeleteButton';
 import { KnowledgeManager, type KnowledgeItem } from './KnowledgeManager';
@@ -24,6 +25,7 @@ export default async function EditToolPage({ params }: { params: Promise<{ id: s
   if (tool.tenant !== user.tenant) notFound();
 
   const canEditPrompt = hasRole(user.roles, ['admin', 'incubator_lead']);
+  const models = await listPersistableToolModels();
 
   // Agentens kunskapsbas (tool_knowledge). Fail-soft om collectionen saknas
   // på äldre deploys.
@@ -56,7 +58,7 @@ export default async function EditToolPage({ params }: { params: Promise<{ id: s
       <h1 className="mb-8 text-3xl font-semibold tracking-tight text-foreground">
         Redigera AI-agent
       </h1>
-      <ToolForm mode="edit" tool={tool} canEditPrompt={canEditPrompt} />
+      <ToolForm mode="edit" tool={tool} canEditPrompt={canEditPrompt} models={models} />
 
       <KnowledgeManager toolId={id} items={knowledgeItems} />
 

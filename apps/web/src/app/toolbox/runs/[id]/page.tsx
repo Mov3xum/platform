@@ -4,12 +4,12 @@ import { getServerPb, requireUser } from '@/lib/auth.server';
 import { canAccessModuleForUser, hasRole, canRunTool } from '@/lib/rbac';
 import { ToolRunStatusBadge } from '@/components/Badges';
 import { AI_OUTPUT_WARNING_TEXT } from '@/lib/ai/ui-text';
-import { isAllowedModel } from '@/lib/ai/models';
+import { defaultModelId, resolveModelId } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import { MessageList, legacyMessagesFromRun, type MessageFeedbackMap } from './MessageList';
 import { ContinueChatForm } from './ContinueChatForm';
 import type {
   Tool,
-  ToolModel,
   ToolRun,
   ToolRunFeedback,
   ToolRunMessage,
@@ -36,6 +36,7 @@ export default async function ToolRunDetailPage({
   const user = await requireUser();
   if (!canAccessModuleForUser(user.roles, 'agenter', user.enabledModules)) notFound();
   const pb = await getServerPb();
+  const catalog = await ensureModelCatalog();
 
   let run: ToolRun;
   try {
@@ -209,12 +210,11 @@ export default async function ToolRunDetailPage({
                 <ContinueChatForm
                   runId={run.id}
                   defaultModel={
-                    isAllowedModel(run.model)
-                      ? (run.model as ToolModel)
-                      : isAllowedModel(tool?.model)
-                        ? (tool!.model as ToolModel)
-                        : undefined
+                    resolveModelId(run.model) ??
+                    resolveModelId(tool?.model) ??
+                    defaultModelId(catalog)
                   }
+                  models={catalog.models}
                   disabled={!canContinue}
                   disabledReason={disabledReason}
                 />

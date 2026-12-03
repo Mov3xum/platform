@@ -15,7 +15,8 @@ import {
 } from '@/lib/ai/context';
 import { buildAgentSystemPrompt, buildKnowledgeContext } from '@/lib/ai/agent-prompt';
 import { fetchWebContext, type WebFetchResult } from '@/lib/ai/web';
-import { DEFAULT_MODEL, isAllowedModel } from '@/lib/ai/models';
+import { defaultModelId, resolveModelId } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import { canRunTool } from '@/lib/rbac';
 import { recordActivity } from '@/lib/actions/record-activity';
 import { logAiUsage } from '@/lib/ai/usage';
@@ -181,9 +182,9 @@ export async function runScheduledTool(
     );
   }
 
-  const selectedModel: ToolModel = isAllowedModel(tool.model)
-    ? (tool.model as ToolModel)
-    : DEFAULT_MODEL;
+  // Agentens sparade modell; en avvecklad byts mot sin ersättare.
+  await ensureModelCatalog();
+  const selectedModel: ToolModel = resolveModelId(tool.model) ?? defaultModelId();
   const verifyRubric =
     typeof tool.verify_rubric === 'string' ? tool.verify_rubric.trim() : '';
 

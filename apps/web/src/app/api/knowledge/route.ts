@@ -109,7 +109,7 @@ export async function POST(request: Request): Promise<Response> {
       tenant: user.tenant,
       userId: user.id,
       surface: 'suggestions',
-      model: extracted.visionModel ?? 'pixtral-large-latest',
+      model: extracted.visionModel ?? 'mistral-large-latest',
       tokensIn: extracted.visionUsage.tokensIn,
       tokensOut: extracted.visionUsage.tokensOut
     });

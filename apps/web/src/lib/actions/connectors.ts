@@ -13,10 +13,12 @@ import {
 } from '@/lib/ai/mistral';
 import {
   defaultModelForConnectors,
-  isAllowedModel,
+  listModels,
   modelSupportsBuiltinTools,
-  modelSupportsVision
+  modelSupportsVision,
+  resolveModelId
 } from '@/lib/ai/models';
+import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import {
   getBuiltin,
   isBuiltinId,
@@ -374,13 +376,12 @@ function extractFiles(formData: FormData): File[] {
   return out;
 }
 
-function resolveModel(
+async function resolveModel(
   override: string | undefined | null,
   fallback: string | undefined | null
-): ToolModel {
-  if (isAllowedModel(override)) return override;
-  if (isAllowedModel(fallback)) return fallback;
-  return defaultModelForConnectors();
+): Promise<ToolModel> {
+  await ensureModelCatalog();
+  return resolveModelId(override) ?? resolveModelId(fallback) ?? defaultModelForConnectors();
 }
 
 /**
@@ -427,11 +428,16 @@ export async function runConnectorTurnAction(formData: FormData): Promise<Connec
   }
 
   // Modellval — måste stödja built-in tools.
-  const selectedModel = resolveModel(modelOverride, activation.model as string | undefined);
+  const selectedModel = await resolveModel(modelOverride, activation.model as string | undefined);
   if (!modelSupportsBuiltinTools(selectedModel)) {
     return {
       error:
-        'Vald modell stödjer inte connectors. Välj Mistral Large eller Medium.'
+        `Vald modell stödjer inte connectors. Välj ${
+          listModels()
+            .filter((m) => m.supportsBuiltinTools)
+            .map((m) => m.label)
+            .join(' eller ') || 'en annan modell'
+        }.`
     };
   }
   const supportsVision = modelSupportsVision(selectedModel);

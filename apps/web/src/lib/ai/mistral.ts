@@ -1,5 +1,6 @@
 import 'server-only';
-import { getModelMeta } from './models';
+import { modelPrice } from './models';
+import { contentToText } from './mistral-content';
 import {
   conversationsUrl,
   embeddingsUrl,
@@ -311,7 +312,7 @@ async function attemptChatProvider(
       const data = (await response.json()) as {
         choices: Array<{
           message: {
-            content: string | null;
+            content: unknown;
             tool_calls?: MistralToolCall[];
           };
           finish_reason: string;
@@ -321,7 +322,7 @@ async function attemptChatProvider(
 
       const choice = data.choices?.[0];
       const message = choice?.message;
-      const text = message?.content ?? '';
+      const text = contentToText(message?.content);
       const toolCalls = message?.tool_calls ?? [];
       const finishReason = choice?.finish_reason ?? '';
       const usage = data.usage ?? { prompt_tokens: 0, completion_tokens: 0 };
@@ -371,7 +372,7 @@ async function readChatStream(
     let json: {
       choices?: Array<{
         delta?: {
-          content?: string | null;
+          content?: unknown;
           tool_calls?: Array<{
             index?: number;
             id?: string;
@@ -390,9 +391,10 @@ async function readChatStream(
     const choice = json.choices?.[0];
     const delta = choice?.delta;
     if (delta) {
-      if (typeof delta.content === 'string' && delta.content) {
-        text += delta.content;
-        onToken(delta.content);
+      const piece = contentToText(delta.content);
+      if (piece) {
+        text += piece;
+        onToken(piece);
       }
       if (Array.isArray(delta.tool_calls)) {
         for (const tc of delta.tool_calls) {
@@ -505,36 +507,16 @@ export async function callMistralWithFallback(
 }
 
 /**
- * Estimates cost in USD using the central model registry (lib/ai/models.ts).
- * Unknown models default to the Large-tier pricing.
+ * Uppskattad kostnad i USD. Priserna kommer ur EN tabell (`MODEL_PRICES` i
+ * lib/ai/models.ts); en modell som saknas där prissätts som den dyraste
+ * huvudmodellen — hellre för högt än 0.
  */
 export function estimateCostUsd(
   model: string,
   tokensIn: number,
   tokensOut: number
 ): number {
-  const pricing: Record<string, [number, number]> = {
-    'mistral-large-latest': [2.0, 6.0],
-    'mistral-medium-latest': [0.4, 1.2],
-    'mistral-small-latest': [0.1, 0.3],
-    'pixtral-large-latest': [0.15, 0.15],
-    // Embeddings: ~€0.1/1M input-tokens, ingen output (vektorn räknas inte som
-    // completion-tokens). Utan denna rad skulle estimateCostUsd defaulta till
-    // Large-tier och kraftigt överskatta RAG-kostnaden.
-    'mistral-embed': [0.1, 0.0],
-    // Voxtral (röstinmatning, § 31). Ljudtokens debiteras som input; en
-    // transkribering ger bara den transkriberade texten som output. Utan
-    // dessa rader skulle estimateCostUsd defaulta till Large-tier och
-    // kraftigt överskatta rösttranskriberingen.
-    'voxtral-mini-latest': [0.04, 0.04],
-    'voxtral-small-latest': [0.1, 0.3]
-  };
-  // Övriga Voxtral-modeller (Voxtral 3 m.fl.) debiteras per ljudminut och
-  // bokförs med känd kostnad (`logAiUsage({ costUsd })`, voice-transcription
-  // .ts). Den här raden är bara reserv när ljudlängden saknas — hellre
-  // mini-nivån än Large-nivån som okända modeller annars får.
-  const fallback: [number, number] = /^voxtral/i.test(model) ? [0.04, 0.04] : [2.0, 6.0];
-  const [inPrice, outPrice] = pricing[model] ?? fallback;
+  const [inPrice, outPrice] = modelPrice(model).price;
   return (tokensIn / 1_000_000) * inPrice + (tokensOut / 1_000_000) * outPrice;
 }
 
