@@ -1413,6 +1413,10 @@ async function verifyHealthEndpoint() {
  * obligatoriskt i schemat → varje create svarar 400.
  */
 const REQUIRED_APP_FIELDS = [
+  // Kommunikationsportalen (§ 62, migration 1700000229): utan `backdrop` visas
+  // en vit logotyp på ljus yta (osynlig); utan `album` hamnar alla foton i en
+  // enda lång lista fast de laddats upp i album.
+  { collection: 'comm_resources', fields: ['backdrop', 'album'] },
   // Mötesläget (§ 34.6, migration 1700000226): transkriptet i eget fält så
   // bolagskortet kan fälla ihop det. Utan fältet bakas det in i texten igen.
   { collection: 'notes', fields: ['transcript'] },
@@ -1554,7 +1558,9 @@ const REQUIRED_SELECT_VALUES = [
   // Önskemål & buggar (§ 49, migration 1700000208): fyrstegsflödet.
   { collection: 'feedback_items', field: 'status', values: ['in_progress', 'awaiting_feedback'], migration: '1700000208' },
   // Kommunikationsportalens bildbank (§ 62): foton till genererade dokument.
-  { collection: 'comm_resources', field: 'section', values: ['bildbank'], migration: '1700000228' }
+  { collection: 'comm_resources', field: 'section', values: ['bildbank'], migration: '1700000228' },
+  // Kommunikationsportalens logotyper (§ 62): uppladdade logotypfiler.
+  { collection: 'comm_resources', field: 'section', values: ['logotyper'], migration: '1700000229' }
 ];
 
 const MUST_NOT_BE_REQUIRED = [

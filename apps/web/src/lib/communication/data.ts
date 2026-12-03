@@ -2,7 +2,9 @@ import 'server-only';
 import type PocketBase from 'pocketbase';
 import {
   COMM_RESOURCE_SECTIONS,
+  normalizeCommLogoBackdrop,
   sortCommResources,
+  type CommLogoBackdrop,
   type CommResourceBadge,
   type CommResourceSection
 } from '@platform/shared';
@@ -32,6 +34,10 @@ export interface CommResourceRow {
   mime: string;
   size_bytes: number;
   sort_order: number;
+  /** Ytan en logotyp förhandsvisas på (bara sektionen `logotyper`). */
+  backdrop: CommLogoBackdrop;
+  /** Album i bildbanken (tomt = utan album). */
+  album: string;
   updated: string;
 }
 
@@ -65,6 +71,8 @@ function toRow(r: Record<string, unknown>): CommResourceRow | null {
     mime: String(r.mime ?? ''),
     size_bytes: Number(r.size_bytes) || 0,
     sort_order: Number.isFinite(Number(r.sort_order)) ? Number(r.sort_order) : 100,
+    backdrop: normalizeCommLogoBackdrop(r.backdrop),
+    album: String(r.album ?? '').trim(),
     updated: String(r.updated ?? '')
   };
 }
@@ -74,7 +82,7 @@ export async function listCommResources(pb: PocketBase, tenant: string): Promise
   try {
     const res = await pb.collection(COMM_RESOURCES_COLLECTION).getList(1, 500, {
       filter: pb.filter('tenant = {:tenant}', { tenant }),
-      fields: 'id,section,title,description,badge,link_url,file,filename,mime,size_bytes,sort_order,updated'
+      fields: 'id,section,title,description,badge,link_url,file,filename,mime,size_bytes,sort_order,backdrop,album,updated'
     });
     for (const raw of res.items) {
       const row = toRow(raw as unknown as Record<string, unknown>);

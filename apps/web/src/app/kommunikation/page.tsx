@@ -15,7 +15,7 @@ import { COMM_AGENTS, type CommAgentDef } from '@/lib/communication/agents';
 import { ensureCommAgents, listCommResources, loadCommAgents, type InstalledCommAgent } from '@/lib/communication/data';
 import { ResourceSection } from './ResourceSection';
 import { CopyHex, InstallAgentsButton } from './PortalButtons';
-import { LABEL, LINK, Notice, QUIET } from './ui';
+import { CELL_GRID, Cell, LABEL, LINK, LOGO_GRID, LogoFrame, Notice, QUIET } from './ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,10 +65,23 @@ const COLOR_GROUPS: Array<{ label: string; colors: Array<{ name: string; token: 
   }
 ];
 
-const LOGO_FILES = [
-  { label: 'Svart (ljus bakgrund)', href: '/brand/movexum-wordmark-light.svg', format: 'SVG' },
-  { label: 'Vit (mörk bakgrund)', href: '/brand/movexum-wordmark-dark.svg', format: 'SVG' },
-  { label: 'Vit (mörk bakgrund)', href: '/brand/movexum-wordmark-dark.png', format: 'PNG' }
+/** Plattformens inbyggda ordbild — visas bara tills riktiga logotyper laddats upp. */
+const BUILTIN_LOGOS = [
+  {
+    label: 'Svart',
+    dark: false,
+    preview: '/brand/movexum-wordmark-light.svg',
+    files: [{ href: '/brand/movexum-wordmark-light.svg', format: 'SVG' }]
+  },
+  {
+    label: 'Vit',
+    dark: true,
+    preview: '/brand/movexum-wordmark-dark.svg',
+    files: [
+      { href: '/brand/movexum-wordmark-dark.svg', format: 'SVG' },
+      { href: '/brand/movexum-wordmark-dark.png', format: 'PNG' }
+    ]
+  }
 ];
 
 const FONT_FILES = [
@@ -78,6 +91,12 @@ const FONT_FILES = [
   { label: 'Nunito Sans Bold', href: '/fonts/NunitoSans-Bold.ttf' }
 ];
 
+/**
+ * Ett avsnitt: rubriken står till vänster (och följer med när man scrollar ett
+ * långt avsnitt), innehållet fyller resten av bredden. Innehållsytan är en
+ * `@container` — rutnäten inuti väljer kolumnantal efter YTAN, inte efter
+ * fönstret, så de stämmer även när sidopanelen är öppen.
+ */
 function Section({
   id,
   title,
@@ -90,47 +109,19 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-24 border-t border-default pt-6">
-      <div className="grid gap-x-10 gap-y-5 xl:grid-cols-[200px_minmax(0,1fr)]">
-        <header>
+    <section id={id} className="scroll-mt-24 border-t border-default pt-7">
+      <div className="grid gap-x-12 gap-y-5 xl:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)] 2xl:gap-x-16">
+        <header className="xl:sticky xl:top-2 xl:self-start">
           <h2 className="font-heading text-[19px] font-semibold text-foreground">{title}</h2>
           <p className="mt-1.5 max-w-prose text-[13px] leading-relaxed text-foreground-muted">{text}</p>
         </header>
-        <div className="min-w-0 space-y-6">{children}</div>
+        <div className="@container min-w-0 space-y-9">{children}</div>
       </div>
     </section>
   );
 }
 
-/** En rad i en lista: rubrik + text till vänster, metadata och åtgärd till höger. */
-function Row({
-  title,
-  text,
-  meta,
-  action
-}: {
-  title: string;
-  text: string;
-  meta?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <li className="flex flex-col gap-2 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-8">
-      <div className="min-w-0">
-        <h3 className="font-heading text-[15px] font-semibold text-foreground">{title}</h3>
-        <p className="mt-1 max-w-prose text-[13px] leading-relaxed text-foreground-muted">{text}</p>
-      </div>
-      {meta || action ? (
-        <div className="flex shrink-0 items-baseline gap-5 text-[13px]">
-          {meta ? <span className={LABEL}>{meta}</span> : null}
-          {action}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-function AgentRow({
+function AgentCell({
   def,
   installed,
   canEditAgents
@@ -141,17 +132,12 @@ function AgentRow({
 }) {
   const ready = installed && installed.active;
   return (
-    <Row
+    <Cell
       title={def.cardTitle}
       text={def.cardText}
       meta={def.formats.join(' · ')}
       action={
-        <span className="flex items-baseline gap-4">
-          {installed && canEditAgents ? (
-            <Link href={`/toolbox/${installed.id}/edit`} className={QUIET}>
-              Finjustera
-            </Link>
-          ) : null}
+        <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           {ready ? (
             <Link href={chatAgentHref(installed.id, def.starterPrompt)} className={LINK}>
               Öppna i chatten
@@ -159,9 +145,47 @@ function AgentRow({
           ) : (
             <span className="text-foreground-subtle">{installed ? 'Avstängd' : 'Inte installerad'}</span>
           )}
+          {installed && canEditAgents ? (
+            <Link href={`/toolbox/${installed.id}/edit`} className={QUIET}>
+              Finjustera
+            </Link>
+          ) : null}
         </span>
       }
     />
+  );
+}
+
+/** Typsnittsprov: namn, användning och en rad per vikt. */
+function FontSpecimen({
+  name,
+  use,
+  heading,
+  weights
+}: {
+  name: string;
+  use: string;
+  heading?: boolean;
+  weights: Array<{ label: string; className: string }>;
+}) {
+  const family = heading ? 'font-heading' : 'font-body';
+  return (
+    <div className="border-t border-default pt-4">
+      <div className="flex items-baseline justify-between gap-4">
+        <dt className={`${family} text-[30px] font-semibold leading-none text-foreground`}>{name}</dt>
+        <dd className={LABEL}>{use}</dd>
+      </div>
+      <dd className="mt-3 space-y-1">
+        {weights.map((w) => (
+          <div key={w.label} className="flex items-baseline justify-between gap-4">
+            <span className={`${family} ${w.className} min-w-0 truncate text-[16px] text-foreground`}>
+              Aa Bb Åå Ää Öö 0123456789
+            </span>
+            <span className="shrink-0 text-[12px] text-foreground-subtle">{w.label}</span>
+          </div>
+        ))}
+      </dd>
+    </div>
   );
 }
 
@@ -265,7 +289,7 @@ export default async function KommunikationPage() {
 
   return (
     <PageShell title="Kommunikation" rightPanel={rail}>
-      <div className="mx-auto max-w-5xl space-y-12 py-8">
+      <div className="w-full max-w-[1760px] space-y-14 py-6">
         <header className="space-y-4">
           <h2 className="max-w-2xl font-heading text-[28px] font-semibold leading-tight text-foreground">
             Allt du behöver för att kommunicera i Movexums profil
@@ -297,46 +321,75 @@ export default async function KommunikationPage() {
           title={COMM_RESOURCE_SECTION_META.varumarke.label}
           text={COMM_RESOURCE_SECTION_META.varumarke.description}
         >
-          <div className="grid gap-8 lg:grid-cols-2">
-            <div>
+          <div className="grid gap-x-14 gap-y-10 @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <div className="@container min-w-0">
               <h3 className={LABEL}>Logotyp</h3>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="flex h-20 items-center justify-center rounded-lg border border-default bg-movexum-vit">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/movexum-wordmark-light.svg" alt="movexum, svart" className="h-6" />
-                </div>
-                <div className="flex h-20 items-center justify-center rounded-lg bg-movexum-svart">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/movexum-wordmark-dark.svg" alt="movexum, vit" className="h-6" />
-                </div>
-              </div>
               <p className="mt-2 text-[12.5px] text-foreground-muted">
                 Alltid gemener. Minst 96 px bred och minst 16 px luft runtom.
               </p>
-              <ul className="mt-3 space-y-1.5 text-[13px]">
-                {LOGO_FILES.map((f) => (
-                  <li key={f.href}>
-                    <a href={f.href} download className={LINK}>
-                      {f.label}
-                    </a>{' '}
-                    <span className="text-foreground-subtle">{f.format}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-4">
+                <ResourceSection
+                  section="logotyper"
+                  rows={rows('logotyper')}
+                  canManage={canManage}
+                  empty={
+                    <div className="space-y-3">
+                      <div className={LOGO_GRID}>
+                        {BUILTIN_LOGOS.map((logo) => (
+                          <figure key={logo.label} className="min-w-0">
+                            <LogoFrame dark={logo.dark}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={logo.preview} alt={`movexum, ${logo.label.toLowerCase()}`} className="h-6" />
+                            </LogoFrame>
+                            <figcaption className="mt-2 space-y-1 text-[13px]">
+                              <div className="font-semibold text-foreground">{logo.label}</div>
+                              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12.5px]">
+                                {logo.files.map((f) => (
+                                  <a key={f.href} href={f.href} download className={LINK}>
+                                    {f.format}
+                                  </a>
+                                ))}
+                              </div>
+                            </figcaption>
+                          </figure>
+                        ))}
+                      </div>
+                      {canManage ? (
+                        <p className="max-w-prose text-[12.5px] text-foreground-subtle">
+                          Det här är plattformens inbyggda ordbild. Ladda upp era riktiga logotypfiler så visas de här i
+                          stället.
+                        </p>
+                      ) : null}
+                    </div>
+                  }
+                />
+              </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className={LABEL}>Typsnitt</h3>
-              <dl className="mt-3 space-y-3">
-                <div>
-                  <dt className="font-heading text-[26px] font-semibold leading-none text-foreground">Sora</dt>
-                  <dd className="mt-1 text-[12.5px] text-foreground-muted">Rubriker · 400, 600, 700</dd>
-                </div>
-                <div>
-                  <dt className="text-[26px] leading-none text-foreground">Nunito Sans</dt>
-                  <dd className="mt-1 text-[12.5px] text-foreground-muted">Brödtext · 400, 500, 600, 700</dd>
-                </div>
+              <dl className="mt-4 space-y-6">
+                <FontSpecimen
+                  name="Sora"
+                  use="Rubriker"
+                  heading
+                  weights={[
+                    { label: 'Regular 400', className: 'font-normal' },
+                    { label: 'SemiBold 600', className: 'font-semibold' },
+                    { label: 'Bold 700', className: 'font-bold' }
+                  ]}
+                />
+                <FontSpecimen
+                  name="Nunito Sans"
+                  use="Brödtext"
+                  weights={[
+                    { label: 'Regular 400', className: 'font-normal' },
+                    { label: 'Medium 500', className: 'font-medium' },
+                    { label: 'SemiBold 600', className: 'font-semibold' },
+                    { label: 'Bold 700', className: 'font-bold' }
+                  ]}
+                />
               </dl>
-              <ul className="mt-3 space-y-1.5 text-[13px]">
+              <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1.5 border-t border-default pt-4 text-[13px]">
                 {FONT_FILES.map((f) => (
                   <li key={f.href}>
                     <a href={f.href} download className={LINK}>
@@ -344,28 +397,28 @@ export default async function KommunikationPage() {
                     </a>
                   </li>
                 ))}
-                <li>
-                  <a href="https://fonts.google.com/specimen/Sora" target="_blank" rel="noopener noreferrer" className={LINK}>
-                    Hela familjerna
-                  </a>{' '}
-                  <span className="text-foreground-subtle">Fria typsnitt (SIL Open Font License)</span>
-                </li>
               </ul>
+              <p className="mt-2 text-[12.5px] text-foreground-subtle">
+                Fria typsnitt (SIL Open Font License).{' '}
+                <a href="https://fonts.google.com/specimen/Sora" target="_blank" rel="noopener noreferrer" className={QUIET}>
+                  Hela familjen Sora
+                </a>
+              </p>
             </div>
           </div>
 
           <div>
             <h3 className={LABEL}>Färger</h3>
-            <div className="mt-3 space-y-5">
+            <div className="mt-4 grid gap-x-14 gap-y-7 @3xl:grid-cols-2 @5xl:grid-cols-3">
               {COLOR_GROUPS.map((g) => (
-                <div key={g.label}>
+                <div key={g.label} className="min-w-0">
                   <div className="text-[12.5px] font-semibold text-foreground">{g.label}</div>
-                  <ul className="mt-1 grid gap-x-8 sm:grid-cols-2">
+                  <ul className="mt-1 grid gap-x-8 @xl:grid-cols-2 @3xl:grid-cols-1">
                     {g.colors.map((c) => (
                       <li key={c.token} className="flex items-center gap-3 border-b border-default py-2.5">
                         <span
                           aria-hidden
-                          className="h-7 w-7 shrink-0 rounded-md border border-default"
+                          className="h-9 w-9 shrink-0 rounded-md border border-default"
                           style={{ background: `var(--movexum-${c.token})` }}
                         />
                         <span className="min-w-0 flex-1">
@@ -385,7 +438,7 @@ export default async function KommunikationPage() {
             section="varumarke"
             rows={rows('varumarke')}
             canManage={canManage}
-            emptyText={canManage ? 'Lägg till grafisk manual, logotypfiler i fler format och presskit.' : undefined}
+            emptyText={canManage ? 'Lägg till grafisk manual, presskit och annat varumärkesmaterial.' : undefined}
           />
         </Section>
 
@@ -400,7 +453,7 @@ export default async function KommunikationPage() {
             canManage={canManage}
             emptyText={
               canManage
-                ? 'Ladda upp foton från era kanaler — människor, bolag, event. Utan foton får omslagen en helsvart yta.'
+                ? 'Ladda upp foton från era kanaler — människor, bolag, event — många åt gången och sorterade i album. Utan foton får omslagen en helsvart yta.'
                 : 'Inga foton än. Utan foton får omslagen en helsvart yta.'
             }
           />
@@ -425,9 +478,9 @@ export default async function KommunikationPage() {
           {!canChat ? (
             <p className="text-[13px] text-foreground-muted">Din roll kan läsa portalen men inte köra AI-agenterna.</p>
           ) : null}
-          <ul className="divide-y divide-default border-y border-default">
+          <ul className={mallAgents.length % 3 === 0 ? CELL_GRID.three : CELL_GRID.four}>
             {mallAgents.map((def) => (
-              <AgentRow key={def.key} def={def} installed={canChat ? agents.get(def.key) : undefined} canEditAgents={canEditAgents} />
+              <AgentCell key={def.key} def={def} installed={canChat ? agents.get(def.key) : undefined} canEditAgents={canEditAgents} />
             ))}
           </ul>
           <ResourceSection
@@ -443,9 +496,9 @@ export default async function KommunikationPage() {
           title="Skriv med AI"
           text="Texter i Movexums ton — omskrivningar, inlägg för sociala medier och underlag till nyhetsbrevet."
         >
-          <ul className="divide-y divide-default border-y border-default">
+          <ul className={CELL_GRID.three}>
             {skrivAgents.map((def) => (
-              <AgentRow key={def.key} def={def} installed={canChat ? agents.get(def.key) : undefined} canEditAgents={canEditAgents} />
+              <AgentCell key={def.key} def={def} installed={canChat ? agents.get(def.key) : undefined} canEditAgents={canEditAgents} />
             ))}
           </ul>
         </Section>
@@ -455,9 +508,9 @@ export default async function KommunikationPage() {
           title={COMM_RESOURCE_SECTION_META.kanaler.label}
           text={COMM_RESOURCE_SECTION_META.kanaler.description}
         >
-          <ul className="divide-y divide-default border-y border-default">
+          <ul className={CELL_GRID.four}>
             {channels.map((c) => (
-              <Row
+              <Cell
                 key={c.href}
                 title={c.title}
                 text={c.text}
@@ -483,8 +536,8 @@ export default async function KommunikationPage() {
           text={COMM_RESOURCE_SECTION_META.riktlinjer.description}
         >
           {knowledge ? (
-            <ul className="divide-y divide-default border-y border-default">
-              <Row
+            <ul className={CELL_GRID.three}>
+              <Cell
                 title="Lär agenterna er ton"
                 text="Lägg tonalitetsguide, grafisk manual och några exempeltexter i Kunskapsbasen. Agenterna läser dem före varje uppdrag och följer dem före de inbyggda riktlinjerna."
                 action={

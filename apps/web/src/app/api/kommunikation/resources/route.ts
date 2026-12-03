@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { getCurrentUser, getServerPb } from '@/lib/auth.server';
 import { canAccessModuleForUser, hasRole } from '@/lib/rbac';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
-import { describePbError } from '@/lib/pb-error';
+import { describePbError, pbFieldErrors } from '@/lib/pb-error';
 import { writeWithFallback } from '@/lib/core/write/helpers';
 import { logAgentAction } from '@/lib/core/write/audit';
 import { COMM_RESOURCES_COLLECTION, getCommResource } from '@/lib/communication/data';
@@ -11,6 +11,7 @@ import {
   COMM_MANAGE_ROLES,
   COMM_RESOURCE_SECTION_META,
   isRecordId,
+  validateCommLogo,
   validateCommPhoto,
   validateCommResourceFile,
   validateCommResourceInput
@@ -32,7 +33,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-const UPLOADS_PER_WINDOW = 40;
+// Bildbanken och logotyperna laddas upp i omgångar om upp till 100 filer.
+const UPLOADS_PER_WINDOW = 300;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 
 export async function POST(request: Request): Promise<Response> {
@@ -67,12 +69,18 @@ export async function POST(request: Request): Promise<Response> {
     section: form.get('section'),
     badge: form.get('badge'),
     link_url: form.get('link_url'),
-    sort_order: form.get('sort_order')
+    sort_order: form.get('sort_order'),
+    backdrop: form.get('backdrop'),
+    album: form.get('album')
   });
   if (!meta.ok) return NextResponse.json({ error: meta.error }, { status: 400 });
   if (meta.value.section === 'bildbank') {
     const photo = validateCommPhoto(fileCheck.mime);
     if (!photo.ok) return NextResponse.json({ error: photo.error }, { status: 400 });
+  }
+  if (meta.value.section === 'logotyper') {
+    const logo = validateCommLogo(fileCheck.mime);
+    if (!logo.ok) return NextResponse.json({ error: logo.error }, { status: 400 });
   }
 
   const pb = await getServerPb();
@@ -99,17 +107,33 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   let recordId = idRaw;
+  // PocketBase släpper okända fält tyst (§ 24.4): saknas `backdrop` i schemat
+  // sparas logotypen ändå, men visas på ljus yta — säg det i svaret.
+  let warning: string | undefined;
   try {
     const rec = await writeWithFallback(pb, (c) =>
       idRaw ? c.collection(COMM_RESOURCES_COLLECTION).update(idRaw, fd) : c.collection(COMM_RESOURCES_COLLECTION).create(fd)
     );
     recordId = String(rec.id);
+    const saved = rec as { backdrop?: unknown; album?: unknown };
+    if (meta.value.backdrop === 'dark' && saved.backdrop !== 'dark') {
+      warning =
+        'Logotypen sparades, men bakgrundsvalet kunde inte sparas — kör migration 1700000229 (Sync PocketBase).';
+    } else if (meta.value.album && saved.album !== meta.value.album) {
+      warning = 'Fotot sparades, men albumet kunde inte sparas — kör migration 1700000229 (Sync PocketBase).';
+    }
   } catch (err) {
     const status = (err as { status?: number })?.status;
     console.error('[api/kommunikation/resources] upload failed', { tenantId: user.tenant, userId: user.id, status });
     if (status === 404 && !idRaw) {
       return NextResponse.json(
         { error: 'Materialbiblioteket saknas på servern — kör migration 1700000226 (Sync PocketBase).' },
+        { status: 503 }
+      );
+    }
+    if (meta.value.section === 'logotyper' && pbFieldErrors(err).section) {
+      return NextResponse.json(
+        { error: 'Sektionen Logotyper saknas på servern — kör migration 1700000229 (Sync PocketBase).' },
         { status: 503 }
       );
     }
@@ -131,5 +155,5 @@ export async function POST(request: Request): Promise<Response> {
     }
   });
   revalidatePath('/kommunikation');
-  return NextResponse.json({ ok: true, id: recordId });
+  return NextResponse.json({ ok: true, id: recordId, warning });
 }

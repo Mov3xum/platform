@@ -15,7 +15,12 @@ import { COMM_RESOURCES_COLLECTION, getCommResource } from '@/lib/communication/
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+/** Miniatyrstorleken — MÅSTE finnas i fältets `thumbs` (migration 1700000229). */
+const THUMB = '640x0';
+/** Format PocketBase kan skala ned; övriga (SVG m.fl.) serveras som original. */
+const THUMBABLE = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: 'Ej inloggad.' }, { status: 401 });
   if (
@@ -35,7 +40,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     const token = await pb.files.getToken();
     const base = getServerPbUrl().replace(/\/$/, '');
-    const upstream = `${base}/api/files/${COMM_RESOURCES_COLLECTION}/${doc.id}/${encodeURIComponent(doc.file)}?token=${encodeURIComponent(token)}`;
+    // `?thumb=1` ⇒ galleriets miniatyr (bildbanken, logotyper). Saknas storleken
+    // i schemat svarar PocketBase med originalet — galleriet fungerar ändå.
+    const wantsThumb = new URL(request.url).searchParams.get('thumb') === '1' && THUMBABLE.has(doc.mime);
+    const upstream =
+      `${base}/api/files/${COMM_RESOURCES_COLLECTION}/${doc.id}/${encodeURIComponent(doc.file)}?token=${encodeURIComponent(token)}` +
+      (wantsThumb ? `&thumb=${THUMB}` : '');
     const res = await fetch(upstream, { cache: 'no-store' });
     if (!res.ok || !res.body) return NextResponse.json({ error: 'Kunde inte hämta filen.' }, { status: 502 });
     const original = doc.filename || doc.file;
@@ -45,7 +55,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const len = res.headers.get('content-length');
     if (len) headers.set('Content-Length', len);
     headers.set('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(original)}`);
-    headers.set('Cache-Control', 'private, no-store');
+    // Miniatyrer får ligga i webbläsarens privata cache en stund (URL:en bär
+    // postens `updated`, så ett bytt foto får en ny adress); original aldrig.
+    headers.set('Cache-Control', wantsThumb ? 'private, max-age=3600' : 'private, no-store');
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
     return new Response(res.body, { status: 200, headers });
