@@ -8219,6 +8219,8 @@ Outlook-möten, notiser och uppdrag jag deltar i. Sidan hette tidigare "Min
 |-----|-------|
 | `apps/web/src/lib/overview/group.ts` (+ `.test.ts`) | Ren, enhetstestad datumlogik (`dueBucket`, `isOverdue`, `formatDueLabel`, sortering inom kolumnerna, räkningar) — svenska kalenderdygn (§ 38) |
 | `apps/web/src/lib/overview/status.ts` | Board-modell (`WorkItem`, kolumner, status-mappning tasks/activities) |
+| `apps/web/src/lib/overview/plan.ts` (+ `.test.ts`) | Ren, enhetstestad planerare bakom "Hjälp mig prioritera" (§ 44.4): rangordning med skäl, lediga tider, schema över arbetsdagar |
+| `apps/web/src/components/overview/PriorityPlan.tsx` | Schemat (klient): "Börja här", dagkolumner med uppgifter och möten, väntar/ryms inte |
 | `apps/web/src/lib/overview/aggregate.ts` | `getOverviewData` (tasks + activities + events + Outlook, fail-soft MED `readNotices`), `listStartupOptions` |
 | `apps/web/src/components/overview/OverviewWork.tsx` | Klient-container: optimistiskt state och alla mutationer |
 | `apps/web/src/components/overview/OverviewBoard.tsx` | Tavlan (kanban, fyra kolumner, drag-and-drop) — den enda vyn |
@@ -8343,6 +8345,45 @@ göra, coachen som ägare, typ `followup`.
 - **Riskklass:** n/a för kortskapandet (deterministisk tolkning av en text
   människan granskat). Inga nya fält, kollektioner eller migrationer.
 
+
+### 44.4 "Hjälp mig prioritera" — korten på ett schema (2026-12)
+
+Knappen **Hjälp mig prioritera** (bredvid snabbtillägget, alla roller som har
+sidan) lägger de öppna korten på ett schema ovanför tavlan: **Börja här**
+(första uppgiften), en kolumn per arbetsdag med klockslag per uppgift och
+dagens möten, samt listorna **Väntar på andra** och **Ryms inte än**.
+
+- **Fasta regler, ingen AI.** `buildWorkPlan` (`lib/overview/plan.ts`, ren +
+  enhetstestad) räknar schemat ur korten och agendan som sidan redan läst.
+  Samma indata ger samma schema, och varje block bär sitt skäl i klartext
+  ("Försenad 2 dagar", "Förfaller idag", "Påbörjad", "Saknar datum").
+  Riskklass n/a.
+- **Ordningen** (`rankWorkItem`): försenat (mest försenat först) → förfaller
+  idag → påbörjat (kolumnen Pågående) → förfaller inom en vecka i
+  datumordning → tilldelat av en kollega → utan datum → förfaller längre
+  fram. Kort i **Väntar** får ingen tid (de ligger hos någon annan), klara
+  tas inte med.
+- **Tiden:** fem arbetsdagar (mån–fre) framåt, 08–17 med lunch 12–13, svensk
+  tid (§ 38). Idag börjar vid nästa kvart; efter 17 eller på helgen börjar
+  schemat nästa arbetsdag. **Outlook-möten räknas som upptagen tid**;
+  Movexums event visas i dagen men tar ingen tid (de är tenantens alla event,
+  inte bara dem man själv går på), heldagsposter visas som en rad. Korten
+  har ingen egen tidsuppskattning — alla får samma längd, valbar 30/45/60/90
+  minuter (standard 60).
+- **Varningar:** ett kort som hamnar efter sitt förfallodatum märks "Efter
+  deadline", och det som inte ryms på fem dagar listas under "Ryms inte än" —
+  båda summeras i en orange rad överst.
+- **Inget sparas och inga datum ändras.** Schemat räknas om varje gång det
+  visas och när ett kort ändras. "Börja" och "Klar" i schemat är samma
+  flyttar som på tavlan (`updateTaskStatusAction`/
+  `updateActivityStatusAction`, samma behörighet). Att schemat är öppet och
+  vald tid per uppgift sparas per webbläsare (`localStorage`
+  `movexum-plan-open`/`movexum-plan-slot`, bekvämlighet).
+- **Ingen ny dataväg:** inga nya fält, kollektioner, migrationer eller
+  serveranrop; agendan (inkl. Outlook, § 14.4) skickas till klienten som
+  förut.
+- **Inte byggt:** tidsuppskattning per kort, att flytta ett block för hand,
+  att skriva schemat till Outlook (kopplingen är `Calendars.Read`).
 
 ## 45. Kontaktboken — gemensam kontaktbok med interna ägare & förfrågningar
 
