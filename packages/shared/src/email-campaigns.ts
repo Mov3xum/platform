@@ -992,7 +992,7 @@ export function checkEmailDeliverability(input: {
   if (!input.hasReplyTo) out.push({ level: 'warn', text: 'Ingen riktig svarsadress. Ett mejl från en person med en adress man kan svara till hamnar oftare i Primär.' });
   if (!input.senderName) out.push({ level: 'info', text: 'Ingen avsändare vald — mejlet skickas från organisationens standardnamn.' });
   if (input.layout === 'card' && input.category !== 'newsletter') {
-    out.push({ level: 'info', text: 'Brandat kort hamnar oftare under Kampanjer. Välj "Personligt mejl" om det ska se ut som ett mejl från en person.' });
+    out.push({ level: 'info', text: 'Brandat kort (med logotypen som bild) hamnar oftare under Kampanjer. Välj "Personligt mejl" om det ska se ut som ett mejl från en person.' });
   }
   if (input.category === 'newsletter' && input.consentMode !== 'consent_only') {
     out.push({ level: 'warn', text: 'Nyhetsbrev till privatpersoner kräver samtycke enligt marknadsföringslagen — välj "Bara samtycke" om listan inte är ren B2B.' });

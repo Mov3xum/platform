@@ -727,8 +727,8 @@ function LogoDocumentStatus({ rows, canManage }: { rows: CommResourceRow[]; canM
     <div className="max-w-prose space-y-2 text-[12.5px] text-foreground-muted">
       <div className={LABEL}>I dokument</div>
       <p>
-        Presentationer, rapporter, brev och PDF:er som plattformen skapar bär de här logotyperna — den första i ordningen för
-        varje bakgrund.
+        Dokument, mejl, sidmenyn och inloggningen visar de här logotyperna — den första i ordningen för varje bakgrund. En
+        logotyp märkt Intern används aldrig.
       </p>
       <ul className="space-y-1">
         {line('På ljus yta', picked.light, 'ingen logotyp passar — plattformens inbyggda bild används')}

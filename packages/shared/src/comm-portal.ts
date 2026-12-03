@@ -225,6 +225,8 @@ export interface CommLogoCandidate {
   backdrop?: CommLogoBackdrop;
   sort_order?: number;
   title?: string;
+  /** Portalens märkning: `intern` = får inte delas utåt. */
+  badge?: string;
 }
 
 /**
@@ -246,15 +248,22 @@ export function commLogoNeedsRaster(row: CommLogoCandidate): boolean {
   return (COMM_LOGO_RASTERIZABLE_MIMES as readonly string[]).includes(row.mime || '');
 }
 
+/** Får logotypen användas som organisationens logotyp (dokument, mejl, publika ytor)? */
+export function commLogoUsable(row: CommLogoCandidate): boolean {
+  // En logotyp märkt "intern" (t.ex. ett utkast) lämnar aldrig portalen.
+  return row.badge !== 'intern' && commLogoEmbedSource(row) !== null;
+}
+
 /**
- * Logotyperna dokumenten använder: den första (i portalens ordning) per
- * bakgrund som går att bädda in. `light` = logotypen för ljus yta, `dark` =
- * logotypen för mörk yta (den vita). null = ingen uppladdad logotyp passar.
+ * Logotyperna dokument, mejl och appens ytor använder: den första (i
+ * portalens ordning) per bakgrund som går att bädda in och som INTE är märkt
+ * "intern". `light` = logotypen för ljus yta, `dark` = logotypen för mörk yta
+ * (den vita). null = ingen uppladdad logotyp passar.
  */
 export function pickDocumentLogos<T extends CommLogoCandidate>(rows: T[]): { light: T | null; dark: T | null } {
   const sorted = sortCommResources(rows);
   const pick = (backdrop: CommLogoBackdrop) =>
-    sorted.find((r) => normalizeCommLogoBackdrop(r.backdrop) === backdrop && commLogoEmbedSource(r) !== null) ?? null;
+    sorted.find((r) => normalizeCommLogoBackdrop(r.backdrop) === backdrop && commLogoUsable(r)) ?? null;
   return { light: pick('light'), dark: pick('dark') };
 }
 

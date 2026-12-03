@@ -7,8 +7,10 @@ import { loadDocumentLogos } from '@/lib/documents/logos.server';
 // plattformens inbyggda bild. `?yta=light|dark` väljer logotypen för ljus
 // respektive mörk yta.
 //
-// Läser med användarens token (RLS: bara personal i tenanten ser uppladdade
-// logotyper; övriga får den inbyggda bilden). Svaret är alltid en PNG eller
+// Läser med användarens token; ser användaren inga rader (bolagsmedlem,
+// partner — portalens material är personalens) läses urvalet med superusern,
+// tenant-filtrerat i koden. Bara bildens bytes lämnar funktionen, och det är
+// samma logotyp som den publika adressen redan visar. Svaret är alltid en PNG eller
 // JPEG vars format lästs ur filens innehåll, med nosniff — en uppladdad SVG
 // serveras aldrig härifrån. `v` i adressen byts när logotypen byts, så svaret
 // får ligga i webbläsarens privata cache.

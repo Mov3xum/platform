@@ -49,6 +49,8 @@ interface LogoRow {
   title: string;
   sort_order: number;
   backdrop: CommLogoBackdrop;
+  /** Portalens märkning — `intern` används aldrig som logotyp. */
+  badge: string;
   updated: string;
 }
 
@@ -109,7 +111,7 @@ function fetchLogo(row: LogoRow, token: string): Promise<DocumentLogo | null> {
 async function listLogoRows(client: PocketBase, tenant: string): Promise<LogoRow[]> {
   const res = await client.collection(COMM_RESOURCES_COLLECTION).getList(1, 100, {
     filter: client.filter('tenant = {:tenant} && section = "logotyper"', { tenant }),
-    fields: 'id,tenant,file,raster,mime,size_bytes,title,sort_order,backdrop,updated'
+    fields: 'id,tenant,file,raster,mime,size_bytes,title,sort_order,backdrop,badge,updated'
   });
   return (res.items as unknown as Array<Record<string, unknown>>)
     .filter((r) => String(r.tenant ?? '') === tenant)
@@ -122,6 +124,7 @@ async function listLogoRows(client: PocketBase, tenant: string): Promise<LogoRow
       title: String(r.title ?? ''),
       sort_order: Number.isFinite(Number(r.sort_order)) ? Number(r.sort_order) : 100,
       backdrop: normalizeCommLogoBackdrop(r.backdrop),
+      badge: String(r.badge ?? ''),
       updated: String(r.updated ?? '')
     }));
 }
@@ -234,17 +237,69 @@ export const DEFAULT_LOGO_TENANT = 'default';
  * publik sida eller ett mejl som öppnas av många inte blir en fråga per visning.
  */
 export async function loadBrandLogos(tenant: string): Promise<LoadedDocumentLogos> {
+  // Bara tenants som FINNS får en egen läsning. Ett påhittat id (den publika
+  // adressen tar vilket id som helst) delar den inbyggda bilden och kostar
+  // ingen databasfråga — annars kunde vem som helst driva frågor mot
+  // PocketBase genom att byta id i adressen.
+  const key = tenant && (await isKnownTenant(tenant)) ? tenant : '';
   const now = Date.now();
-  const hit = brandCache.get(tenant);
+  const hit = brandCache.get(key);
   if (hit && now - hit.at < BRAND_TTL_MS) return hit.value;
   const value = (async () => {
-    const su = await getSuperuserPbOrNull().catch(() => null);
-    // Utan superuser finns bara den inbyggda bilden att visa.
-    return su ? loadDocumentLogos(su, tenant) : loadDocumentLogos({} as PocketBase, '');
+    const su = key ? await getSuperuserPbOrNull().catch(() => null) : null;
+    // Utan tenant eller superuser finns bara den inbyggda bilden att visa.
+    return su ? loadDocumentLogos(su, key) : builtinLogos();
   })();
-  brandCache.set(tenant, { at: now, value });
+  brandCache.set(key, { at: now, value });
   if (brandCache.size > 200) brandCache.delete(brandCache.keys().next().value as string);
   return value;
+}
+
+/** Bara plattformens inbyggda bild (ingen tenant, ingen databasfråga). */
+function builtinLogos(): Promise<LoadedDocumentLogos> {
+  return loadDocumentLogos({} as PocketBase, '');
+}
+
+// Vilka tenants som finns — en läsning per minut, oavsett hur många
+// logotyper som hämtas. null = kunde inte läsas (ingen superuser / PB nere).
+const TENANT_LIST_MAX = 500;
+let knownTenants: { at: number; ids: Promise<Set<string> | null> } | null = null;
+
+function loadKnownTenants(): Promise<Set<string> | null> {
+  const now = Date.now();
+  if (knownTenants && now - knownTenants.at < BRAND_TTL_MS) return knownTenants.ids;
+  const ids = (async () => {
+    try {
+      const su = await getSuperuserPbOrNull();
+      if (!su) return null;
+      const res = await su.collection('tenants').getList(1, TENANT_LIST_MAX, { fields: 'id' });
+      return new Set(res.items.map((r) => String(r.id)));
+    } catch {
+      return null;
+    }
+  })();
+  knownTenants = { at: now, ids };
+  return ids;
+}
+
+async function isKnownTenant(tenant: string): Promise<boolean> {
+  if (!TENANT_ID.test(tenant)) return false;
+  const ids = await loadKnownTenants();
+  return ids ? ids.has(tenant) : false;
+}
+
+// Tenanten som /login visar — hålls en minut, så adressen `default` inte
+// kostar en uppslagning per bild.
+let defaultTenant: { at: number; id: Promise<string> } | null = null;
+
+function loadDefaultTenant(): Promise<string> {
+  const now = Date.now();
+  if (defaultTenant && now - defaultTenant.at < BRAND_TTL_MS) return defaultTenant.id;
+  const id = resolveLoginBrandingTenant()
+    .then((row) => (row?.id && TENANT_ID.test(row.id) ? row.id : ''))
+    .catch(() => '');
+  defaultTenant = { at: now, id };
+  return id;
 }
 
 /** Logotypen för ljus yta utan session — för PDF:er som en publik sida lämnar ut (quizresultat, chattsammanfattning). */
@@ -264,8 +319,7 @@ export async function loadPublicLogo(tenant: string): Promise<DocumentLogo | nul
 export async function resolveLogoTenant(segment: string): Promise<string | null> {
   if (TENANT_ID.test(segment)) return segment;
   if (segment !== DEFAULT_LOGO_TENANT) return null;
-  const row = await resolveLoginBrandingTenant().catch(() => null);
-  return row?.id && TENANT_ID.test(row.id) ? row.id : '';
+  return loadDefaultTenant();
 }
 
 /** Den publika adressen till en tenants logotyp (samma bild för alla — ingen spårning). */
@@ -309,21 +363,22 @@ export async function brandLogoRef(tenant: string, slotHeight: number, surface: 
 
 /**
  * Logotyperna appens egna ytor visar (`<Logo />` i sidmenyn, inloggningen,
- * publika sidor): det som redan är valt under Inställningar → Utseende gäller,
- * annars organisationens logotyp via den publika adressen
- * (Kommunikationsportalens logotyp för ytan, i sista hand plattformens
- * inbyggda bild). Logotypen är alltid en bild — aldrig text.
+ * publika sidor) — SAMMA ordning som i dokument och mejl: Kommunikations-
+ * portalens logotyp för ytan, annars den under Inställningar → Utseende
+ * (`existing`, som även får vara en SVG), annars plattformens inbyggda bild.
+ * Logotypen är alltid en bild — aldrig text.
  */
 export async function chromeLogoUrls(
   tenant: string,
   existing: { light?: string; dark?: string } = {}
 ): Promise<{ light?: string; dark?: string }> {
-  if (existing.light && existing.dark) return existing;
   if (!TENANT_ID.test(tenant)) return existing;
   try {
     const brand = await loadBrandLogos(tenant);
-    const pick = (surface: LogoSurface) =>
-      existing[surface] ?? (brand.logos[surface] ? brandLogoPath(tenant, surface, brand.version) : undefined);
+    const pick = (surface: LogoSurface) => {
+      const path = brand.logos[surface] ? brandLogoPath(tenant, surface, brand.version) : undefined;
+      return brand.source[surface] === 'uploaded' ? path : (existing[surface] ?? path);
+    };
     return { light: pick('light'), dark: pick('dark') };
   } catch {
     return existing;

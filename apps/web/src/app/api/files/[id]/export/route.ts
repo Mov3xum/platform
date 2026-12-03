@@ -12,9 +12,11 @@ import { exportDocument } from '@/lib/documents/store.server';
 // En presentation kan laddas ned som PowerPoint, PDF (bild för bild) eller
 // Word; en rapport eller ett brev som PDF eller Word. Filen byggs ur den
 // sparade strukturen och lagras inte. `user_files` är STRIKT ägaren-bara:
-// lagringen verifierar ägare + tenant. Auth-cookien är SameSite=Lax, så en
-// cross-site-begäran saknar cookie (§ 17.8). Rate-limit per användare —
-// varje export är en rendering på servern.
+// lagringen verifierar ägare + tenant, så en export kan bara nå den
+// inloggades egna filer. En länk från en annan webbplats skulle ändå köras
+// inloggat (SameSite=Lax skickar cookien vid en vanlig navigering) och dra
+// av användarens exportkvot — därför avvisas cross-site-anrop uttryckligen.
+// Rate-limit per användare: varje export är en rendering på servern.
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,6 +30,7 @@ function fail(error: string, status: number): Response {
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return fail('Exporten måste startas inifrån plattformen.', 403);
   const user = await getCurrentUser();
   if (!user) return fail('Ej inloggad.', 401);
   const { id } = await params;

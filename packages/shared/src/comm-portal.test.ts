@@ -191,6 +191,15 @@ test('logotyper i dokument: vilken fil som bäddas in och vilken logotyp som vä
   // Får SVG:n en PNG-version går den före (lägre ordning).
   assert.equal(pickDocumentLogos([...rows.slice(0, 1), { ...rows[1], raster: 'l2.png' }, ...rows.slice(2)]).light?.id, 'svg');
   assert.deepEqual(pickDocumentLogos([]), { light: null, dark: null });
+  // En logotyp märkt "intern" används aldrig — den får inte lämna portalen.
+  assert.equal(
+    pickDocumentLogos([
+      { id: 'utkast', mime: 'image/png', file: 'u.png', sort_order: 1, badge: 'intern' },
+      { id: 'skarp', mime: 'image/png', file: 's.png', sort_order: 2, badge: 'extern' }
+    ]).light?.id,
+    'skarp'
+  );
+  assert.equal(pickDocumentLogos([{ id: 'utkast', mime: 'image/png', file: 'u.png', badge: 'intern' }]).light, null);
   // Saknad bakgrund tolkas som ljus yta.
   assert.equal(pickDocumentLogos([{ id: 'x', mime: 'image/png', file: 'x.png' }]).light?.id, 'x');
 });

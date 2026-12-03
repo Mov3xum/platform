@@ -468,7 +468,8 @@ export async function exportDocument(
     const buffer = plan.mode === 'deck-pdf' ? await renderDeckPdf(spec) : (await renderDocument(spec)).buffer;
     return { ok: true, stored: false, buffer, filename: safeFilename(spec.title, format), mime: MIME[format], format };
   } catch (err) {
-    console.error('[documents] export failed', { format, message: err instanceof Error ? err.message : String(err) });
+    // Bara feltypen — ett renderingsfel kan citera text ur dokumentet.
+    console.error('[documents] export failed', { format, kind: err instanceof Error ? err.name : 'unknown' });
     return { ok: false, status: 500, error: 'Dokumentet kunde inte byggas i det formatet. Försök igen.' };
   }
 }

@@ -12671,11 +12671,15 @@ laddas ned som PowerPoint, PDF och Word.
 
 ### 66.1 Vilken logotyp som används
 
-En kedja, samma överallt, per yta (ljus/mörk):
+En kedja, samma överallt (dokument, mejl, sidmenyn, inloggningen, publika
+sidor), per yta (ljus/mörk):
 
 1. **Kommunikation → Logotyp**: den första logotypen i ordningen för ytan
    (`backdrop` ljus/mörk) som går att bädda in — PNG eller JPEG upp till
-   1 MB, eller en SVG/WEBP som har en PNG-version.
+   1 MB, eller en SVG/WEBP som har en PNG-version. **En logotyp märkt
+   "Intern" används aldrig** (`commLogoUsable`) — den visas bara i portalen,
+   så ett utkast kan ligga där utan att hamna i mejl eller på den publika
+   adressen.
 2. **Inställningar → Utseende**: tenantens logotyp när den är PNG/JPEG.
 3. **Plattformens inbyggda bild** (`public/brand/movexum-wordmark-*.png`).
 
@@ -12768,7 +12772,11 @@ Finns ingen bild alls ritas ingenting. Logotypen skrivs aldrig som text.
   (`EmailRenderInput.logo`, mått ur `fitLogo`, alt-text = organisationens
   namn) i stället för ordet "movexum". Personliga mejl (`plain`) har ingen
   logotyp, som förut. Editorns förhandsvisning och testmejlet visar samma
-  bild.
+  bild. **Avvägning mot Primär-inkorgen (§ 55.5):** en bild som hämtas
+  utifrån är en signal om utskick. Kortlayouten räknades redan som brandad
+  (leveranskontrollen säger det); mallarna som ska se ut som ett mejl från en
+  person (`plain`) är oförändrat utan bild. Logotypen kan stängas av per
+  utskick (`show_logo`).
 - **Systemmejl** (kontoverifiering, inflödesnotis, chattsammanfattning,
   studentmejl):
   samma bild via `emailLogoImg`. Den kräver att appens adress är satt
@@ -12776,21 +12784,36 @@ Finns ingen bild alls ritas ingenting. Logotypen skrivs aldrig som text.
 - **Ingen spårning.** Bilden har samma adress för alla mottagare, och
   hämtningar loggas inte per mottagare. Det är ingen spårningspixel
   (§ 55.5): den kan inte säga vem som öppnat ett mejl.
-- **`<Logo />`** (sidmenyn, inloggningen, publika sidor) är alltid en bild:
-  logotypen under Inställningar → Utseende gäller först, annars
-  organisationens logotyp via adressen ovan. Texten "movexum" finns inte
-  kvar i komponenten. **Offline-sidan (§ 35) har ingen logotyp** — bilden
+- **`<Logo />`** (sidmenyn, inloggningen, publika sidor) är alltid en bild
+  och följer samma kedja (`chromeLogoUrls`): portalens logotyp, annars den
+  under Inställningar → Utseende (som där även får vara en SVG), annars den
+  inbyggda bilden. Utan angiven adress visar komponenten `default`-tenantens
+  logotyp. Texten "movexum" finns inte kvar i komponenten. **Offline-sidan (§ 35) har ingen logotyp** — bilden
   hämtas från servern och går inte att visa utan nät (service workerns
   version är höjd så den förcachade sidan byts).
 
 ### 66.5 Regelefterlevnad
 
 - **Den publika adressen** lämnar bara ut logotypen — organisationens
-  ansikte utåt, som redan står i varje mejl och dokument. Den läser med den
-  cachade superusern (ingen session finns), tenant-filtrerar i koden och
-  serverar bara PNG/JPEG med `nosniff` och `default-src 'none'; sandbox`. En
-  uppladdad SVG serveras aldrig därifrån. Ingen annan fil ur
-  `comm_resources` går att nå via adressen.
+  ansikte utåt, som redan står i varje mejl och dokument — och aldrig en
+  logotyp märkt "Intern". Den läser med den cachade superusern (ingen
+  session finns), tenant-filtrerar i koden och serverar bara PNG/JPEG med
+  `nosniff` och `default-src 'none'; sandbox`. En uppladdad SVG serveras
+  aldrig därifrån. Ingen annan fil ur `comm_resources` går att nå via
+  adressen. Tenant-id:t står i adressen (som i andra publika adresser).
+- **Ingen rate-limit per IP på logotypen** — mejlklienter hämtar bilder via
+  delade proxyer, och en gräns per adress skulle släcka logotypen i mejlen.
+  Kostnaden per hämtning är i stället begränsad: urvalet per tenant, listan
+  över vilka tenants som finns och vilken som är `default` hålls en minut i
+  minnet, och ett id som inte finns ger den inbyggda bilden utan
+  databasfråga.
+- **Exportrutten** avvisar anrop från andra webbplatser (`Sec-Fetch-Site`),
+  så en extern länk inte kan dra av användarens exportkvot. Renderingsfel
+  loggas med feltyp, aldrig med text ur dokumentet.
+- **Flera tenants:** systemmejl och `<Logo />` utan angiven adress visar
+  `default`-tenantens logotyp (den inloggningssidan visar). Det är rätt för
+  en deploy med en inkubator-tenant; med flera får anroparen skicka tenantens
+  egen adress (`chromeLogoUrls`, `brandLogoRef`).
 - **`raster`** är ett skyddat filfält (fil-token krävs). Routen som sparar
   det kräver samma roller som övrig hantering av portalens material
   (admin/incubator_lead/coach), tenant-verifierar posten, kräver sektionen
