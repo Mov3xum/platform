@@ -52,8 +52,9 @@ export function toStoredDocument(
   photoIds: string[] = [],
   stamp: { by?: DocumentEditor; at?: string } = {}
 ): StoredDocument {
-  const { photos: _photos, ...rest } = spec;
+  const { photos: _photos, logos: _logos, ...rest } = spec;
   void _photos;
+  void _logos;
   const ids = photoIds.filter((id) => RECORD_ID.test(id)).slice(0, 8);
   return {
     v: STORED_DOCUMENT_VERSION,
@@ -142,6 +143,20 @@ export interface DocumentPhotoRef {
   url: string;
 }
 
+/** Logotypen som panelen visar — samma bild som filen bär (§ 66). */
+export interface DocumentLogoRef {
+  url: string;
+  width: number;
+  height: number;
+}
+
+export interface DocumentLogoRefs {
+  /** Logotypen för ljus yta. null = ingen bild finns. */
+  light: DocumentLogoRef | null;
+  /** Logotypen för mörk yta. */
+  dark: DocumentLogoRef | null;
+}
+
 export interface DocumentState {
   file: {
     id: string;
@@ -159,6 +174,7 @@ export interface DocumentState {
   rev: number;
   versions: DocumentVersionInfo[];
   photos: DocumentPhotoRef[];
+  logos: DocumentLogoRefs;
 }
 
 // ── Dokumentets delar ─────────────────────────────────────────────────────
@@ -446,7 +462,7 @@ export function chatDocumentsBlock(docs: ChatDocumentRef[], openId?: string): st
     return `- ${name} (${kind}) user_file_id=${d.user_file_id}${d.user_file_id === open ? ' — ÖPPET: användaren tittar på det här dokumentet just nu' : ''}`;
   });
   return (
-    'DOKUMENT I CHATTEN (skapade i det här samtalet; ändras med read_document + edit_document):\n' +
+    'DOKUMENT I CHATTEN (skapade i det här samtalet; ändras med read_document + edit_document, byter format med export_document):\n' +
     lines.join('\n') +
     '\nSäger användaren "den", "presentationen", "dokumentet" eller "bild 3" utan att peka ut vilket, ' +
     `menas ${open ? 'det öppna dokumentet' : 'det senaste i listan'}.`

@@ -1,10 +1,11 @@
 import pptxgen from 'pptxgenjs';
-import type { DocumentSpec, DocumentPhoto, SlideSpec, SlideBlockKey, KpiSpec, CalloutSpec, QuoteSpec, ChartSpec, TableSpec } from './types';
+import type { DocumentSpec, DocumentLogo, DocumentLogos, DocumentPhoto, SlideSpec, SlideBlockKey, KpiSpec, CalloutSpec, QuoteSpec, ChartSpec, TableSpec } from './types';
 import { FONT_HEADING, FONT_BODY, hex, accentTheme, accentOnDark, trendColor, AI_DISCLAIMER, LOGO_RATIO } from './brand';
-import { loadLogoPng } from './assets';
-import { splitKpiValue, chartNumberFormat, estimateLines } from './deck-layout';
+import { resolveLogos } from './assets';
+import { splitKpiValue, chartNumberFormat, estimateLines, fitLogo } from './deck-layout';
 import { seriesColors, shareRows, chartDecimals, valueLabel } from './chart-design';
 import { SLIDE_BLOCK_ORDER, slideBlocks } from './doc-layout';
+import type { DeckBackend, DeckSlide } from './deck-canvas';
 
 // PowerPoint-renderare (pptxgenjs, ren JS) i Movexums formspråk (§ 2, § 62),
 // samma som i Movexums sociala kanaler:
@@ -18,8 +19,8 @@ import { SLIDE_BLOCK_ORDER, slideBlocks } from './doc-layout';
 //   gradienter. Staplar och ytor har mjukt rundade hörn.
 //
 // Allt ritas på slide masters, så en bild som läggs till i PowerPoint får samma
-// yta och sidfot. Deterministiskt: samma spec ger samma fil. Logotypen är den
-// riktiga wordmarken (PNG), aldrig text i ett annat typsnitt.
+// yta och sidfot. Deterministiskt: samma spec ger samma fil. Logotypen är
+// alltid en bild (tenantens uppladdade logotyp, § 66) — aldrig text.
 
 const W = 13.333;
 const H = 7.5;
@@ -52,10 +53,10 @@ function palette(dark: boolean, accent: string): Palette {
 }
 
 interface Ctx {
-  pptx: pptxgen;
+  pptx: DeckBackend;
   P: Palette;
-  logoLight: string | null;
-  logoDark: string | null;
+  logoLight: DeckLogo | null;
+  logoDark: DeckLogo | null;
   photos: DocumentPhoto[];
   photoIdx: number;
   date: string;
@@ -71,13 +72,30 @@ function dataUri(buf: Buffer, mime: string): string {
   return `${mime};base64,${buf.toString('base64')}`;
 }
 
-function wordmark(slide: pptxgen.Slide, logo: string | null, x: number, y: number, h: number, color: string) {
-  if (logo) slide.addImage({ data: logo, x, y, w: h * LOGO_RATIO, h, altText: 'Movexum' });
-  else slide.addText('movexum', { x, y: y - h * 0.3, w: h * LOGO_RATIO * 1.2, h: h * 1.6, fontSize: Math.round(h * 76), bold: true, color, fontFace: FONT_HEADING, margin: 0 });
+/** Logotyp som pptxgenjs-data + mått (för att passa in den utan förvrängning). */
+interface DeckLogo {
+  data: string;
+  width: number;
+  height: number;
+}
+
+function deckLogo(logo: DocumentLogo | undefined): DeckLogo | null {
+  if (!logo) return null;
+  return { data: dataUri(logo.data, logo.type === 'png' ? 'image/png' : 'image/jpeg'), width: logo.width, height: logo.height };
+}
+
+/**
+ * Ritar logotypen på en plats med höjden `h` (vänsterställd, eller centrerad
+ * kring `x` med `center`). Saknas logotypen ritas ingenting — aldrig text.
+ */
+function wordmark(slide: DeckSlide, logo: DeckLogo | null, x: number, y: number, h: number, center = false) {
+  if (!logo) return;
+  const box = fitLogo(logo, h, LOGO_RATIO);
+  slide.addImage({ data: logo.data, x: center ? x - box.w / 2 : x, y: y + box.dy, w: box.w, h: box.h, altText: 'Logotyp' });
 }
 
 /** Versal etikett med stort spärrning — Movexums signatur i alla kanaler. */
-function eyebrow(slide: pptxgen.Slide, text: string, x: number, y: number, w: number, color: string, size = 10) {
+function eyebrow(slide: DeckSlide, text: string, x: number, y: number, w: number, color: string, size = 10) {
   slide.addText(text.toUpperCase(), { x, y, w, h: 0.3, fontSize: size, color, fontFace: FONT_BODY, charSpacing: 2.5, margin: 0, valign: 'top' });
 }
 
@@ -92,7 +110,10 @@ function defineMasters(ctx: Ctx) {
       }
     }
   ];
-  if (logo) objects.unshift({ image: { x: MX, y: FOOT_Y + 0.06, w: 0.14 * LOGO_RATIO, h: 0.14, data: logo } });
+  if (logo) {
+    const box = fitLogo(logo, 0.14, LOGO_RATIO);
+    objects.unshift({ image: { x: MX, y: FOOT_Y + 0.06 + box.dy, w: box.w, h: box.h, data: logo.data } });
+  }
   pptx.defineSlideMaster({
     title: MASTER_CONTENT,
     background: { color: P.bg },
@@ -112,7 +133,7 @@ function nextPhoto(ctx: Ctx): DocumentPhoto | null {
 }
 
 /** Foto som fyller rutan utan förvrängning (beskärs, toppen prioriteras). */
-function addPhoto(slide: pptxgen.Slide, photo: DocumentPhoto, x: number, y: number, w: number, h: number) {
+function addPhoto(slide: DeckSlide, photo: DocumentPhoto, x: number, y: number, w: number, h: number) {
   const scale = Math.max(w / photo.width, h / photo.height);
   const iw = photo.width * scale;
   const ih = photo.height * scale;
@@ -125,12 +146,12 @@ function addPhoto(slide: pptxgen.Slide, photo: DocumentPhoto, x: number, y: numb
 }
 
 /** Mörk, jämn ton över fotot så att vit text alltid går att läsa. */
-function addShade(slide: pptxgen.Slide, x: number, y: number, w: number, h: number, transparency = 45) {
+function addShade(slide: DeckSlide, x: number, y: number, w: number, h: number, transparency = 45) {
   slide.addShape('rect', { x, y, w, h, fill: { color: BLACK, transparency }, line: { type: 'none' } });
 }
 
 /** Feature-yta: helbildsfoto med ton, eller helsvart. */
-function featureSlide(ctx: Ctx, shade = 45): pptxgen.Slide {
+function featureSlide(ctx: Ctx, shade = 45): DeckSlide {
   const slide = ctx.pptx.addSlide({ masterName: MASTER_FEATURE });
   const photo = nextPhoto(ctx);
   if (photo) {
@@ -140,15 +161,15 @@ function featureSlide(ctx: Ctx, shade = 45): pptxgen.Slide {
   return slide;
 }
 
-function featureFooter(slide: pptxgen.Slide, ctx: Ctx) {
-  wordmark(slide, ctx.logoDark, MX, FOOT_Y + 0.04, 0.16, WHITE);
+function featureFooter(slide: DeckSlide, ctx: Ctx) {
+  wordmark(slide, ctx.logoDark, MX, FOOT_Y + 0.04, 0.16);
   slide.addText(`${AI_DISCLAIMER} · ${ctx.date}`, {
     x: W - MX - 7, y: FOOT_Y, w: 7, h: 0.26, fontSize: 8, color: 'C8C8CC', fontFace: FONT_BODY, align: 'right', valign: 'middle', margin: 0
   });
 }
 
 /** Stående etikett med en tunn linje under — som i Movexums inlägg. */
-function verticalLabel(slide: pptxgen.Slide, text: string, x: number, y: number, len: number, color: string) {
+function verticalLabel(slide: DeckSlide, text: string, x: number, y: number, len: number, color: string) {
   const label = text.toUpperCase();
   const tw = Math.min(len - 0.6, 0.16 * label.length + 0.3);
   // Roterad 270°: rutan roterar kring sin mitt.
@@ -163,7 +184,7 @@ function verticalLabel(slide: pptxgen.Slide, text: string, x: number, y: number,
 
 // ── Rubrikblock på innehållsbilder ────────────────────────────────────────
 
-function addHeader(slide: pptxgen.Slide, ctx: Ctx, s: SlideSpec, box: { x: number; w: number; size: number }): number {
+function addHeader(slide: DeckSlide, ctx: Ctx, s: SlideSpec, box: { x: number; w: number; size: number }): number {
   const { P } = ctx;
   let y = TOP;
   const label = ctx.section || ctx.eyebrow;
@@ -193,7 +214,7 @@ function addHeader(slide: pptxgen.Slide, ctx: Ctx, s: SlideSpec, box: { x: numbe
 
 // ── Listor: numrerade rader åtskilda av tunna linjer ──────────────────────
 
-function addList(slide: pptxgen.Slide, ctx: Ctx, bullets: string[], x: number, y: number, w: number, maxH: number, big: boolean) {
+function addList(slide: DeckSlide, ctx: Ctx, bullets: string[], x: number, y: number, w: number, maxH: number, big: boolean) {
   const { P } = ctx;
   if (!bullets.length) return y;
   const numW = big ? 0.75 : 0.6;
@@ -219,7 +240,7 @@ function addList(slide: pptxgen.Slide, ctx: Ctx, bullets: string[], x: number, y
 
 // ── Nyckeltal: stora siffror, tunna avdelare, ingen ram ───────────────────
 
-function addStats(slide: pptxgen.Slide, ctx: Ctx, kpis: KpiSpec[], x: number, y: number, w: number, maxFs: number): number {
+function addStats(slide: DeckSlide, ctx: Ctx, kpis: KpiSpec[], x: number, y: number, w: number, maxFs: number): number {
   const { P } = ctx;
   const perRow = kpis.length <= 4 ? kpis.length : Math.ceil(kpis.length / 2);
   const colW = w / perRow;
@@ -255,7 +276,7 @@ function addStats(slide: pptxgen.Slide, ctx: Ctx, kpis: KpiSpec[], x: number, y:
 
 // ── Insikt och citat ──────────────────────────────────────────────────────
 
-function addCallout(slide: pptxgen.Slide, ctx: Ctx, c: CalloutSpec, x: number, y: number, w: number): number {
+function addCallout(slide: DeckSlide, ctx: Ctx, c: CalloutSpec, x: number, y: number, w: number): number {
   const { P } = ctx;
   const bodyLines = estimateLines(c.body, w - 0.6, 14, 0.5);
   const h = Math.min(2.8, 0.5 + (c.title ? 0.4 : 0) + (bodyLines * 14 * 1.32) / 72);
@@ -291,7 +312,7 @@ function isNumericCell(v: string | number): boolean {
   return /\d/.test(t) && /^[-+−]?[\d\s .,]+(%|\s?[a-zA-ZåäöÅÄÖ]{1,4})?$/.test(t);
 }
 
-function addTable(slide: pptxgen.Slide, ctx: Ctx, table: TableSpec, x: number, y: number, w: number, maxH: number) {
+function addTable(slide: DeckSlide, ctx: Ctx, table: TableSpec, x: number, y: number, w: number, maxH: number) {
   const { P } = ctx;
   const rowH = 0.46;
   const rows = table.rows.slice(0, Math.max(1, Math.floor((maxH - 0.75) / rowH)));
@@ -339,7 +360,7 @@ function addTable(slide: pptxgen.Slide, ctx: Ctx, table: TableSpec, x: number, y
 
 // ── Diagram: rundade staplar i accent + gråskala, inga ringar ─────────────
 
-function addLegend(slide: pptxgen.Slide, ctx: Ctx, names: string[], colors: string[], x: number, y: number, w: number) {
+function addLegend(slide: DeckSlide, ctx: Ctx, names: string[], colors: string[], x: number, y: number, w: number) {
   let lx = x + w;
   for (let i = names.length - 1; i >= 0; i--) {
     const label = names[i].slice(0, 28);
@@ -350,7 +371,7 @@ function addLegend(slide: pptxgen.Slide, ctx: Ctx, names: string[], colors: stri
   }
 }
 
-function addChart(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
+function addChart(slide: DeckSlide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
   if (chart.title) {
     eyebrow(slide, chart.title, x, y, w, ctx.P.muted, 9.5);
     y += 0.5;
@@ -362,7 +383,7 @@ function addChart(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y
   return addLineChart(slide, ctx, chart, x, y, w, h);
 }
 
-function addHBars(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
+function addHBars(slide: DeckSlide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
   const { P } = ctx;
   const ns = chart.series.length;
   const colors = seriesColors(P.accent, ns, P.dark).map(hex);
@@ -392,7 +413,7 @@ function addHBars(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y
   });
 }
 
-function addVBars(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
+function addVBars(slide: DeckSlide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
   const { P } = ctx;
   const ns = chart.series.length;
   const colors = seriesColors(P.accent, ns, P.dark).map(hex);
@@ -433,7 +454,7 @@ function addVBars(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y
   });
 }
 
-function addShareRows(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
+function addShareRows(slide: DeckSlide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
   const { P } = ctx;
   const { rows, total } = shareRows(chart);
   const dec = chartDecimals([...rows.map((r) => r.value), total]);
@@ -466,13 +487,13 @@ function addShareRows(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: numbe
   });
 }
 
-function addLineChart(slide: pptxgen.Slide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
-  const { pptx, P } = ctx;
+function addLineChart(slide: DeckSlide, ctx: Ctx, chart: ChartSpec, x: number, y: number, w: number, h: number) {
+  const { P } = ctx;
   const ns = chart.series.length;
   const colors = seriesColors(P.accent, ns, P.dark).map(hex);
   if (ns > 1) addLegend(slide, ctx, chart.series.map((s) => s.name), colors, x, y - 0.45, w);
   const fmt = chartNumberFormat(chartDecimals(chart.series.flatMap((s) => s.values)), chart.unit);
-  const type = chart.type === 'area' ? pptx.ChartType.area : chart.type === 'bar' ? pptx.ChartType.bar : pptx.ChartType.line;
+  const type = chart.type === 'area' ? 'area' : chart.type === 'bar' ? 'bar' : 'line';
   slide.addChart(type, chart.series.map((s) => ({ name: s.name, labels: chart.categories, values: s.values })), {
     x, y, w, h,
     chartColors: colors,
@@ -537,13 +558,13 @@ function chartLegendH(chart: ChartSpec): number {
 }
 
 /** Tar emot ritanrop utan att rita — för att mäta ett blocks höjd i förväg. */
-const DRY_SLIDE = new Proxy({}, { get: () => () => undefined }) as unknown as pptxgen.Slide;
+const DRY_SLIDE = new Proxy({}, { get: () => () => undefined }) as DeckSlide;
 
 const QUOTE_BLOCK_H = 1.35;
 const TABLE_HEAD_H = 0.42;
 const TABLE_ROW_H = 0.46;
 
-function addQuoteBlock(slide: pptxgen.Slide, ctx: Ctx, q: QuoteSpec, y: number): number {
+function addQuoteBlock(slide: DeckSlide, ctx: Ctx, q: QuoteSpec, y: number): number {
   const { P } = ctx;
   slide.addText(`“${q.text}”`, { x: MX, y, w: CW, h: 0.8, fontSize: 22, color: P.ink, fontFace: FONT_HEADING, margin: 0, valign: 'top', fit: 'shrink' });
   if (q.attribution) eyebrow(slide, q.attribution, MX, y + 0.88, CW, P.muted, 9);
@@ -556,7 +577,7 @@ function addQuoteBlock(slide: pptxgen.Slide, ctx: Ctx, q: QuoteSpec, y: number):
  * tabell delar på det som blir över, så ett diagram mitt på bilden lämnar
  * plats åt det som står under.
  */
-function addOrderedStack(slide: pptxgen.Slide, ctx: Ctx, s: SlideSpec, order: SlideBlockKey[], top: number) {
+function addOrderedStack(slide: DeckSlide, ctx: Ctx, s: SlideSpec, order: SlideBlockKey[], top: number) {
   const bullets = s.bullets ?? [];
   const chart = order.includes('chart') ? s.chart : undefined;
   const table = order.includes('table') ? s.table : undefined;
@@ -677,8 +698,8 @@ function addContentSlide(ctx: Ctx, s: SlideSpec) {
 
 function addCover(ctx: Ctx, spec: DocumentSpec) {
   const slide = featureSlide(ctx, 48);
-  wordmark(slide, ctx.logoDark, MX, TOP, 0.3, WHITE);
-  verticalLabel(slide, ctx.eyebrow || 'Movexum', W - MX - 0.3, TOP, 4.4, WHITE);
+  wordmark(slide, ctx.logoDark, MX, TOP, 0.3);
+  if (ctx.eyebrow) verticalLabel(slide, ctx.eyebrow, W - MX - 0.3, TOP, 4.4, WHITE);
   const size = spec.title.length > 70 ? 40 : spec.title.length > 40 ? 50 : 60;
   const lines = estimateLines(spec.title, 10.2, size, 0.55);
   const th = (lines * size * 1.04) / 72 + 0.1;
@@ -698,29 +719,27 @@ function addCover(ctx: Ctx, spec: DocumentSpec) {
 
 function addClosing(ctx: Ctx) {
   const slide = featureSlide(ctx, 55);
+  // Avslutet bär bara logotypen, mitt på bilden.
   const h = 0.62;
-  wordmark(slide, ctx.logoDark, (W - h * LOGO_RATIO) / 2, 3.15, h, WHITE);
-  slide.addText('MOVEXUM.SE', { x: 0, y: 4.1, w: W, h: 0.34, fontSize: 11, color: 'E4E4E7', fontFace: FONT_BODY, charSpacing: 6, align: 'center', margin: 0 });
+  wordmark(slide, ctx.logoDark, W / 2, (H - h) / 2, h, true);
 }
 
-export async function renderPptx(spec: DocumentSpec): Promise<Buffer> {
+/** Bildens mått i tum (16:9) — delas med PDF-ritaren. */
+export const DECK_SIZE_IN = { w: W, h: H } as const;
+
+/**
+ * Ritar hela presentationen — omslag, bilderna och avslut — på `backend`.
+ * Samma anrop ger PowerPoint-filen (pptxgenjs) och PDF-exporten.
+ */
+export function buildDeck(backend: DeckBackend, spec: DocumentSpec, logos: DocumentLogos): void {
   const dark = spec.theme === 'dark';
   // EN accent per presentation: dokumentets accent (ljus variant på svart).
   const accent = hex(dark ? accentOnDark(spec.accent) : accentTheme(spec.accent).base);
-  const [logoLightBuf, logoDarkBuf] = await Promise.all([loadLogoPng('light'), loadLogoPng('dark')]);
-
-  const pptx = new pptxgen();
-  pptx.layout = 'LAYOUT_WIDE';
-  pptx.author = spec.author || 'Movexum';
-  pptx.company = 'Movexum';
-  pptx.title = spec.title;
-  pptx.theme = { headFontFace: FONT_HEADING, bodyFontFace: FONT_BODY };
-
   const ctx: Ctx = {
-    pptx,
+    pptx: backend,
     P: palette(dark, accent),
-    logoLight: logoLightBuf ? dataUri(logoLightBuf, 'image/png') : null,
-    logoDark: logoDarkBuf ? dataUri(logoDarkBuf, 'image/png') : null,
+    logoLight: deckLogo(logos.light),
+    logoDark: deckLogo(logos.dark),
     photos: spec.photos ?? [],
     photoIdx: 0,
     date: new Date().toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' }),
@@ -729,10 +748,21 @@ export async function renderPptx(spec: DocumentSpec): Promise<Buffer> {
     sectionNo: 0
   };
   defineMasters(ctx);
-
   addCover(ctx, spec);
   for (const s of spec.slides || []) addContentSlide(ctx, s);
   addClosing(ctx);
+}
+
+export async function renderPptx(spec: DocumentSpec): Promise<Buffer> {
+  const logos = await resolveLogos(spec);
+  const pptx = new pptxgen();
+  pptx.layout = 'LAYOUT_WIDE';
+  pptx.author = spec.author || 'Movexum';
+  pptx.company = 'Movexum';
+  pptx.title = spec.title;
+  pptx.theme = { headFontFace: FONT_HEADING, bodyFontFace: FONT_BODY };
+
+  buildDeck(pptx, spec, logos);
 
   const out = (await pptx.write({ outputType: 'nodebuffer' })) as Buffer;
   return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer);

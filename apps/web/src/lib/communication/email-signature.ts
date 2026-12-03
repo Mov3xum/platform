@@ -147,6 +147,9 @@ export interface SignatureRenderOptions {
    * fullständiga varianten. Utelämnas den byggs signaturen utan logotyp.
    */
   logoSrc?: string;
+  /** Logotypens mått i signaturen (bildpunkter). Standard 112 × 26. */
+  logoWidth?: number;
+  logoHeight?: number;
 }
 
 /** Bara data:image/png|jpeg eller https — aldrig annat som bildkälla. */
@@ -189,8 +192,14 @@ export function buildSignatureHtml(f: SignatureFields, opts: SignatureRenderOpti
     }
     const logo = safeLogoSrc(opts.logoSrc);
     if (logo) {
+      // Organisationens logotyp (§ 66) — måtten följer bildens proportioner.
+      const px = (v: number | undefined, fallback: number) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.min(400, Math.max(8, Math.round(v))) : fallback;
+      const w = px(opts.logoWidth, 112);
+      const h = px(opts.logoHeight, 26);
+      const alt = escapeHtml(f.organization || 'Logotyp');
       rows.push(
-        `<tr><td style="padding:16px 0 0 0;"><img src="${logo}" width="112" height="26" alt="movexum" style="display:block;border:0;outline:none;width:112px;height:26px;"></td></tr>`
+        `<tr><td style="padding:16px 0 0 0;"><img src="${logo}" width="${w}" height="${h}" alt="${alt}" style="display:block;border:0;outline:none;width:${w}px;height:${h}px;"></td></tr>`
       );
     }
   }

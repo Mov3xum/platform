@@ -29,12 +29,15 @@ import {
 import { modelCostTier, modelLabel, type ModelMeta } from '@/lib/ai/models';
 import type { Role } from '@platform/shared';
 import { chatMarkdownToHtml } from '@/lib/safe-html';
+import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { formatStepDuration, groupTrailSteps, type TrailStep } from '@/lib/ai/step-detail';
 import {
   CHAT_ATTACHMENT_MAX_FILE_BYTES,
   CHAT_ATTACHMENT_MAX_FILES,
   CHAT_IMAGE_ATTACHMENT_MIMES,
-  chatAttachmentTypeLabel
+  chatAttachmentTypeLabel,
+  chatWorkItemFromHref,
+  type ChatWorkItem
 } from '@platform/shared';
 
 // Markör som visas i slutet av den streamande texten. Injiceras i den redan
@@ -712,6 +715,13 @@ interface Props {
   fileOverrides?: Record<string, GeneratedFileRef>;
   // Dokumentet som är öppet i panelen (markeras i sitt kort).
   openFileId?: string | null;
+  /**
+   * Öppnar ett utskick eller en enkät i panelen bredvid chatten (§ 65) —
+   * kvittots "Öppna" visar då posten här i stället för att lämna chatten.
+   */
+  onOpenWorkItem?: (item: ChatWorkItem) => void;
+  /** Posten som är öppen i panelen just nu. */
+  openWorkItem?: ChatWorkItem | null;
   // Ta bort ett ännu icke-körat köat meddelande.
   onCancelQueued?: (id: string) => void;
   // Svar på agentens godkännandefråga (Godkänn/Avbryt-knapparna, § 33).
@@ -760,6 +770,8 @@ export default function DashboardChat({
   onSubmit,
   onDownload,
   onOpenFile,
+  onOpenWorkItem,
+  openWorkItem,
   fileOverrides,
   openFileId,
   onCancelQueued,
@@ -1318,6 +1330,7 @@ export default function DashboardChat({
           const canOpen = !!onOpenFile && !!f.editable;
           const isOpen = openFileId === f.user_file_id;
           const activate = () => (canOpen ? onOpenFile!(f) : onDownload(f));
+          const exportFormats = f.editable && isExportFormat(f.doc_kind) ? exportFormatsFor(f.doc_kind) : [];
           return (
             <li key={f.user_file_id}>
               <div
@@ -1385,6 +1398,25 @@ export default function DashboardChat({
                     </button>
                   )}
                 </div>
+                {exportFormats.length > 1 ? (
+                  // Export (§ 66): samma dokument i ett annat format, byggt ur senaste sparade versionen.
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-default px-3 py-1.5 text-[11.5px] text-foreground-subtle">
+                    <span>Ladda ned som</span>
+                    {exportFormats.map((format) => (
+                      <a
+                        key={format}
+                        href={
+                          format === f.doc_kind
+                            ? `/api/files/${f.user_file_id}`
+                            : `/api/files/${f.user_file_id}/export?format=${format}`
+                        }
+                        className="font-medium text-foreground-muted underline decoration-transparent underline-offset-2 transition hover:text-foreground hover:decoration-current"
+                      >
+                        {EXPORT_FORMAT_NAME[format]}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </li>
           );
@@ -1490,14 +1522,34 @@ export default function DashboardChat({
                 ) : null}
               </span>
               {a.ok && a.href ? (
-                <a
-                  href={a.href}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-default bg-surface px-2 py-0.5 text-[11.5px] text-link hover:border-strong"
-                  title="Öppna och kontrollera"
-                >
-                  Öppna
-                  <Icon name="arrow" size={10} />
-                </a>
+                (() => {
+                  // Utskick och enkäter öppnas bredvid chatten (§ 65); allt
+                  // annat leder till sin sida som förut.
+                  const item = onOpenWorkItem ? chatWorkItemFromHref(a.href) : null;
+                  const chip =
+                    'inline-flex shrink-0 items-center gap-1 rounded-full border border-default bg-surface px-2 py-0.5 text-[11.5px] text-link hover:border-strong';
+                  if (!item) {
+                    return (
+                      <a href={a.href} className={chip} title="Öppna och kontrollera">
+                        Öppna
+                        <Icon name="arrow" size={10} />
+                      </a>
+                    );
+                  }
+                  const isOpen = openWorkItem?.kind === item.kind && openWorkItem.id === item.id;
+                  return (
+                    <button
+                      type="button"
+                      className={chip + (isOpen ? ' border-strong text-foreground' : '')}
+                      onClick={() => onOpenWorkItem!(item)}
+                      title="Visa och redigera bredvid chatten"
+                      aria-pressed={isOpen}
+                    >
+                      {isOpen ? 'Öppet' : 'Öppna'}
+                      <Icon name="arrow" size={10} />
+                    </button>
+                  );
+                })()
               ) : null}
             </li>
           ))}

@@ -7,7 +7,7 @@ import { actionErrorMessage } from '@/lib/action-error';
 import { createCampaignAction } from '@/lib/actions/email-campaigns';
 
 /** "Duplicera" på ett skickat utskick — nytt utkast med samma innehåll och mottagare. */
-export function DuplicateButton({ id }: { id: string }) {
+export function DuplicateButton({ id, onNavigate }: { id: string; onNavigate?: (path: string) => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function DuplicateButton({ id }: { id: string }) {
           start(async () => {
             try {
               const res = await createCampaignAction({ fromId: id });
-              if (res.ok && res.path) router.push(res.path);
+              if (res.ok && res.path) (onNavigate ? onNavigate(res.path) : router.push(res.path));
               else setError(res.error ?? 'Kunde inte duplicera.');
             } catch (err) {
               setError(actionErrorMessage(err, 'Kunde inte duplicera. Ladda om sidan och försök igen.'));

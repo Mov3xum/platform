@@ -1,6 +1,8 @@
 import 'server-only';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { readImageInfo } from './image-size';
+import type { DocumentLogo, DocumentLogos, DocumentSpec } from './types';
 
 // Brand-asset-laddare för genererade dokument (server-side, on-disk).
 //
@@ -58,6 +60,31 @@ export async function loadLogoPng(variant: LogoVariant): Promise<Buffer | null> 
   const buf = await readFirst(`brand/movexum-wordmark-${variant}.png`);
   logoCache.set(variant, buf);
   return buf;
+}
+
+const builtinLogoCache = new Map<LogoVariant, DocumentLogo | null>();
+
+/** Plattformens inbyggda bild som `DocumentLogo` (mått ur filhuvudet). */
+export async function loadBuiltinLogo(variant: LogoVariant): Promise<DocumentLogo | null> {
+  if (builtinLogoCache.has(variant)) return builtinLogoCache.get(variant) ?? null;
+  const buf = await loadLogoPng(variant);
+  const info = buf ? readImageInfo(buf) : null;
+  const logo = buf && info ? { data: buf, type: info.type, width: info.width, height: info.height } : null;
+  builtinLogoCache.set(variant, logo);
+  return logo;
+}
+
+/**
+ * Logotyperna ett dokument ritas med: de servern satt på specen (tenantens
+ * uppladdade logotyper, § 66), annars plattformens inbyggda bild. Logotypen
+ * är alltid en bild — saknas den helt ritas ingenting (aldrig text).
+ */
+export async function resolveLogos(spec: Pick<DocumentSpec, 'logos'>): Promise<DocumentLogos> {
+  const [light, dark] = await Promise.all([
+    spec.logos?.light ? Promise.resolve(spec.logos.light) : loadBuiltinLogo('light'),
+    spec.logos?.dark ? Promise.resolve(spec.logos.dark) : loadBuiltinLogo('dark')
+  ]);
+  return { ...(light ? { light } : {}), ...(dark ? { dark } : {}) };
 }
 
 export interface PdfFontSet {

@@ -391,8 +391,8 @@ export default async function KommunikationPage() {
                       </div>
                       {canManage ? (
                         <p className="max-w-prose text-[12.5px] text-foreground-subtle">
-                          Det här är plattformens inbyggda ordbild. Ladda upp era riktiga logotypfiler så visas de här i
-                          stället.
+                          Det här är plattformens inbyggda bild. Ladda upp era riktiga logotypfiler så används de i
+                          stället — här, i dokument, i mejl och i sidmenyn.
                         </p>
                       ) : null}
                     </div>

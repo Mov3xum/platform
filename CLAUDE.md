@@ -56,6 +56,14 @@ Använd alltid komponenten `<Logo />` (i `apps/web/src/components/Logo.tsx`)
 för att garantera korrekt logotyp per mode. Skala aldrig under 96 px bredd
 i UI och bevara minst 16 px luft runtomkring.
 
+**Logotypen är alltid en bild — aldrig ordet "movexum" satt i text
+(2026-12, § 66).** Bilden är den som laddats upp under Kommunikation →
+Logotyp (en för ljus och en för mörk yta), annars logotypen under
+Inställningar → Utseende, annars plattformens inbyggda bild
+(`movexum-wordmark-{light,dark}.png`). Det gäller sidmenyn, inloggningen,
+publika sidor, mejl och alla dokument plattformen skapar. Saknas en bild
+ritas ingenting.
+
 ### 2.2 Färgpalett (BINDANDE — exakt enligt grafisk profil)
 
 #### Mörka toner
@@ -1074,7 +1082,10 @@ omsättning.
 | Impact Navigator (`lib/ai/impact-analysis.ts`, § 56) | begränsad | Hållbarhetsanalys av BOLAG (väsentlighet, tillräcklighet, slutanalys, uppdatering) via Mistral; människan startar varje steg, granskar väsentligheten och slutanalysen; ingen autopublicering |
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
+| `export_document` (chatt-verktyg, § 66) | n/a | Deterministisk omrendering av ett dokument chatten redan skapat till ett annat filformat (PowerPoint/PDF/Word); ingen inferens, ingen ny dataväg |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
+| `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
+| `update_event` / `update_survey` / `update_lead` / `read_campaign` / `read_event` / `read_survey` (chatt-verktyg, § 65) | n/a | Deterministiska ändringar och läsningar via skrivlagret; läsverktygen lämnar bara antal, aldrig vilka mottagare eller deltagare är; beslut (anta/avböja lead, ställa in event, publicera enkät) är agent-nekade |
 | Kommunikationsportalens agenter (`comm_*`, § 62) | begränsad | Skriv- och layoutstöd i Movexums profil (presentation, rapport, brev, onepager, e-postsignatur, pressmeddelande, inbjudan, program/körschema, kommunikationsplan, tonalitet, sociala medier, nyhetsbrevsunderlag, mejl, nyhet/bolagsporträtt, talmanus); människan läser och justerar innan något delas; ingenting skickas eller publiceras av agenten; ingen profilering |
 | `edu_irl_levels` | minimal | Generellt utbildningsmaterial |
 | `template_pitch_deck` | n/a | Statisk mall, ingen AI-inferens |
@@ -2390,7 +2401,7 @@ actor krävs). Tabellen visar vad som tillkommer per yta:
 
 | Körning | Actor | Tillkommer utöver läs-/sökverktygen |
 |---|---|---|
-| Dashboardchatt (staff) | `agent` | skriv (`update_startup_field`, `create_startup_activity`, `update_activity_field`, `create_annual_wheel_item`/`update_annual_wheel_item`, `create_compass_module`/`add_compass_question`/`update_compass_module_field`, `create_workshop`, samt § 33: `assign_workshop`, `assign_education_document`, `create_task`/`move_task`, `create_event`, `create_mission`, `register_de_minimis_support`, `add_startup_kpi`, `add_capital_round`, `schedule_agent`, `create_startup_note`, samt § 39: `create_procurement`, `create_procurement_calloff`, `update_procurement_calloff`, samt § 42: `create_goal`, `add_goal_indicator`, `set_goal_status`, samt § 46: `create_funding_project`, `create_support_check_type`, `create_support_check_application`, samt § 47.6: `create_survey`), `memory_read` + `memory_write` |
+| Dashboardchatt (staff) | `agent` | skriv (`update_startup_field`, `create_startup_activity`, `update_activity_field`, `create_annual_wheel_item`/`update_annual_wheel_item`, `create_compass_module`/`add_compass_question`/`update_compass_module_field`, `create_workshop`, samt § 33: `assign_workshop`, `assign_education_document`, `create_task`/`move_task`, `create_event`, `create_mission`, `register_de_minimis_support`, `add_startup_kpi`, `add_capital_round`, `schedule_agent`, `create_startup_note`, samt § 39: `create_procurement`, `create_procurement_calloff`, `update_procurement_calloff`, samt § 42: `create_goal`, `add_goal_indicator`, `set_goal_status`, samt § 46: `create_funding_project`, `create_support_check_type`, `create_support_check_application`, samt § 47.6: `create_survey`, samt § 65: `create_campaign`, `edit_campaign`, `update_event`, `update_survey`, `update_lead` — och läsverktygen `read_campaign`, `read_event`, `read_survey`), `memory_read` + `memory_write` |
 | Toolbox (staff) | — (read-only) | `memory_read` |
 | Toolbox (icke-staff) | — (read-only) | — |
 | Schemalagd | — (read-only) | `memory_read` |
@@ -2572,6 +2583,10 @@ ingen UI-väg) — ta bort eller återaktivera medvetet i en egen PR.
 dokument öppnas i en panel bredvid chatten — man behöver inte ladda ned det
 för att läsa eller ändra det.
 
+**Marknadsverktyget i chatten (2026-12, § 65).** Utskick, inbjudningar och
+enkäter som chatten skapar eller ändrar öppnas i samma panel bredvid chatten
+och redigeras där — med samma editor som under Marknadsverktyget.
+
 **Kritiska filer:**
 
 | Fil | Syfte |
@@ -2640,8 +2655,10 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
   - **Inga kort, skuggor, ringar, prickar eller gradienter.** Tunna linjer
     skiljer innehåll; insikter (`callout`) ligger på en mjukt rundad grå yta
     utan kant; staplar har rundade hörn/ändar.
-  - **Logotypen är den riktiga wordmarken** (`public/brand/movexum-wordmark-{light,dark}.png`,
-    rastrerad av `scripts/render-pwa-icons.mjs`) — aldrig text i ett annat typsnitt.
+  - **Logotypen är en bild — aldrig text.** Organisationens uppladdade
+    logotyper (Kommunikation → Logotyp, § 66) används i alla dokument; utan
+    uppladdad logotyp gäller plattformens inbyggda bild
+    (`public/brand/movexum-wordmark-{light,dark}.png`).
   - `DocumentSpec.eyebrow` (≤ 48 tecken, t.ex. "Frukostmöte") är etiketten på
     omslag och sidor. AI-raden i sidfoten (§ 9.7) är oförändrad.
 - **Primitiver (`documents/types.ts`, validerade i `validate.ts`):** `kpis`
@@ -10815,8 +10832,9 @@ svarsöversikten. Migration **1700000197**.
   innehåller bara antal (inbjudna, bolag, hoppade över). `event_signups` cascade-raderas med eventet och är
   fortsatt denylistad för AI.
 - **Människa-i-loopen:** att bjuda in och skicka är mänskliga klick med
-  bekräftelse (`CREATE_POLICIES.event_signups`: agent nekad); chattens
-  `create_event` skapar fortfarande bara eventet.
+  bekräftelse (`CREATE_POLICIES.event_signups`: agent nekad). Chatten kan
+  förbereda inbjudan som ett kampanjUTKAST (§ 65) — deltagarlistans rader
+  skapas först när en människa skickar.
 - **Schema-drift:** saknade fält efter skrivning ⇒ fel som namnger
   migrationen; `verify-baseline.mjs` asserterar fälten och select-värdena
   `invited`/`declined`; allt speglas i `setup-via-api.mjs` (inklusive
@@ -11118,7 +11136,8 @@ sidan av — skapa en mall (`EMAIL_TEMPLATES`) och gå via kampanjmotorn.
   `{{avsändare}}` — i ämnesrad och text; okända tas bort, en tom länk tar
   bort knappen (aldrig en trasig knapp).
 - **Design**: accent ur brand-tokens (hex krävs i mejl), layout `card`
-  (kort med accentbalk och wordmark) eller `plain` (personligt mejl).
+  (kort med accentbalk och logotypen som bild, § 66.4) eller `plain`
+  (personligt mejl, ingen logotyp).
   Systemtypsnitt som reserv — webbfonter laddas inte i mejl.
 
 ### 55.4 Utskick, schemaläggning och systemkampanjer
@@ -11296,8 +11315,9 @@ till den inloggades adress med exempeldata och `[TEST]` i ämnesraden.
   rader/händelser, superuser bara i utskick/webhook (ingen session) med
   tenant-verifiering på event, enkät och kontakter. Webhook-signatur
   verifieras i konstant tid; interna endpoints med delat secret.
-- **EU AI Act**: n/a — deterministisk rendering och utskick, ingen
-  AI-inferens. **Leverantör**: Resend (US-ägt, EU-region) — samma
+- **EU AI Act**: n/a för motorn — deterministisk rendering och utskick,
+  ingen AI-inferens. Chatten kan skriva UTKAST (§ 65, begränsad risk); den
+  kan aldrig skicka. **Leverantör**: Resend (US-ägt, EU-region) — samma
   Schrems II-bedömning som Mailchimp hade; byte till Brevo/Scaleway kräver
   bara `send-batch.ts` + webhook-parsern.
 - **Env (Coolify, web-appen)**: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
@@ -12145,9 +12165,11 @@ JPG, WEBP, EPS/AI, PDF eller ZIP (`COMM_LOGO_MIMES`/`validateCommLogo`,
 prövas i klient, route och action), flera åt gången, med valet **ljus eller
 mörk bakgrund** (`backdrop`) så en vit logotyp syns i förhandsvisningen.
 Plattformens inbyggda ordbild (`BUILTIN_LOGOS`) visas bara tills första
-logotypen laddats upp. Gäller portalens block — `<Logo />` i sidmenyn
-(tenant-logotypen, Inställningar → Utseende) och dokumentmotorns wordmark
-(§ 17.3) är oförändrade.
+logotypen laddats upp. **Sedan 2026-12 (§ 66) är det de här logotyperna som
+används överallt** — i dokument, mejl, sidmenyn, inloggningen och på publika
+sidor: den första i ordningen för ljus respektive mörk bakgrund. Blocket
+visar vilka två som används ("I dokument") och varje ruta som används är
+märkt.
 
 ### 62.2 Mallar = chatten med rätt agent
 
@@ -12189,8 +12211,9 @@ gör en onödig portföljläsning.
   gradienter/ringar/kort) beskrivs i § 17.3 och gäller allt agenterna skapar.
 - `DocumentSpec.theme` (`light` | `dark`, bara pptx): mörk variant på svart
   (`#121212`) med vit text och accenten i sin ljusa variant (`accentOnDark`).
-- `DocumentSpec.letter` (docx/pdf): brevmallen — brevhuvud (wordmark +
-  avsändare, default "Movexum" | ort, datum, vår referens), mottagare,
+- `DocumentSpec.letter` (docx/pdf): brevmallen — brevhuvud (logotypen som
+  bild + avsändare när en sådan angetts — ingen standardtext sedan § 66 |
+  ort, datum, vår referens), mottagare,
   ämnesrad (= `title`), hälsning, brödtext ur `sections`, avslutning och
   signatur. Inget omslag. Datum default i svensk tid (`letterDate`).
 - Mallar: `presentation_light`, `presentation_dark`, `report`, `letter`,
@@ -12402,10 +12425,13 @@ Deterministisk, ingen AI: alla får samma uppställning.
   typsnitt — mejlprogram laddar inte webbfonter, så mottagaren ser Nunito
   Sans bara om det är installerat (samma avvägning som i kampanjmejlen,
   § 55.3). Sidan säger det.
-- **Logotypen bäddas in** som data-URL (hämtas av den inloggade från
-  `/brand/movexum-wordmark-light.png`). `/brand/` kräver inloggning, så en
-  länkad bild skulle inte gå att läsa för mottagarens mejlprogram — och ingen
-  ny publik sökväg öppnas. Kan stängas av med en kryssruta.
+- **Logotypen bäddas in** som data-URL och är organisationens logotyp för
+  ljus yta (§ 66.1 — hämtas av den inloggade från `/api/documents/logo`).
+  Webbläsaren skalar ned den till signaturens mått (plats 26 px hög,
+  `fitLogo`, dubbel upplösning), så signaturen inte bär en bild på flera
+  megabyte; alt-texten är organisationens namn. Inbäddad följer bilden med
+  när signaturen klistras in och behöver inte hämtas av mottagarens
+  mejlprogram. Kan stängas av med en kryssruta.
 - **Säkerhet (§ 10.3):** varje värde går genom `escapeHtml`; länkar släpps
   bara igenom som `tel:`, `mailto:` eller http(s) via `normalizeWebsite`;
   bildkällan måste vara `data:image/png|jpeg` eller https. Förhandsvisningen
@@ -12584,7 +12610,8 @@ textändring byter aldrig bild på omslaget).
   bild/avsnitt/blad numrerad med `position`) och `edit_document`
   (`operations`: `set_meta`, `replace`, `insert`, `append`, `remove`, `move`,
   `replace_all`). Första felet avbryter allt; resultatet går genom validatorn;
-  formatet kan aldrig bytas. I en presentation är omslaget bild 1, så
+  formatet kan aldrig bytas (ett annat format är en EXPORT, § 66 —
+  `export_document`). I en presentation är omslaget bild 1, så
   `position` 1 visas som bild 2 — verktyget säger det (`shown_as`).
 - **Stora dokument:** blad visas för modellen med högst 40 rader, och ett blad
   den bara sett en del av får den inte ersätta (raderna den aldrig såg skulle
@@ -12733,3 +12760,370 @@ bredvid förblir markerbar och redigerbar. En blå linje visar var det hamnar.
   dra tabellkolumner, och att hålla över en bild i listen för att öppna den
   och släppa på exakt plats.
 
+---
+
+## 65. Marknadsverktyget i chatten — utskick, inbjudningar, enkäter, event och leads (2026-12)
+
+**Behov.** Det som görs under Marknadsverktyget (`/inflode`) ska gå att göra
+från chatten, och det chatten skapar ska synas och gå att ändra bredvid
+chatten — som dokumenten i § 64. Före ändringen kunde chatten skapa event,
+enkäter och kompassmoduler men inte röra kampanjer eller inbjudningar
+(`email_campaigns`: agent nekad), inte ändra något den skapat, och varje
+resultat var en länk ut ur chatten.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/marketing-chat.ts` (+ `.test.ts`) | REN: operationer på en kampanjs block (`applyEmailBlockOps`), kampanjen som modellen läser den, mottagarurval som antal, enkätfrågor med bevarade id:n (`mergeSurveyQuestions`), vilka poster som öppnas i panelen (`chatWorkItemFromHref`, `parseChatWorkItem`, `chatWorkItemBlock`) |
+| `apps/web/src/lib/ai/marketing-tools.ts` | Chattverktygens definitioner, etiketter och dispatch (tunna omslag över skrivlagret) |
+| `apps/web/src/lib/core/write/email-campaigns.ts` | `humanOnly` (skicka/schemalägga/testa/radera/mall är aldrig agentens), `patchEmailCampaignDraft`, `resolveCampaignRecipientKeys`, innehåll vid skapande |
+| `apps/web/src/lib/core/write/{events,surveys,leads}.ts` | `updateEvent`, `updateSurveyContent`, `updateLeadFollowUp` |
+| `apps/web/src/lib/chat-workspace/load.server.ts` | ENDA läsvägen för ett utskick/en enkät — delas av postens sida och panelen |
+| `apps/web/src/app/api/chat/workspace/[kind]/[id]/route.ts` | Panelens underlag (GET; samma roller som sidorna) |
+| `apps/web/src/components/workspace/WorkItemPanel.tsx` | Panelen bredvid chatten: bäddar in `CampaignEditor` / `CampaignStats` / `SurveyBuilder` |
+
+### 65.1 Chattverktygen
+
+| Verktyg | Gör | Får INTE |
+|---|---|---|
+| `create_campaign` | Utkast från en mall (`event_invite`, `reminder`, `confirmed_reminder`, `save_the_date`, `thank_you`, `newsletter`, `personal`), ev. med egna texter (`blocks`), kopplat event, eventets deltagarlista som grupp och mottagare (kontakter, bolag, egna kontaktgrupper via id) | Skicka, schemalägga, skicka testmejl |
+| `read_campaign` | Listar utskicken eller läser ett: ämnesrad, block (numrerade), event, mottagare som ANTAL, resultat för skickade | Se vilka mottagarna är |
+| `edit_campaign` | Ändrar ett utkast: ämnesrad, förhandsrad, block via operationer (`replace`/`insert`/`append`/`remove`/`move`/`replace_all`), accent/layout, event, lägger till mottagare | Ändra ett schemalagt eller skickat utskick; ta bort mottagare; ändra avsändare, kategori eller rättslig grund |
+| `read_event` | Eventets uppgifter + läget: inbjudna, öppnat, ja, nej, inte svarat, platser, väntelista, närvarande — bara antal | Se deltagarna |
+| `update_event` | Namn, typ, tid, plats, beskrivning, svarssidans maxantal/väntelista/medföljande/kost/egen fråga | Ställa in/avsluta eventet, ändra ett inställt eller genomfört event, slå på automatiska påminnelser, flytta tiden på ett event med en påminnelse som ännu inte gått (det kan utlösa utskicket), ändra deltagarlistan |
+| `read_survey` / `update_survey` | Läser en enkät; ändrar texter och frågor i en OPUBLICERAD enkät utan schemalagt utskick | Ändra en publicerad eller schemalagd enkät (ändringen skulle nå svarande direkt), publicera, avpublicera, skicka ut, läsa svaren |
+| `update_lead` | Flyttar ett lead mellan arbetsstegen (`new`, `contacted`, `meeting-booked`, `evaluating`) och lägger till en daterad anteckning | Anta eller avböja (beslut om en person/idé), ändra status på ett lead som redan är antaget eller avböjt, skriva över anteckningar |
+
+En **inbjudan** är ett utskick från mallen `event_invite` kopplat till eventet
+(§ 55) — det finns inget eget inbjudningsverktyg, och deltagarlistan
+(`event_signups`) rör agenten aldrig: raderna skapas av kampanjmotorn när en
+människa skickar. Verktygen ligger i den interaktiva staff-chatten (§ 16.3)
+och skopas per tur (`tool-scope.ts`: domänerna `campaigns`, `leads`, utökade
+`events`/`surveys`). `DOMAIN_GLOSSARY` skiljer e-postkampanj från en
+"kampanj" i årshjulet.
+
+### 65.2 Människa-i-loopen (bindande)
+
+- **Chatten skickar aldrig.** `sendEmailCampaignNow`, `scheduleEmailCampaign`,
+  `cancelEmailCampaignSchedule`, `sendEmailCampaignTest`, `deleteEmailCampaign`
+  och `saveCampaignAsTemplate` avvisar en agent-actor (`humanOnly`) — spärren
+  ligger i skrivlagret, inte i att verktyget saknas. Policyn
+  `email_campaigns` är `agent: allow` enbart för att utkast ska kunna skapas
+  och ändras. Lägg aldrig till ett verktyg som skickar.
+- **Bara utkast ändras av agenten.** Ett schemalagt utskick är redan granskat
+  av en människa; `patchEmailCampaignDraft` nekar agenten allt utom `draft`.
+- **Mallens bärande block får inte tappas.** Skriver chatten om innehållet
+  vid skapandet måste `event_details`/`rsvp`/`ticket` finnas kvar när mallen
+  har dem (annars vore inbjudan obesvarbar), och tid och plats kommer ur
+  eventet — aldrig ur modellens text. En uppladdad bild följer med när dess
+  block ersätts utan adress (modellen ser aldrig bildens adress och kan inte
+  ladda upp).
+- **Vem som får mejlet styr människan.** Kategori och rättslig grund
+  (avregistreringar per kategori, samtyckeskravet för nyhetsbrev) sätts av
+  mallen vid skapandet och ändras bara i panelen — `edit_campaign` avvisar dem.
+- **Inget når externa personer utan att en människa sett det.** Det gäller
+  även indirekt: en publicerad enkät visas för svarande direkt och ett event
+  med en väntande automatisk påminnelse skickar när fönstret öppnas — därför
+  ändrar agenten varken en publicerad/schemalagd enkät eller starttiden på
+  ett sådant event (`updateSurveyContent`, `updateEvent`). Avsändaren väljer
+  användaren själv.
+- **Bara erbjudna verktyg körs.** `runAgentLoop` avvisar ett verktygsanrop
+  vars verktyg inte skickades i körningen (eller laddades av `resolveTool`),
+  så en autonom körning — som går med superuser — aldrig kan namnge ett
+  verktyg ur den interaktiva chattens yta. Marknadsverktygen definieras bara
+  för agent-actor med `includeWrites`, och läsverktygen kräver agent-actor.
+- **Mottagare verifieras.** Varje kontakt-, bolags- och grupp-id slås upp mot
+  actorns tenant med användarens token; det som inte finns räknas och
+  redovisas, aldrig gissas. Spärrlista, avregistrering och samtycke prövas
+  som vanligt vid utskicket (§ 55.3), och människan ser listan under
+  "Kontrollera mottagarna" innan hon skickar. Passeras taket på 5 000 valda
+  mottagare blir det ett fel, aldrig en tyst kapning.
+- **Beslut är människans:** anta/avböja ett lead, ställa in ett event,
+  publicera en enkät, automatiska påminnelser.
+- Kvittot (§ 33.4) säger "utkast — inte skickat", och guidningen förbjuder
+  modellen att påstå att något gått ut.
+
+### 65.3 Panelen bredvid chatten
+
+- **Vad som öppnas:** ett kvitto vars länk är `/inflode/kampanjer/<id>` eller
+  `/inflode/utvardering/<id>` (`chatWorkItemFromHref`) får knappen **Öppna**
+  som visar posten bredvid chatten; övriga kvitton länkar som förut. På bred
+  skärm öppnas posten av sig själv när en tur skapat eller ändrat den, och
+  läses om när chatten ändrat den som redan är öppen. Ett dokument (§ 64) och
+  en sådan post visas aldrig samtidigt.
+- **Samma editor, ingen kopia.** Panelen bäddar in `CampaignEditor` (utkast
+  och schemalagda), `CampaignStats` (skickade) och `SurveyBuilder` med
+  `embedded`; underlaget kommer ur `loadCampaignWorkspace`/
+  `loadSurveyWorkspace`, som även sidorna använder. På en smal yta visar
+  kampanjeditorn **Mejlet** (förhandsvisning, leveranskontroll, skicka) och
+  **Innehåll & mottagare** som två flikar; på bred yta (helskärm) står de
+  bredvid varandra (containerfråga `@4xl`). Skicka, schemalägga och testmejl
+  är editorns vanliga knappar — mänskliga klick med bekräftelse.
+- **Osparat skrivs inte över.** Panelen sparar osparade ändringar innan ett
+  chattmeddelande skickas och innan man byter post (`registerSave` i
+  editorerna); har användaren osparat när en tur är klar läses posten inte om.
+- **Vad chatten vet:** klienten skickar `openWorkItem` (sort + id, formatet
+  prövas i `parseChatWorkItem`); systemprompten får en rad om att posten är
+  öppen, så "gör ämnesraden kortare" gäller den. Tenant och behörighet prövas
+  av verktygen när de läser posten — raden ger ingen åtkomst.
+- Kampanjeditorns inkorgsrad (avsändare · ämnesrad — förhandsrad) fyller nu i
+  platshållarna med samma exempel som mejlet.
+
+### 65.4 Regelefterlevnad
+
+- **RBAC (§ 21, ISO 27001 A.5.15–A.5.18):** agenten kör med den inloggades
+  roller (`canCreateRecord`/`canWriteField`: admin/incubator_lead/coach för
+  utskick, event, enkäter och leads). Panelens route kräver samma roller som
+  sidorna, läser med användarens token och tenant-kontrollerar i koden.
+  Statistikvyns mottagarrader skickas till panelen utan adresshash,
+  leverantörens meddelande-id och relationer (bara det vyn visar).
+  Inga nya kollektioner, fält eller migrationer.
+- **GDPR § 5 / § 9.3:** läsverktygen lämnar aldrig namn eller adresser på
+  mottagare och deltagare — bara antal (`event_signups`,
+  `email_campaign_recipients` och `survey_responses` är fortsatt denylistade
+  för `query_collection`). Fritext som chatten skriver personnummer-saneras på
+  skrivvägen. Audit i `agent_actions` bär titel, antal och vad som ändrades —
+  aldrig mejltext, anteckningstext eller leadets namn; feeden visar "Ett lead
+  flyttades i uppföljningen".
+- **EU AI Act:** utkast till utskick = **begränsad** risk (§ 10.1) —
+  skrivstöd, människan läser och skickar; AI-raden i chatten gäller (§ 9.7).
+  Mejlet som går ut märks inte som AI-genererat: det är personalens utskick
+  efter egen granskning. Övriga verktyg är deterministiska (n/a).
+- **Prompt injection:** en text modellen läst kan som mest ge ett felaktigt
+  UTKAST eller föreslagna mottagare — utskicket kräver ett mänskligt klick
+  med bekräftelse som visar ämnesrad och mottagarsammanfattning.
+
+### 65.5 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt med en AI-attrapp (riktig Mistral nås
+inte från byggmiljön): inbjudan skapas som utkast med en kontaktgrupp som
+mottagare och öppnas bredvid chatten; chatten ändrar ämnesrad och block och
+panelen läser om; handändring i panelen sparas innan nästa chattmeddelande;
+"Skicka nu" i panelen ger e-posttjänstens fel utan krasch (ingen nyckel
+lokalt); nyhetsbrev; enkät skapas, öppnas och får en fråga tillagd med
+bevarade id:n; eventläge läses som antal; event flyttas; lead flyttas och får
+anteckning, medan "antagen" nekas; deltagarlistan orörd; mobil utan
+sidscroll; mörkt läge. **Inte verifierat:** hur väl Mistral väljer mall,
+skriver mejltext i Movexums ton och håller isär e-postkampanj och
+årshjulskampanj — prova på riktiga event och justera `guidance.ts` och
+verktygsbeskrivningarna vid behov.
+
+**Känd begränsning:** en anteckning på ett lead läggs till genom
+läs–ändra–skriv utan lås (som på leadets sida) — två samtidiga anteckningar
+kan skriva över varandra.
+
+**Inte byggt:** Startupkompassens moduler och eventsidan i panelen (de öppnas
+på sin sida som förut; modulerna har redan chattverktyg, § 31.3), ändring av
+enskilda kompassfrågor och resultatprofiler från chatten, bilduppladdning
+till mejl från chatten, att ta bort mottagare från chatten, lead-statistik
+och analysvyerna som egna chattverktyg (de läses via `query_collection`), och
+Community (platshållare).
+
+---
+
+## 66. Logotyper överallt & export av dokument som PowerPoint, PDF och Word (2026-12)
+
+**Behov.** (1) Logotyperna som laddats upp i Kommunikationsportalen ska
+användas överallt, och ordet "movexum" satt i text ska bort. Tidigare ritade
+dokument, mejl och sidmenyn en textlogotyp ("movexum" i Sora) eller en
+inbyggd PNG, oavsett vad som laddats upp. (2) En presentation ska kunna
+laddas ned som PowerPoint, PDF och Word.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/comm-portal.ts` (+ test) | REN: vilka logotyper som går att bädda in (`commLogoEmbedSource`, `commLogoNeedsRaster`), urvalet per yta (`pickDocumentLogos`), gränser för PNG-versionen |
+| `backend/pocketbase-schema/migrations/1700000231_extend_comm_resources_logo_raster.js` | `comm_resources.raster` — PNG-version av en SVG/WEBP-logotyp |
+| `apps/web/src/lib/logo-raster.ts` | Webbläsaren gör om SVG/WEBP till PNG vid uppladdning (canvas) |
+| `apps/web/src/app/api/kommunikation/resources/[id]/raster/route.ts` | Sparar PNG-versionen för en logotyp som redan finns |
+| `apps/web/src/lib/documents/logos.server.ts` | ENDA läsvägen: `loadDocumentLogos` (dokument), `loadTenantLogo` (övriga PDF:er), `loadBrandLogos`/`loadPublicLogo` (utan session), `brandLogoRef` (mejl), `chromeLogoUrls` (appens ytor) |
+| `apps/web/src/app/api/public/logo/[tenant]/[surface]/route.ts` | Organisationens logotyp som bild (publik) |
+| `apps/web/src/app/api/documents/logo/route.ts` | Samma bild för dokumentpanelen (inloggad) |
+| `apps/web/src/lib/documents/deck-layout.ts` | `fitLogo` — passar in en logotyp med valfria proportioner på platsen |
+| `apps/web/src/lib/documents/deck-canvas.ts` | Ritytan en presentation ritas på (`DeckBackend`/`DeckSlide`) |
+| `apps/web/src/lib/documents/render-deck-pdf.ts` | Presentation som PDF, bild för bild (pdf-lib) |
+| `apps/web/src/lib/documents/export.ts` (+ test) | REN: vilka format ett dokument kan laddas ned i, bilder → avsnitt (`planExport`) |
+| `apps/web/src/app/api/files/[id]/export/route.ts` | Nedladdning i valt format |
+| `apps/web/src/components/documents/DocLogo.tsx` | Logotypen i dokumentpanelens vyer |
+
+### 66.1 Vilken logotyp som används
+
+En kedja, samma överallt (dokument, mejl, sidmenyn, inloggningen, publika
+sidor), per yta (ljus/mörk):
+
+1. **Kommunikation → Logotyp**: den första logotypen i ordningen för ytan
+   (`backdrop` ljus/mörk) som går att bädda in — PNG eller JPEG upp till
+   1 MB, eller en SVG/WEBP som har en PNG-version. **En logotyp märkt
+   "Intern" används aldrig** (`commLogoUsable`) — den visas bara i portalen,
+   så ett utkast kan ligga där utan att hamna i mejl eller på den publika
+   adressen.
+2. **Inställningar → Utseende**: tenantens logotyp när den är PNG/JPEG.
+3. **Plattformens inbyggda bild** (`public/brand/movexum-wordmark-*.png`).
+
+Finns ingen bild alls ritas ingenting. Logotypen skrivs aldrig som text.
+
+- **PNG-versionen (`comm_resources.raster`).** Dokumentbiblioteken och
+  mejlklienter kan inte visa SVG, och servern har ingen rastrerare. När en
+  SVG eller WEBP laddas upp gör webbläsaren om den till PNG (längsta sida
+  1 600 px, högst 2 MB) och skickar den med. Portalen visar under **I
+  dokument** vilka två logotyper som används; för en logotyp som laddats upp
+  före ändringen finns knappen **Skapa PNG-versionen**. EPS, AI, PDF och ZIP
+  kan inte användas i dokument — ladda upp en PNG eller SVG av samma logotyp.
+  En SVG som bygger på text i ett typsnitt webbläsaren saknar ritas med ett
+  reservtypsnitt; gör om texten till konturer innan uppladdning.
+- **Proportioner.** Platserna i mallarna är ritade för en liggande ordbild
+  (600 × 140). `fitLogo` (ren, enhetstestad) passar in andra proportioner: en
+  kvadratisk symbol får bli upp till 1,7 gånger högre, en mycket bred logotyp
+  hålls inom 1,35 gånger platsens bredd, och bilden centreras på platsens
+  mittlinje.
+- **Formatet läses ur filens innehåll** (`readImageInfo`), aldrig ur den
+  lagrade mime-typen.
+- **Minnet.** Bildfilerna hålls i processminnet per (post, uppdaterad, fil);
+  listan över logotyper läses varje gång, så ett byte i portalen slår igenom
+  direkt. Utan session (mejl, publika sidor, sidmenyn) hålls urvalet en minut
+  per tenant. **Plattformen äger en egen kopia av bilden** (incident under
+  bygget: bufferten som `fetch` lämnar blev ogiltig när requesten var klar,
+  och logotypens adress svarade 500 vid nästa visning). Lägg aldrig svaret
+  från `res.arrayBuffer()` i en cache som lever över flera requests utan att
+  kopiera det.
+
+### 66.2 Dokument
+
+- `DocumentSpec.logos` sätts av servern före varje rendering
+  (`store.server.ts`) och sparas aldrig med dokumentet (`toStoredDocument`
+  tar bort fältet). Modellen kan inte skicka bilddata. Ett dokument som
+  sparas eller exporteras på nytt får dagens logotyper; en redan skapad fil
+  ändras inte förrän den sparas igen.
+- **Texten är borta ur renderarna:** textlogotypen, standardetiketten
+  "Movexum" på omslag (etiketten visas bara när `eyebrow` är satt),
+  "MOVEXUM.SE" på avslutningsbilden (logotypen står ensam), brevets
+  standardavsändare och "Movexum OS" i sidfoten. AI-raden (§ 9.7) står kvar.
+- **Övriga PDF:er** bär samma logotyp: de minimis-försäkran, Impact
+  Navigators och Export Labs rapporter, stödcheckens ansökan, Bedömning
+  excellens och Startupkompassens resultat- och sammanfattnings-PDF
+  (`loadTenantLogo` / `loadPublicLogo` → `embedPdfLogo`/`drawPdfLogo`).
+  Kalkylblad, förhandsbilden i chatten och diagram som bild (§ 17.9) har
+  ingen logotyp: en inbäddad bildfil ryms inte i diagrambildens tak, och
+  ordet "movexum" i text ritas aldrig. E-postsignaturen (§ 62.9) bär
+  organisationens logotyp.
+- **Dokumentpanelen** (§ 64.2) visar samma logotyp som filen (`DocLogo`,
+  bilden hämtas från `/api/documents/logo`).
+
+### 66.3 Export — PowerPoint, PDF och Word
+
+| Dokument | Kan laddas ned som |
+|---|---|
+| Presentation | PowerPoint (originalet), **PDF** (bild för bild), **Word** (samma innehåll som löpande dokument) |
+| Rapport, brev | Word och PDF |
+| Kalkylblad | Excel |
+
+- **En uppställning, två filformat.** `buildDeck(backend, spec, logos)` i
+  `render-pptx.ts` ritar presentationen mot ritytan i `deck-canvas.ts`.
+  pptxgenjs är en rityta, `PdfDeck` (pdf-lib, sida 960 × 540 pt) en annan.
+  PDF:en följer därför PowerPoint-filen bild för bild: samma foton,
+  typsnitt (Sora/Nunito Sans inbäddade), diagram och logotyper. Ändra
+  uppställningen i `buildDeck` — aldrig i en av ritytorna.
+- **Word** byggs ur samma struktur (`planExport` → `slidesToSections`): varje
+  bild blir ett avsnitt, blocken i bildens ordning (§ 64.6).
+- **Talarmanuset följer bara med i PowerPoint.** PDF och Word är till för
+  att delas, och manuset är talarens egna anteckningar.
+- **Exporten ändrar inte dokumentet.** Den byggs ur den sparade strukturen
+  varje gång och följer senaste versionen. Det egna formatet lämnar den
+  sparade filen (omdirigering till `/api/files/<id>`).
+- **Var:** dokumentpanelens meny **Ladda ned** (sparar osparade ändringar
+  först), raden "Ladda ned som PowerPoint · PDF · Word" på kortet i chatten,
+  och chattverktyget **`export_document`** ("exportera presentationen som
+  PDF") som lägger filen i användarens Filer och visar ett kort. Verktyget
+  gäller bara dokument i den aktuella tråden (§ 64.3) och har samma gate som
+  `generate_document`.
+- **Gränser:** routen kräver inloggning, ägaren prövas i `exportDocument`
+  (samma `loadOwnedFile` som panelen), 30 exporter per 5 minuter och
+  användare. Äldre dokument utan sparad struktur kan bara laddas ned som de
+  är.
+
+### 66.4 Mejl och appens egna ytor
+
+- **Adressen.** `/api/public/logo/<tenant-id | default>/<light | dark>[-<version>]`
+  svarar alltid med en bild (kedjan i § 66.1). `default` är tenanten som
+  inloggningssidan visar (§ 48.3). Versionen i sökvägen byts när logotypen
+  byts, så webbläsare och mejlklienter kan cacha bilden (en timme).
+- **Kampanjmejl** (§ 55): logotypen överst i kortlayouten är en bild
+  (`EmailRenderInput.logo`, mått ur `fitLogo`, alt-text = organisationens
+  namn) i stället för ordet "movexum". Personliga mejl (`plain`) har ingen
+  logotyp, som förut. Editorns förhandsvisning och testmejlet visar samma
+  bild. **Avvägning mot Primär-inkorgen (§ 55.5):** en bild som hämtas
+  utifrån är en signal om utskick. Kortlayouten räknades redan som brandad
+  (leveranskontrollen säger det); mallarna som ska se ut som ett mejl från en
+  person (`plain`) är oförändrat utan bild. Logotypen kan stängas av per
+  utskick (`show_logo`).
+- **Systemmejl** (kontoverifiering, inflödesnotis, chattsammanfattning,
+  studentmejl):
+  samma bild via `emailLogoImg`. Den kräver att appens adress är satt
+  (`APP_URL`/`NEXT_PUBLIC_APP_URL`); annars skickas mejlet utan logotyp.
+- **Ingen spårning.** Bilden har samma adress för alla mottagare, och
+  hämtningar loggas inte per mottagare. Det är ingen spårningspixel
+  (§ 55.5): den kan inte säga vem som öppnat ett mejl.
+- **`<Logo />`** (sidmenyn, inloggningen, publika sidor) är alltid en bild
+  och följer samma kedja (`chromeLogoUrls`): portalens logotyp, annars den
+  under Inställningar → Utseende (som där även får vara en SVG), annars den
+  inbyggda bilden. Utan angiven adress visar komponenten `default`-tenantens
+  logotyp. Texten "movexum" finns inte kvar i komponenten. **Offline-sidan (§ 35) har ingen logotyp** — bilden
+  hämtas från servern och går inte att visa utan nät (service workerns
+  version är höjd så den förcachade sidan byts).
+
+### 66.5 Regelefterlevnad
+
+- **Den publika adressen** lämnar bara ut logotypen — organisationens
+  ansikte utåt, som redan står i varje mejl och dokument — och aldrig en
+  logotyp märkt "Intern". Den läser med den cachade superusern (ingen
+  session finns), tenant-filtrerar i koden och serverar bara PNG/JPEG med
+  `nosniff` och `default-src 'none'; sandbox`. En uppladdad SVG serveras
+  aldrig därifrån. Ingen annan fil ur `comm_resources` går att nå via
+  adressen. Tenant-id:t står i adressen (som i andra publika adresser).
+- **Ingen rate-limit per IP på logotypen** — mejlklienter hämtar bilder via
+  delade proxyer, och en gräns per adress skulle släcka logotypen i mejlen.
+  Kostnaden per hämtning är i stället begränsad: urvalet per tenant, listan
+  över vilka tenants som finns och vilken som är `default` hålls en minut i
+  minnet, och ett id som inte finns ger den inbyggda bilden utan
+  databasfråga.
+- **Exportrutten** avvisar anrop från andra webbplatser (`Sec-Fetch-Site`),
+  så en extern länk inte kan dra av användarens exportkvot. Renderingsfel
+  loggas med feltyp, aldrig med text ur dokumentet.
+- **Flera tenants:** systemmejl och `<Logo />` utan angiven adress visar
+  `default`-tenantens logotyp (den inloggningssidan visar). Det är rätt för
+  en deploy med en inkubator-tenant; med flera får anroparen skicka tenantens
+  egen adress (`chromeLogoUrls`, `brandLogoRef`).
+- **`raster`** är ett skyddat filfält (fil-token krävs). Routen som sparar
+  det kräver samma roller som övrig hantering av portalens material
+  (admin/incubator_lead/coach), tenant-verifierar posten, kräver sektionen
+  `logotyper` och prövar att filen är en PNG. Sparas fältet mot en instans
+  utan migrationen svarar routen 503 och namnger den (§ 24.4). Speglat i
+  `setup-via-api.mjs`, asserterat i `verify-baseline.mjs`
+  (`REQUIRED_APP_FIELDS`).
+- **GDPR § 5:** en logotyp är inte en personuppgift. Inga nya fält når
+  AI-kontexten; `user_files` är fortsatt ägaren-bara och denylistad.
+- **EU AI Act:** `export_document` är en deterministisk omrendering (n/a).
+  AI-raden står kvar i varje exporterad fil.
+- **XSS (§ 10.3):** logotypen visas som `<img>`; rastreringen sker i
+  webbläsaren från en bild-URL (skript i en SVG körs inte i en bild).
+
+### 66.6 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt: migrationen, synken och baseline;
+SVG-logotyper laddas upp och får PNG-version; en äldre SVG får den via
+knappen; sidmenyn, inloggningen (dator och mobil, ljust och mörkt) och
+kampanjeditorns förhandsvisning visar den uppladdade logotypen; en
+presentation skapas i chatten med logotyperna, laddas ned som PowerPoint,
+PDF (10 sidor, granskade som bilder) och Word från panelens meny, och
+exporteras från chatten. Startupkompassens resultat-PDF och PDF-ritytan är
+provade med liggande, breda och kvadratiska logotyper.
+
+**Inte verifierat:** systemmejlen och kampanjmejl i en riktig mejlklient
+(ingen e-posttjänst och ingen `APP_URL` lokalt), hur Outlook visar bilden när
+bilder blockeras (alt-texten visas då), de fem övriga PDF:erna i webbläsaren
+(de ritar logotypen med samma funktion som resultat-PDF:en), och
+produktionsmiljön.
+
+**Inte byggt:** talarmanus i PDF/Word, export av en rapport till
+PowerPoint, logotyp i kalkylblad och i diagram som bild, val av logotyp per
+dokument (den första i ordningen gäller), rastrering på servern (EPS/AI/PDF
+kan inte användas) och byte av ordbilden i favicon och hemskärmsikon (§ 35.4
+— de ritas av ett skript).

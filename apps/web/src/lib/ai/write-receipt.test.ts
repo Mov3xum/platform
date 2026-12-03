@@ -182,3 +182,37 @@ test('edit_document körs i ordning som skrivverktygen men ger inget kvitto', as
   assert.equal(isSequentialTool('read_document'), false);
   assert.equal(isSequentialTool('generate_document'), false);
 });
+
+test('utskick från chatten kvitteras som utkast — aldrig som skickat (§ 65)', () => {
+  const created = buildActionReceipt({
+    tool: 'create_campaign',
+    label: 'Skapar utkast till utskick',
+    args: { title: 'Inbjudan: Frukostmöte', template: 'event_invite' },
+    result: { ok: true, data: { campaign_id: 'abc123', title: 'Inbjudan: Frukostmöte', status: 'draft', sent: false, path: '/inflode/kampanjer/abc123' } }
+  });
+  assert.ok(created);
+  assert.equal(created.ok, true);
+  assert.match(created.summary ?? '', /utkast — inte skickat/);
+  assert.equal(created.href, '/inflode/kampanjer/abc123');
+
+  const edited = buildActionReceipt({
+    tool: 'edit_campaign',
+    label: 'Ändrar utskicket',
+    args: { campaign_id: 'abc123' },
+    result: {
+      ok: true,
+      data: { campaign_id: 'abc123', title: 'Inbjudan: Frukostmöte', changes: ['ämnesraden ändrades', 'block 4 (text) ändrades'], path: '/inflode/kampanjer/abc123', warning: 'Fältet saknas.' }
+    }
+  });
+  assert.match(edited?.summary ?? '', /ämnesraden ändrades, block 4/);
+  assert.equal(edited?.warning, 'Fältet saknas.');
+
+  const lead = buildActionReceipt({
+    tool: 'update_lead',
+    label: 'Uppdaterar leadet',
+    args: { lead_id: 'l1', status: 'accepted' },
+    result: { ok: false, error: 'Antagen och avböjd är beslut som en människa tar.' }
+  });
+  assert.equal(lead?.ok, false);
+  assert.match(lead?.error ?? '', /människa/);
+});

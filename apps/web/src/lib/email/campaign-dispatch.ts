@@ -1,4 +1,5 @@
 import 'server-only';
+import { brandLogoRef, EMAIL_LOGO_SLOT_PX } from '@/lib/documents/logos.server';
 import { randomBytes } from 'node:crypto';
 import type PocketBase from 'pocketbase';
 import {
@@ -431,6 +432,8 @@ async function dispatchLocked(campaignId: string, opts: { baseUrl?: string; acto
   const surveyUrl = await surveyUrlFor(pb, campaign, baseUrl);
 
   const orgName = await tenantName(pb, campaign.tenant);
+  // Organisationens logotyp överst i mejlet (§ 66) — en bild, samma för alla mottagare.
+  const logo = await brandLogoRef(campaign.tenant, EMAIL_LOGO_SLOT_PX);
   const sender = await senderFor(pb, campaign, orgName);
   const secret = emailLinkSecret();
   const unsubSecret = unsubscribeSecret();
@@ -648,6 +651,7 @@ async function dispatchLocked(campaignId: string, opts: { baseUrl?: string; acto
       orgName,
       // Uppladdade bilder (app-relativa sökvägar) blir absoluta mot utskickets bas (§ 55.9).
       assetBase: baseUrl,
+      logo,
       ...(personal
         ? {}
         : {
@@ -758,6 +762,7 @@ export async function sendCampaignTest(pb: PocketBase, tenant: string, campaignI
   const client = su.ok ? su.pb : pb;
   const ev = await loadEvent(client, campaign);
   const orgName = await tenantName(client, tenant);
+  const logo = await brandLogoRef(tenant, EMAIL_LOGO_SLOT_PX);
   const sender = await senderFor(client, campaign, orgName);
   const base = baseUrlOf(campaign, baseUrl);
   const realSurvey = await surveyUrlFor(client, campaign, base);
@@ -784,7 +789,8 @@ export async function sendCampaignTest(pb: PocketBase, tenant: string, campaignI
     },
     reasonText: emailReasonText('contact', campaign.category, campaign.consent_mode),
     orgName,
-    assetBase: base
+    assetBase: base,
+    logo
   });
   const res = await sendOne({
     key: 'test',

@@ -1,5 +1,6 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
+import { chromeLogoUrls } from '@/lib/documents/logos.server';
 import { getSuperuserPb } from '@/lib/integrations/credentials';
 import { getPublicPbUrl } from '@/lib/pb-url';
 import {
@@ -233,10 +234,13 @@ export async function getPublicTenantBranding(
       filename
         ? `${base}/api/files/tenants/${tenantId}/${encodeURIComponent(filename)}`
         : undefined;
+    // Saknas en logotyp under Inställningar → Utseende används den som laddats
+    // upp i Kommunikationsportalen (§ 66) — aldrig texten när en bild finns.
+    const logos = await chromeLogoUrls(tenantId, { light: fileUrl(tenant.logo_light), dark: fileUrl(tenant.logo_dark) });
     return {
       name: tenant.name,
-      logoLightUrl: fileUrl(tenant.logo_light),
-      logoDarkUrl: fileUrl(tenant.logo_dark)
+      logoLightUrl: logos.light,
+      logoDarkUrl: logos.dark
     };
   } catch {
     return {};

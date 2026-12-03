@@ -1,8 +1,10 @@
 import 'server-only';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { BRAND, rgb01, LOGO_RATIO } from '@/lib/documents/brand';
-import { loadLogoPng, loadPdfFonts } from '@/lib/documents/assets';
+import { BRAND, rgb01 } from '@/lib/documents/brand';
+import { loadBuiltinLogo, loadPdfFonts } from '@/lib/documents/assets';
+import { drawPdfLogo, embedPdfLogo, type PdfLogo } from '@/lib/documents/render-pdf';
+import type { DocumentLogo } from '@/lib/documents/types';
 import {
   GROUP_ROLE_LABEL,
   SCREENING_DATA_PART_LABEL,
@@ -84,7 +86,7 @@ interface Ctx {
   bold: PDFFont;
   heading: PDFFont;
   unicode: boolean;
-  logo: PDFImage | null;
+  logo: PdfLogo | null;
   y: number;
   width: number;
   height: number;
@@ -116,14 +118,8 @@ function wrap(text: string, font: PDFFont, size: number, maxWidth: number): stri
 
 function drawHeader(ctx: Ctx, page: PDFPage) {
   page.drawRectangle({ x: 0, y: ctx.height - 4, width: A4[0], height: 4, color: col(PRIMARY) });
-  if (ctx.logo) {
-    const h = 13;
-    page.drawImage(ctx.logo, { x: MARGIN, y: ctx.height - 30, width: h * LOGO_RATIO, height: h });
-  } else {
-    // Wordmarken som text i Sora (samma som dokumentrenderarna, § 17.3) när
-    // ingen PNG finns i public/brand.
-    page.drawText('movexum', { x: MARGIN, y: ctx.height - 30, size: 12, font: ctx.heading, color: col(PRIMARY) });
-  }
+  // Logotypen är alltid en bild (§ 66) — saknas den ritas ingenting.
+  drawPdfLogo(page, ctx.logo, MARGIN, ctx.height - 30, 13);
 }
 
 function newPage(ctx: Ctx) {
@@ -303,7 +299,7 @@ function companyBlock(ctx: Ctx, c: CompanyAssessment, subjectName: string) {
   if (c.holdings.length > 0) ownershipTable(ctx, `${title} äger`, c.holdings);
 }
 
-export async function buildExcellenceAssessmentPdf(a: ExcellenceAssessment): Promise<Buffer> {
+export async function buildExcellenceAssessmentPdf(a: ExcellenceAssessment, brandLogo?: DocumentLogo | null): Promise<Buffer> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const subjectName = a.subject.name || 'Startup-bolaget';
@@ -332,8 +328,7 @@ export async function buildExcellenceAssessmentPdf(a: ExcellenceAssessment): Pro
     bold = await pdf.embedFont(StandardFonts.HelveticaBold);
     heading = bold;
   }
-  const logoPng = await loadLogoPng('light');
-  const logo = logoPng ? await pdf.embedPng(logoPng) : null;
+  const logo = await embedPdfLogo(pdf, brandLogo ?? (await loadBuiltinLogo('light')));
 
   const first = pdf.addPage(A4);
   const ctx: Ctx = { pdf, page: first, body, bold, heading, unicode, logo, y: A4[1] - 60, width: A4[0] - MARGIN * 2, height: A4[1] };

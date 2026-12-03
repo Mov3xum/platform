@@ -12,14 +12,17 @@ import DashboardChat, {
 import { Icon } from '@/components/proto/Icon';
 import MeetingMode, { type MeetingInitial } from '@/components/meeting/MeetingMode';
 import { DocumentPanel, type DocumentPanelHandle } from '@/components/documents/DocumentPanel';
+import { WorkItemPanel, type WorkItemPanelHandle } from '@/components/workspace/WorkItemPanel';
 import { SplitHandle } from '@/components/SplitHandle';
 import { CHAT_DOC_SPLIT, CHAT_DOC_SPLIT_DEFAULT_CSS, CHAT_DOC_SPLIT_KEY, parseStoredSplit } from '@/lib/split-pane';
 import type { ChatAttachment } from '@/lib/ai/chat-input';
-import type {
-  AgentActivityStep,
-  GeneratedFileRef,
-  MeetingRequestRef,
-  ToolRunMessage
+import {
+  chatWorkItemFromHref,
+  type AgentActivityStep,
+  type ChatWorkItem,
+  type GeneratedFileRef,
+  type MeetingRequestRef,
+  type ToolRunMessage
 } from '@platform/shared';
 import {
   listResumableMeetingsAction,
@@ -266,6 +269,12 @@ export default function ChattWorkspace({
     }
   }, []);
   const docPanelRef = useRef<DocumentPanelHandle>(null);
+  // Marknadsverktyget i chatten (§ 65): utskicket eller enkäten som är öppen
+  // bredvid chatten. Ett dokument och en sådan post visas aldrig samtidigt.
+  const [openItem, setOpenItem] = useState<ChatWorkItem | null>(null);
+  const [itemReload, setItemReload] = useState(0);
+  const openItemRef = useRef<ChatWorkItem | null>(null);
+  const itemPanelRef = useRef<WorkItemPanelHandle>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const convsRef = useRef<Record<string, ConvState>>({});
   const activeThreadIdRef = useRef<string | null>(null);
@@ -296,17 +305,42 @@ export default function ChattWorkspace({
     setOpenDoc(file);
   }
 
+  function showItem(item: ChatWorkItem | null) {
+    openItemRef.current = item;
+    setOpenItem(item);
+  }
+
+  // Sparar osparade ändringar i det som är öppet bredvid chatten. false = en
+  // sparning gick inte (felet visas i panelen) — då byter vi inte bort den.
+  async function savePanels(): Promise<boolean> {
+    if (docPanelRef.current?.isDirty()) await docPanelRef.current.saveIfDirty();
+    if (itemPanelRef.current?.isDirty()) return itemPanelRef.current.saveIfDirty();
+    return true;
+  }
+
   // Byter eller stänger dokumentet. Osparade ändringar sparas först, så inget
   // går förlorat när man klickar vidare.
   async function openFile(file: GeneratedFileRef) {
     if (openDocRef.current?.user_file_id === file.user_file_id) return;
-    if (docPanelRef.current?.isDirty()) await docPanelRef.current.saveIfDirty();
+    if (!(await savePanels())) return;
+    showItem(null);
     showDoc(file);
+  }
+
+  // Öppnar ett utskick eller en enkät bredvid chatten (§ 65).
+  async function openWorkItem(item: ChatWorkItem) {
+    const cur = openItemRef.current;
+    if (cur?.kind === item.kind && cur.id === item.id) return;
+    if (!(await savePanels())) return;
+    showDoc(null);
+    showItem(item);
   }
 
   function closeDocOnLeave() {
     if (docPanelRef.current?.isDirty()) void docPanelRef.current.saveIfDirty();
+    if (itemPanelRef.current?.isDirty()) void itemPanelRef.current.saveIfDirty();
     showDoc(null);
+    showItem(null);
   }
 
   function rememberFiles(refs: GeneratedFileRef[]) {
@@ -346,7 +380,35 @@ export default function ChattWorkspace({
     if (open?.user_file_id === first.user_file_id) return;
     if (docPanelRef.current?.isDirty()) return;
     if (!window.matchMedia('(min-width: 1024px)').matches) return;
+    showItem(null);
     showDoc(first);
+  }
+
+  // En tur är klar: ett utskick eller en enkät som chatten skapade eller
+  // ändrade visas bredvid chatten (§ 65). Är posten redan öppen läses den om;
+  // osparade ändringar i panelen skrivs aldrig över.
+  function afterTurnItems(threadId: string, messages: UiMessage[]) {
+    const last = messages[messages.length - 1];
+    if (last?.role !== 'assistant' || activeThreadIdRef.current !== threadId) return;
+    const touched = (last.actions ?? [])
+      .filter((a) => a.ok)
+      .map((a) => chatWorkItemFromHref(a.href))
+      .filter((i): i is ChatWorkItem => i !== null);
+    if (!touched.length) return;
+    const open = openItemRef.current;
+    if (open && touched.some((t) => t.kind === open.kind && t.id === open.id)) {
+      if (!itemPanelRef.current?.isDirty()) setItemReload((n) => n + 1);
+      return;
+    }
+    if (itemPanelRef.current?.isDirty() || docPanelRef.current?.isDirty()) return;
+    if (!window.matchMedia('(min-width: 1024px)').matches) return;
+    showDoc(null);
+    showItem(touched[touched.length - 1]!);
+  }
+
+  function afterTurn(threadId: string, messages: UiMessage[]) {
+    afterTurnFiles(threadId, messages);
+    afterTurnItems(threadId, messages);
   }
 
   const activeKey = activeThreadId ?? DRAFT_KEY;
@@ -502,7 +564,8 @@ export default function ChattWorkspace({
       includeWebContext: opts.includeWebContext,
       attachments: opts.attachments,
       model: opts.model || undefined,
-      openDocumentId: openDocRef.current?.user_file_id
+      openDocumentId: openDocRef.current?.user_file_id,
+      openWorkItem: openItemRef.current
     });
     if (res.error) {
       updateConv(threadId, (c) => ({ ...c, error: res.error! }));
@@ -511,7 +574,7 @@ export default function ChattWorkspace({
     if (res.messages) {
       const msgs = toUiMessages(res.messages);
       updateConv(threadId, (c) => ({ ...c, messages: msgs, loaded: true }));
-      afterTurnFiles(threadId, msgs);
+      afterTurn(threadId, msgs);
     }
     await refreshThreads();
     return true;
@@ -535,7 +598,9 @@ export default function ChattWorkspace({
             attachments: opts.attachments,
             model: opts.model || undefined,
             // Dokumentet i panelen (§ 64) — "ändra bild 3" gäller det.
-            openDocumentId: openDocRef.current?.user_file_id
+            openDocumentId: openDocRef.current?.user_file_id,
+            // Utskicket/enkäten i panelen (§ 65) — "gör ämnesraden kortare" gäller det.
+            openWorkItem: openItemRef.current ?? undefined
           })
         });
       } catch {
@@ -596,7 +661,7 @@ export default function ChattWorkspace({
             if (Array.isArray(ev.messages)) {
               const msgs = toUiMessages(ev.messages as ToolRunMessage[]);
               updateConv(threadId, (c) => ({ ...c, liveText: '', messages: msgs, loaded: true }));
-              afterTurnFiles(threadId, msgs);
+              afterTurn(threadId, msgs);
             } else {
               updateConv(threadId, (c) => ({ ...c, liveText: '' }));
             }
@@ -618,7 +683,7 @@ export default function ChattWorkspace({
           landed = true;
           const reloaded = toUiMessages(msgs.messages);
           updateConv(threadId, (c) => ({ ...c, messages: reloaded, loaded: true }));
-          afterTurnFiles(threadId, reloaded);
+          afterTurn(threadId, reloaded);
         }
       }
       await refreshThreads();
@@ -730,6 +795,7 @@ export default function ChattWorkspace({
     // Osparade ändringar i det öppna dokumentet sparas innan meddelandet går
     // iväg — annars läser chatten en äldre version än den användaren ser.
     if (docPanelRef.current?.isDirty()) await docPanelRef.current.saveIfDirty();
+    if (itemPanelRef.current?.isDirty()) await itemPanelRef.current.saveIfDirty();
     const threadId = activeThreadIdRef.current;
     if (threadId) {
       updateConv(threadId, (c) => ({ ...c, error: null }));
@@ -944,7 +1010,7 @@ export default function ChattWorkspace({
       )}
       <div
         className={`relative flex min-h-0 min-w-0 flex-col ${
-          openDoc ? 'flex-1 lg:min-w-[300px] lg:flex-[0_1_var(--mx-chat-w)]' : 'flex-1'
+          openDoc || openItem ? 'flex-1 lg:min-w-[300px] lg:flex-[0_1_var(--mx-chat-w)]' : 'flex-1'
         }`}
       >
         {resumableMeetings.length > 0 && !meetingPanel && (
@@ -988,6 +1054,8 @@ export default function ChattWorkspace({
           onOpenFile={(f) => void openFile(f)}
           fileOverrides={fileOverrides}
           openFileId={openDoc?.user_file_id ?? null}
+          onOpenWorkItem={(item) => void openWorkItem(item)}
+          openWorkItem={openItem}
           onCancelQueued={cancelQueued}
           onApproval={onApproval}
           onOpenMeeting={() => setMeetingPanel({})}
@@ -1001,7 +1069,7 @@ export default function ChattWorkspace({
             })
           }
         />
-        {!rightOpen && !openDoc && (
+        {!rightOpen && !openDoc && !openItem && (
           <button
             type="button"
             onClick={() => setRightOpen(true)}
@@ -1014,14 +1082,14 @@ export default function ChattWorkspace({
         )}
       </div>
 
-      {openDoc && (
+      {(openDoc || openItem) && (
         <SplitHandle
           containerRef={splitRef}
           cssVar="--mx-chat-w"
           value={chatSplit}
           limits={CHAT_DOC_SPLIT}
           onCommit={commitChatSplit}
-          label="Bredd på chatten bredvid dokumentet"
+          label="Bredd på chatten bredvid panelen"
           className="hidden lg:block"
         />
       )}
@@ -1037,7 +1105,18 @@ export default function ChattWorkspace({
         />
       )}
 
-      {rightOpen && !openDoc && (
+      {openItem && !openDoc && (
+        <WorkItemPanel
+          key={`${openItem.kind}:${openItem.id}`}
+          ref={itemPanelRef}
+          item={openItem}
+          reloadToken={itemReload}
+          onClose={() => showItem(null)}
+          onOpen={(item) => showItem(item)}
+        />
+      )}
+
+      {rightOpen && !openDoc && !openItem && (
         <aside className="hidden w-64 shrink-0 flex-col border-l border-default bg-canvas-subtle md:flex">
           <div className="flex items-center gap-2 p-3">
             <button

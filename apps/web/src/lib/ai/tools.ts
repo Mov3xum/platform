@@ -11,6 +11,7 @@ import {
 import { rankCandidates, significantTokens } from './fuzzy';
 import { AGG_OPS, computeAggregate, type AggOp } from './aggregate';
 import type { MistralToolCall, MistralToolDefinition } from './mistral';
+import { dispatchMarketingTool, marketingToolDefinitions, marketingToolLabel } from './marketing-tools';
 import { searchOrgKnowledge, searchUserFiles, renderKnowledgeHits } from './rag';
 import { logAiUsage } from './usage';
 import { runWebSearch } from './web-search';
@@ -57,7 +58,8 @@ import { validateChart, validateKpis } from '@/lib/documents/validate';
 import { renderInlineVisual } from './visuals';
 import { describeStepArgs } from './step-detail';
 import { getTemplate, listTemplateSummaries, TEMPLATE_IDS } from '@/lib/documents/templates';
-import { createGeneratedDocument, loadDocumentState, saveDocumentRevision } from '@/lib/documents/store.server';
+import { createGeneratedDocument, exportDocumentToFile, loadDocumentState, saveDocumentRevision } from '@/lib/documents/store.server';
+import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { applyDocumentOps, documentForModel, sheetTooLargeForAgent } from '@/lib/documents/doc-edit';
 import {
   agentWritableFields,
@@ -1298,6 +1300,12 @@ export function buildChatTools(
       }
     });
 
+    // ── Marknadsverktyget i chatten (§ 65) ────────────────────────────────
+    // Utskick/inbjudningar som utkast, event, enkäter och leads. Definitioner
+    // och dispatch bor i marketing-tools.ts; inget av dem skickar eller
+    // publicerar (spärren ligger i skrivlagret).
+    tools.push(...marketingToolDefinitions());
+
     // ── Utökad chatt-skrivyta (§ 33) ─────────────────────────────────────
     // Tilldelningar, kanban, möten, uppdrag, CRM-registreringar, de minimis
     // och schemaläggning. Allt går via det delade skrivlagret (rollpolicy +
@@ -2404,6 +2412,31 @@ export function buildChatTools(
       }
     });
 
+    // Export (§ 66): samma dokument i ett annat format, som en nedladdningsbar
+    // kopia. Originalet ändras inte — det är fortfarande det man redigerar.
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'export_document',
+        description:
+          'Exporterar ett dokument i chatten till ett annat filformat och lämnar filen som ett kort att ladda ned. ' +
+          'En presentation kan bli PDF (bild för bild, samma utseende) eller Word (samma innehåll som löpande ' +
+          'dokument); en rapport eller ett brev kan bli PDF eller Word. Använd det när användaren ber om ' +
+          '"som pdf", "exportera till word", "en pdf av presentationen" och liknande — skapa INTE ett nytt ' +
+          'dokument med generate_document för det. Exporten bygger på dokumentets senaste version; originalet ' +
+          'ändras inte och är fortfarande det som redigeras. Användaren kan också själv välja format under ' +
+          '"Ladda ned" i dokumentet.',
+        parameters: {
+          type: 'object',
+          properties: {
+            user_file_id: { type: 'string', description: 'Dokumentet som ska exporteras (ur listan över dokument i chatten).' },
+            format: { type: 'string', enum: ['pdf', 'docx', 'pptx'], description: 'pdf, docx (Word) eller pptx (PowerPoint).' }
+          },
+          required: ['user_file_id', 'format']
+        }
+      }
+    });
+
     // Inline-visualisering: stort, brandat diagram och/eller KPI-kort som visas
     // direkt i chatten (full bredd) och kan laddas ned som PNG/JPEG. Samma
     // determinism-princip som generate_document — modellen levererar ett typat
@@ -2505,6 +2538,8 @@ export function describeToolCall(call: MistralToolCall): { tool: string; label: 
 
 function toolCallLabel(name: string, args: Record<string, unknown>): string {
   const coll = typeof args.collection === 'string' ? args.collection : '';
+  const marketing = marketingToolLabel(name, args);
+  if (marketing) return marketing;
   switch (name) {
     case 'query_collection':
       return `Läser ${collectionLabel(coll)}`;
@@ -2621,6 +2656,8 @@ function toolCallLabel(name: string, args: Record<string, unknown>): string {
       return typeof args.user_file_id === 'string' && args.user_file_id ? 'Läser dokumentet' : 'Listar dokumenten i chatten';
     case 'edit_document':
       return 'Ändrar dokumentet';
+    case 'export_document':
+      return isExportFormat(args.format) ? `Exporterar som ${EXPORT_FORMAT_NAME[args.format]}` : 'Exporterar dokumentet';
     case 'render_visual':
       return args.chart ? 'Ritar diagram' : 'Tar fram nyckeltalskort';
     default:
@@ -3793,6 +3830,9 @@ export async function dispatchToolCall(
     };
   }
 
+  const marketing = dispatchMarketingTool(call.function.name, args, ctx);
+  if (marketing) return marketing;
+
   switch (call.function.name) {
     case 'query_collection':
       return runQueryCollection(args, ctx);
@@ -3900,6 +3940,8 @@ export async function dispatchToolCall(
       return runReadDocument(args, ctx);
     case 'edit_document':
       return runEditDocument(args, ctx);
+    case 'export_document':
+      return runExportDocument(args, ctx);
     case 'render_visual':
       return runRenderVisual(args, ctx);
     default:
@@ -4309,6 +4351,47 @@ async function runEditDocument(args: Record<string, unknown>, ctx: ToolDispatchC
       version: saved.state.rev,
       changes: applied.summary,
       note: 'Ändringen är sparad som en ny version och visas direkt i dokumentet i chatten. Beskriv kort vad du ändrade. Användaren kan återställa föregående version i dokumentpanelen.'
+    }
+  };
+}
+
+/** Exporterar ett dokument i tråden till ett annat format (§ 66) och lämnar filen som ett kort. */
+async function runExportDocument(args: Record<string, unknown>, ctx: ToolDispatchContext): Promise<ToolResult> {
+  const actor = requireAgentActor(ctx);
+  if ('error' in actor) return { ok: false, error: actor.error };
+  if (!ctx.ownerUserId) return { ok: false, error: 'Dokument kräver en inloggad ägare i kontexten.' };
+  const fileId = typeof args.user_file_id === 'string' ? args.user_file_id.trim() : '';
+  if (!fileId) return { ok: false, error: 'user_file_id saknas. Anropa read_document utan argument för att lista dokumenten.' };
+  if (!isExportFormat(args.format)) return { ok: false, error: 'format måste vara pdf, docx eller pptx.' };
+  const format = args.format;
+  const owner = { id: ctx.ownerUserId, tenant: ctx.tenantId };
+  const state = await loadDocumentState(ctx.pb, owner, fileId);
+  if (!state) return { ok: false, error: 'Dokumentet hittades inte bland användarens filer.' };
+  if (!documentBelongsToChat(ctx, state.file)) return { ok: false, error: NOT_IN_CHAT };
+  if (!state.doc) {
+    return { ok: false, error: 'Dokumentet skapades innan export fanns och kan bara laddas ned som det är.' };
+  }
+  const allowed = exportFormatsFor(state.doc.spec.kind);
+  if (!allowed.includes(format)) {
+    return {
+      ok: false,
+      error: `Det här dokumentet kan laddas ned som ${allowed.map((f) => EXPORT_FORMAT_NAME[f]).join(', ')} — inte som ${EXPORT_FORMAT_NAME[format]}.`
+    };
+  }
+  const out = await exportDocumentToFile(ctx.pb, owner, fileId, format, ctx.chatThreadId);
+  if (!out.ok) return { ok: false, error: out.error };
+  if (ctx.generatedFiles && !ctx.generatedFiles.some((f) => f.user_file_id === out.ref.user_file_id)) {
+    ctx.generatedFiles.push(out.ref);
+  }
+  return {
+    ok: true,
+    data: {
+      user_file_id: out.ref.user_file_id,
+      filename: out.ref.filename,
+      format,
+      note: out.created
+        ? `Filen är klar och ligger som ett kort i chatten att ladda ned (${EXPORT_FORMAT_NAME[format]}). Den är en kopia av dokumentets senaste version: vill användaren ändra något görs det i originalet (edit_document på ${fileId}), och sedan exporteras det igen. Talarmanus följer inte med i PDF eller Word.`
+        : 'Dokumentet är redan i det formatet — filen kan laddas ned direkt från kortet eller dokumentet.'
     }
   };
 }

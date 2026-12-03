@@ -1,5 +1,5 @@
 import type { ChartSpec, KpiSpec } from '../documents/types';
-import { AI_DISCLAIMER, BRAND, WORDMARK, svgEscape, trendColor } from '../documents/brand';
+import { AI_DISCLAIMER, BRAND, svgEscape, trendColor } from '../documents/brand';
 import { minimalChartSvg } from '../documents/chart-design';
 import { splitKpiValue } from '../documents/deck-layout';
 
@@ -170,8 +170,8 @@ export function buildInlineVisualSvg(input: InlineVisualSvgInput): InlineVisualS
   const date = input.date ?? new Date().toLocaleDateString('sv-SE');
   parts.push(
     `<line x1="${PAD}" y1="${H - 50}" x2="${W - PAD}" y2="${H - 50}" stroke="${RULE}" stroke-width="1"/>`,
-    // Ordbilden är Sora i vikt 800 (samma som logotypfilerna).
-    `<text x="${PAD}" y="${H - 22}" font-family="${FONT_HEAD}" font-size="17" font-weight="800" fill="${INK}">${WORDMARK}</text>`,
+    // Ingen logotyp i bilden: logotypen är alltid en bildfil (§ 66), aldrig
+    // ordet satt i text, och en inbäddad bildfil ryms inte i bildens tak.
     `<text x="${W - PAD}" y="${H - 23}" text-anchor="end" font-family="${FONT_BODY}" font-size="13" fill="${MUTED}">${svgEscape(AI_DISCLAIMER)} · ${svgEscape(date)}</text>`
   );
 

@@ -119,3 +119,13 @@ test('resolvern hittar ett verktyg ur den fulla katalogen (självläkning)', () 
   assert.equal(resolve('create_procurement')?.function.name, 'create_procurement');
   assert.equal(resolve('finns_inte'), undefined);
 });
+
+test('utskick, inbjudningar och leads aktiverar marknadsverktygets verktyg (§ 65)', () => {
+  const invite = names(scopeTools([...CATALOG, def('read_campaign'), def('read_event')], 'Bjud in Frukostgänget till frukostmötet'));
+  for (const t of ['create_campaign', 'edit_campaign', 'read_campaign', 'update_event', 'read_event']) assert.ok(invite.includes(t), t);
+  assert.ok(matchToolDomains('skriv ett nyhetsbrev om höstens program').has('campaigns'));
+  assert.ok(matchToolDomains('gör ämnesraden kortare').has('campaigns'));
+  assert.ok(matchToolDomains('markera leadet som kontaktad').has('leads'));
+  assert.ok(matchToolDomains('lägg till en fråga i enkäten').has('surveys'));
+  assert.ok(!matchToolDomains('Hur många aktiva bolag har vi?').has('campaigns'));
+});

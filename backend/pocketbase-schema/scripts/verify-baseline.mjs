@@ -1421,6 +1421,10 @@ const REQUIRED_APP_FIELDS = [
   // en vit logotyp på ljus yta (osynlig); utan `album` hamnar alla foton i en
   // enda lång lista fast de laddats upp i album.
   { collection: 'comm_resources', fields: ['backdrop', 'album'] },
+  // Logotyper i dokument (§ 66, migration 1700000231): utan `raster` kan en
+  // logotyp i SVG aldrig bäddas in — dokumenten faller tillbaka på den
+  // inbyggda bilden fast en logotyp är uppladdad.
+  { collection: 'comm_resources', fields: ['raster'] },
   // Mötesläget (§ 34.6, migration 1700000226): transkriptet i eget fält så
   // bolagskortet kan fälla ihop det. Utan fältet bakas det in i texten igen.
   { collection: 'notes', fields: ['transcript'] },

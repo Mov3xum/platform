@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth.server';
+import { chromeLogoUrls } from '@/lib/documents/logos.server';
 import { getPublicPbUrl } from '@/lib/pb-url';
 import { loadPublicLoginBranding, resolveLoginBrandingTenant } from '@/lib/login-branding.server';
 import { LoginLanding } from '@/components/login/LoginLanding';
@@ -47,13 +48,16 @@ export default async function LoginPage({
     tenantRow && typeof tenantRow.logo_dark === 'string' && tenantRow.logo_dark
       ? `${pbUrl}/api/files/tenants/${tenantRow.id}/${tenantRow.logo_dark}`
       : undefined;
+  // Saknas en logotyp under Inställningar → Utseende används den som laddats
+  // upp i Kommunikationsportalen (§ 66) — aldrig texten när en bild finns.
+  const logos = await chromeLogoUrls(tenantRow?.id ?? '', { light: logoLightUrl, dark: logoDarkUrl });
 
   return (
     <LoginLanding
       view={branding.view}
       next={next}
-      logoLightUrl={logoLightUrl}
-      logoDarkUrl={logoDarkUrl}
+      logoLightUrl={logos.light}
+      logoDarkUrl={logos.dark}
       preview={preview}
     />
   );

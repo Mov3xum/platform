@@ -431,6 +431,15 @@ function mapRow(
     case 'incubator_events': {
       const goalEntry = activityGoalEntry(row, after, 'Event', row.record_id ? `/inflode/events/${row.record_id}` : '/inflode/events');
       if (goalEntry) return goalEntry;
+      if (row.field === 'details') {
+        const changed = Array.isArray(after.changed) ? after.changed.filter((c): c is string => typeof c === 'string') : [];
+        return {
+          title: `Event: "${str(after.name) || 'utan namn'}" ${changedVerb}`,
+          detail: changed.length ? changed.join(', ') : undefined,
+          href: row.record_id ? `/inflode/events/${row.record_id}` : '/inflode/events',
+          icon: 'calendar'
+        };
+      }
       const starts = str(after.starts_at);
       return {
         title: `Nytt event: "${str(after.name) || 'utan namn'}"`,
@@ -882,6 +891,16 @@ function mapRow(
         icon: 'people'
       };
     }
+    // Leads (§ 23, § 65): PII-fritt — aldrig leadets namn, bara vad som hände.
+    case 'compass_leads': {
+      const href = row.record_id ? `/inflode/leads/${row.record_id}` : '/inflode/leads';
+      const status = str(after.status);
+      return {
+        title: status ? `Ett lead flyttades i uppföljningen (${status})` : 'En anteckning lades till på ett lead',
+        href,
+        icon: 'compass'
+      };
+    }
     case 'email_campaigns': {
       const title = str(after.title) || 'en kampanj';
       const href = `/inflode/kampanjer/${row.record_id ?? ''}`;
@@ -1256,6 +1275,9 @@ function mapRow(
     // Kommunikationsportalen (§ 62): material och installerade AI-agenter.
     case 'comm_resources': {
       const title = str(after.title) || 'material';
+      // PNG-versionen av en logotyp (§ 66) är en teknisk följd av uppladdningen
+      // — den loggas för spårbarhet men är ingen nyhet i flödet.
+      if (after.png_version === true) return null;
       if (after.deleted === true) {
         return { title: `Kommunikationsportalen: "${title}" togs bort`, href: '/kommunikation', icon: 'trash' };
       }

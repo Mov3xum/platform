@@ -4,6 +4,7 @@ import { canAccessModuleForUser } from '@/lib/rbac';
 import { phaseLabels } from '@/lib/labels';
 import { getImpactCompany, latestCompleteAssessment, listAssessments } from '@/lib/impact/data';
 import { buildImpactReportPdf, impactReportFilename } from '@/lib/impact/report-pdf';
+import { loadTenantLogo } from '@/lib/documents/logos.server';
 import { canViewImpactCompany, type StartupPhase } from '@platform/shared';
 
 /**
@@ -36,7 +37,8 @@ export async function GET(_request: Request, context: { params: Promise<{ startu
     const pdf = await buildImpactReportPdf({
       company: { name: company.name, industry: company.industry, phaseLabel: phaseLabels[company.phase as StartupPhase] ?? company.phase },
       assessment: { version: assessment.version, createdAt: assessment.createdAt, completedAt: assessment.completedAt, modelName: assessment.modelName || null },
-      dashboard: assessment.dashboard
+      dashboard: assessment.dashboard,
+      logo: await loadTenantLogo(pb, user.tenant)
     });
     return new NextResponse(new Uint8Array(pdf), {
       headers: {

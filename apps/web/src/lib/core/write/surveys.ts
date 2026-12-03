@@ -1,7 +1,7 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
 import { sanitizePersonnummer } from '@/lib/import/crm-excel';
-import { newPublicSlug } from '@/lib/surveys/store';
+import { getSurvey, newPublicSlug } from '@/lib/surveys/store';
 import { canCreateRecord } from './writable-fields';
 import { logAgentAction } from './audit';
 import { getRecordInTenant, writeWithFallback } from './helpers';
@@ -15,6 +15,7 @@ import {
   getSurveyStarterTemplate,
   isSurveyKind,
   isSurveyLinkKind,
+  mergeSurveyQuestions,
   normalizeSurveyQuestions,
   type SurveyKind,
   type SurveyLinkKind,
@@ -336,5 +337,133 @@ export async function createSurvey(
     publicPath: `/u/${slug}`,
     linkKind,
     linkLabel
+  });
+}
+
+// ── Ändra en enkät från chatten (§ 65) ──────────────────────────────────────
+
+export interface UpdateSurveyParams {
+  name?: string;
+  description?: string;
+  welcomeTitle?: string;
+  welcomeBody?: string;
+  thankYouMessage?: string;
+  /** Hela den nya frågelistan — frågornas id bevaras (`mergeSurveyQuestions`). */
+  questions?: unknown;
+}
+
+export interface UpdatedSurveyResult {
+  surveyId: string;
+  name: string;
+  questionCount: number;
+  adminPath: string;
+  changed: string[];
+  /** Frågor som togs bort ur en enkät som redan tar emot svar. */
+  removedQuestions: number;
+  published: boolean;
+}
+
+/**
+ * Ändrar texter och frågor. Publicering (`is_active`), utskick och mallflaggan
+ * rörs aldrig härifrån — de är mänskliga beslut i byggaren (§ 47.5) — och en
+ * agent ändrar bara en OPUBLICERAD enkät utan schemalagt utskick. En fråga
+ * behåller sitt id så att redan inkomna svar inte tappar sin fråga.
+ */
+export async function updateSurveyContent(
+  pb: PocketBase,
+  actor: Actor,
+  id: string,
+  params: UpdateSurveyParams
+): Promise<WriteResult<UpdatedSurveyResult>> {
+  const policy = canCreateRecord(actor, COLLECTION);
+  if (!policy.ok) return fail(actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN', policy.reason ?? 'Ändring nekad.');
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return fail('INVALID_VALUE', 'Ogiltigt enkät-id.');
+  const current = await getSurvey(pb, actor.tenant, id);
+  if (!current) return fail('NOT_FOUND', 'Enkäten hittades inte i din organisation.');
+  // En publicerad enkät visas för svarande direkt, och en schemalagd går ut av
+  // sig själv — en ändring från agenten skulle alltså nå externa personer utan
+  // att en människa sett den (§ 10.1, § 65.2). Agenten ändrar bara utkast.
+  if (actor.kind === 'agent') {
+    if (current.is_active) {
+      return fail('STATE_TRANSITION', 'Enkäten är publicerad och tar emot svar — ändringar görs av en människa i byggaren (eller avpublicera den först).');
+    }
+    if (current.send_at && !current.sent_at) {
+      return fail('STATE_TRANSITION', 'Enkäten har ett schemalagt utskick — avbryt det eller ändra i byggaren.');
+    }
+  }
+
+  const patch: Record<string, unknown> = {};
+  const changed: string[] = [];
+  const text = (value: string | undefined, field: string, max: number, label: string, required = false): WriteResult<null> => {
+    if (value === undefined) return ok(null);
+    const v = required ? validateNonEmptyText(value, field, max) : validateOptionalText(value, field, max);
+    if (!v.ok) return fail('INVALID_VALUE', v.error);
+    patch[field] = v.value ? sanitizePersonnummer(v.value) : '';
+    changed.push(label);
+    return ok(null);
+  };
+  for (const res of [
+    text(params.name, 'name', 160, 'namn', true),
+    text(params.description, 'description', 500, 'beskrivning'),
+    text(params.welcomeTitle, 'welcome_title', 160, 'rubrik'),
+    text(params.welcomeBody, 'welcome_body', 2000, 'ingress'),
+    text(params.thankYouMessage, 'thank_you_message', 500, 'tacktext')
+  ]) {
+    if (!res.ok) return res;
+  }
+
+  let questions: SurveyQuestion[] = current.questions;
+  let removedQuestions = 0;
+  if (params.questions !== undefined) {
+    if (!Array.isArray(params.questions)) return fail('INVALID_VALUE', 'questions måste vara en lista.');
+    const incoming = mergeSurveyQuestions(current.questions, params.questions).map((q) => {
+      if (!q || typeof q !== 'object') return q;
+      const r = { ...(q as Record<string, unknown>) };
+      if (typeof r.prompt === 'string') r.prompt = sanitizePersonnummer(r.prompt);
+      if (Array.isArray(r.choices)) r.choices = r.choices.map((c) => (typeof c === 'string' ? sanitizePersonnummer(c) : c));
+      return r;
+    });
+    questions = normalizeSurveyQuestions(incoming);
+    if (params.questions.length > 0 && questions.length === 0) {
+      return fail('INVALID_VALUE', 'Ingen av frågorna gick att tolka — varje fråga behöver type och prompt, och val-frågor minst två alternativ.');
+    }
+    if (questions.length < params.questions.length) {
+      return fail(
+        'INVALID_VALUE',
+        `${params.questions.length - questions.length} av frågorna gick inte att tolka (saknad type/prompt, eller en val-fråga med färre än två alternativ). Inget sparades.`
+      );
+    }
+    if (current.is_active && questions.length === 0) {
+      return fail('INVALID_VALUE', 'En publicerad enkät måste ha minst en fråga.');
+    }
+    const kept = new Set(questions.map((q) => q.id));
+    removedQuestions = current.questions.filter((q) => !kept.has(q.id)).length;
+    patch.questions = questions;
+    changed.push('frågor');
+  }
+  if (changed.length === 0) return fail('INVALID_VALUE', 'Inget att ändra angavs.');
+
+  try {
+    await writeWithFallback(pb, (client) => client.collection(COLLECTION).update(current.id, patch), { fallbackOn404: true });
+  } catch {
+    return fail('DB_ERROR', 'Kunde inte spara enkäten.');
+  }
+  const name = typeof patch.name === 'string' ? patch.name : current.name;
+  await logAgentAction(pb, {
+    actor,
+    action_type: 'update',
+    collection: COLLECTION,
+    record_id: current.id,
+    field: 'content',
+    after_value: { name, changed, question_count: questions.length, ...(removedQuestions ? { removed_questions: removedQuestions } : {}) }
+  });
+  return ok({
+    surveyId: current.id,
+    name,
+    questionCount: questions.length,
+    adminPath: surveyPath(current.id),
+    changed,
+    removedQuestions,
+    published: current.is_active
   });
 }

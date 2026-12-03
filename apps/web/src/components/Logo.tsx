@@ -1,23 +1,22 @@
 /*
- * Movexum-logotyp (CLAUDE.md § 2.1).
+ * Logotypen (CLAUDE.md § 2.1, § 66).
  *
- * Renderar wordmark "movexum" som inline HTML-text med Sora Variable,
- * eller en anpassad tenant-logotyp om logoLightUrl/logoDarkUrl är satta.
- * Self-hosted fonten laddas via fonts.css, vilket garanterar korrekt
- * rendering oavsett kontext.
+ * Logotypen är ALLTID en bild — aldrig ordet "movexum" satt i text. Bilden är
+ * den som skickas in (`logoLightUrl`/`logoDarkUrl`: Inställningar → Utseende
+ * eller Kommunikationsportalens logotyper), annars organisationens logotyp
+ * via den publika logotypadressen, som i sista hand ger plattformens
+ * inbyggda bild.
  *
  * Varianter:
  *   - `auto` (default): följer dark mode via `.dark`-klassen på <html> —
- *     svart wordmark/`logoLightUrl` på ljus yta, vit wordmark/`logoDarkUrl`
- *     på mörk. Använd denna överallt där ytan följer temat (rail, header).
+ *     logotypen för ljus yta i ljust läge, den för mörk yta i mörkt. Använd
+ *     denna överallt där ytan följer temat (rail, header).
  *   - `light` / `dark`: tvingar läget — BARA för ytor som alltid är ljusa
  *     respektive mörka oavsett tema (t.ex. en mörk bildpanel på login).
- *   - `flex`: `currentColor`.
+ *   - `flex`: logotypen för ljus yta (eller den enda som skickats in).
  *
- * Varje läge visar sin EGEN tenant-logotyp om den finns, annars Movexum-
- * wordmarken i rätt färg. Vi lånar aldrig det andra lägets bild: en vit
- * dark-mode-logotyp på vit canvas (eller tvärtom) blir osynlig, medan
- * wordmarken alltid syns.
+ * Varje läge visar sin EGEN bild. Vi lånar aldrig det andra lägets: en vit
+ * logotyp på vit canvas (eller tvärtom) blir osynlig.
  */
 
 import Link from 'next/link';
@@ -33,10 +32,9 @@ type LogoProps = {
   logoDarkUrl?: string;
 };
 
-// Neutrala wordmark-färger ur grafiska profilen (§ 2.2) — fasta hex, inte
-// semantiska tokens, eftersom varianten själv avgör ytan.
-const WORDMARK_ON_LIGHT = '#121212';
-const WORDMARK_ON_DARK = '#f2f2f2';
+// Organisationens logotyp utan att anroparen skickat någon: den publika
+// adressen svarar alltid med en bild (uppladdad → inställningens → inbyggd).
+const DEFAULT_LOGO_SRC = { light: '/api/public/logo/default/light', dark: '/api/public/logo/default/dark' } as const;
 
 export function Logo({
   href = '/',
@@ -47,21 +45,6 @@ export function Logo({
   logoLightUrl,
   logoDarkUrl
 }: LogoProps) {
-  // Scale font-size from the height prop (wordmark text sits ~70% of height)
-  const fontSize = Math.round(height * 0.72);
-
-  const baseStyle: React.CSSProperties = {
-    fontFamily: 'var(--font-heading, "Sora Variable", Sora, system-ui, sans-serif)',
-    fontWeight: 700,
-    fontSize: `${fontSize}px`,
-    letterSpacing: '-0.025em',
-    lineHeight: 1,
-    display: 'block',
-    userSelect: 'none',
-    // Reserve horizontal space so layout stays stable if font hasn't loaded
-    minWidth: width ? `${width}px` : undefined
-  };
-
   const imgStyle: React.CSSProperties = {
     width: 'auto',
     maxWidth: `${width}px`,
@@ -70,21 +53,12 @@ export function Logo({
     display: 'block'
   };
 
-  const renderMode = (mode: 'light' | 'dark') => {
-    const src = mode === 'light' ? logoLightUrl : logoDarkUrl;
-    if (src) {
-      return (
-        <Image src={src} alt="Logotyp" width={width} height={height} style={imgStyle} unoptimized />
-      );
-    }
-    return (
-      <span style={{ ...baseStyle, color: mode === 'light' ? WORDMARK_ON_LIGHT : WORDMARK_ON_DARK }}>
-        movexum
-      </span>
-    );
-  };
+  const image = (src: string) => (
+    <Image src={src} alt="Logotyp" width={width} height={height} style={imgStyle} unoptimized />
+  );
 
-  const flexSrc = logoLightUrl || logoDarkUrl || '';
+  const renderMode = (mode: 'light' | 'dark') =>
+    image((mode === 'light' ? logoLightUrl : logoDarkUrl) || DEFAULT_LOGO_SRC[mode]);
 
   return (
     <Link
@@ -104,11 +78,9 @@ export function Logo({
         renderMode('light')
       ) : variant === 'dark' ? (
         renderMode('dark')
-      ) : flexSrc ? (
-        /* flex — tenant-logotyp om någon finns, annars currentColor-wordmark */
-        <Image src={flexSrc} alt="Logotyp" width={width} height={height} style={imgStyle} unoptimized />
       ) : (
-        <span style={{ ...baseStyle, color: 'currentColor' }}>movexum</span>
+        /* flex — den logotyp som skickats in, annars den för ljus yta */
+        image(logoLightUrl || logoDarkUrl || DEFAULT_LOGO_SRC.light)
       )}
     </Link>
   );

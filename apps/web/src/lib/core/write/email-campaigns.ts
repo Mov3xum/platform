@@ -1,12 +1,14 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
 import {
+  EMAIL_AUDIENCE_MAX_KEYS,
   EMAIL_CAMPAIGN_STATUS_LABELS,
   audienceHasRecipients,
   campaignEditable,
   isEmailEventGroup,
   emailTemplateByKey,
   instantiateEmailTemplate,
+  normalizeEmailAudience,
   normalizeEmailCampaignContent,
   parseSuppressionImport,
   validateEmailCampaignDraft,
@@ -29,9 +31,12 @@ import { fail, ok } from './types';
 /**
  * E-postkampanjer (CLAUDE.md § 55) — det delade skrivlagret.
  *
- * - Bara människor (policy `email_campaigns`, agent nekad). Tenant verifieras
- *   på varje kampanj, event och avsändare i koden; superuser bara som reserv
- *   vid PB v0.23.4:s tysta regel-nekande (§ 21.3).
+ * - Marknadsteamet (policy `email_campaigns`). Chatt-agenten får skapa och
+ *   ändra UTKAST å den inloggades vägnar (§ 65) — att skicka, schemalägga,
+ *   testa, radera och spara mallar är BARA människor (`humanOnly`): mejl till
+ *   externa personer är ett mänskligt beslut (EU AI Act art. 14). Tenant
+ *   verifieras på varje kampanj, event och avsändare i koden; superuser bara
+ *   som reserv vid PB v0.23.4:s tysta regel-nekande (§ 21.3).
  * - Innehållet normaliseras/valideras av `@platform/shared` (block, länkar,
  *   platshållare); fritext personnummer-saneras.
  * - Utskick och test går via `lib/email/campaign-dispatch.ts` (en kärna för
@@ -48,6 +53,17 @@ export function campaignPath(id: string): string {
 function guard(actor: Actor): WriteResult<never> | null {
   const policy = canCreateRecord(actor, 'email_campaigns');
   if (!policy.ok) return fail(actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN', policy.reason ?? CAMPAIGN_ROLES_HINT);
+  return null;
+}
+
+/**
+ * Åtgärder som bara en människa gör (§ 65): skicka, schemalägga, testmejl,
+ * radera och spara mallar. Agenten bygger utkast — klicket är människans.
+ */
+function humanOnly(actor: Actor, what: string): WriteResult<never> | null {
+  if (actor.kind === 'agent') {
+    return fail('FIELD_NOT_WRITABLE', `${what} görs av en människa — öppna utskicket och klicka själv.`);
+  }
   return null;
 }
 
@@ -139,6 +155,10 @@ export interface CreateCampaignInput {
   eventGroup?: unknown;
   title?: unknown;
   isTemplate?: boolean;
+  /** Innehåll som skrivs över mallens (ämnesrad, block …) — chatten (§ 65). */
+  content?: EmailCampaignInput;
+  /** Redan tenant-verifierade mottagarnycklar (`c:<id>` / `s:<id>`). */
+  audienceKeys?: readonly string[];
 }
 
 export async function createEmailCampaign(pb: PocketBase, actor: Actor, input: CreateCampaignInput): Promise<WriteResult<CampaignWriteResult>> {
@@ -189,10 +209,20 @@ export async function createEmailCampaign(pb: PocketBase, actor: Actor, input: C
       templateKey = t.key;
     }
   }
+  const overrides: EmailCampaignInput = {};
+  for (const [k, v] of Object.entries(input.content ?? {})) {
+    if (v !== undefined && v !== null && v !== '') (overrides as Record<string, unknown>)[k] = v;
+  }
   const content = normalizeEmailCampaignContent(
-    cleanInput({ ...base, ...(typeof input.title === 'string' && input.title.trim() ? { title: input.title } : {}) })
+    cleanInput({ ...base, ...overrides, ...(typeof input.title === 'string' && input.title.trim() ? { title: input.title } : {}) })
   );
   if (eventGroup) content.audience = { ...content.audience, event_group: eventGroup };
+  if (input.audienceKeys?.length) {
+    const merged = new Set([...content.audience.keys, ...input.audienceKeys]);
+    // Aldrig en tyst kapning — då skulle kvittot säga fler mottagare än som sparats.
+    if (merged.size > EMAIL_AUDIENCE_MAX_KEYS) return fail('INVALID_VALUE', `Ett utskick kan ha högst ${EMAIL_AUDIENCE_MAX_KEYS} valda mottagare.`);
+    content.audience = normalizeEmailAudience({ ...content.audience, keys: [...merged] });
+  }
   if (!content.title) content.title = input.isTemplate ? 'Ny mall' : 'Nytt utskick';
   const v = validateEmailCampaignDraft(content);
   if (!v.ok) return fail('INVALID_VALUE', v.error);
@@ -231,7 +261,12 @@ export async function createEmailCampaign(pb: PocketBase, actor: Actor, input: C
     action_type: 'create',
     collection: CAMPAIGNS,
     record_id: id,
-    after_value: { title: content.title, template: templateKey, is_template: Boolean(input.isTemplate) }
+    after_value: {
+      title: content.title,
+      template: templateKey,
+      is_template: Boolean(input.isTemplate),
+      ...(content.audience.keys.length ? { recipients: content.audience.keys.length } : {})
+    }
   });
   return ok({ id, path: campaignPath(id), title: content.title, warning: schemaWarning(created) });
 }
@@ -295,9 +330,171 @@ export async function updateEmailCampaign(
   return ok({ id: current.id, path: campaignPath(current.id), title: content.title, warning: schemaWarning(updated) });
 }
 
+// ── Chatten: delvisa ändringar av ett utkast (§ 65) ──────────────────────────
+
+export interface CampaignDraftPatch {
+  title?: unknown;
+  subject?: unknown;
+  preheader?: unknown;
+  category?: unknown;
+  consent_mode?: unknown;
+  sender_name?: unknown;
+  /** Delar av designen (accent, layout) — resten behålls. */
+  design?: Record<string, unknown>;
+  /** Hela den nya blocklistan (redan framräknad av `applyEmailBlockOps`). */
+  blocks?: unknown;
+  /** `undefined` = behåll, `''`/`null` = koppla bort. */
+  eventId?: string | null;
+  surveyId?: string | null;
+  eventGroup?: string | null;
+  /** Tenant-verifierade mottagarnycklar som LÄGGS TILL (aldrig tar bort). */
+  addAudienceKeys?: readonly string[];
+}
+
+/**
+ * Ändrar delar av ett utskick och behåller resten — `updateEmailCampaign`
+ * tar hela innehållet och nollar det som inte skickas med. En agent får bara
+ * ändra UTKAST: ett schemalagt utskick är redan godkänt av en människa och
+ * ska inte ändras efter granskningen.
+ */
+export async function patchEmailCampaignDraft(
+  pb: PocketBase,
+  actor: Actor,
+  id: string,
+  patch: CampaignDraftPatch
+): Promise<WriteResult<CampaignWriteResult & { campaign: CampaignRow }>> {
+  const denied = guard(actor);
+  if (denied) return denied;
+  const current = await getCampaign(pb, actor.tenant, id);
+  if (!current) return fail('NOT_FOUND', 'Utskicket hittades inte.');
+  if (actor.kind === 'agent' && current.status !== 'draft') {
+    return fail(
+      'STATE_TRANSITION',
+      current.status === 'scheduled'
+        ? 'Utskicket är schemalagt och redan granskat — avbryt schemaläggningen i panelen innan det ändras.'
+        : `Utskicket är ${EMAIL_CAMPAIGN_STATUS_LABELS[current.status].toLowerCase()} och kan inte ändras. Skapa ett nytt i stället.`
+    );
+  }
+  const pick = <T,>(next: T | undefined, prev: T): T => (next === undefined ? prev : next);
+  const eventId = patch.eventId === undefined ? current.event ?? '' : patch.eventId ?? '';
+  let eventGroup = patch.eventGroup === undefined ? current.audience.event_group : patch.eventGroup;
+  if (eventGroup !== null && eventGroup !== '' && !isEmailEventGroup(eventGroup)) return fail('INVALID_VALUE', 'Okänd mottagargrupp.');
+  if (!eventId) eventGroup = null;
+  if (new Set([...current.audience.keys, ...(patch.addAudienceKeys ?? [])]).size > EMAIL_AUDIENCE_MAX_KEYS) {
+    return fail('INVALID_VALUE', `Ett utskick kan ha högst ${EMAIL_AUDIENCE_MAX_KEYS} valda mottagare.`);
+  }
+  const res = await updateEmailCampaign(pb, actor, current.id, {
+    title: pick(patch.title, current.title),
+    subject: pick(patch.subject, current.subject),
+    preheader: pick(patch.preheader, current.preheader),
+    category: pick(patch.category, current.category),
+    consent_mode: pick(patch.consent_mode, current.consent_mode),
+    sender_name: pick(patch.sender_name, current.sender_name),
+    design: { ...current.design, ...(patch.design ?? {}) },
+    blocks: pick(patch.blocks, current.blocks),
+    audience: {
+      list: current.audience.list,
+      keys: [...current.audience.keys, ...(patch.addAudienceKeys ?? [])],
+      event_group: eventGroup || null
+    },
+    eventId,
+    senderUserId: current.sender_user ?? '',
+    surveyId: patch.surveyId === undefined ? current.survey ?? '' : patch.surveyId ?? ''
+  });
+  if (!res.ok) return res;
+  const fresh = await getCampaign(pb, actor.tenant, current.id);
+  return ok({ ...res.value, campaign: fresh ?? current });
+}
+
+export interface ResolvedRecipientKeys {
+  keys: string[];
+  contacts: number;
+  startups: number;
+  /** Grupper som lades till, med antal kontakter (namn är inte PII). */
+  groups: Array<{ name: string; contacts: number }>;
+  /** Antal angivna id:n som inte fanns i organisationen. */
+  notFound: number;
+}
+
+const OR_CHUNK = 40;
+const MAX_RESOLVED_KEYS = 5000;
+
+/**
+ * Gör om chattens mottagarförslag — kontakter, bolag och egna grupper i
+ * kontaktboken — till mottagarnycklar. Varje id verifieras mot actorns tenant
+ * med användarens token (RLS); det som inte finns räknas, aldrig gissas.
+ * Avregistrerade och spärrade adresser sorteras bort vid utskicket som
+ * vanligt, och en människa ser listan under "Kontrollera mottagarna".
+ */
+export async function resolveCampaignRecipientKeys(
+  pb: PocketBase,
+  actor: Actor,
+  input: { contactIds?: readonly string[]; startupIds?: readonly string[]; groupIds?: readonly string[] }
+): Promise<WriteResult<ResolvedRecipientKeys>> {
+  const denied = guard(actor);
+  if (denied) return denied;
+  const keys = new Set<string>();
+  let notFound = 0;
+
+  const verify = async (collection: string, ids: readonly string[]): Promise<string[]> => {
+    const found: string[] = [];
+    for (let i = 0; i < ids.length; i += OR_CHUNK) {
+      const chunk = ids.slice(i, i + OR_CHUNK);
+      const params: Record<string, string> = { t: actor.tenant };
+      const ors = chunk.map((cid, j) => {
+        params[`i${j}`] = cid;
+        return `id = {:i${j}}`;
+      });
+      const rows = await pb
+        .collection(collection)
+        .getFullList<{ id: string }>({ filter: pb.filter(`tenant = {:t} && (${ors.join(' || ')})`, params), fields: 'id', batch: 200 });
+      found.push(...rows.map((r) => r.id));
+    }
+    return found;
+  };
+
+  try {
+    const contactIds = [...new Set(input.contactIds ?? [])];
+    const startupIds = [...new Set(input.startupIds ?? [])];
+    const contacts = contactIds.length ? await verify('contacts', contactIds) : [];
+    const startups = startupIds.length ? await verify('startups', startupIds) : [];
+    notFound += contactIds.length - contacts.length + (startupIds.length - startups.length);
+    contacts.forEach((cid) => keys.add(`c:${cid}`));
+    startups.forEach((sid) => keys.add(`s:${sid}`));
+
+    const groups: ResolvedRecipientKeys['groups'] = [];
+    for (const gid of [...new Set(input.groupIds ?? [])].slice(0, 20)) {
+      const group = await getRecordInTenant<{ id: string; tenant?: string; name?: string }>(pb, actor, 'contact_groups', gid, 'id,tenant,name');
+      if (!group) {
+        notFound += 1;
+        continue;
+      }
+      const members = await pb
+        .collection('contacts')
+        .getFullList<{ id: string }>({ filter: pb.filter('tenant = {:t} && groups ~ {:g}', { t: actor.tenant, g: group.id }), fields: 'id', batch: 500 });
+      members.forEach((m) => keys.add(`c:${m.id}`));
+      groups.push({ name: String(group.name ?? 'Grupp'), contacts: members.length });
+    }
+    if (keys.size > MAX_RESOLVED_KEYS) return fail('INVALID_VALUE', `Högst ${MAX_RESOLVED_KEYS} mottagare kan läggas till åt gången.`);
+    const all = [...keys];
+    return ok({
+      keys: all,
+      contacts: all.filter((k) => k.startsWith('c:')).length,
+      startups: all.filter((k) => k.startsWith('s:')).length,
+      groups,
+      notFound
+    });
+  } catch (err) {
+    console.error('[campaigns] recipient lookup failed', { status: statusOf(err) });
+    return fail('DB_ERROR', 'Kunde inte slå upp mottagarna.');
+  }
+}
+
 export async function deleteEmailCampaign(pb: PocketBase, actor: Actor, id: string): Promise<WriteResult<{ title: string }>> {
   const denied = guard(actor);
   if (denied) return denied;
+  const human = humanOnly(actor, 'Att ta bort ett utskick');
+  if (human) return human;
   const current = await getCampaign(pb, actor.tenant, id);
   if (!current) return fail('NOT_FOUND', 'Utskicket hittades inte.');
   if (current.status === 'sending') return fail('STATE_TRANSITION', 'Utskicket pågår — vänta tills det är klart.');
@@ -321,6 +518,8 @@ export async function deleteEmailCampaign(pb: PocketBase, actor: Actor, id: stri
 export async function saveCampaignAsTemplate(pb: PocketBase, actor: Actor, id: string, title: unknown): Promise<WriteResult<CampaignWriteResult>> {
   const denied = guard(actor);
   if (denied) return denied;
+  const human = humanOnly(actor, 'Att spara en mall');
+  if (human) return human;
   const src = await getCampaign(pb, actor.tenant, id);
   if (!src) return fail('NOT_FOUND', 'Utskicket hittades inte.');
   return createEmailCampaign(pb, actor, { fromId: src.id, title: typeof title === 'string' && title.trim() ? title : `Mall: ${src.title}`, isTemplate: true });
@@ -418,6 +617,8 @@ export async function scheduleEmailCampaign(
 ): Promise<WriteResult<{ sendAt: string }>> {
   const denied = guard(actor);
   if (denied) return denied;
+  const human = humanOnly(actor, 'Att schemalägga ett utskick');
+  if (human) return human;
   const ready = await readyToSend(pb, actor, id);
   if (!ready.ok) return ready;
   if (Number.isNaN(sendAt.getTime())) return fail('INVALID_VALUE', 'Ogiltig tidpunkt.');
@@ -454,6 +655,8 @@ export async function scheduleEmailCampaign(
 export async function cancelEmailCampaignSchedule(pb: PocketBase, actor: Actor, id: string): Promise<WriteResult<void>> {
   const denied = guard(actor);
   if (denied) return denied;
+  const human = humanOnly(actor, 'Att avbryta en schemaläggning');
+  if (human) return human;
   const campaign = await getCampaign(pb, actor.tenant, id);
   if (!campaign) return fail('NOT_FOUND', 'Utskicket hittades inte.');
   if (campaign.status !== 'scheduled') return fail('STATE_TRANSITION', 'Utskicket är inte schemalagt.');
@@ -476,6 +679,8 @@ export async function sendEmailCampaignNow(
 ): Promise<WriteResult<{ recipients: number; sent: number; failed: number; suppressed: number; failReason?: string }>> {
   const denied = guard(actor);
   if (denied) return denied;
+  const human = humanOnly(actor, 'Att skicka ett utskick');
+  if (human) return human;
   const ready = await readyToSend(pb, actor, id);
   if (!ready.ok) return ready;
   const res = await dispatchCampaign(ready.value.id, { baseUrl, actorId: actor.id });
@@ -487,6 +692,8 @@ export async function sendEmailCampaignNow(
 export async function sendEmailCampaignTest(pb: PocketBase, actor: Actor, id: string, to: string, baseUrl: string): Promise<WriteResult<void>> {
   const denied = guard(actor);
   if (denied) return denied;
+  const human = humanOnly(actor, 'Att skicka ett testmejl');
+  if (human) return human;
   const res = await sendCampaignTest(pb, actor.tenant, id, to, baseUrl);
   if (!res.ok) return fail('DB_ERROR', res.error);
   return ok(undefined);

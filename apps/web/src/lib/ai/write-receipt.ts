@@ -57,6 +57,12 @@ export const DOMAIN_WRITE_TOOLS: ReadonlySet<string> = new Set([
   'create_goal',
   'add_goal_indicator',
   'set_goal_status',
+  // Marknadsverktyget i chatten (§ 65)
+  'create_campaign',
+  'edit_campaign',
+  'update_event',
+  'update_survey',
+  'update_lead',
   'memory_write'
 ]);
 
@@ -65,7 +71,7 @@ export const DOMAIN_WRITE_TOOLS: ReadonlySet<string> = new Set([
  * anropsordning som skrivverktygen — två ändringar av samma dokument i en tur
  * ska bygga på varandra — men ger inget kvitto (§ 33.4, § 64.3).
  */
-const ORDERED_ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['edit_document']);
+const ORDERED_ARTIFACT_TOOLS: ReadonlySet<string> = new Set(['edit_document', 'export_document']);
 
 /** Ska anropet köras sekventiellt i modellens ordning (§ 16.2)? */
 export function isSequentialTool(name: string): boolean {
@@ -270,6 +276,26 @@ export function buildActionReceipt(input: BuildReceiptInput): AgentActionReceipt
       href = cat ? `/installningar/ai-minne?kategori=${encodeURIComponent(cat)}` : '/installningar/ai-minne';
       break;
     }
+    case 'create_campaign':
+    case 'edit_campaign': {
+      // Utkast — aldrig skickat härifrån (§ 65). Säg det i kvittot.
+      const base = genericSummary(args, data);
+      const changes = Array.isArray(data.changes) ? (data.changes as unknown[]).filter((c): c is string => typeof c === 'string') : [];
+      summary = [base, tool === 'create_campaign' ? 'utkast — inte skickat' : changes.slice(0, 3).join(', ') || null].filter(Boolean).join(' · ');
+      break;
+    }
+    case 'update_event':
+    case 'update_survey': {
+      const base = genericSummary(args, data);
+      const changed = Array.isArray(data.changed) ? (data.changed as unknown[]).filter((c): c is string => typeof c === 'string') : [];
+      summary = [base, changed.length ? `ändrat: ${changed.join(', ')}` : null].filter(Boolean).join(' · ');
+      break;
+    }
+    case 'update_lead': {
+      const status = str(data.status_label);
+      summary = [status ? `status: ${status}` : null, data.note_added === true ? 'anteckning tillagd' : null].filter(Boolean).join(' · ');
+      break;
+    }
     default:
       summary = genericSummary(args, data);
   }
@@ -287,7 +313,7 @@ export function buildActionReceipt(input: BuildReceiptInput): AgentActionReceipt
 
   if (summary) receipt.summary = clip(summary, MAX_SUMMARY_CHARS);
   if (href) receipt.href = href;
-  const warning = str(result.warning);
+  const warning = str(result.warning) ?? str(data.warning);
   if (warning) receipt.warning = clip(warning, MAX_ERROR_CHARS);
   return receipt;
 }

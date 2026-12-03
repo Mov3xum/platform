@@ -12,7 +12,7 @@ import {
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import { resolveModelId } from '@/lib/ai/models';
 import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
-import { withoutChatAttachmentText, type ChatThread, type ToolRunMessage } from '@platform/shared';
+import { parseChatWorkItem, withoutChatAttachmentText, type ChatThread, type ToolRunMessage } from '@platform/shared';
 
 const STAFF_ROLES = ['admin', 'incubator_lead', 'coach', 'mentor'] as const;
 const MAX_TITLE = 200;
@@ -201,6 +201,8 @@ export interface SendThreadOptions {
   model?: string;
   /** Dokumentet som är öppet i dokumentpanelen (§ 64). */
   openDocumentId?: string;
+  /** Utskicket/enkäten som är öppen bredvid chatten (§ 65). */
+  openWorkItem?: { kind: string; id: string } | null;
 }
 
 /**
@@ -233,6 +235,7 @@ export async function sendThreadMessageAction(
     openDocumentId:
       typeof options.openDocumentId === 'string' && /^[a-z0-9]{15}$/.test(options.openDocumentId)
         ? options.openDocumentId
-        : undefined
+        : undefined,
+    openWorkItem: parseChatWorkItem(options.openWorkItem) ?? undefined
   });
 }

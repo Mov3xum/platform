@@ -4,6 +4,7 @@ import { canAccessModuleForUser } from '@/lib/rbac';
 import { isScreeningCaseId } from '@/lib/excellence/cases';
 import { loadCaseAssessment } from '@/lib/excellence/compute.server';
 import { renderExcellenceAssessmentPdf } from '@/lib/excellence/assessment-store.server';
+import { loadTenantLogo } from '@/lib/documents/logos.server';
 
 /**
  * Förhandsgranskning av ett ärendes PDF (§ 51.10) — renderas på ärendets
@@ -31,7 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   );
   if (!loaded) return NextResponse.json({ error: 'Ärendet hittades inte.' }, { status: 404 });
   if (!loaded.assessment) return NextResponse.json({ error: 'Ärendet saknar underlag — kör bedömningen igen.' }, { status: 409 });
-  const pdf = await renderExcellenceAssessmentPdf(loaded.assessment);
+  const pdf = await renderExcellenceAssessmentPdf(loaded.assessment, await loadTenantLogo(pb, user.tenant));
   if (!pdf) return NextResponse.json({ error: 'PDF:en kunde inte skapas.' }, { status: 500 });
   const safeName = `Utkast – ${pdf.filename}`.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
   return new Response(new Uint8Array(pdf.buffer), {

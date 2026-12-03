@@ -1,5 +1,7 @@
 import 'server-only';
 import { describeResendError, listUnsubscribeHeaders, resolveReplyTo, resolveSender } from '@/lib/mail-sender';
+import { configuredAppUrl } from '@/lib/app-integrations/app-url';
+import { brandLogoRef, DEFAULT_LOGO_TENANT, EMAIL_LOGO_SLOT_PX, resolveLogoTenant } from '@/lib/documents/logos.server';
 
 // Avsändaren konfigureras i Coolify (`RESEND_FROM_EMAIL` m.fl., se
 // lib/mail-sender.ts) och måste ligga på en domän som är verifierad i Resend.
@@ -38,18 +40,39 @@ function getResendApiKey(): string {
 }
 
 /**
+ * Organisationens logotyp överst i ett systemmejl (§ 66) — en bild, aldrig
+ * text. Bilden hämtas från appens publika adress, så utan konfigurerad
+ * `APP_URL` (eller utan någon logotyp alls) visas ingen logotyp. `alt` är det
+ * mottagaren ser om mejlklienten blockerar bilder.
+ */
+async function emailLogoImg(alt: string, centered = false): Promise<string> {
+  const base = configuredAppUrl();
+  if (!base) return '';
+  try {
+    const tenant = (await resolveLogoTenant(DEFAULT_LOGO_TENANT)) ?? '';
+    const ref = await brandLogoRef(tenant, EMAIL_LOGO_SLOT_PX);
+    if (!ref) return '';
+    const safeAlt = alt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return `<img src="${base}${ref.url}" alt="${safeAlt}" width="${ref.width}" height="${ref.height}" style="display:block;border:0;outline:none;text-decoration:none;width:${ref.width}px;height:${ref.height}px;max-width:100%;${centered ? 'margin:0 auto;' : ''}" />`;
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Sends a verification email to a newly registered user via the Resend API.
  * Requires RESEND_API_KEY to be set in the environment.
  */
 export async function sendVerificationEmail(to: string, verificationUrl: string): Promise<void> {
   const apiKey = getResendApiKey();
+  const logo = await emailLogoImg('Movexum', true);
 
   const html = `<!DOCTYPE html>
 <html lang="sv">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verifiera ditt konto – movexum</title>
+  <title>Verifiera ditt konto – Movexum</title>
 </head>
 <body style="margin:0;padding:0;background:#f2f2f2;font-family:'Nunito Sans','Nunito Sans Variable',system-ui,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;padding:40px 16px;">
@@ -58,7 +81,7 @@ export async function sendVerificationEmail(to: string, verificationUrl: string)
         <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:40px;max-width:560px;">
           <tr>
             <td align="center" style="padding-bottom:32px;">
-              <span style="font-size:22px;font-weight:700;color:#121212;letter-spacing:-0.5px;">movexum</span>
+              ${logo}
             </td>
           </tr>
           <tr>
@@ -190,6 +213,7 @@ export async function sendInflowNotification(
 
   const subjectName = fields.organization || fields.name || 'okänd avsändare';
   const subject = `Nytt inflöde: ${subjectName} – ${fields.moduleName}`;
+  const logo = await emailLogoImg('Movexum');
 
   const html = `<!DOCTYPE html>
 <html lang="sv">
@@ -205,7 +229,7 @@ export async function sendInflowNotification(
         <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:40px;max-width:560px;">
           <tr>
             <td style="padding-bottom:24px;">
-              <span style="font-size:22px;font-weight:700;color:#121212;letter-spacing:-0.5px;">movexum</span>
+              ${logo}
               <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#6138b5;font-weight:600;">
                 Startupkompassen
               </div>
@@ -316,6 +340,7 @@ export async function sendChatSummaryEmail(to: string, fields: ChatSummaryEmailF
     ? `Your summary from ${brand} – ${fields.moduleName}`
     : `Din sammanfattning från ${brand} – ${fields.moduleName}`;
   const summaryHtml = escapeHtml(fields.summary).replace(/\n/g, '<br />');
+  const logo = await emailLogoImg(brand);
   const answers = (fields.answers || []).filter((a) => a.question && a.answer);
   const html = `<!DOCTYPE html>
 <html lang="${en ? 'en' : 'sv'}">
@@ -325,7 +350,7 @@ export async function sendChatSummaryEmail(to: string, fields: ChatSummaryEmailF
     <tr><td align="center">
       <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:40px;max-width:560px;">
         <tr><td style="padding-bottom:24px;">
-          <span style="font-size:22px;font-weight:700;color:#121212;letter-spacing:-0.5px;">movexum</span>
+          ${logo}
           <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#002c40;font-weight:600;">${escapeHtml(fields.moduleName)}</div>
         </td></tr>
         <tr><td>
@@ -394,6 +419,7 @@ export async function sendStudentEmail(to: string, f: StudentEmailFields): Promi
     f.footer ??
     'Du får det här mejlet eftersom du registrerat en studentprofil hos Movexum. Du kan när som helst pausa eller ta bort profilen på din sida.';
   const paragraphs = [f.intro, ...(f.lines ?? [])].filter(Boolean);
+  const logo = await emailLogoImg('Movexum');
   const html = `<!DOCTYPE html>
 <html lang="sv">
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>${esc(f.subject)}</title></head>
@@ -401,7 +427,7 @@ export async function sendStudentEmail(to: string, f: StudentEmailFields): Promi
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;padding:40px 16px;">
     <tr><td align="center">
       <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:40px;max-width:560px;">
-        <tr><td style="padding-bottom:24px;"><span style="font-size:22px;font-weight:700;color:#121212;letter-spacing:-0.5px;">movexum</span></td></tr>
+        <tr><td style="padding-bottom:24px;">${logo}</td></tr>
         <tr><td>
           ${f.eyebrow ? `<p style="margin:0 0 6px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#6b6b6b;">${esc(f.eyebrow)}</p>` : ''}
           <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#121212;">${esc(f.heading)}</h1>

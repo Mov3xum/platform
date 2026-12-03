@@ -61,3 +61,26 @@ export function formatChartValue(v: number, decimals: number): string {
   if (!Number.isFinite(v)) return '–';
   return v.toLocaleString('sv-SE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
+
+/**
+ * Passar in en logotyp på en plats ritad för en liggande ordbild. `slotH` är
+ * platsens höjd och `slotRatio` dess bredd/höjd. En bred logotyp behåller
+ * höjden (men blir aldrig mer än 35 % bredare än platsen); en kompakt
+ * logotyp (symbol, kvadrat) får växa på höjden så att den syns lika tydligt.
+ * `dy` flyttar logotypen så att den står centrerad på platsens mittlinje.
+ */
+export function fitLogo(
+  logo: { width: number; height: number },
+  slotH: number,
+  slotRatio: number
+): { w: number; h: number; dy: number } {
+  const r = logo.width > 0 && logo.height > 0 ? logo.width / logo.height : slotRatio;
+  const maxW = slotH * slotRatio * 1.35;
+  let h = slotH * Math.min(1.7, Math.max(1, Math.sqrt(slotRatio / r)));
+  let w = h * r;
+  if (w > maxW) {
+    w = maxW;
+    h = w / r;
+  }
+  return { w, h, dy: (slotH - h) / 2 };
+}

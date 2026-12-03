@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SubmissionEntry } from './chat';
 import { buildQuizResultPdf } from './result-pdf';
+import type { DocumentLogo } from '@/lib/documents/types';
 
 /* Chattsammanfattningen till besökaren (§ 23.10): lagringsform på
    konversationen (`extracted_data`), läsning av den, och PDF-renderingen —
@@ -49,6 +50,7 @@ export async function buildChatSummaryPdf(input: {
   answers: SummaryAnswer[];
   accent?: string;
   locale?: 'sv' | 'en';
+  logo?: DocumentLogo | null;
 }): Promise<Buffer> {
   const en = input.locale === 'en';
   return buildQuizResultPdf({
@@ -57,6 +59,7 @@ export async function buildChatSummaryPdf(input: {
     moduleName: input.moduleName,
     accent: input.accent,
     locale: input.locale,
+    logo: input.logo,
     eyebrow: 'Movexum · Startupkompassen',
     sections:
       input.answers.length > 0

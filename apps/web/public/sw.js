@@ -9,7 +9,7 @@
  *    ikoner och brand-SVG:er (cache-first, versionerade filnamn).
  * Registreras bara i produktion (PwaRegister.tsx).
  */
-const VERSION = 'mx-pwa-v2'; // v2: svart favicon/ikoner (wordmark) — bump så gamla ikoner rensas
+const VERSION = 'mx-pwa-v3'; // v3: offline-sidan utan logotyp (logotypen är en bild från servern, § 66)
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = '/offline';
 

@@ -4,6 +4,7 @@ import { createUserFileRecord } from '@/lib/user-files.server';
 import { extractAndIndexUserFile } from '@/lib/user-files-index.server';
 import { pbStatus } from '@/lib/pb-error';
 import { buildExcellenceAssessmentPdf } from './assessment-pdf';
+import type { DocumentLogo } from '@/lib/documents/types';
 import { EXCELLENCE_FILE_TOPIC, excellenceAssessmentFilename } from './assessment-file';
 import type { ExcellenceAssessment } from './types';
 
@@ -22,10 +23,11 @@ import type { ExcellenceAssessment } from './types';
  * bolagskortet, samma staff-krets som bolagskortet).
  */
 export async function renderExcellenceAssessmentPdf(
-  assessment: ExcellenceAssessment
+  assessment: ExcellenceAssessment,
+  brandLogo?: DocumentLogo | null
 ): Promise<{ buffer: Buffer; filename: string } | null> {
   try {
-    const buffer = await buildExcellenceAssessmentPdf(assessment);
+    const buffer = await buildExcellenceAssessmentPdf(assessment, brandLogo);
     return {
       buffer,
       filename: excellenceAssessmentFilename({

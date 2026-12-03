@@ -18,7 +18,7 @@ import {
   VerticalAlign,
   AlignmentType
 } from 'docx';
-import type { DocumentSpec, LetterSpec, SectionSpec, TableSpec, KpiSpec, CalloutSpec, QuoteSpec, ChartSpec } from './types';
+import type { DocumentLogo, DocumentSpec, LetterSpec, SectionSpec, TableSpec, KpiSpec, CalloutSpec, QuoteSpec, ChartSpec } from './types';
 import {
   BRAND,
   FONT_HEADING,
@@ -27,20 +27,19 @@ import {
   generatedFooter,
   accentTheme,
   trendColor,
-  LETTER_DEFAULT_SENDER,
   letterDate,
   LOGO_RATIO,
   AI_DISCLAIMER
 } from './brand';
-import { TRANSPARENT_PNG, loadLogoPng } from './assets';
+import { TRANSPARENT_PNG, resolveLogos } from './assets';
 import { minimalChartSvg, valueLabel } from './chart-design';
-import { splitKpiValue } from './deck-layout';
+import { splitKpiValue, fitLogo } from './deck-layout';
 
 // Word-renderare (docx, ren JS) i Movexums formspråk — samma som
 // presentationerna och Movexums sociala kanaler (§ 62): svart omslag med foto
 // ur bildbanken, vit text, versala etiketter med spärrning, Sora i normal vikt,
 // tunna linjer, svart/vitt och EN accentfärg. Inga rutor med kant, inga
-// skuggor, inga ringar. Typsnitt by-name; logotypen är den riktiga wordmarken.
+// skuggor, inga ringar. Typsnitt by-name; logotypen är alltid en bild (§ 66).
 
 const INK = '121212';
 const INK_SOFT = hex(BRAND.inkSoft);
@@ -53,12 +52,21 @@ const NO_BORDERS = { top: NONE, bottom: NONE, left: NONE, right: NONE };
 const SPACED = 40;
 
 interface Assets {
-  logoLight: Buffer | null;
-  logoDark: Buffer | null;
+  logoLight: DocumentLogo | null;
+  logoDark: DocumentLogo | null;
 }
 
-function logoRun(buf: Buffer, heightPx: number): ImageRun {
-  return new ImageRun({ type: 'png', data: buf, transformation: { width: Math.round(heightPx * LOGO_RATIO), height: heightPx } });
+/** Logotypen som bild på en plats med höjden `heightPx` — aldrig som text. */
+function logoRuns(logo: DocumentLogo | null, heightPx: number): ImageRun[] {
+  if (!logo) return [];
+  const box = fitLogo(logo, heightPx, LOGO_RATIO);
+  return [
+    new ImageRun({
+      type: logo.type === 'png' ? 'png' : 'jpg',
+      data: logo.data,
+      transformation: { width: Math.max(1, Math.round(box.w)), height: Math.max(1, Math.round(box.h)) }
+    })
+  ];
 }
 
 function eyebrow(text: string, color = MUTED, size = 15): TextRun {
@@ -229,7 +237,7 @@ function buildHeader(assets: Assets, title: string): Header {
         tabStops: [{ type: TabStopType.RIGHT, position: 9026 }],
         border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: RULE, space: 8 } },
         children: [
-          ...(assets.logoLight ? [logoRun(assets.logoLight, 14)] : [new TextRun({ text: 'movexum', font: FONT_HEADING, bold: true, size: 20, color: INK })]),
+          ...logoRuns(assets.logoLight, 14),
           new TextRun({ text: '\t' }),
           eyebrow(title.slice(0, 60), MUTED, 13)
         ]
@@ -275,7 +283,7 @@ const plain = (text: string, opts: { bold?: boolean; color?: string; size?: numb
  * avslutning och signatur. Inget omslag.
  */
 async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec, assets: Assets, accent: string): Promise<Buffer> {
-  const sender = letter.sender && letter.sender.length ? letter.sender : LETTER_DEFAULT_SENDER;
+  const sender = letter.sender ?? [];
   const dateLine = [letter.place, letter.date || letterDate()].filter(Boolean).join(' ');
 
   const cell = (children: Paragraph[]) =>
@@ -284,7 +292,7 @@ async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec, assets: 
   const left: Paragraph[] = [
     new Paragraph({
       spacing: { after: 120 },
-      children: [assets.logoLight ? logoRun(assets.logoLight, 22) : new TextRun({ text: 'movexum', font: FONT_HEADING, bold: true, size: 40, color: INK })]
+      children: logoRuns(assets.logoLight, 22)
     }),
     ...sender.map((l) => new Paragraph({ spacing: { after: 0 }, children: [plain(l, { color: MUTED, size: 17 })] }))
   ];
@@ -326,8 +334,8 @@ async function renderLetterDocx(spec: DocumentSpec, letter: LetterSpec, assets: 
 }
 
 export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
-  const [logoLight, logoDark] = await Promise.all([loadLogoPng('light'), loadLogoPng('dark')]);
-  const assets: Assets = { logoLight, logoDark };
+  const logos = await resolveLogos(spec);
+  const assets: Assets = { logoLight: logos.light ?? null, logoDark: logos.dark ?? null };
   const accent = hex(accentTheme(spec.accent).base);
   if (spec.letter) return renderLetterDocx(spec, spec.letter, assets, accent);
 
@@ -338,9 +346,8 @@ export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
       spacing: { after: 480 },
       tabStops: [{ type: TabStopType.RIGHT, position: 8600 }],
       children: [
-        assets.logoDark ? logoRun(assets.logoDark, 22) : new TextRun({ text: 'movexum', font: FONT_HEADING, bold: true, size: 40, color: 'FFFFFF' }),
-        new TextRun({ text: '\t' }),
-        eyebrow(spec.eyebrow || 'Movexum', 'E4E4E7', 15)
+        ...logoRuns(assets.logoDark, 22),
+        ...(spec.eyebrow?.trim() ? [new TextRun({ text: '\t' }), eyebrow(spec.eyebrow.trim(), 'E4E4E7', 15)] : [])
       ]
     }),
     new Paragraph({ spacing: { before: 600, after: 160 }, children: [new TextRun({ text: spec.title, font: FONT_HEADING, size: 64, color: 'FFFFFF' })] }),

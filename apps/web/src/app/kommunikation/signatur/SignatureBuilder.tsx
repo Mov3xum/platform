@@ -11,6 +11,8 @@ import {
   type SignatureLang,
   type SignatureVariant
 } from '@/lib/communication/email-signature';
+import { LOGO_RATIO } from '@/lib/documents/brand';
+import { fitLogo } from '@/lib/documents/deck-layout';
 import { LABEL, LINK, Notice, QUIET } from '../ui';
 
 // Signaturbyggaren (§ 62.9). All logik (tvätt, validering, HTML) ligger i den
@@ -19,7 +21,17 @@ import { LABEL, LINK, Notice, QUIET } from '../ui';
 // kopieras — den är byggd med escapeHtml för varje värde (§ 10.3).
 
 const STORAGE_KEY = 'movexum-signature-v1';
-const LOGO_URL = '/brand/movexum-wordmark-light.png';
+// Organisationens logotyp för ljus yta (§ 66): portalens uppladdade logotyp,
+// annars den under Inställningar → Utseende, annars den inbyggda bilden.
+const LOGO_URL = '/api/documents/logo?yta=light';
+/** Höjden på logotypens plats i signaturen (bildpunkter). */
+const LOGO_SLOT_PX = 26;
+
+interface SignatureLogo {
+  src: string;
+  width: number;
+  height: number;
+}
 
 interface Stored extends Partial<SignatureInput> {
   lang?: SignatureLang;
@@ -47,13 +59,34 @@ const FIELDS: Array<{
 const INPUT =
   'mt-1 block w-full rounded-lg border border-default bg-surface px-3 py-2 text-[14px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
 
-async function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+/**
+ * Logotypen som en liten PNG (data-URL) i signaturens mått. Originalet kan
+ * vara flera megabyte — signaturen bär en nedskalad kopia (dubbel upplösning
+ * för skarpa skärmar), så mejlen inte växer.
+ */
+async function loadSignatureLogo(blob: Blob): Promise<SignatureLogo> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Logotypen kunde inte läsas.'));
+      el.src = url;
+    });
+    const box = fitLogo({ width: img.naturalWidth, height: img.naturalHeight }, LOGO_SLOT_PX, LOGO_RATIO);
+    const width = Math.max(1, Math.round(box.w));
+    const height = Math.max(1, Math.round(box.h));
+    const canvas = document.createElement('canvas');
+    canvas.width = width * 2;
+    canvas.height = height * 2;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Ingen rityta.');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { src: canvas.toDataURL('image/png'), width, height };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function SignatureCard({
@@ -169,7 +202,7 @@ export default function SignatureBuilder({
   const [input, setInput] = useState<SignatureInput>(defaults);
   const [lang, setLang] = useState<SignatureLang>('sv');
   const [withLogo, setWithLogo] = useState(true);
-  const [logoSrc, setLogoSrc] = useState('');
+  const [logo, setLogo] = useState<SignatureLogo | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   // Det man fyllde i senast finns kvar i webbläsaren (bekvämlighet — inget
@@ -207,15 +240,15 @@ export default function SignatureBuilder({
     }
   }, [input, lang, withLogo, loaded]);
 
-  // Logotypen bäddas in i signaturen (data-URL): filen kräver inloggning och
-  // skulle annars inte gå att läsa för mottagarens mejlprogram.
+  // Logotypen bäddas in i signaturen (data-URL), så den följer med när
+  // signaturen klistras in och inte behöver hämtas av mottagarens mejlprogram.
   useEffect(() => {
     let alive = true;
     fetch(LOGO_URL)
       .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
-      .then(blobToDataUrl)
-      .then((url) => {
-        if (alive) setLogoSrc(url);
+      .then(loadSignatureLogo)
+      .then((loaded) => {
+        if (alive) setLogo(loaded);
       })
       .catch(() => {
         /* utan logotyp byggs signaturen ändå */
@@ -228,7 +261,13 @@ export default function SignatureBuilder({
   const { fields, errors } = useMemo(() => cleanSignatureInput(input), [input]);
   const blocked = Boolean(errors.name);
   const render = (variant: SignatureVariant) => ({
-    html: buildSignatureHtml(fields, { variant, lang, logoSrc: withLogo ? logoSrc : undefined }),
+    html: buildSignatureHtml(fields, {
+      variant,
+      lang,
+      logoSrc: withLogo ? logo?.src : undefined,
+      logoWidth: logo?.width,
+      logoHeight: logo?.height
+    }),
     plain: buildSignatureText(fields, { variant, lang })
   });
   const full = render('full');

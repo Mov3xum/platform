@@ -90,6 +90,12 @@ const GUIDE: ChatGuideSection[] = [
         examples: ['Ta fram en kvartalsrapport som PowerPoint för ett av bolagen']
       },
       {
+        title: 'Exportera i annat format',
+        description:
+          'En presentation kan laddas ned som PowerPoint, PDF (bild för bild) eller Word; en rapport eller ett brev som PDF eller Word. Välj format under "Ladda ned" i dokumentet, eller be chatten. Dokumenten bär logotyperna ni laddat upp i Kommunikationsportalen.',
+        examples: ['Exportera presentationen som PDF', 'Ge mig rapporten som Word']
+      },
+      {
         title: 'Välj AI-modell',
         description:
           'Modellväljaren i chattrutan (⚡) låter dig välja Mistral Large, Medium, Small eller Pixtral för nästa svar. Auto väljer själv efter frågans komplexitet. Alla modeller körs hos Mistral (EU) och vilken modell som svarade visas under varje svar.',
@@ -158,9 +164,28 @@ const GUIDE: ChatGuideSection[] = [
       {
         title: 'Events',
         description:
-          'Boka ett event/möte i kalendern (status "planerat"). Deltagare bjuds in under Marknadsverktyg → Events.',
+          'Boka ett event i kalendern, ändra tid, plats och svarssidans inställningar (maxantal, väntelista) och fråga hur det går — inbjudna, ja/nej och platser kvar.',
         roles: EVENT_MANAGE,
-        examples: ['Boka en pitchträning torsdag 14:00 i Gävle']
+        examples: ['Boka en pitchträning torsdag 14:00 i Gävle', 'Hur många har tackat ja till frukostmötet?', 'Flytta pitchträningen till 15:00 och sätt max 30 platser']
+      },
+      {
+        title: 'Utskick och inbjudningar (Marknadsverktyg)',
+        description:
+          'Skapa inbjudningar, påminnelser, nyhetsbrev och tackmejl som utkast. Mejlet öppnas bredvid chatten där du ser det, ändrar, kontrollerar mottagarna och skickar själv — chatten skickar aldrig. Be chatten ändra texten så uppdateras mejlet.',
+        roles: EVENT_MANAGE,
+        examples: [
+          'Skapa en inbjudan till frukostmötet 12 december och lägg till gruppen Frukostgänget',
+          'Gör ämnesraden kortare och tonen lite varmare',
+          'Skapa en påminnelse till dem som inte svarat',
+          'Skriv ett nyhetsbrev om höstens program'
+        ]
+      },
+      {
+        title: 'Leads',
+        description:
+          'Flytta ett lead mellan arbetsstegen och lägg till en anteckning. Att anta eller avböja gör du på leadets sida.',
+        roles: COMPASS_MANAGE,
+        examples: ['Markera leadet från i går som kontaktad och anteckna att vi hörs på fredag']
       },
       {
         title: 'Tvärfunktionella team',
@@ -187,7 +212,7 @@ const GUIDE: ChatGuideSection[] = [
       {
         title: 'Enkäter under Utvärdering (Marknadsverktyg)',
         description:
-          'Skapa en digital enkät för utvärdering av ett event, en communityfrukost, en workshop eller programmet — med egna frågor eller från mall. Enkäten skapas opublicerad; du granskar, publicerar och skickar ut den i /inflode/utvardering.',
+          'Skapa en digital enkät för utvärdering av ett event, en communityfrukost, en workshop eller programmet — med egna frågor eller från mall — och be chatten ändra frågorna så länge enkäten är opublicerad. Enkäten öppnas bredvid chatten; du publicerar och skickar ut den själv.',
         roles: COMPASS_MANAGE,
         examples: [
           'Skapa en enkät under Utvärdering för communityfrukosten med tre betygsfrågor och en fritextfråga',

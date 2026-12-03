@@ -5,11 +5,13 @@ import type { GeneratedFileRef } from '@platform/shared';
 import type { DocumentSpec } from '@/lib/documents/types';
 import { DOCUMENT_KIND_LABEL, documentItems, itemNoun, type DocumentState } from '@/lib/documents/doc-edit';
 import { AI_DISCLAIMER } from '@/lib/documents/brand';
+import { EXPORT_FORMAT_LABEL, exportFormatsFor, type ExportFormat } from '@/lib/documents/export';
 import { Icon } from '@/components/proto/Icon';
 import { DeckView } from './DeckView';
 import { PaperView } from './PaperView';
 import { SheetView } from './SheetView';
 import { DocDndProvider, DocSurface } from './DocDnd';
+import { DocLogosProvider } from './DocLogo';
 import BrandSvgImage from '@/components/BrandSvgImage';
 
 // Dokumentpanelen (§ 64): ett dokument som chatten skapat visas och redigeras
@@ -75,6 +77,7 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [undoCount, setUndoCount] = useState(0);
   // Ökar när dokumentet byts utifrån (inläst version, ångra) så att fält som
@@ -246,9 +249,14 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
     }
   }
 
-  async function download() {
+  /** Laddar ned dokumentet — i sitt eget format, eller exporterat till ett annat (§ 66). */
+  async function download(format?: ExportFormat) {
+    setDownloadOpen(false);
+    // Exporten byggs ur den sparade versionen — spara det som är osparat först.
     if (dirtyRef.current && !(await save())) return;
-    window.location.assign(`/api/files/${encodeURIComponent(fileId)}`);
+    const own = stateRef.current?.doc?.spec.kind;
+    const base = `/api/files/${encodeURIComponent(fileId)}`;
+    window.location.assign(format && format !== own ? `${base}/export?format=${format}` : base);
   }
 
   function close() {
@@ -290,6 +298,8 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
   const rev = state?.rev ?? 0;
   const versions = state?.versions ?? [];
   const full = expanded || variant === 'modal';
+  // Formaten dokumentet kan laddas ned i (bara redigerbara dokument har en struktur att exportera ur).
+  const formats: ExportFormat[] = kind && state?.editable ? exportFormatsFor(kind) : [];
 
   return (
     <section
@@ -377,14 +387,61 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
             </button>
           </>
         )}
-        <button type="button" className={HEAD_BTN} onClick={() => void download()} disabled={saving} title={`Ladda ned ${state?.file.filename || file.filename}`}>
-          <Icon name="download" size={13} />
-          <span className="hidden sm:inline">Ladda ned</span>
-        </button>
+        {formats.length > 1 ? (
+          <div className="relative">
+            <button
+              type="button"
+              className={HEAD_BTN}
+              onClick={() => setDownloadOpen((v) => !v)}
+              disabled={saving}
+              aria-haspopup="menu"
+              aria-expanded={downloadOpen}
+              title="Ladda ned eller exportera"
+            >
+              <Icon name="download" size={13} />
+              <span className="hidden sm:inline">Ladda ned</span>
+              <Icon name="chevdown" size={11} />
+            </button>
+            {downloadOpen && (
+              <>
+                <button type="button" aria-hidden tabIndex={-1} className="fixed inset-0 z-20 cursor-default" onClick={() => setDownloadOpen(false)} />
+                <div
+                  role="menu"
+                  aria-label="Ladda ned som"
+                  className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-default bg-surface py-1 text-[12.5px] shadow-md shadow-movexum-svart/10"
+                >
+                  <div className="px-3 pb-1 pt-1.5 text-[11px] text-foreground-subtle">Ladda ned som</div>
+                  {formats.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void download(f)}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-foreground transition hover:bg-canvas-muted"
+                    >
+                      <span>{EXPORT_FORMAT_LABEL[f]}</span>
+                      {f === kind ? <span className="text-[11px] text-foreground-subtle">original</span> : null}
+                    </button>
+                  ))}
+                  {kind === 'pptx' ? (
+                    <p className="border-t border-default px-3 py-1.5 text-[11px] text-foreground-subtle">
+                      PDF: bild för bild. Word: samma innehåll som löpande dokument. Talarmanuset följer bara med i PowerPoint.
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </div>
+        ) : (
+          <button type="button" className={HEAD_BTN} onClick={() => void download()} disabled={saving} title={`Ladda ned ${state?.file.filename || file.filename}`}>
+            <Icon name="download" size={13} />
+            <span className="hidden sm:inline">Ladda ned</span>
+          </button>
+        )}
         {variant === 'side' && (
           <button
             type="button"
-            className={`${HEAD_BTN} hidden lg:inline-flex`}
+            className={`${HEAD_BTN.replace('inline-flex ', '')} hidden lg:inline-flex`}
             onClick={() => setExpanded((v) => !v)}
             title={expanded ? 'Visa bredvid chatten' : 'Visa i helskärm'}
             aria-label={expanded ? 'Visa bredvid chatten' : 'Visa i helskärm'}
@@ -427,6 +484,7 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
         <div className="flex flex-1 items-center justify-center text-[13px] text-foreground-subtle">Öppnar dokumentet …</div>
       ) : draft && state ? (
         // En flytt (dra och släpp) blir alltid ett eget ångra-steg.
+        <DocLogosProvider logos={state.logos ?? { light: null, dark: null }}>
         <DocDndProvider onBegin={() => (lastChange.current = 0)}>
           <DocSurface className="mx-doc flex min-h-0 flex-1 flex-col" data-accent={draft.accent ?? 'blue'} data-theme={draft.theme ?? 'light'}>
             {draft.kind === 'pptx' ? (
@@ -438,6 +496,7 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
             )}
           </DocSurface>
         </DocDndProvider>
+        </DocLogosProvider>
       ) : state && !state.editable ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-6 text-center">
           {file.preview_svg && (

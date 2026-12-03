@@ -7,9 +7,12 @@ import { describePbError, pbFieldErrors } from '@/lib/pb-error';
 import { writeWithFallback } from '@/lib/core/write/helpers';
 import { logAgentAction } from '@/lib/core/write/audit';
 import { COMM_RESOURCES_COLLECTION, getCommResource } from '@/lib/communication/data';
+import { readImageInfo } from '@/lib/documents/image-size';
 import {
+  COMM_LOGO_RASTER_MAX_BYTES,
   COMM_MANAGE_ROLES,
   COMM_RESOURCE_SECTION_META,
+  commLogoNeedsRaster,
   isRecordId,
   validateCommLogo,
   validateCommPhoto,
@@ -101,6 +104,22 @@ export async function POST(request: Request): Promise<Response> {
   fd.append('size_bytes', String(file.size));
   fd.append('updated_by', user.id);
   fd.append('file', new Blob([buffer], { type: fileCheck.mime }), filename);
+  // Logotypens PNG-version (§ 66): webbläsaren ritar den vid uppladdningen så
+  // att en SVG kan bäddas in i dokument. Innehållet prövas här — bara en
+  // riktig PNG av rimlig storlek sparas. Byts filen utan en ny PNG-version
+  // töms den gamla, så dokumenten aldrig bär en logotyp som inte längre gäller.
+  let rasterSaved = false;
+  if (meta.value.section === 'logotyper') {
+    const raster = form.get('raster');
+    if (raster instanceof File && raster.size > 0 && raster.size <= COMM_LOGO_RASTER_MAX_BYTES) {
+      const rasterBuf = Buffer.from(await raster.arrayBuffer());
+      if (readImageInfo(rasterBuf)?.type === 'png') {
+        fd.append('raster', new Blob([rasterBuf], { type: 'image/png' }), 'logotyp.png');
+        rasterSaved = true;
+      }
+    }
+    if (!rasterSaved && idRaw) fd.append('raster', '');
+  }
   if (!idRaw) {
     fd.append('tenant', user.tenant);
     fd.append('created_by', user.id);
@@ -115,8 +134,18 @@ export async function POST(request: Request): Promise<Response> {
       idRaw ? c.collection(COMM_RESOURCES_COLLECTION).update(idRaw, fd) : c.collection(COMM_RESOURCES_COLLECTION).create(fd)
     );
     recordId = String(rec.id);
-    const saved = rec as { backdrop?: unknown; album?: unknown };
-    if (meta.value.backdrop === 'dark' && saved.backdrop !== 'dark') {
+    const saved = rec as { backdrop?: unknown; album?: unknown; raster?: unknown };
+    if (rasterSaved && !saved.raster) {
+      warning =
+        'Logotypen sparades, men PNG-versionen som dokumenten använder kunde inte sparas — kör migration 1700000231 (Sync PocketBase).';
+    } else if (
+      meta.value.section === 'logotyper' &&
+      !rasterSaved &&
+      commLogoNeedsRaster({ mime: fileCheck.mime, size_bytes: file.size, file: filename })
+    ) {
+      warning =
+        'Logotypen sparades, men kunde inte göras om till PNG och används därför inte i dokument. Ladda upp en PNG-version av samma logotyp.';
+    } else if (meta.value.backdrop === 'dark' && saved.backdrop !== 'dark') {
       warning =
         'Logotypen sparades, men bakgrundsvalet kunde inte sparas — kör migration 1700000229 (Sync PocketBase).';
     } else if (meta.value.album && saved.album !== meta.value.album) {

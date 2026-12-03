@@ -1,16 +1,20 @@
 # Brand-assets
 
-Movexum-wordmark för UI **och** för genererade dokument (PPTX/XLSX/DOCX/PDF).
+Plattformens **inbyggda** logotypbild. Den används bara när organisationen
+inte laddat upp egna logotyper under Kommunikation → Logotyp (eller under
+Inställningar → Utseende) — se CLAUDE.md § 66. Logotypen visas alltid som
+bild, aldrig som text.
 
-## SVG (UI)
+## SVG
 
-`<Logo />`-komponenten i UI:t använder dessa (live-text, följer `currentColor`):
+Nedladdningsbara förlagor i Kommunikationsportalen tills egna logotyper
+laddats upp:
 
-- `movexum-wordmark-light.svg` — svart wordmark (ljust läge)
-- `movexum-wordmark-dark.svg` — vit wordmark (mörkt läge)
-- `movexum-wordmark.svg` — flex (`currentColor`)
+- `movexum-wordmark-light.svg` — svart (ljus yta)
+- `movexum-wordmark-dark.svg` — vit (mörk yta)
+- `movexum-wordmark.svg` — `currentColor`
 
-## PNG (genererade dokument)
+## PNG (dokument, mejl och appens ytor)
 
 Dokument-renderarna (`apps/web/src/lib/documents/`) kan **inte** bädda in SVG —
 office-format och pdf-lib kräver raster. PNG-versioner med **transparent
@@ -23,13 +27,9 @@ CLAUDE.md § 35.4) — kör om skriptet om wordmarken ändras:
 | `movexum-wordmark-light.png` | **Svart** wordmark | Vita/ljusa ytor (innehållssidor, sidhuvud, footer, Excel-data) |
 | `movexum-wordmark-dark.png` | **Vit** wordmark | Mörka/brandfärgade ytor (omslag, Excel-banner) |
 
-**Rekommendation:**
+Proportionerna behöver inte vara 600×140: `fitLogo`
+(`apps/web/src/lib/documents/deck-layout.ts`) passar in andra proportioner på
+platsen utan att bilden förvrängs.
 
-- Bredd/höjd-förhållande **~4.29 : 1** (som wordmark-SVG:ens viewBox 600×140).
-  Renderaren skalar efter höjd och antar det förhållandet — kraftigt avvikande
-  proportioner blir lätt distorderade.
-- Höjd ≥ 280 px (t.ex. **1200×280**) för skarp utskrift.
-- Transparent bakgrund (PNG-32).
-
-Saknas PNG-filerna renderas dokumenten ändå — bara utan logga (fail-soft, se
+Saknas PNG-filerna renderas dokumenten ändå — bara utan logotyp (fail-soft, se
 `apps/web/src/lib/documents/assets.ts`).

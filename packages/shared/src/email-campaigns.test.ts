@@ -236,7 +236,7 @@ test('renderCampaignEmail: escapar, spårar innehållslänkar men aldrig avregis
   assert.ok(out.html.includes('href="https://app/e/svar?t=abc&amp;svar=yes"'), 'svarsknapparna är personliga och spåras aldrig');
   assert.ok(out.html.includes('svar=yes') && out.html.includes('Jag kan inte'));
   assert.ok(out.html.includes('Lägg i kalendern'));
-  assert.ok(out.html.includes('>movexum<'), 'wordmark på kort-layout');
+  assert.ok(!out.html.includes('>movexum<'), 'logotypen skrivs aldrig ut som text (§ 66)');
   assert.ok(out.text.includes('Jag kommer: https://app/e/svar?t=abc&svar=yes'));
   assert.ok(out.text.includes('Avregistrera dig: https://app/e/avregistrera?k=1'));
   assert.ok(out.text.includes('Hampus'));
@@ -486,4 +486,31 @@ test('summarizeDeliveryStatuses: räknar bara skickade rader, okontrollerade fö
     { status: 'failed' }
   ]);
   assert.deepEqual(s, { checked: 5, delivered: 2, pending: 1, bounced: 1, complained: 0, failed: 1, unchecked: 2 });
+});
+
+test('logotypen i mejlet är en bild — aldrig text', () => {
+  const input = {
+    subject: 'Hej',
+    preheader: '',
+    blocks: normalizeEmailBlocks([{ type: 'paragraph', text: 'Välkommen.' }]),
+    design: normalizeEmailDesign({ layout: 'card', show_logo: true }),
+    merge: {},
+    links: {},
+    reasonText: 'Du får det här mejlet eftersom du finns i vårt kontaktnät.',
+    orgName: 'Movexum & Co'
+  };
+  const logo = { url: '/api/public/logo/abcdefghijklmno/light?v=1', width: 111.4, height: 26 };
+  // Med logotyp: en bild med absolut adress, mått och organisationens namn som alt.
+  const withLogo = renderCampaignEmail({ ...input, logo, assetBase: 'https://app.test' }).html;
+  assert.match(withLogo, /<img src="https:\/\/app\.test\/api\/public\/logo\/abcdefghijklmno\/light\?v=1" alt="Movexum &amp; Co" width="111" height="26"/);
+  assert.doesNotMatch(withLogo, />movexum</);
+  // Förhandsgranskningen (ingen bas) behåller den app-relativa adressen.
+  assert.match(renderCampaignEmail({ ...input, logo }).html, /<img src="\/api\/public\/logo\//);
+  // Utan logotyp: ingen bild och ingen text i dess ställe.
+  const without = renderCampaignEmail(input).html;
+  assert.doesNotMatch(without, /<img /);
+  assert.doesNotMatch(without, />movexum</);
+  // "Visa logotyp" av, eller personligt mejl: ingen logotyp.
+  assert.doesNotMatch(renderCampaignEmail({ ...input, logo, design: normalizeEmailDesign({ layout: 'card', show_logo: false }) }).html, /<img /);
+  assert.doesNotMatch(renderCampaignEmail({ ...input, logo, design: normalizeEmailDesign({ layout: 'plain', show_logo: true }) }).html, /<img /);
 });

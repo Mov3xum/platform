@@ -56,7 +56,11 @@ test('fullständig signatur: alla rader, länkar och logotyp', () => {
   assert.match(html, /href="https:\/\/movexum\.se\/"[^>]*>movexum\.se</);
   assert.match(html, />LinkedIn</);
   assert.match(html, /<img src="data:image\/png;base64,AAAA" width="112"/);
-  assert.match(html, /alt="movexum"/);
+  // Alt-texten är organisationens namn — logotypen är en bild, aldrig ordbilden i text (§ 66).
+  assert.match(html, /alt="Movexum"/);
+  // Måtten följer logotypens proportioner när de skickas med.
+  const sized = buildSignatureHtml(fields, { variant: 'full', logoSrc: 'data:image/png;base64,AAAA', logoWidth: 44, logoHeight: 44 });
+  assert.match(sized, /width="44" height="44"/);
   // Nunito Sans först, systemtypsnitt som reserv; färgerna ur paletten.
   assert.match(html, /font-family:'Nunito Sans',Arial/);
   assert.match(html, /color:#121212/);

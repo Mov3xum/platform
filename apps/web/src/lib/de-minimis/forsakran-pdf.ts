@@ -1,8 +1,10 @@
 import 'server-only';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { BRAND, rgb01, LOGO_RATIO } from '@/lib/documents/brand';
-import { loadLogoPng, loadPdfFonts } from '@/lib/documents/assets';
+import { BRAND, rgb01 } from '@/lib/documents/brand';
+import { loadBuiltinLogo, loadPdfFonts } from '@/lib/documents/assets';
+import { drawPdfLogo, embedPdfLogo, type PdfLogo } from '@/lib/documents/render-pdf';
+import type { DocumentLogo } from '@/lib/documents/types';
 import {
   summarize,
   forordningLabels,
@@ -50,7 +52,7 @@ interface Ctx {
   bold: PDFFont;
   heading: PDFFont;
   unicode: boolean;
-  logo: PDFImage | null;
+  logo: PdfLogo | null;
   y: number;
   width: number;
   height: number;
@@ -82,10 +84,7 @@ function wrap(text: string, font: PDFFont, size: number, maxWidth: number): stri
 
 function drawHeader(ctx: Ctx, page: PDFPage) {
   page.drawRectangle({ x: 0, y: ctx.height - 4, width: ctx.width + MARGIN * 2, height: 4, color: col(PRIMARY) });
-  if (ctx.logo) {
-    const h = 13;
-    page.drawImage(ctx.logo, { x: MARGIN, y: ctx.height - 30, width: h * LOGO_RATIO, height: h });
-  }
+  drawPdfLogo(page, ctx.logo, MARGIN, ctx.height - 30, 13);
 }
 
 function newPage(ctx: Ctx) {
@@ -178,6 +177,8 @@ export interface ForsakranInput {
   orgnrList: string[];
   stod: DeMinimisStod[];
   regelverk: DeMinimisRegel[];
+  /** Logotypen för ljus yta (tenantens uppladdade, § 66). Saknas den används plattformens inbyggda bild. */
+  logo?: DocumentLogo | null;
 }
 
 export async function buildForsakranPdf(input: ForsakranInput): Promise<Buffer> {
@@ -209,8 +210,7 @@ export async function buildForsakranPdf(input: ForsakranInput): Promise<Buffer> 
     heading = bold;
   }
 
-  const logoLightPng = await loadLogoPng('light');
-  const logoLight = logoLightPng ? await pdf.embedPng(logoLightPng) : null;
+  const logoLight = await embedPdfLogo(pdf, input.logo ?? (await loadBuiltinLogo('light')));
 
   const first = pdf.addPage(A4);
   const ctx: Ctx = {

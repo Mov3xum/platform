@@ -25,6 +25,7 @@ import {
   visitorLocale
 } from '@/lib/compass/public';
 import { findConversationBySession, listMessages, patchConversation } from '@/lib/compass/store';
+import { loadPublicLogo } from '@/lib/documents/logos.server';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 import type { Attribution } from '@/lib/compass/types';
 
@@ -200,7 +201,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
         summary,
         answers: summaryAnswers,
         accent: module.theme_color,
-        locale
+        locale,
+        logo: await loadPublicLogo(tenant)
       });
       await sendChatSummaryEmail(contact.email, {
         moduleName: visitorModuleName,

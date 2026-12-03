@@ -10,7 +10,7 @@ import { syncDeliveryAction } from '@/lib/actions/email-campaigns';
  * "Uppdatera leveransstatus från Resend" på ett skickat utskick (§ 55.4):
  * hämtar vad Resend säger hände med varje mejl efter att vi skickade det.
  */
-export function DeliverySyncButton({ id, unchecked }: { id: string; unchecked: number }) {
+export function DeliverySyncButton({ id, unchecked, onChanged }: { id: string; unchecked: number; onChanged?: () => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [state, setState] = useState<{ tone: 'gron' | 'gul' | 'orange'; text: string } | null>(null);
@@ -26,7 +26,8 @@ export function DeliverySyncButton({ id, unchecked }: { id: string; unchecked: n
               const res = await syncDeliveryAction(id);
               if (res.error) setState({ tone: 'orange', text: res.error });
               else setState({ tone: res.warning ? 'gul' : 'gron', text: res.warning ?? res.notice ?? 'Klart.' });
-              router.refresh();
+              if (onChanged) onChanged();
+              else router.refresh();
             } catch (err) {
               setState({ tone: 'orange', text: actionErrorMessage(err, 'Kunde inte hämta leveransstatus. Ladda om sidan och försök igen.') });
             }

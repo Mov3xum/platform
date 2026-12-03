@@ -4,6 +4,7 @@ import { PB_COLLECTIONS } from '@/lib/pocketbase-collections';
 import { escFilter } from '@/lib/pb-filter';
 import { canManageStartupDeMinimis, loadRegelverk } from '@/lib/de-minimis/data';
 import { buildForsakranPdf } from '@/lib/de-minimis/forsakran-pdf';
+import { loadTenantLogo } from '@/lib/documents/logos.server';
 import { safeFilename } from '@/lib/documents/brand';
 import type { DeMinimisStod, DeMinimisUnit, DeMinimisUnitOrgnr } from '@platform/shared';
 
@@ -70,7 +71,8 @@ export async function GET(
       unitNamn: unit.namn,
       orgnrList,
       stod,
-      regelverk
+      regelverk,
+      logo: await loadTenantLogo(pb, user.tenant)
     });
   } catch (err) {
     console.error('[de-minimis/forsakran] render failed', {
