@@ -24,13 +24,13 @@ export async function TalentCard({ pb, tenantId, startupId }: { pb: import('pock
       ) : null}
       {active.length === 0 ? (
         <p className="text-sm text-foreground-muted">
-          Behöver ni en student för exjobb, praktik eller jobb?{' '}
+          Behöver ni en student för exjobb, praktik, Co-op eller jobb?{' '}
           <Link href="/min-oversikt/talang/ny" className="text-link hover:underline">
             Lägg upp ett behov
           </Link>{' '}
           eller{' '}
           <Link href="/min-oversikt/talang/studenter" className="text-link hover:underline">
-            bläddra bland sökbara studenter
+            besök studenttorget
           </Link>
           .
         </p>

@@ -11005,6 +11005,41 @@ och `talent_needs_published` — kan kopplas som indikator i Mål & VP (§ 42).
   chatt-verktyg för agenten, uppföljningsregler (§ 40-adapter) och
   utvärderingsenkät efter avslutat uppdrag — nästa steg om behovet visar sig.
 
+### 54.5 Justeringar efter studenternas och bolagens feedback (2026-12)
+
+- **Hashtags förklaras för studenten.** Fältet heter "Dina kunskaper och
+  intressen (hashtags)" med en förklaring av vad en hashtag är, exempel och
+  hur många som bör väljas. `TagPicker` har `variant="student"`: valda
+  hashtags står som rader med en nivåväljare i klartext och "Ta bort" (ingen
+  klick-cykel), nivåerna heter Grundläggande / Goda kunskaper / Mycket goda
+  kunskaper med en rad förklaring var (`STUDENT_TAG_LEVEL_LABELS`/`_HINTS` —
+  lagras som samma `CompetenceLevel`, rankningen är oförändrad), och
+  hashtags som publicerade uppdrag efterfrågar visas som förslag
+  (`mostUsedTags`). Personalens väljare (§ 29.7) är oförändrad.
+- **Ruta före inskick** (`CheckDialog`, `studentProfileChecklist` — ren,
+  enhetstestad): innan en profil skapas och innan en ansökan skickas visas
+  vad som är ifyllt och vad som saknas. Saknas något obligatoriskt går det
+  inte att skicka; valfria luckor kan skickas ändå. Rutan får bara ja/nej
+  per fält från servern — aldrig värden. Vid redigering visas den bara när
+  något saknas. Servern validerar som förut.
+- **Co-op-period är en uppdragstyp** (`coop` i `TALENT_NEED_KINDS`,
+  migration **1700000232**, union på `talent_needs.kind`; speglad i
+  `setup-via-api.mjs`, asserterad i `verify-baseline.mjs`
+  `REQUIRED_SELECT_VALUES`). Bolag lägger upp Co-op-perioder som behov,
+  studenter i Co-op-utbildningar väljer det under "Vad söker du?", och
+  uppdragstorget har filtret. Varje typ har en kort förklaring
+  (`TALENT_NEED_KIND_HINTS`).
+- **Uppdragstorget förklarar sig.** Den publika tavlan heter Uppdragstorget
+  och visar "Så funkar det" i fyra steg för den som inte är inloggad
+  (`HowItWorks` i `_shell.tsx`): man kan titta först eller skapa profil först.
+- **Studenttorget för bolagen.** `/min-oversikt/talang/studenter` heter
+  Studenttorget och har sök (utbildning, ort, nyckelord), filter på vanliga
+  hashtags och på vad studenten söker, samt sortering mot ett eget publicerat
+  behov. Profilerna är anonyma som förut (`anonymizeStudent`) — ingen ny
+  dataväg, inga nya fält. Studentens kryssruta heter "Visa mig på
+  studenttorget".
+- Riskklass oförändrad (n/a — ingen AI). Inga nya personuppgifter.
+
 ---
 
 ## 55. E-postkampanjer — en motor för inbjudan, påminnelse och uppföljning (2026-10)

@@ -8,11 +8,15 @@ import {
   STUDENT_SUMMARY_MAX,
   STUDENT_TAGS_MAX,
   TALENT_NEED_KINDS,
+  TALENT_NEED_KIND_HINTS,
   TALENT_NEED_KIND_LABELS,
+  studentProfileChecklist,
   type CompetenceTagDef,
+  type StudentChecklistItem,
   type StudentTag,
   type TalentNeedKind
 } from '@platform/shared';
+import { CheckDialog } from './CheckDialog';
 import { TagPicker } from './TagPicker';
 
 export interface StudentFormValues {
@@ -39,6 +43,8 @@ interface Props {
   vocabulary: readonly CompetenceTagDef[];
   mode: 'register' | 'edit';
   initial?: StudentFormValues;
+  /** Hashtags som publicerade uppdrag efterfrågar — visas som förslag. */
+  suggestedTags?: readonly string[];
 }
 
 /**
@@ -48,17 +54,19 @@ interface Props {
  * söker) tills du själv söker eller tackar ja — namn och e-post visas aldrig
  * innan dess.
  */
-export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, initial }: Props) {
+export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, initial, suggestedTags }: Props) {
   const router = useRouter();
   const [tags, setTags] = useState<StudentTag[]>(initial?.tags ?? []);
   const [seeking, setSeeking] = useState<TalentNeedKind[]>(initial?.seeking ?? ['exjobb']);
   const [consent, setConsent] = useState(false);
   const [state, setState] = useState<{ pending?: boolean; error?: string; notice?: string }>({});
+  // Rutan före inskick (§ 54.6): profilen som väntar på bekräftelse + vad som är ifyllt.
+  const [check, setCheck] = useState<{ profile: Record<string, unknown>; items: StudentChecklistItem[] } | null>(null);
 
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
+  function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const profile = {
+    const profile: Record<string, unknown> = {
       first_name: fd.get('first_name'),
       last_name: fd.get('last_name'),
       email: fd.get('email'),
@@ -75,6 +83,17 @@ export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, i
       linkedin_url: fd.get('linkedin_url'),
       searchable: fd.get('searchable') === 'on'
     };
+    const items = studentProfileChecklist(profile);
+    // Ny profil: visa alltid rutan. Redigering: bara när något saknas.
+    if (mode === 'register' || items.some((i) => !i.done)) {
+      setState({});
+      setCheck({ profile, items });
+      return;
+    }
+    void send(profile);
+  }
+
+  async function send(profile: Record<string, unknown>) {
     setState({ pending: true });
     try {
       const url = mode === 'register' ? `/api/public/s/${encodeURIComponent(tenantSlug)}/register` : `/api/public/s/${encodeURIComponent(tenantSlug)}/profile`;
@@ -84,6 +103,7 @@ export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, i
         body: JSON.stringify(mode === 'register' ? { ...profile, consent } : { action: 'update', profile })
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; notice?: string };
+      setCheck(null);
       if (!res.ok) {
         setState({ error: data.error ?? 'Något gick fel. Försök igen.' });
         return;
@@ -94,6 +114,7 @@ export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, i
         router.refresh();
       }
     } catch {
+      setCheck(null);
       setState({ error: 'Kunde inte nå servern. Försök igen.' });
     }
   }
@@ -150,18 +171,26 @@ export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, i
         </label>
       </div>
       <div>
-        <span className="mx-label">Vad söker du?</span>
+        <span className="mx-label">Vad söker du? (välj en eller flera)</span>
         <div className="mx-qchoices" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
           {TALENT_NEED_KINDS.map((k) => (
             <button key={k} type="button" className={`mx-qchoice${seeking.includes(k) ? ' is-selected' : ''}`} onClick={() => toggleKind(k)} aria-pressed={seeking.includes(k)}>
-              {TALENT_NEED_KIND_LABELS[k]}
+              <span style={{ textAlign: 'left' }}>
+                <strong style={{ display: 'block', fontWeight: 600 }}>{TALENT_NEED_KIND_LABELS[k]}</strong>
+                <span style={{ fontSize: 12, opacity: 0.8 }}>{TALENT_NEED_KIND_HINTS[k]}</span>
+              </span>
             </button>
           ))}
         </div>
       </div>
       <div>
-        <span className="mx-label">Dina kompetenser som hashtags (välj eller skriv egna — aldrig personuppgifter)</span>
-        <TagPicker vocabulary={vocabulary} value={tags} onChange={setTags} withLevels max={STUDENT_TAGS_MAX} />
+        <span className="mx-label">Dina kunskaper och intressen (hashtags)</span>
+        <p style={{ margin: '0 0 10px', fontSize: 14, lineHeight: 1.5, color: 'var(--mx-muted)' }}>
+          En hashtag är ett kort nyckelord för något du kan eller vill jobba med: ett ämne från utbildningen, ett verktyg eller en arbetsuppgift — till exempel
+          #marknadsföring, #python, #bokföring, #cad eller #hållbarhet. Du behöver inte vara expert; du anger själv hur mycket du kan. Bolagen sätter samma slags
+          hashtags på sina uppdrag, och det är dem ni matchas på. Välj tre till åtta som stämmer bäst. Skriv aldrig personuppgifter.
+        </p>
+        <TagPicker vocabulary={vocabulary} value={tags} onChange={setTags} withLevels variant="student" suggested={suggestedTags} max={STUDENT_TAGS_MAX} />
       </div>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
         <label className="mx-label">
@@ -187,7 +216,8 @@ export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, i
       <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.5, color: 'var(--mx-ink)' }}>
         <input name="searchable" type="checkbox" defaultChecked={initial?.searchable ?? true} style={{ marginTop: 4 }} />
         <span>
-          Gör mig sökbar: bolagen i {tenantName}s inkubator får se min profil <strong>anonymt</strong> (utan namn och kontaktuppgifter) och kan föreslå uppdrag.
+          Visa mig på studenttorget: bolagen i {tenantName}s inkubator får se min profil <strong>anonymt</strong> (utan namn och kontaktuppgifter) och kan föreslå
+          uppdrag.
           Avstår du kan du fortfarande söka publicerade behov själv.
         </span>
       </label>
@@ -215,6 +245,20 @@ export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, i
           {state.pending ? 'Sparar…' : mode === 'register' ? 'Skapa min profil' : 'Spara profilen'}
         </button>
       </div>
+      <CheckDialog
+        open={Boolean(check)}
+        title={mode === 'register' ? 'Stämmer allt innan du skapar profilen?' : 'Spara profilen?'}
+        intro={
+          mode === 'register'
+            ? 'En fylligare profil gör det lättare för bolagen att hitta dig. När du skapar profilen mejlar vi en länk som bekräftar din e-post.'
+            : 'En fylligare profil gör det lättare för bolagen att hitta dig.'
+        }
+        items={check?.items ?? []}
+        confirmLabel={mode === 'register' ? 'Skapa min profil' : 'Spara profilen'}
+        pending={state.pending}
+        onConfirm={() => check && void send(check.profile)}
+        onClose={() => setCheck(null)}
+      />
     </form>
   );
 }

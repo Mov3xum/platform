@@ -5393,7 +5393,7 @@ await ensureCollection({
       { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
       { name: 'startup', type: 'relation', required: true, collectionId: 'startups_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
       { name: 'title', type: 'text', required: true, min: 3, max: 120 },
-      { name: 'kind', type: 'select', required: true, maxSelect: 1, values: ['exjobb', 'praktik', 'deltid', 'anstallning', 'projekt'] },
+      { name: 'kind', type: 'select', required: true, maxSelect: 1, values: ['exjobb', 'praktik', 'coop', 'deltid', 'anstallning', 'projekt'] },
       { name: 'description', type: 'text', required: false, max: 5000 },
       { name: 'tags', type: 'json', required: false, maxSize: 4000 },
       { name: 'scope', type: 'text', required: false, max: 160 },
@@ -5427,6 +5427,11 @@ await ensureCollection({
       `${ANY_AUTH} && ${TENANT_DIRECT} && (${STAFF_EACH} || (${LINKED_MEMBER} && @request.body.status != "published"` +
       ` && ${unset(['published_at', 'reviewed_by', 'review_note', 'startup', 'tenant'])}))`,
     deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && (${STAFF_EACH} || (${LINKED_MEMBER} && status = "draft"))`
+  });
+  // Migration 1700000232 (§ 54.6): uppdragstypen `coop`. ensureCollection lägger
+  // bara till saknade fält — en befintlig instans behöver select-värdet patchat.
+  await patchCollection('talent_needs', [], {
+    kind: { values: ['exjobb', 'praktik', 'coop', 'deltid', 'anstallning', 'projekt'] }
   });
   await ensureCollection({
     id: 'student_profiles_collection',

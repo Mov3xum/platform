@@ -23,14 +23,27 @@ import {
 
 // ── Vokabulär ───────────────────────────────────────────────────────────────
 
-export const TALENT_NEED_KINDS = ['exjobb', 'praktik', 'deltid', 'anstallning', 'projekt'] as const;
+// `coop` = arbetsperiod i en Co-op-utbildning (studier varvade med betalda
+// arbetsperioder, t.ex. Högskolan i Gävles Co-op-program). Värdelistan MÅSTE
+// spegla select-värdena på `talent_needs.kind` (migration 1700000232).
+export const TALENT_NEED_KINDS = ['exjobb', 'praktik', 'coop', 'deltid', 'anstallning', 'projekt'] as const;
 export type TalentNeedKind = (typeof TALENT_NEED_KINDS)[number];
 export const TALENT_NEED_KIND_LABELS: Record<TalentNeedKind, string> = {
   exjobb: 'Examensarbete',
   praktik: 'Praktik',
+  coop: 'Co-op-period',
   deltid: 'Deltidsjobb vid sidan av studierna',
   anstallning: 'Anställning',
   projekt: 'Projekt eller kursarbete'
+};
+/** Kort förklaring per typ — visas där bolaget väljer typ och där studenten väljer vad hen söker. */
+export const TALENT_NEED_KIND_HINTS: Record<TalentNeedKind, string> = {
+  exjobb: 'Uppsats eller examensarbete som görs hos ett bolag.',
+  praktik: 'Praktik eller VFU som ingår i utbildningen.',
+  coop: 'Betald arbetsperiod som ingår i en Co-op-utbildning.',
+  deltid: 'Extrajobb några timmar i veckan.',
+  anstallning: 'Jobb efter eller mot slutet av studierna.',
+  projekt: 'Avgränsat uppdrag i en kurs eller vid sidan av.'
 };
 export function isTalentNeedKind(v: unknown): v is TalentNeedKind {
   return typeof v === 'string' && (TALENT_NEED_KINDS as readonly string[]).includes(v);
@@ -204,6 +217,22 @@ export interface StudentTag {
   level: CompetenceLevel;
 }
 
+/**
+ * Nivåerna som studenten ser dem. Lagras som samma `CompetenceLevel` som
+ * personalens profil (§ 29.7) — bara orden skiljer: en student är sällan
+ * "expert", men kan ha läst en kurs eller jobbat med något.
+ */
+export const STUDENT_TAG_LEVEL_LABELS: Record<CompetenceLevel, string> = {
+  contribute: 'Grundläggande',
+  strong: 'Goda kunskaper',
+  expert: 'Mycket goda kunskaper'
+};
+export const STUDENT_TAG_LEVEL_HINTS: Record<CompetenceLevel, string> = {
+  contribute: 'Du har läst om det eller provat på.',
+  strong: 'Du har använt det i kurser, projekt eller jobb.',
+  expert: 'Du har arbetat mycket med det och kan lära andra.'
+};
+
 /** Normaliserar studentens taggar: slug + nivå, dedupe, tak. Okända nivåer ⇒ "kan bidra". */
 export function sanitizeStudentTags(values: unknown, max = STUDENT_TAGS_MAX): StudentTag[] {
   if (!Array.isArray(values)) return [];
@@ -365,6 +394,51 @@ export function validateStudentProfileInput(raw: Record<string, unknown>): Valid
       searchable: bool(raw.searchable)
     }
   };
+}
+
+// ── Checklista inför inskick ────────────────────────────────────────────────
+
+export interface StudentChecklistItem {
+  key: string;
+  label: string;
+  done: boolean;
+  /** Krävs för att profilen ska kunna sparas (servern avvisar annars). */
+  required: boolean;
+}
+
+function filled(v: unknown): boolean {
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0;
+  return typeof v === 'string' ? v.trim().length > 0 : false;
+}
+
+/**
+ * Vad som är ifyllt i en studentprofil — visas i en ruta innan profilen
+ * skapas och innan en ansökan skickas, så studenten ser vad bolaget får och
+ * vad som saknas. Bara ja/nej per fält, inga värden.
+ */
+export function studentProfileChecklist(p: Record<string, unknown>): StudentChecklistItem[] {
+  const item = (key: string, label: string, required: boolean): StudentChecklistItem => ({ key, label, done: filled(p[key]), required });
+  return [
+    item('first_name', 'Förnamn', true),
+    item('email', 'E-post', true),
+    item('university', 'Lärosäte', true),
+    item('seeking', 'Vad du söker', true),
+    item('tags', 'Kunskaper och intressen (hashtags)', true),
+    item('program', 'Program / inriktning', false),
+    item('graduation_year', 'Beräknad examen', false),
+    item('available_from', 'Tillgänglig från', false),
+    item('location', 'Ort', false),
+    item('summary', 'Om mig', false),
+    item('linkedin_url', 'LinkedIn', false)
+  ];
+}
+
+/** De hashtags som flest av de givna behoven (eller profilerna) bär — vanligast först. */
+export function mostUsedTags(lists: ReadonlyArray<readonly string[]>, limit = 12): string[] {
+  const count = new Map<string, number>();
+  for (const tags of lists) for (const t of new Set(tags)) count.set(t, (count.get(t) ?? 0) + 1);
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'sv')).slice(0, limit).map(([t]) => t);
 }
 
 // ── Statusövergångar ────────────────────────────────────────────────────────

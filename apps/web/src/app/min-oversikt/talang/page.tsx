@@ -30,12 +30,12 @@ export default async function MemberTalentPage() {
     >
       <div className="space-y-4">
         <p className="text-sm text-foreground-muted">
-          Behöver ni en student för ett examensarbete, praktik, deltidsjobb eller anställning? Lägg upp behovet — Movexum granskar och publicerar det för studenterna. Ni kan också
-          bläddra bland sökbara studenter (anonymt) och föreslå ett uppdrag.
+          Behöver ni en student för ett examensarbete, praktik, en Co-op-period, deltidsjobb eller anställning? Lägg upp behovet — Movexum granskar och publicerar det på
+          studenternas uppdragstorg. På studenttorget visar studenterna upp sig för er (anonymt) och ni kan föreslå ett uppdrag.
         </p>
         <div className="flex flex-wrap gap-2">
           <Link href="/min-oversikt/talang/studenter" className={btnGhost}>
-            <Icon name="search" size={14} /> Bläddra bland studenter
+            <Icon name="search" size={14} /> Studenttorget
           </Link>
           <Link href="/min-oversikt" className={btnGhost}>
             Tillbaka till Mitt bolag
