@@ -11409,7 +11409,7 @@ greenwashing-risker, vad bolaget behöver jobba på, frågor till coachsamtalet,
 impactnivå) och versionerade uppdateringar. **Modulen är en portering av den
 gamla appens GitHub-repo (2026-10-30)** — samma sidor, samma svenska
 systempromptar ordagrant (`packages/shared/src/impact-prompts.ts`,
-`IMPACT_PROMPT_VERSION = 2026-08-10-v1+mistral`), samma underlagsbyggare
+`IMPACT_PROMPT_VERSION = 2026-08-10-v1+mistral.2`), samma underlagsbyggare
 (`impact-inputs.ts`: state-plus-delta, 60 000 tecken/dokument, dedupe), samma
 **fem impactnivåer** (Riskexponerad · Ansvarsfullt · Hållbarhetsdrivande ·
 Impactdrivande · Systemförändrande, `IMPACT_LEVELS` + kriterietext),
@@ -11472,6 +11472,33 @@ kodkarta: `docs/integrations/impact-navigator.md`.
   rendering av den senaste färdiga slutanalysen i originalets avsnittsordning
   med Movexums brand (pdf-lib, Sora/Nunito); AI-disclaimern står i omslag,
   sidfot och "Om rapporten".
+- **Svar som inte går att läsa (incident 2026-12, `lib/ai/analysis-step.ts`,
+  ren + enhetstestad; delas med Export Lab § 58).** Stegen gav upp vid första
+  svar utan läsbar JSON — ett svar som nådde taket på 8 000 tokens blev
+  avklippt och gav "inget användbart analysresultat" varje gång för samma
+  underlag. Nu: taket är 16 000 tokens och OUTPUTFORMAT har ett stycke OMFÅNG
+  (korta fält, få poster; promptversion `…+mistral.2`); svaret strömmas så
+  texten finns kvar om tidsgränsen nås; ett avklippt svar lagas
+  (`parseModelJson` i `packages/shared/src/model-json.ts`) och sparas som
+  reserv; steget försöker igen högst två gånger med uppmaning om kortare
+  svar, varannan gång med reservmodellen först; går inget försök hela vägen
+  används reserven (`partial`, med en varning i analysens
+  `warnings`/`limitations`). **Tidsgränsen (240 s) gäller nu hela steget,
+  alla försök inräknade** (sidornas `maxDuration` är 300 s). Orsaken
+  (avslutsorsak, antal tecken, försök — aldrig innehåll) loggas och sparas i
+  körningens `error`, som visas i historiken. Lägg aldrig tillbaka ett eget
+  anrop + `JSON.parse` i ett steg — gå via `runAnalysisStep`.
+- **Resonemangsnivå (2026-12-07, `lib/ai/reasoning-effort.ts`, ren +
+  enhetstestad; gäller även Export Lab § 58).** Mistral Large 4 resonerar på
+  högsta nivå när `reasoning_effort` utelämnas (docs.mistral.ai, läst via
+  sökning — dokumentationen nås inte från byggmiljön). Resonemanget räknas
+  som svarstokens och tar tid; en extern mätning anger ungefär fyra gånger
+  längre svarstid och fyra gånger fler tokens än på låg nivå. Stegen skickar
+  därför `reasoning_effort: low` (`CallMistralOptions.reasoningEffort`;
+  Small 4 får `none`). Höj med `IMPACT_AI_REASONING_EFFORT` /
+  `EXPORT_LAB_AI_REASONING_EFFORT` (low | medium | high) i Coolify. Avvisar
+  leverantören parametern (400/422) görs anropet om utan den. Övriga ytor
+  (chatten m.fl.) skickar inte parametern och kör modellens standard.
 - **Lease, tidsgräns, mockläge (2026-11, porterat från originalet):**
   medan ett steg körs bär versionens `input_hash` ett analys-lease
   (`packages/shared/src/impact-lease.ts`); en andra begäran får
@@ -11645,9 +11672,9 @@ domänmodell, egna promptar och Movexums BLÅ toner (zon `export`,
   backfillar modulen i sparade sidmenyer (§ 36.3). Lease-formatet delas via
   den generiska `analysis-lease.ts`.
 - **AI (`lib/ai/export-analysis.ts`):** fyra isolerade Mistral-körningar
-  (large → medium, temp 0,2, JSON-läge, `max_tokens` 12 000) med
+  (large → medium, temp 0,2, JSON-läge, `max_tokens` 16 000, via `runAnalysisStep` § 56) med
   systemprompten ur `export-lab-prompts.ts` (`EXPORT_PROMPT_VERSION`
-  `2026-11-05-v1+mistral`), underlaget ur `export-lab-inputs.ts` (återanvänder
+  `2026-11-05-v1+mistral.2`), underlaget ur `export-lab-inputs.ts` (återanvänder
   Impact Navigators dokumentevidens: dedupe + 60 000 tecken). Svaren tvingas
   in i typerna av de rena normaliserarna (`normalizeExportProfile/
   Sufficiency/Plan/UpdateAnalysis`) — modellen skriver aldrig till databasen;

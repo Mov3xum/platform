@@ -12,7 +12,6 @@ import {
   normalizeExportProfile,
   normalizeExportSufficiency,
   normalizeExportUpdateAnalysis,
-  parseExportModelJson,
   type ExportPlan,
   type ExportPlanAIInput,
   type ExportProfile,
@@ -23,7 +22,9 @@ import {
   type ExportUpdateAIInput,
   type ExportUpdateAnalysis
 } from '@platform/shared';
-import { callMistralWithFallback, MistralError } from './mistral';
+import { callMistralWithFallback } from './mistral';
+import { parseReasoningEffort, type ReasoningEffort } from './reasoning-effort';
+import { runAnalysisStep, runMockAnalysisStep, type AnalysisFailureKind, type AnalysisOutcome, type AnalysisUsage } from './analysis-step';
 import { EXPORT_MOCK_MODEL, isExportMockMode } from './export-runtime';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -42,12 +43,20 @@ import { EXPORT_MOCK_MODEL, isExportMockMode } from './export-runtime';
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const EXPORT_MODELS = ['mistral-large-latest', 'mistral-medium-latest'];
-const MAX_TOKENS = 12000;
+const MAX_TOKENS = 16000;
 const TEMPERATURE = 0.2;
+/**
+ * Stegen fyller i ett JSON-objekt ur ett givet underlag. Large 4 resonerar på
+ * högsta nivå om inget anges, vilket gör steget flera gånger långsammare —
+ * standard här är låg nivå. Höj med `EXPORT_LAB_AI_REASONING_EFFORT` (low | medium | high).
+ */
+function reasoningEffort(env: NodeJS.ProcessEnv = process.env): ReasoningEffort {
+  return parseReasoningEffort(env.EXPORT_LAB_AI_REASONING_EFFORT) ?? 'low';
+}
 export const EXPORT_DEFAULT_TIMEOUT_MS = 240_000;
 export const EXPORT_DEFAULT_MAX_RETRIES = 2;
 
-export type ExportFailureKind = 'configuration' | 'invalid_output' | 'unavailable' | 'empty_output' | 'timeout';
+export type ExportFailureKind = AnalysisFailureKind;
 
 export interface ExportStepConfig {
   step: ExportStep;
@@ -76,31 +85,6 @@ export function getExportStepConfig(step: ExportStep, env: NodeJS.ProcessEnv = p
   };
 }
 
-class ExportTimeoutError extends Error {
-  constructor(ms: number) {
-    super(`AI-steget tog längre än ${Math.round(ms / 1000)} s.`);
-    this.name = 'ExportTimeoutError';
-  }
-}
-
-function withDeadline<T>(run: () => Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new ExportTimeoutError(ms)), ms);
-    run().then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      }
-    );
-  });
-}
-
-const RETRYABLE = new Set([0, 408, 429, 500, 502, 503, 504]);
-
 function mockStep(step: ExportStep, input: unknown): unknown {
   switch (step) {
     case 'profile':
@@ -114,21 +98,8 @@ function mockStep(step: ExportStep, input: unknown): unknown {
   }
 }
 
-export interface ExportAiUsage {
-  tokensIn: number;
-  tokensOut: number;
-}
-
-export interface ExportAiOutcome<T> {
-  result: T | null;
-  raw: unknown;
-  model: string;
-  promptVersion: string;
-  usage: ExportAiUsage;
-  latencyMs: number;
-  error?: string;
-  errorKind?: ExportFailureKind;
-}
+export type ExportAiUsage = AnalysisUsage;
+export type ExportAiOutcome<T> = AnalysisOutcome<T>;
 
 export const EXPORT_FAILURE_MESSAGES: Record<ExportFailureKind, string> = {
   configuration: 'AI-tjänsten är inte korrekt konfigurerad. Underlaget är sparat; kontakta en administratör innan du försöker igen.',
@@ -138,94 +109,47 @@ export const EXPORT_FAILURE_MESSAGES: Record<ExportFailureKind, string> = {
   timeout: 'AI-analysen tog för lång tid och avbröts. Underlaget är sparat och du kan försöka igen.'
 };
 
-async function runStep<T>(step: ExportStep, input: unknown, normalize: (raw: unknown) => T): Promise<ExportAiOutcome<T>> {
-  const startedAt = Date.now();
-  const config = getExportStepConfig(step);
-  const fail = (kind: ExportFailureKind, model: string, raw: unknown, usage: ExportAiUsage, retryCount: number): ExportAiOutcome<T> => {
-    const latencyMs = Date.now() - startedAt;
-    console.info(JSON.stringify({ event: 'movexum.export_ai_step', step, model, latencyMs, retryCount, ...usage, success: false, errorKind: kind }));
-    return { result: null, raw, model, promptVersion: EXPORT_PROMPT_VERSION, usage, latencyMs, error: EXPORT_FAILURE_MESSAGES[kind], errorKind: kind };
-  };
-  const succeed = (result: T, raw: unknown, model: string, usage: ExportAiUsage, retryCount: number): ExportAiOutcome<T> => {
-    const latencyMs = Date.now() - startedAt;
-    console.info(JSON.stringify({ event: 'movexum.export_ai_step', step, model, latencyMs, retryCount, ...usage, success: true }));
-    return { result, raw, model, promptVersion: EXPORT_PROMPT_VERSION, usage, latencyMs };
-  };
+const PARTIAL_NOTE = 'AI-svaret blev avklippt innan det var klart. Det som hann komma är sparat — granska extra noga och kör om steget om något saknas.';
 
-  if (isExportMockMode()) {
-    const usage = { tokensIn: 0, tokensOut: 0 };
-    const raw = mockStep(step, input);
-    try {
-      return succeed(normalize(raw), raw, EXPORT_MOCK_MODEL, usage, 0);
-    } catch (err) {
-      console.warn('[export-analysis] mock normalize failed', { step, kind: err instanceof Error ? err.name : 'error' });
-      return fail('invalid_output', EXPORT_MOCK_MODEL, raw, usage, 0);
-    }
-  }
-
-  const system = buildExportSystemPrompt(step);
-  const user = `${EXPORT_DYNAMIC_INPUT_PREAMBLE}\n${JSON.stringify(input) ?? 'null'}`;
-  let retryCount = 0;
-  for (;;) {
-    try {
-      const res = await withDeadline(
-        () =>
-          callMistralWithFallback(
-            EXPORT_MODELS,
-            [
-              { role: 'system', content: system },
-              { role: 'user', content: user }
-            ],
-            { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, responseFormat: 'json_object' }
-          ),
-        config.timeoutMs
-      );
-      const usage = { tokensIn: res.usage.prompt_tokens, tokensOut: res.usage.completion_tokens };
-      const raw = parseExportModelJson(res.text);
-      if (!raw) {
-        console.warn('[export-analysis] no json in model answer', { step, model: res.modelUsed, finish: res.finishReason });
-        return fail('empty_output', res.modelUsed, null, usage, retryCount);
-      }
-      let result: T;
-      try {
-        result = normalize(raw);
-      } catch (err) {
-        console.warn('[export-analysis] normalize failed', { step, model: res.modelUsed, kind: err instanceof Error ? err.name : 'error' });
-        return fail('invalid_output', res.modelUsed, raw, usage, retryCount);
-      }
-      return succeed(result, raw, res.modelUsed, usage, retryCount);
-    } catch (err) {
-      const usage = { tokensIn: 0, tokensOut: 0 };
-      if (err instanceof ExportTimeoutError) {
-        console.warn('[export-analysis] timeout', { step, timeoutMs: config.timeoutMs, retryCount });
-        return fail('timeout', EXPORT_MODELS[0], null, usage, retryCount);
-      }
-      const status = err instanceof MistralError ? err.status : -1;
-      if (status === 0 && /saknas/i.test(String((err as Error).message))) {
-        console.warn('[export-analysis] not configured', { step });
-        return fail('configuration', EXPORT_MODELS[0], null, usage, retryCount);
-      }
-      if (RETRYABLE.has(status) && retryCount < config.maxRetries) {
-        retryCount += 1;
-        console.warn('[export-analysis] retrying', { step, status, retryCount });
-        await new Promise((r) => setTimeout(r, 500 * retryCount));
-        continue;
-      }
-      console.warn('[export-analysis] failed', { step, status, retryCount });
-      return fail('unavailable', EXPORT_MODELS[0], null, usage, retryCount);
-    }
-  }
+function hasPlanCore(p: ExportPlan, partial: boolean): boolean {
+  if (!p.executiveSummary || p.marketPlans.length === 0) return false;
+  // Ett avklippt svar måste ha hunnit till själva exportplanen.
+  return !partial || p.firstExportPlan.phases.length > 0;
 }
 
-export function runExportProfile(input: ExportProfileAIInput): Promise<ExportAiOutcome<ExportProfile>> {
-  return runStep('profile', input, normalizeExportProfile);
+async function runStep<T>(step: ExportStep, input: unknown, normalize: (raw: unknown) => T, usable: (result: T, partial: boolean) => boolean): Promise<ExportAiOutcome<T>> {
+  const config = getExportStepConfig(step);
+  const base = { event: 'movexum.export_ai_step', tag: 'export-analysis', step, promptVersion: EXPORT_PROMPT_VERSION, messages: EXPORT_FAILURE_MESSAGES, normalize };
+  if (isExportMockMode()) return runMockAnalysisStep(base, EXPORT_MOCK_MODEL, mockStep(step, input));
+  return runAnalysisStep<T>({
+    ...base,
+    models: EXPORT_MODELS,
+    system: buildExportSystemPrompt(step),
+    user: `${EXPORT_DYNAMIC_INPUT_PREAMBLE}\n${JSON.stringify(input) ?? 'null'}`,
+    temperature: TEMPERATURE,
+    maxTokens: MAX_TOKENS,
+    timeoutMs: config.timeoutMs,
+    maxRetries: config.maxRetries,
+    usable,
+    call: (models, messages, o) => callMistralWithFallback(models, messages, { temperature: o.temperature, maxTokens: o.maxTokens, responseFormat: 'json_object', reasoningEffort: reasoningEffort(), onToken: o.onText })
+  });
+}
+
+export async function runExportProfile(input: ExportProfileAIInput): Promise<ExportAiOutcome<ExportProfile>> {
+  const out = await runStep('profile', input, normalizeExportProfile, (p) => p.candidateMarkets.length > 0);
+  if (out.result && out.partial) out.result.warnings = [PARTIAL_NOTE, ...out.result.warnings];
+  return out;
 }
 export function runExportSufficiency(input: ExportSufficiencyAIInput): Promise<ExportAiOutcome<ExportSufficiency>> {
-  return runStep('sufficiency', input, normalizeExportSufficiency);
+  return runStep('sufficiency', input, normalizeExportSufficiency, (s) => s.checks.length > 0);
 }
-export function runExportPlan(input: ExportPlanAIInput): Promise<ExportAiOutcome<ExportPlan>> {
-  return runStep('plan', input, normalizeExportPlan);
+export async function runExportPlan(input: ExportPlanAIInput): Promise<ExportAiOutcome<ExportPlan>> {
+  const out = await runStep('plan', input, normalizeExportPlan, hasPlanCore);
+  if (out.result && out.partial) out.result.limitations = [PARTIAL_NOTE, ...out.result.limitations];
+  return out;
 }
-export function runExportUpdate(input: ExportUpdateAIInput): Promise<ExportAiOutcome<ExportUpdateAnalysis>> {
-  return runStep('update', input, normalizeExportUpdateAnalysis);
+export async function runExportUpdate(input: ExportUpdateAIInput): Promise<ExportAiOutcome<ExportUpdateAnalysis>> {
+  const out = await runStep('update', input, normalizeExportUpdateAnalysis, (r, partial) => hasPlanCore(r.updatedPlan, partial));
+  if (out.result && out.partial) out.result.updatedPlan.limitations = [PARTIAL_NOTE, ...out.result.updatedPlan.limitations];
+  return out;
 }

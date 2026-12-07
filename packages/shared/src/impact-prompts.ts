@@ -11,7 +11,7 @@
 import { IMPACT_LEVEL_CRITERIA_TEXT } from './impact-navigator';
 
 /** Originalets promptversion; suffixet markerar Mistral-porten (samma text, annan leverantör). */
-export const IMPACT_PROMPT_VERSION = '2026-08-10-v1+mistral';
+export const IMPACT_PROMPT_VERSION = '2026-08-10-v1+mistral.2';
 
 export const IMPACT_DYNAMIC_INPUT_PREAMBLE = 'Dynamiskt analysunderlag (JSON):';
 
@@ -233,6 +233,6 @@ export function buildImpactSystemPrompt(step: ImpactPromptStep): string {
   return [
     IMPACT_COMMON_SYSTEM_PROMPT.trim(),
     buildImpactStepInstructions(step).trim(),
-    `OUTPUTFORMAT\nSvara med exakt ETT JSON-objekt med följande form och inga andra fält, utan kodstaket och utan text före eller efter. Alla textfält på svenska. Använd null där formen tillåter det och tomma listor i stället för att utelämna fält.\n${IMPACT_OUTPUT_FORMATS[step]}`
+    `OUTPUTFORMAT\nSvara med exakt ETT JSON-objekt med följande form och inga andra fält, utan kodstaket och utan text före eller efter. Alla textfält på svenska. Använd null där formen tillåter det och tomma listor i stället för att utelämna fält.\n${IMPACT_OUTPUT_FORMATS[step]}\n\nOMFÅNG\nHela svaret måste rymmas i ett enda komplett JSON-objekt. Skriv koncist: högst tre meningar per textfält, högst sex poster per lista, högst två belägg per område och citat på högst 200 tecken. Ett kort, komplett svar är alltid bättre än ett långt som blir avklippt.`
   ].join('\n\n');
 }

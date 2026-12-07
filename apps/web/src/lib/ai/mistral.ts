@@ -1,6 +1,7 @@
 import 'server-only';
 import { modelPrice } from './models';
 import { contentToText } from './mistral-content';
+import { reasoningEffortParam, shouldRetryWithoutReasoning, type ReasoningEffort } from './reasoning-effort';
 import {
   conversationsUrl,
   embeddingsUrl,
@@ -119,6 +120,12 @@ export interface CallMistralOptions {
    */
   responseFormat?: 'json_object';
   /**
+   * Hur mycket modellen ska resonera innan den svarar. Utelämnad = modellens
+   * standard (Large 4: högsta nivån — långsamt). Avvisar leverantören
+   * parametern görs anropet om utan den. Se reasoning-effort.ts.
+   */
+  reasoningEffort?: ReasoningEffort;
+  /**
    * När satt strömmas svaret token-för-token: varje text-delta forwardas
    * direkt via `onToken` (för live-utskrift i chatten) medan funktionen ändå
    * returnerar hela det ackumulerade svaret (text + tool_calls + usage). En
@@ -214,6 +221,7 @@ export async function callMistral(
   };
   if (options.onToken) body.stream = true;
   if (options.responseFormat) body.response_format = { type: options.responseFormat };
+  if (options.reasoningEffort) body.reasoning_effort = reasoningEffortParam(model, options.reasoningEffort);
 
   const combinedTools: MistralAnyTool[] = [];
   if (options.tools && options.tools.length > 0) {
@@ -250,6 +258,15 @@ export async function callMistral(
     } catch (err) {
       lastError = err instanceof MistralError ? err : new MistralError(String(err), 0);
       const status = lastError.status;
+      // Avvisat anrop med reasoning_effort: modellen kanske inte tar
+      // parametern (eller värdet). Ett 400/422 avvisas innan något körs, så
+      // ett nytt försök utan den kostar inget.
+      if (body.reasoning_effort !== undefined && shouldRetryWithoutReasoning(status)) {
+        console.warn('[mistral] reasoning_effort rejected, retrying without it', { model, status });
+        delete body.reasoning_effort;
+        p -= 1;
+        continue;
+      }
       const retryable = status === 0 || RETRYABLE_STATUSES.has(status);
       const hasFallback = p < providers.length - 1;
       if (!retryable || !hasFallback) throw lastError;
