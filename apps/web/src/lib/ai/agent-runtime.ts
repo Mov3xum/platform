@@ -26,6 +26,8 @@ import {
 } from './write-receipt';
 import { runToolCallsOrdered } from './tool-dispatch-order';
 import { summarizeStepResult } from './step-detail';
+import { brokenToolCall, capToolResult, TRUNCATED_ANSWER_NOTE } from './loop-guards';
+import type { ReasoningEffort } from './reasoning-effort';
 import type { AgentActionReceipt } from '@platform/shared';
 
 // Hur många gånger modellen får anropa verktyg och få tillbaka resultat
@@ -97,6 +99,14 @@ export interface RunAgentLoopOptions {
    * Läggs ALDRIG till i autonoma körningar (read-only-ytan sätter ingen).
    */
   resolveTool?: (name: string) => MistralToolDefinition | undefined;
+  /**
+   * Tak för svaret per modellanrop (text eller verktygsargument). Utelämnat =
+   * klientens standard (4 000). Chatten sätter högre: ett dokument skrivs som
+   * verktygsargument och rymdes inte i 4 000 tokens.
+   */
+  maxTokens?: number;
+  /** Resonemangsnivå per modellanrop (se reasoning-effort.ts). */
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface AgentLoopResult {
@@ -164,6 +174,8 @@ export async function runAgentLoop(
     const result = await callMistralWithFallback(options.models, conversation, {
       tools,
       toolChoice: tools ? 'auto' : undefined,
+      maxTokens: options.maxTokens,
+      reasoningEffort: options.reasoningEffort,
       onToken: options.onToken
     });
 
@@ -175,8 +187,12 @@ export async function runAgentLoop(
 
     const toolCalls = result.toolCalls ?? [];
     if (toolCalls.length === 0) {
+      // Svaret nådde taket för antal tokens: säg det, i stället för att låta
+      // texten sluta mitt i en mening utan förklaring.
+      const cut = result.finishReason === 'length' && Boolean(result.text);
+      if (cut) options.onToken?.(TRUNCATED_ANSWER_NOTE);
       return {
-        text: result.text || 'Inget svar från modellen.',
+        text: (result.text || 'Inget svar från modellen.') + (cut ? TRUNCATED_ANSWER_NOTE : ''),
         iterations: iteration + 1,
         toolCallsMade,
         hitIterationCap: false,
@@ -226,7 +242,13 @@ export async function runAgentLoop(
         detail: descs[i].detail
       })
     );
+    const finishReason = result.finishReason;
     const executeCall = async (call: MistralToolCall, index: number): Promise<ToolResult> => {
+      // Ett avklippt anrop (svaret nådde token-taket eller strömmen bröts) har
+      // halva argument. Det körs aldrig — modellen får veta varför och hur
+      // anropet ska delas upp.
+      const broken = brokenToolCall(call.function.name, call.function.arguments, finishReason);
+      if (broken) return broken;
       const key = `${call.function.name}|${call.function.arguments ?? ''}`;
       const previous = seenCalls.get(key);
       if (previous) {
@@ -307,7 +329,7 @@ export async function runAgentLoop(
         role: 'tool',
         tool_call_id: call.id,
         name: call.function.name,
-        content: JSON.stringify(toolResult).slice(0, MAX_TOOL_RESULT_CHARS)
+        content: capToolResult(JSON.stringify(toolResult), MAX_TOOL_RESULT_CHARS)
       });
     });
   }
@@ -335,6 +357,8 @@ export async function runAgentLoop(
   });
   const finalCall = await callMistralWithFallback(options.models, conversation, {
     toolChoice: 'none',
+    maxTokens: options.maxTokens,
+    reasoningEffort: options.reasoningEffort,
     onToken: options.onToken
   });
   await options.onUsage?.({

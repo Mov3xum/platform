@@ -10,6 +10,7 @@ import {
   type ChatProvider
 } from './mistral-endpoints';
 import { parseConversationOutputs } from './web-search-parse';
+import { shouldTryNextModel } from './loop-guards';
 import type { WebSearchSourceRef } from '@platform/shared';
 
 export const EMBEDDING_MODEL = 'mistral-embed';
@@ -17,6 +18,23 @@ const MAX_TOKENS = 4000;
 const MAX_ATTEMPTS = 3;
 const BASE_BACKOFF_MS = 1000;
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+// Tidsgränser mot leverantören. Utan dem hängde en tur för evigt när en
+// anslutning tystnade (ingen signal på fetch) — användaren såg "arbetar" utan
+// slut. Icke-strömmande anrop: hela svaret inom gränsen. Strömmande anrop:
+// gränsen gäller TYSTNAD (väntan på svarshuvud eller nästa bit), så ett långt
+// svar som faktiskt skrivs avbryts aldrig.
+function envMs(name: string, fallback: number): number {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n >= 5_000 ? n : fallback;
+}
+const requestTimeoutMs = () => envMs('MISTRAL_REQUEST_TIMEOUT_MS', 180_000);
+const streamIdleTimeoutMs = () => envMs('MISTRAL_STREAM_IDLE_TIMEOUT_MS', 180_000);
+const TIMEOUT_MESSAGE = 'AI-tjänsten svarade inte i tid.';
+
+// Modeller som avvisat `reasoning_effort` — parametern skickas inte igen till
+// dem i den här processen (annars kostar varje anrop ett avvisat försök).
+const reasoningRejected = new Set<string>();
 
 export type MistralContentPart =
   | { type: 'text'; text: string }
@@ -221,7 +239,9 @@ export async function callMistral(
   };
   if (options.onToken) body.stream = true;
   if (options.responseFormat) body.response_format = { type: options.responseFormat };
-  if (options.reasoningEffort) body.reasoning_effort = reasoningEffortParam(model, options.reasoningEffort);
+  if (options.reasoningEffort && !reasoningRejected.has(model)) {
+    body.reasoning_effort = reasoningEffortParam(model, options.reasoningEffort);
+  }
 
   const combinedTools: MistralAnyTool[] = [];
   if (options.tools && options.tools.length > 0) {
@@ -264,6 +284,7 @@ export async function callMistral(
       if (body.reasoning_effort !== undefined && shouldRetryWithoutReasoning(status)) {
         console.warn('[mistral] reasoning_effort rejected, retrying without it', { model, status });
         delete body.reasoning_effort;
+        reasoningRejected.add(model);
         p -= 1;
         continue;
       }
@@ -293,6 +314,21 @@ async function attemptChatProvider(
 ): Promise<MistralResponse> {
   let lastError: MistralError | null = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const controller = new AbortController();
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = (ms: number) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, ms);
+    };
+    const disarm = () => {
+      if (timer) clearTimeout(timer);
+    };
+    arm(onToken ? streamIdleTimeoutMs() : requestTimeoutMs());
+
     let response: Response;
     try {
       response = await fetch(provider.url, {
@@ -301,9 +337,14 @@ async function attemptChatProvider(
           'Content-Type': 'application/json',
           Authorization: `Bearer ${provider.apiKey}`
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal: controller.signal
       });
     } catch (err) {
+      disarm();
+      // Tidsgränsen nådd: försök inte samma modell igen (tre försök vore nio
+      // minuter) — kasta så att nästa modell i kedjan får ta över.
+      if (timedOut) throw new MistralError(TIMEOUT_MESSAGE, 504);
       // Network-level failure — retry as if it were 503.
       lastError = new MistralError(
         err instanceof Error ? err.message : 'Nätverksfel mot AI-tjänsten.',
@@ -322,11 +363,15 @@ async function attemptChatProvider(
       // forwardar text-deltan live. readChatStream rethrowar bara om INGET
       // hann strömmas (säkert att retrya) — annars returneras det partiella
       // svaret så vi aldrig dubbelskriver redan utskriven text.
-      return await readChatStream(response, onToken);
+      try {
+        return await readChatStream(response, onToken, () => arm(streamIdleTimeoutMs()));
+      } finally {
+        disarm();
+      }
     }
 
     if (response.ok) {
-      const data = (await response.json()) as {
+      let data: {
         choices: Array<{
           message: {
             content: unknown;
@@ -336,6 +381,14 @@ async function attemptChatProvider(
         }>;
         usage: { prompt_tokens: number; completion_tokens: number };
       };
+      try {
+        data = (await response.json()) as typeof data;
+      } catch (err) {
+        if (timedOut) throw new MistralError(TIMEOUT_MESSAGE, 504);
+        throw new MistralError(err instanceof Error ? err.message : 'Oläsbart svar från AI-tjänsten.', 502);
+      } finally {
+        disarm();
+      }
 
       const choice = data.choices?.[0];
       const message = choice?.message;
@@ -346,6 +399,7 @@ async function attemptChatProvider(
 
       return { text, toolCalls, finishReason, usage };
     }
+    disarm();
 
     const errorBody = await response.text().catch(() => '');
     lastError = classifyError(response.status, errorBody);
@@ -372,7 +426,8 @@ async function attemptChatProvider(
  */
 async function readChatStream(
   response: Response,
-  onToken: (delta: string) => void
+  onToken: (delta: string) => void,
+  onActivity?: () => void
 ): Promise<MistralResponse> {
   const reader = response.body?.getReader();
   if (!reader) throw new MistralError('AI-strömmen saknar kropp.', 503);
@@ -444,6 +499,7 @@ async function readChatStream(
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      onActivity?.();
       buf += decoder.decode(value, { stream: true });
       drainLines();
     }
@@ -457,7 +513,9 @@ async function readChatStream(
         503
       );
     }
-    // Annars: behåll det partiella svaret (texten är redan utskriven).
+    // Annars: behåll det partiella svaret (texten är redan utskriven) — märkt
+    // som avklippt, så att loopen inte kör ett halvt verktygsanrop.
+    if (!finishReason) finishReason = 'length';
   }
 
   const toolCalls: MistralToolCall[] = Array.from(toolAcc.entries())
@@ -508,14 +566,17 @@ export async function callMistralWithFallback(
       return { ...res, modelUsed: model };
     } catch (err) {
       lastError = err;
-      const isCapacity = err instanceof MistralError && err.status === 429;
-      if (!isCapacity || i === models.length - 1) {
+      // Kapacitet (429) OCH utfall (5xx, tidsgräns, nätverk) → nästa modell.
+      // Ett strömmande anrop kastar bara om inget hunnit skrivas ut, så text
+      // dubbleras aldrig. Avvisade anrop (4xx) kastas direkt.
+      const tryNext = err instanceof MistralError && shouldTryNextModel(err.status);
+      if (!tryNext || i === models.length - 1) {
         throw err;
       }
-      // Logga och fortsätt till nästa modell.
-      console.warn('[mistral] capacity exceeded, falling back', {
+      console.warn('[mistral] model failed, falling back', {
         from: model,
-        to: models[i + 1]
+        to: models[i + 1],
+        status: (err as MistralError).status
       });
     }
   }
@@ -658,7 +719,8 @@ export async function callMistralConversation(
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(requestTimeoutMs())
       });
     } catch (err) {
       lastError = new MistralError(
@@ -750,7 +812,8 @@ export async function embedTexts(inputs: string[]): Promise<EmbeddingResult> {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`
         },
-        body
+        body,
+        signal: AbortSignal.timeout(requestTimeoutMs())
       });
     } catch (err) {
       lastError = new MistralError(

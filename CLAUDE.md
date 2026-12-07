@@ -434,7 +434,7 @@ uppfyller Movexums "ingen Vercel, EU-suveränitet"-policy.
 - API: `https://api.mistral.ai/v1/chat/completions` (OpenAI-kompatibelt format)
 - Nyckel: `MISTRAL_API_KEY` i Coolify env (aldrig i koden)
 - Klient: `lib/ai/mistral.ts` — ett tunt fetch-omslag utan npm-deps
-- Hård gräns: `max_tokens=4000`
+- Hård gräns: `max_tokens=4000` som standard; chattens agent-loop sätter 16 000 (§ 16.2)
 - Leverantörsbyte kräver bara en fils ändring (`mistral.ts`) + `tools.model`-värden
 - **Endpoint-resolvning + degraderat läge (`lib/ai/mistral-endpoints.ts`, ren/
   enhetstestad).** Bas-URL:en är env-överstyrbar (`MISTRAL_API_BASE_URL`,
@@ -2392,6 +2392,33 @@ någon skrivit, alla fick samma nummer och besökaren såg frågorna som
 enskilt skrivverktyg ska lösa själv. Resultaten matas tillbaka i ursprunglig
 index-ordning; säkerhets-/RBAC-garantierna är oförändrade.
 
+**Robusthet mot leverantören (2026-12-07).** Fyra brister i motorn, alla
+rättade i `mistral.ts`/`agent-runtime.ts` med ren logik i
+`lib/ai/loop-guards.ts` (enhetstestad):
+- **Tidsgräns.** Inget anrop mot Mistral hade tidsgräns — en anslutning som
+  tystnade hängde turen för gott. Nu: 180 s för hela svaret (icke-strömmande,
+  webbsökning, embeddings) och 180 s TYSTNAD för strömmande anrop (gränsen
+  nollställs vid varje mottagen bit). `MISTRAL_REQUEST_TIMEOUT_MS` /
+  `MISTRAL_STREAM_IDLE_TIMEOUT_MS` överstyr. En nådd gräns provar inte samma
+  modell igen utan går vidare i kedjan.
+- **Modellbyte även vid utfall.** `callMistralWithFallback` bytte bara modell
+  vid 429; nu även vid 5xx, tidsgräns och nätverksfel (`shouldTryNextModel`).
+  Ett strömmande anrop kastar bara om inget hunnit skrivas ut.
+- **Svarets tak.** Chatten kör `CHAT_MAX_OUTPUT_TOKENS` = 16 000 per
+  modellanrop (var 4 000). Ett dokument skrivs som verktygsargument, och en
+  presentation rymdes inte. Ett verktygsanrop vars argument ändå klipps av
+  (taket nått eller strömmen bruten) körs ALDRIG: modellen får ett fel som
+  säger att inget kördes och att anropet ska delas upp (`brokenToolCall`,
+  argumenten ekas inte tillbaka). Ett textsvar som når taket får en rad om
+  att det klipptes av. Ett kapat verktygsresultat säger att det är kapat
+  (`capToolResult`).
+- **Resonemangsnivå.** Chatten skickar `reasoning_effort` per tur
+  (`chatReasoningEffort`: låg för enkla/medelsvåra frågor, medel för analys
+  och dokument; `MOVEXUM_CHAT_REASONING_EFFORT` = low | medium | high |
+  default överstyr). Utan parametern resonerar Large 4 på högsta nivå i varje
+  steg av loopen (§ 56). En modell som avvisar parametern får den inte igen i
+  samma process.
+
 ### 16.3 Verktygsytor per körningstyp (människa-i-loopen)
 
 De read-only läs-/sökverktygen (`query/count_collection`,
@@ -2749,6 +2776,16 @@ klienten som visar ett aktivitetsspår ("Läser bolagsdata", "Skapar
 PowerPoint"). Stegen persisteras dessutom PII-fritt på assistant-meddelandet
 (`ToolRunMessage.steps`) så återöppnade trådar visar vad agenten gjorde.
 
+- **Skickavägen använder inga server actions (incident 2026-12-07).** En ny
+  chatt skapade tråden med `createThreadAction` innan strömmen startade.
+  Server actions byter id vid varje deploy, så en flik som laddats före
+  deployen fick "Server Action … was not found on the server" i chattrutan
+  och kunde inte starta en chatt. Nu skickar klienten första meddelandet utan
+  `threadId`; `/api/chat/stream` skapar tråden och lämnar id:t som första
+  händelse (`{type:'thread'}`), och klienten flyttar utkastets tillstånd dit
+  (`adoptDraftThread`). Server-actionen finns kvar bara som reserv när
+  strömmen inte går att nå. Lägg aldrig tillbaka en server action i vägen
+  mellan "skicka" och svaret.
 - **Delad logik:** transport-laget är tunt — `executeThreadTurn`
   (`lib/ai/thread-turn.ts`) äger turn-/persistenslogiken och delas av BÅDE
   streaming-endpointen OCH `sendThreadMessageAction` (icke-streamande
@@ -11532,8 +11569,8 @@ kodkarta: `docs/integrations/impact-navigator.md`.
   därför `reasoning_effort: low` (`CallMistralOptions.reasoningEffort`;
   Small 4 får `none`). Höj med `IMPACT_AI_REASONING_EFFORT` /
   `EXPORT_LAB_AI_REASONING_EFFORT` (low | medium | high) i Coolify. Avvisar
-  leverantören parametern (400/422) görs anropet om utan den. Övriga ytor
-  (chatten m.fl.) skickar inte parametern och kör modellens standard.
+  leverantören parametern (400/422) görs anropet om utan den. Chatten sätter nivån per tur (§ 16.2); övriga ytor skickar inte
+  parametern och kör modellens standard.
 - **Lease, tidsgräns, mockläge (2026-11, porterat från originalet):**
   medan ett steg körs bär versionens `input_hash` ett analys-lease
   (`packages/shared/src/impact-lease.ts`); en andra begäran får

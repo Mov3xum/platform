@@ -22,7 +22,8 @@ import {
   PROMPT_TEMPLATE_GUIDANCE,
   BRAND_OUTPUT_GUIDANCE
 } from './guidance';
-import { routeChatModels } from './model-router';
+import { classifyComplexity, routeChatModels } from './model-router';
+import { CHAT_MAX_OUTPUT_TOKENS, chatReasoningEffort } from './loop-guards';
 import { getModelMeta, listModels, modelSupportsVision, resolveModelId } from './models';
 import { ensureModelCatalog } from './model-catalog.server';
 import { fetchWebContext as fetchEuWebSources, type WebFetchResult } from './web';
@@ -565,10 +566,24 @@ export async function runStaffChatTurn(
     preferredModel
   });
 
+  // Resonemangsnivå efter frågans svårighet — utan den resonerar Large på
+  // högsta nivå i varje steg av loopen (långsamt, och resonemanget äter av
+  // svarets token-tak).
+  const reasoningEffort = chatReasoningEffort(
+    classifyComplexity(latestUserMessage(scopeSource), {
+      hasAgent: Boolean(opts.agentId),
+      hasAttachments: opts.hasAttachments,
+      historyTurns: opts.userMessages.length
+    }),
+    process.env
+  );
+
   try {
     const result = await runAgentLoop(conversation, {
       models,
       tools,
+      maxTokens: CHAT_MAX_OUTPUT_TOKENS,
+      reasoningEffort,
       toolContext: {
         pb,
         tenantId: user.tenant,
