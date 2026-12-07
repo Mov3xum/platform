@@ -265,7 +265,7 @@ const SLIDE_ITEM_SCHEMA = {
       description:
         '"section" = sektionsdelare, "kpi" = nyckeltalsslide. Mallar med fast uppställning: ' +
         '"company" = presentera ETT bolag (heading = bolagets namn, subheading = en mening om vad bolaget gör, ' +
-        'kpis = högst 6 fakta som {label:"Grundat", value:"2023"}, bullets = högst 4 korta punkter; bolagets bild visas till höger i en form) — ' +
+        'kpis = högst 6 fakta som {label:"Grundat", value:"2023"}, bullets = högst 4 korta punkter; bolagets bild visas till höger) — ' +
         'använd en "company"-bild per bolag när flera bolag presenteras. ' +
         '"photo" = foto bredvid heading + bullets (högst 6) + callout. ' +
         '"statement" = ETT budskap i heading (en mening) på färgad yta, subheading = avsändare/förklaring. ' +
@@ -286,13 +286,6 @@ const SLIDE_ITEM_SCHEMA = {
       description:
         'Bildens foto: id för ett foto i bildbanken (som i `photo_ids`) eller "none" för ingen bild. Utelämna för att låta ' +
         'plattformen välja. Användaren kan ha valt foto i dokumentpanelen — BEHÅLL fältet oförändrat när du ersätter en bild.'
-    },
-    mask: {
-      type: 'string',
-      enum: ['plain', 'rounded', 'circle', 'arch', 'slant', 'symbol', 'logo'],
-      description:
-        'Formen som läggs över fotot på "company" och "photo": plain (rak), rounded (rundade hörn), circle, arch (båge), ' +
-        'slant (snedställd), symbol (kryss) eller logo (fotot syns genom organisationens logotyp). BEHÅLL användarens val.'
     },
     order: {
       type: 'array',

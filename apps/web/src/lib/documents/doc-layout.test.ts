@@ -11,7 +11,7 @@ import {
   normalizePhotoRef,
   photoPlan,
   slideAccepts,
-  slideMask,
+  isSymbolLogo,
   splitStep,
   moveItem,
   moveSlideBlock,
@@ -248,10 +248,9 @@ test('mallarna har egen uppställning och visar bara sina block', () => {
   assert.ok(!slideAccepts(company, 'chart') && !slideAccepts(company, 'table'));
   assert.ok(!slideAccepts(newSlide('statement'), 'bullets'));
   assert.ok(slideAccepts(newSlide('content'), 'table'));
-  assert.equal(slideMask(company), 'arch');
-  assert.equal(slideMask({ ...company, mask: 'logo' }), 'logo');
-  assert.equal(slideMask(newSlide('photo')), 'plain');
-  assert.equal(slideMask({ ...company, mask: 'circle' }), 'circle');
+  // Bara en ungefär kvadratisk logotyp är en symbol — en ordbild är det aldrig.
+  assert.ok(isSymbolLogo(500, 500) && isSymbolLogo(400, 520));
+  assert.ok(!isSymbolLogo(600, 140) && !isSymbolLogo(0, 0));
   // Varje ny bild från mallväljaren överlever validatorn (annars försvinner den vid sparning).
   for (const kind of Object.keys(NEW_SLIDE_LABEL) as Array<keyof typeof NEW_SLIDE_LABEL>) {
     const v = validateDocumentSpec({ kind: 'pptx', title: 'T', slides: [newSlide(kind)] });
@@ -289,9 +288,8 @@ test('validatorn tar bort block och poster som mallen inte visar', () => {
   assert.equal(company.bullets?.length, COMPANY_MAX_BULLETS);
   assert.equal(company.chart, undefined);
   assert.equal(company.quote, undefined);
-  assert.equal(company.mask, 'arch');
+  assert.equal((company as { mask?: unknown }).mask, undefined, 'bildformer finns inte längre');
   assert.equal(company.photo, 'none');
-  assert.equal(plain.mask, undefined);
   assert.equal(plain.photo, undefined, 'bara id-format eller none godtas');
   assert.equal(v.spec.cover_photo, 'abcdefghijklmno');
   assert.equal(v.spec.closing_photo, undefined);

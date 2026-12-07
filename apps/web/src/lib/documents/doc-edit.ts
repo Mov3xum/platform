@@ -156,6 +156,8 @@ export interface DocumentLogoRefs {
   light: DocumentLogoRef | null;
   /** Logotypen för mörk yta. */
   dark: DocumentLogoRef | null;
+  /** Den uppladdade symbolen för mörk yta — mönstret på budskapsbilden (§ 67). Saknas = inget mönster. */
+  symbolDark?: DocumentLogoRef | null;
 }
 
 export interface DocumentState {

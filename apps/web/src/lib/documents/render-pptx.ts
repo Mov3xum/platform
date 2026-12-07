@@ -13,15 +13,11 @@ import {
   isTemplateLayout,
   photoPlan,
   slideBlocks,
-  slideMask,
   splitStep,
   statementPatternBox,
   statementPt,
   type PhotoSlot
 } from './doc-layout';
-import { deckPoints, framePath, maskPath } from './deck-shapes';
-import { logoFramePng, type LogoFrame } from './logo-mask';
-import type { SlidePhotoMask } from './types';
 import type { DeckBackend, DeckSlide } from './deck-canvas';
 
 // PowerPoint-renderare (pptxgenjs, ren JS) i Movexums formspråk (§ 2, § 62),
@@ -74,9 +70,8 @@ interface Ctx {
   P: Palette;
   logoLight: DeckLogo | null;
   logoDark: DeckLogo | null;
-  /** Logotypen som form över ett foto (§ 67), och färdiga ramar per mått + färg. */
-  maskLogo: DocumentLogo | null;
-  frames: Map<string, LogoFrame | null>;
+  /** Organisationens symbol för mörk yta — mönstret på budskapsbilden (§ 67). */
+  symbolDark: DeckLogo | null;
   photos: DocumentPhoto[];
   /** Uttryckligt valda foton per id, och fotot per bild (omslag, bilderna, avslut). */
   bank: Record<string, DocumentPhoto>;
@@ -658,49 +653,19 @@ function addOrderedStack(slide: DeckSlide, ctx: Ctx, s: SlideSpec, order: SlideB
 
 // ── Mallar med fast uppställning (§ 67) ───────────────────────────────────
 
-/**
- * Ett foto synligt genom en form: fotot fyller rutan, och ovanpå läggs en ram
- * i bakgrundens färg med formen som hål. Utan foto ritas formen själv i
- * accentfärgen, så bilden aldrig får en tom ruta.
- */
-function addMaskedPhoto(slide: DeckSlide, ctx: Ctx, mask: SlidePhotoMask, x: number, y: number, w: number, h: number) {
-  const { P } = ctx;
+/** Ett foto rakt i sin ruta. Utan foto: rutan i accentfärgen, så bilden aldrig får en tom yta. */
+function addSidePhoto(slide: DeckSlide, ctx: Ctx, x: number, y: number, w: number, h: number) {
   const photo = currentPhoto(ctx);
-  const bleed = 0.03;
-  if (mask === 'logo') {
-    // Logotypen som form: en ram i bakgrundens färg med logotypen som hål.
-    const key = `${w.toFixed(2)}x${h.toFixed(2)}:${P.bg}`;
-    if (!ctx.frames.has(key)) ctx.frames.set(key, ctx.maskLogo ? logoFramePng(ctx.maskLogo, w, h, P.bg) : null);
-    const frame = ctx.frames.get(key);
-    if (photo) addPhoto(slide, photo, x, y, w, h);
-    else slide.addShape('rect', { x, y, w, h, fill: { color: P.accent }, line: { type: 'none' } });
-    // Utan logotyp med genomskinlig bakgrund finns ingen form — bilden visas rak.
-    if (frame) {
-      slide.addImage({ data: dataUri(frame.data, 'image/png'), x: x - bleed, y: y - bleed, w: w + bleed * 2, h: h + bleed * 2, altText: '' });
-    }
-    return;
-  }
-  if (!photo) {
-    slide.addShape('custGeom', { x, y, w, h, points: deckPoints(maskPath(mask, w, h)), fill: { color: P.accent }, line: { type: 'none' } });
-    return;
-  }
-  addPhoto(slide, photo, x, y, w, h);
-  if (mask === 'plain') return;
-  slide.addShape('custGeom', {
-    x: x - bleed, y: y - bleed, w: w + bleed * 2, h: h + bleed * 2,
-    points: deckPoints(framePath(mask, w, h, bleed)),
-    fill: { color: P.bg },
-    line: { type: 'none' }
-  });
+  if (photo) addPhoto(slide, photo, x, y, w, h);
+  else slide.addShape('rect', { x, y, w, h, fill: { color: ctx.P.accent }, line: { type: 'none' } });
 }
 
-/** Bolag: namn, en mening, fakta och kort om bolaget — med bolagets bild i vald form. */
+/** Bolag: namn, en mening, fakta och kort om bolaget — med bolagets bild till höger. */
 function addCompanySlide(ctx: Ctx, s: SlideSpec) {
   const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
-  const box = 5.3;
-  const bx = W - MX - box;
-  const by = TOP + (BOTTOM - TOP - box) / 2;
-  addMaskedPhoto(slide, ctx, slideMask(s), bx, by, box, box);
+  const pw = 4.9;
+  const bx = W - MX - pw;
+  addSidePhoto(slide, ctx, bx, TOP, pw, BOTTOM - TOP);
   const leftW = bx - MX - 0.7;
   let y = addHeader(slide, ctx, s, { x: MX, w: leftW, size: 40 });
   const facts = (s.kpis ?? []).slice(0, COMPANY_MAX_FACTS);
@@ -712,19 +677,11 @@ function addCompanySlide(ctx: Ctx, s: SlideSpec) {
   if (s.notes) slide.addNotes(s.notes);
 }
 
-/** Bild och text: fotot till vänster (rakt ut i kanten, eller genom en form), texten till höger. */
+/** Bild och text: fotot till vänster, rakt ut i kanten, texten till höger. */
 function addPhotoSlide(ctx: Ctx, s: SlideSpec) {
   const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
-  const mask = slideMask(s);
-  let tx: number;
-  if (mask === 'plain') {
-    addMaskedPhoto(slide, ctx, mask, 0, 0, 5.7, H);
-    tx = 6.5;
-  } else {
-    const box = 5.2;
-    addMaskedPhoto(slide, ctx, mask, MX, TOP + (BOTTOM - TOP - box) / 2, box, box);
-    tx = MX + box + 0.7;
-  }
+  addSidePhoto(slide, ctx, 0, 0, 5.7, H);
+  const tx = 6.5;
   const tw = W - MX - tx;
   let y = addHeader(slide, ctx, s, { x: tx, w: tw, size: 34 });
   const bullets = (s.bullets ?? []).slice(0, PHOTO_MAX_BULLETS);
@@ -734,7 +691,7 @@ function addPhotoSlide(ctx: Ctx, s: SlideSpec) {
   if (s.notes) slide.addNotes(s.notes);
 }
 
-/** Budskap: en mening på accentfärgad yta (eller valt foto) med logotypen som mönster. */
+/** Budskap: en mening på accentfärgad yta (eller valt foto) med symbolen svagt i bakgrunden. */
 function addStatementSlide(ctx: Ctx, s: SlideSpec) {
   const slide = ctx.pptx.addSlide({ masterName: MASTER_FEATURE });
   const photo = currentPhoto(ctx);
@@ -744,8 +701,9 @@ function addStatementSlide(ctx: Ctx, s: SlideSpec) {
   } else {
     slide.addShape('rect', { x: 0, y: 0, w: W, h: H, fill: { color: ctx.accentBase }, line: { type: 'none' } });
   }
-  // Mönstret: logotypen stor och svag, delvis utanför kanten. Utan logotyp inget mönster.
-  const mark = ctx.logoDark;
+  // Mönstret: organisationens SYMBOL (den vita) stor och svag, delvis utanför
+  // kanten. Bara en uppladdad symbol används — aldrig en ordbild; utan symbol inget mönster.
+  const mark = ctx.symbolDark;
   if (mark) {
     const box = statementPatternBox(mark.width / mark.height);
     slide.addImage({ data: mark.data, x: box.x, y: box.y, w: box.w, h: box.h, transparency: 88, altText: '' });
@@ -929,8 +887,7 @@ export function buildDeck(backend: DeckBackend, spec: DocumentSpec, logos: Docum
     P: palette(dark, accent),
     logoLight: deckLogo(logos.light),
     logoDark: deckLogo(logos.dark),
-    maskLogo: logos.light ?? logos.dark ?? null,
-    frames: new Map(),
+    symbolDark: deckLogo(logos.symbolDark),
     photos: spec.photos ?? [],
     bank: spec.photoBank ?? {},
     plan: photoPlan(spec),

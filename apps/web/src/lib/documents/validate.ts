@@ -15,7 +15,6 @@ import type {
   CellType
 } from './types';
 import {
-  PHOTO_MASKS,
   SLIDE_BLOCK_ORDER,
   isTemplateLayout,
   normalizePhotoRef,
@@ -181,9 +180,6 @@ function validateSlides(raw: unknown): SlideSpec[] {
       for (const key of SLIDE_BLOCK_ORDER) if (!slideAccepts(out, key)) delete out[key];
       if (out.bullets) out.bullets = out.bullets.slice(0, slideBulletCap(out));
       if (out.kpis) out.kpis = out.kpis.slice(0, slideKpiCap(out));
-      if ((layout === 'company' || layout === 'photo') && PHOTO_MASKS.includes(o.mask as never)) {
-        out.mask = o.mask as SlideSpec['mask'];
-      }
       return out;
     }
     // Blockens ordning (§ 64.6): bara kända block som finns på bilden, och

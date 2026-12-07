@@ -7,7 +7,6 @@ import type {
   SectionSpec,
   SheetSpec,
   SlideBlockKey,
-  SlidePhotoMask,
   SlideSpec,
   TableSpec
 } from './types';
@@ -45,23 +44,6 @@ export const COMPANY_MAX_BULLETS = 4;
 export const PHOTO_MAX_BULLETS = 6;
 export const TIMELINE_MAX_STEPS = 6;
 
-export const PHOTO_MASKS: readonly SlidePhotoMask[] = ['plain', 'rounded', 'circle', 'arch', 'slant', 'symbol', 'logo'];
-export const PHOTO_MASK_LABEL: Record<SlidePhotoMask, string> = {
-  plain: 'Rak',
-  rounded: 'Rundad',
-  circle: 'Cirkel',
-  arch: 'Båge',
-  slant: 'Sned',
-  symbol: 'Kryss',
-  logo: 'Logotyp'
-};
-
-/** Formen över fotot: bolagsbilden får en båge, bild och text en rak bild — om inget annat valts. */
-export function slideMask(s: SlideSpec): SlidePhotoMask {
-  if (s.mask && PHOTO_MASKS.includes(s.mask)) return s.mask;
-  return s.layout === 'company' ? 'arch' : 'plain';
-}
-
 /** Får blocket finnas på bilden? Avsnittsbilder och mallarna visar bara vissa block. */
 export function slideAccepts(s: SlideSpec, key: SlideBlockKey): boolean {
   if (isTemplateLayout(s.layout)) return TEMPLATE_BLOCKS[s.layout].includes(key);
@@ -95,17 +77,22 @@ export function joinStep(title: string, body: string): string {
   return b ? `${t}: ${b}` : t;
 }
 
+/** En logotyp räknas som symbol när den är ungefär kvadratisk — en ordbild är liggande. */
+export function isSymbolLogo(width: number, height: number): boolean {
+  if (!(width > 0) || !(height > 0)) return false;
+  const a = width / height;
+  return a >= 0.6 && a <= 1.6;
+}
+
 /**
- * Var logotypen ligger som mönster på budskapsbilden (tum, bild 13,333 × 7,5):
- * stor, nere till höger, delvis utanför kanten. En liggande ordbild blir bred
- * och låg, en symbol hög.
+ * Var symbolen ligger som mönster på budskapsbilden (tum, bild 13,333 × 7,5):
+ * stor, till höger, delvis utanför kanten.
  */
 export function statementPatternBox(aspect: number): { x: number; y: number; w: number; h: number } {
-  const a = aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
-  const h = a >= 2 ? 3.4 : 7.6;
+  const a = aspect > 0 && Number.isFinite(aspect) ? Math.min(1.6, Math.max(0.6, aspect)) : 1;
+  const h = 7.6;
   const w = h * a;
-  // Ovanför sidfoten när logotypen är låg; en hög symbol går ut över kanten.
-  return { x: 13.333 - w * 0.78, y: a >= 2 ? 7.5 - h - 0.95 : (7.5 - h) / 2 + 0.6, w, h };
+  return { x: 13.333 - w * 0.78, y: (7.5 - h) / 2 + 0.6, w, h };
 }
 
 /** Rubrikstorlek (pt) på budskapsbilden. */
@@ -273,9 +260,9 @@ export const NEW_SLIDE_LABEL: Record<NewSlideKind, string> = {
 /** En rad om vad mallen är till för — visas i mallväljaren. */
 export const NEW_SLIDE_HINT: Record<NewSlideKind, string> = {
   content: 'Rubrik till vänster, numrerade punkter till höger',
-  company: 'Presentera ett bolag: bild i valfri form, fakta och kort om bolaget',
+  company: 'Presentera ett bolag: bild, fakta och kort om bolaget',
   photo: 'Ett foto bredvid rubrik och punkter',
-  statement: 'En mening som ska fastna, på färgad yta med logotypen som mönster',
+  statement: 'En mening som ska fastna, på färgad yta',
   timeline: 'Steg eller milstolpar i ordning',
   section: 'Delar upp presentationen, med foto',
   agenda: 'Dagens punkter på en fotobild',

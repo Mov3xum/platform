@@ -12,8 +12,6 @@ import {
   NEW_SLIDE_HINT,
   NEW_SLIDE_LABEL,
   NEW_TABLE,
-  PHOTO_MASKS,
-  PHOTO_MASK_LABEL,
   SLIDE_BLOCK_LABEL,
   TIMELINE_MAX_STEPS,
   coverTitlePt,
@@ -30,7 +28,6 @@ import {
   slideBlocks,
   slideBulletCap,
   slideContexts,
-  slideMask,
   slidePhotoMode,
   slideVariant,
   splitStep,
@@ -43,7 +40,7 @@ import { AI_DISCLAIMER } from '@/lib/documents/brand';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock, Tool } from './DocBlocks';
-import { FillPhoto, MaskedPhoto, PhotoPicker, LogoPattern, type PickerPhoto } from './SlidePhoto';
+import { FillPhoto, PhotoPicker, LogoPattern, type PickerPhoto } from './SlidePhoto';
 import { Grip, placeFromPointer, useDocDnd, useSortable, type DropPlace } from './DocDnd';
 import { DocLogo } from './DocLogo';
 
@@ -70,7 +67,7 @@ function Feature({
   shade: number;
   /** Utan foto: accentfärgad yta i stället för svart (budskapsbilden). */
   accent?: boolean;
-  /** Logotypen som mönster över ytan. */
+  /** Organisationens symbol svagt i bakgrunden (bara en uppladdad symbol). */
   pattern?: boolean;
   children: React.ReactNode;
 }) {
@@ -495,13 +492,12 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
             )}
           {bullets.length > 0 && bulletList(false)}
         </div>
-        <div style={{ width: '31.8em', flex: 'none', alignSelf: 'center' }}>
-          <MaskedPhoto mask={slideMask(s)} photo={photo} />
+        <div style={{ width: '29.4em', flex: 'none', alignSelf: 'stretch', position: 'relative', overflow: 'hidden' }}>
+          <FillPhoto photo={photo} />
         </div>
       </div>
     );
   } else if (variant === 'photo') {
-    const mask = slideMask(s);
     const textCol = (
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1.6em' }}>
         {header(34)}
@@ -509,23 +505,12 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
         {callout}
       </div>
     );
-    if (mask === 'plain') {
-      side = (
-        <div className="mx-slide-side">
-          <FillPhoto photo={photo} />
-        </div>
-      );
-      body = <div style={{ display: 'flex', flex: 1, minHeight: 0, marginLeft: '34.2em' }}>{textCol}</div>;
-    } else {
-      body = (
-        <div style={{ display: 'flex', gap: '4.2em', flex: 1, minHeight: 0 }}>
-          <div style={{ width: '31.2em', flex: 'none', alignSelf: 'center' }}>
-            <MaskedPhoto mask={mask} photo={photo} />
-          </div>
-          {textCol}
-        </div>
-      );
-    }
+    side = (
+      <div className="mx-slide-side">
+        <FillPhoto photo={photo} />
+      </div>
+    );
+    body = <div style={{ display: 'flex', flex: 1, minHeight: 0, marginLeft: '34.2em' }}>{textCol}</div>;
   } else if (variant === 'timeline') {
     body = (
       <>
@@ -859,7 +844,6 @@ export function DeckView({
     else if (cur === total - 1) onChange({ ...spec, closing_photo: next });
     else if (slide) setSlide({ ...slide, photo: next });
   }
-  const hasMask = !!slide && (slide.layout === 'company' || slide.layout === 'photo');
 
   function toggle(key: 'bullets' | 'kpis' | 'chart' | 'table' | 'callout' | 'quote') {
     if (!slide) return;
@@ -1074,22 +1058,6 @@ export function DeckView({
                   >
                     <Icon name="image" size={12} /> Byt bild
                   </button>
-                )}
-                {hasMask && slide && (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-foreground-muted">
-                    Bildform
-                    {PHOTO_MASKS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={slideMask(slide) === m}
-                        onClick={() => setSlide({ ...slide, mask: m })}
-                        className={`rounded-md border px-2 py-0.5 transition ${slideMask(slide) === m ? CHIP_ON : 'border-default hover:border-strong'}`}
-                      >
-                        {PHOTO_MASK_LABEL[m]}
-                      </button>
-                    ))}
-                  </span>
                 )}
               </div>
             )}

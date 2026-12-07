@@ -95,7 +95,14 @@ function logoRefs(brand: LoadedDocumentLogos): DocumentLogoRefs {
       ? { url: `/api/documents/logo?yta=${surface}&v=${encodeURIComponent(brand.version)}`, width: logo.width, height: logo.height }
       : null;
   };
-  return { light: ref('light'), dark: ref('dark') };
+  const symbol = brand.logos.symbolDark;
+  return {
+    light: ref('light'),
+    dark: ref('dark'),
+    symbolDark: symbol
+      ? { url: `/api/documents/logo?yta=dark&slag=symbol&v=${encodeURIComponent(brand.version)}`, width: symbol.width, height: symbol.height }
+      : null
+  };
 }
 
 function stateOf(rec: UserFile, brand: LoadedDocumentLogos): DocumentState {

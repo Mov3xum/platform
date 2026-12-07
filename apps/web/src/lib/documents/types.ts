@@ -67,13 +67,6 @@ export interface QuoteSpec {
 /** Innehållsblocken på en bild (allt utom rubrik, underrubrik och talarmanus). */
 export type SlideBlockKey = 'kpis' | 'bullets' | 'callout' | 'quote' | 'chart' | 'table';
 
-/**
- * Formen som läggs över ett foto (§ 67): `plain` = rak bild, `rounded` =
- * rundade hörn, `circle`, `arch` = båge, `slant` = snedställd, `symbol` =
- * kryss, `logo` = organisationens logotyp (fotot syns genom logotypen).
- */
-export type SlidePhotoMask = 'plain' | 'rounded' | 'circle' | 'arch' | 'slant' | 'symbol' | 'logo';
-
 export interface SlideSpec {
   /**
    * `company` (bolagspresentation med bild), `photo` (bild och text),
@@ -96,8 +89,6 @@ export interface SlideSpec {
    * Utelämnat = plattformen väljer (fotona delas ut i tur och ordning).
    */
   photo?: string;
-  /** Formen fotot visas genom på mallarna `company` och `photo`. */
-  mask?: SlidePhotoMask;
   /**
    * Blockens ordning på bilden när den avviker från standard (nyckeltal,
    * punkter, insikt, citat, diagram, tabell). Sätts när användaren drar ett
@@ -196,6 +187,13 @@ export interface DocumentLogo {
 export interface DocumentLogos {
   light?: DocumentLogo;
   dark?: DocumentLogo;
+  /**
+   * Organisationens SYMBOL (ungefär kvadratisk, uppladdad i portalen) för
+   * ljus respektive mörk yta — bara den får ligga som mönster i bakgrunden
+   * (§ 67). En ordbild används aldrig så.
+   */
+  symbolLight?: DocumentLogo;
+  symbolDark?: DocumentLogo;
 }
 
 export interface DocumentSpec {

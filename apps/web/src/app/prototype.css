@@ -3572,7 +3572,7 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 .mx-slide-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 .mx-slide-shade { position: absolute; inset: 0; background: var(--doc-feature); }
 /* Mallar med fast uppställning (§ 67): budskap på accentfärgad yta med
-   logotypen som mönster, foto ut i vänsterkanten, tidslinje. Måtten speglar
+   symbolen som mönster, foto ut i vänsterkanten, tidslinje. Måtten speglar
    render-pptx.ts (6 em = 1 tum). */
 .mx-slide[data-feature='true'][data-fill='accent'] { background: var(--doc-accent-base); }
 .mx-slide-pattern { position: absolute; max-width: none; opacity: 0.12; pointer-events: none; }

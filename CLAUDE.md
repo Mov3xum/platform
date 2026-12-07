@@ -13197,20 +13197,18 @@ kan inte användas) och byte av ordbilden i favicon och hemskärmsikon (§ 35.4
 
 **Behov.** Fler mallar när en presentation redigeras i chatten — bland annat
 en för att presentera ett bolag med bild — med mer uttryck i bild och mönster
-(former över fotot, däribland organisationens logotyp), och ett enkelt sätt att byta bakgrundsbild
-och accent.
+och ett enkelt sätt att byta bakgrundsbild och accent. (Former över fotot och
+logotypen som form provades och togs bort 2026-12-07 — se § 67.2.)
 
 | Fil | Syfte |
 |-----|-------|
-| `apps/web/src/lib/documents/deck-shapes.ts` (+ test) | REN: formerna (rundad, cirkel, båge, sned, kryss) som banor; ram med formen som hål; SVG-bana och pptxgenjs-punkter ur samma kontur |
-| `apps/web/src/lib/documents/logo-mask.ts` | Logotypen som form: PNG-ram i bakgrundens färg med logotypen som hål |
-| `apps/web/src/lib/documents/doc-layout.ts` (+ test) | Mallarnas regler (`TEMPLATE_LAYOUTS`, `slideAccepts`, tak), `splitStep`/`joinStep`, fotoplanen (`photoPlan`, `explicitPhotoIds`), `newSlide` + `NEW_SLIDE_HINT` |
-| `apps/web/src/lib/documents/render-pptx.ts` | `addCompanySlide`, `addPhotoSlide`, `addStatementSlide`, `addTimelineSlide`, `addMaskedPhoto`, `currentPhoto` |
-| `apps/web/src/lib/documents/render-deck-pdf.ts` | Ritytan för PDF ritar `custGeom` (egen form) |
+| `apps/web/src/lib/documents/doc-layout.ts` (+ test) | Mallarnas regler (`TEMPLATE_LAYOUTS`, `slideAccepts`, tak), `splitStep`/`joinStep`, fotoplanen (`photoPlan`, `explicitPhotoIds`), `newSlide` + `NEW_SLIDE_HINT`, `isSymbolLogo`, `statementPatternBox` |
+| `apps/web/src/lib/documents/render-pptx.ts` | `addCompanySlide`, `addPhotoSlide`, `addStatementSlide`, `addTimelineSlide`, `addSidePhoto`, `currentPhoto` |
+| `apps/web/src/lib/documents/logos.server.ts` | Symbolen per yta (`logos.symbolLight`/`symbolDark`) — första uppladdade logotypen som är ungefär kvadratisk |
 | `apps/web/src/lib/documents/photos.server.ts` | `explicitIds` → `byId`; `listBildbankPhotoRefs` |
 | `apps/web/src/app/api/documents/photos/route.ts` | Bildbankens foton till fotoväljaren |
-| `apps/web/src/components/documents/SlidePhoto.tsx` | `MaskedPhoto`, `FillPhoto`, `LogoPattern`, `PhotoPicker` |
-| `apps/web/src/components/documents/DeckView.tsx` | Mallarna i panelen, `TemplateGallery`, `TimelineSteps`, raden med accent/tema/Byt bild/Bildform |
+| `apps/web/src/components/documents/SlidePhoto.tsx` | `FillPhoto`, `LogoPattern`, `PhotoPicker` |
+| `apps/web/src/components/documents/DeckView.tsx` | Mallarna i panelen, `TemplateGallery`, `TimelineSteps`, raden med accent/tema/Byt bild |
 
 ### 67.1 Mallarna
 
@@ -13220,9 +13218,9 @@ uppställning** (`SlideSpec.layout`):
 
 | Mall | Layout | Innehåll |
 |---|---|---|
-| Bolag | `company` | Bolagets namn (`heading`), en mening (`subheading`), högst 6 fakta (`kpis` som etikett + värde), högst 4 punkter — och bolagets bild till höger i vald form |
-| Bild och text | `photo` | Foto till vänster (rakt ut i kanten, eller genom en form), rubrik + högst 6 punkter + insikt till höger |
-| Budskap | `statement` | En mening på accentfärgad yta med logotypen som mönster; `subheading` = avsändare. Foto bara om ett valts |
+| Bolag | `company` | Bolagets namn (`heading`), en mening (`subheading`), högst 6 fakta (`kpis` som etikett + värde), högst 4 punkter — och bolagets bild rak till höger |
+| Bild och text | `photo` | Foto till vänster, rakt ut i kanten, rubrik + högst 6 punkter + insikt till höger |
+| Budskap | `statement` | En mening på accentfärgad yta, med symbolen svagt i bakgrunden när en sådan laddats upp (§ 67.2); `subheading` = avsändare. Foto bara om ett valts |
 | Tidslinje | `timeline` | Högst 6 steg längs en tunn linje; varje punkt skrivs "Rubrik: beskrivning" |
 
 Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
@@ -13237,34 +13235,26 @@ Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
 - **Chatten** kan använda layouterna (`SLIDE_ITEM_SCHEMA`): en `company`-bild
   per bolag när flera bolag presenteras.
 
-### 67.2 Former över bilden, logotypen som form och mönster
+### 67.2 Symbolen i bakgrunden — inga former över bilden
 
-- **Bildform** (`SlideSpec.mask`, väljs per bild ovanför bilden): **Rak**,
-  **Rundad**, **Cirkel**, **Båge**, **Sned**, **Kryss** och **Logotyp**.
-  Bolagsbilden har båge som standard, bild och text rak. Formerna är banor i
-  `deck-shapes.ts` (`maskPath`) — en ny form är en funktion där plus en rad i
-  `PHOTO_MASKS`/`PHOTO_MASK_LABEL`, typen och schemat.
-- **I filen** fyller fotot rutan och en ram i bakgrundens färg med formen som
-  hål läggs ovanpå (`framePath`, PowerPoints `custGeom`). Hålet ritas åt
-  motsatt håll mot ramen, så det blir ett hål oavsett fyllnadsregel
-  (kontrollerat i LibreOffice och i PDF-exporten). Fotot ligger kvar som en
-  vanlig bild i PowerPoint. I panelen klipps fotot med samma bana (SVG).
-- **Logotypen som form** (`logo`): fotot syns genom organisationens logotyp
-  (den för ljus yta, § 66.1). `logo-mask.ts` bygger en PNG i bakgrundens färg
-  där logotypen är ett genomskinligt hål och lägger den över fotot — bara
-  logotypens PNG läses, fotot avkodas aldrig (ren JS, `@pdf-lib/upng`).
-  Logotypen passas in i rutan utan att förvrängas: en symbol fyller rutan, en
-  liggande ordbild blir ett band. En logotyp utan genomskinlig bakgrund
-  (JPEG) ger ingen form — bilden visas rak. I panelen används logotypen som
-  CSS-mask. Vilken av flera uppladdade logotyper som används går inte att
-  välja per bild (den första i portalens ordning gäller).
-- **Utan foto** ritas formen (eller logotypen) i accentfärgen — en bild får
-  aldrig en tom ruta.
-- **Mönstret** på budskapsbilden är logotypen stor och svag, delvis utanför
-  högerkanten (`statementPatternBox`; en ordbild ligger ovanför sidfoten, en
-  symbol går ut över kanten). Utan logotyp inget mönster. Det här är ett
-  uttryckligt tillägg till formspråket i § 17.3 (som i övrigt gäller: en
-  accent, inga gradienter, skuggor eller kort).
+- **Foton visas raka.** Bildformerna (rundad, cirkel, båge, sned, kryss) och
+  logotypen som form över ett foto togs bort 2026-12-07 efter användarens
+  besked. `SlideSpec.mask` finns inte längre; validatorn släpper fältet ur
+  dokument som sparats med det, och bilden visas rak. Lägg inte tillbaka
+  former över foton.
+- **Bara symbolen får ligga i bakgrunden — aldrig en ordbild.** Mönstret på
+  budskapsbilden är organisationens SYMBOL: den första uppladdade logotypen
+  under Kommunikation → Logotyp för ytan (ljus/mörk, inte märkt "Intern", de
+  åtta första i portalens ordning prövas) som är ungefär kvadratisk
+  (`isSymbolLogo`: bredd/höjd mellan 0,6 och 1,6). Budskapsbilden är mörk och
+  använder den vita symbolen (`symbolDark`), stor och svag, delvis utanför
+  högerkanten (`statementPatternBox`). En ordbild, logotypen under
+  Inställningar → Utseende och plattformens inbyggda bild används aldrig så;
+  finns ingen symbol ritas inget mönster.
+- **Utan foto** ritas fotots ruta i accentfärgen — en bild får aldrig en tom
+  ruta.
+- Panelen hämtar symbolen från `/api/documents/logo?yta=dark&slag=symbol`
+  (samma bild som filen bär).
 
 ### 67.3 Foto per bild
 
@@ -13281,7 +13271,7 @@ Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
 - **En plan, två läsare:** `photoPlan(spec)` säger vilket foto varje bild har.
   Renderaren och panelen läser samma plan. Ett valt foto som inte längre går
   att läsa ger ingen bild — aldrig ett annat foto.
-- Chatten ska behålla `photo` och `mask` när den ersätter en bild (står i
+- Chatten ska behålla `photo` när den ersätter en bild (står i
   schemat).
 
 ### 67.4 Accent och tema
@@ -13300,8 +13290,7 @@ tillkommit.
 - **GDPR:** foton på personer är personuppgifter — samma regel som i § 62.5
   (bara bilder ni har rätt att använda). Ingen ny lagring: dokumentet bär
   id:n, filen bär bilden som förut.
-- **XSS:** formerna ritas som React-SVG ur tal i koden; fotots adress byggs av
-  ett validerat id.
+- **XSS:** fotots adress byggs av ett validerat id.
 - **Riskklass:** n/a — ingen AI-inferens i mallarna eller fotovalet. Inga nya
   kollektioner, fält i PocketBase eller migrationer (strukturen ligger i
   `user_files.spec`).
@@ -13311,20 +13300,20 @@ tillkommit.
 Verifierat: PowerPoint-filen (öppnad i LibreOffice) och PDF-exporten med alla
 mallar, i ljust och mörkt tema och med två accenter; panelen på en testsida i
 Chromium med bildbanken ersatt av testdata (mallväljaren, ny bolagsbild, val
-av foto, byte av bildform, accent och tema). Enhetstester för former,
-fotoplan, validering och flytt.
+av foto, accent och tema, symbolen som mönster). Enhetstester för fotoplan,
+validering, symbolregeln och flytt.
 
-**Inte verifierat:** PowerPoint (Microsoft) — hålet i ramen är kontrollerat i
-LibreOffice, inte i PowerPoint; logotypformen med en riktig uppladdad symbol
-(provad med den inbyggda ordbilden); hela flödet mot en riktig PocketBase och
-bildbank (spara → ladda ned med valt foto); hur väl Mistral väljer de nya
-layouterna.
+**Inte verifierat:** PowerPoint (Microsoft); symbolen med organisationens
+riktiga uppladdade filer (provad med en testsymbol); hela flödet mot en riktig
+PocketBase och bildbank (spara → ladda ned med valt foto); hur väl Mistral
+väljer de nya layouterna.
 
 **Känd begränsning:** ett foto som används på flera bilder bäddas in en gång
 per bild i PowerPoint-filen (pptxgenjs slår inte ihop inbäddade bilder), så en
 presentation med många bolagsbilder kan bli stor.
 
-**Inte byggt:** val mellan flera uppladdade logotyper som form, uppladdning av en
+**Inte byggt:** val av vilken symbol som används när flera laddats upp, symbolen
+på fler bilder än budskapsbilden, uppladdning av en
 bolagsbild direkt i panelen (fotot väljs ur bildbanken), bolagets logotyp på
 bolagsbilden, att fylla bolagsbilden automatiskt ur bolagskortet, foto till
 höger på "Bild och text", fler accentfärger, och foto per avsnitt i
