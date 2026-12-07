@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { TALENT_INTEREST_STATUS_LABELS, type TalentInterestStatus } from '@platform/shared';
+import Link from 'next/link';
+import { TALENT_INTEREST_STATUS_LABELS, type StudentChecklistItem, type TalentInterestStatus } from '@platform/shared';
+import { CheckDialog } from './CheckDialog';
 
 const post = (tenantSlug: string, body: unknown) =>
   fetch(`/api/public/s/${encodeURIComponent(tenantSlug)}/interest`, {
@@ -12,9 +14,24 @@ const post = (tenantSlug: string, body: unknown) =>
   });
 
 /** Studenten söker ett behov (§ 54). Det är studentens eget val att dela namn och kontakt med just det bolaget. */
-export function ApplyForm({ tenantSlug, needId, company, existing }: { tenantSlug: string; needId: string; company: string; existing: TalentInterestStatus | null }) {
+export function ApplyForm({
+  tenantSlug,
+  needId,
+  company,
+  existing,
+  profile
+}: {
+  tenantSlug: string;
+  needId: string;
+  company: string;
+  existing: TalentInterestStatus | null;
+  /** Vad som är ifyllt i studentens profil (ja/nej per fält) — visas i rutan före inskick. */
+  profile: readonly StudentChecklistItem[];
+}) {
   const router = useRouter();
   const [state, setState] = useState<{ pending?: boolean; error?: string; done?: boolean }>({});
+  const [message, setMessage] = useState('');
+  const [confirming, setConfirming] = useState(false);
   if (existing && existing !== 'withdrawn' && existing !== 'declined' && existing !== 'proposed') {
     return (
       <p className="mx-t-sm mx-muted" style={{ margin: 0 }}>
@@ -22,19 +39,25 @@ export function ApplyForm({ tenantSlug, needId, company, existing }: { tenantSlu
       </p>
     );
   }
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
+  // Skicka-knappen öppnar först rutan med vad bolaget får se (§ 54.6).
+  function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const message = new FormData(e.currentTarget).get('message');
+    setState({});
+    setConfirming(true);
+  }
+  async function send() {
     setState({ pending: true });
     try {
       const res = await post(tenantSlug, { needId, message });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setConfirming(false);
       if (!res.ok) setState({ error: data.error ?? 'Kunde inte skicka.' });
       else {
         setState({ done: true });
         router.refresh();
       }
     } catch {
+      setConfirming(false);
       setState({ error: 'Kunde inte nå servern.' });
     }
   }
@@ -50,7 +73,15 @@ export function ApplyForm({ tenantSlug, needId, company, existing }: { tenantSlu
     <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
       <label className="mx-label">
         Hälsning till bolaget (valfritt)
-        <textarea name="message" rows={4} maxLength={1000} className="mx-textarea" placeholder="Varför du är intresserad och vad du kan bidra med." />
+        <textarea
+          name="message"
+          rows={4}
+          maxLength={1000}
+          className="mx-textarea"
+          placeholder="Varför du är intresserad och vad du kan bidra med."
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+        />
       </label>
       <p className="mx-t-xs mx-muted" style={{ margin: 0 }}>
         När du söker får <strong>{company}</strong> se ditt namn, din e-post och din profil. Inga andra bolag ser dem.
@@ -62,9 +93,32 @@ export function ApplyForm({ tenantSlug, needId, company, existing }: { tenantSlu
       ) : null}
       <div>
         <button type="submit" className="mx-btn mx-primary mx-lg" disabled={state.pending}>
-          {state.pending ? 'Skickar…' : existing === 'proposed' ? 'Tacka ja och sök' : 'Sök det här uppdraget'}
+          {existing === 'proposed' ? 'Tacka ja och sök' : 'Sök det här uppdraget'}
         </button>
       </div>
+      <CheckDialog
+        open={confirming}
+        title="Innan du skickar ansökan"
+        intro={
+          <>
+            <strong>{company}</strong> får se ditt namn, din e-post och din profil. Så här ser ansökan ut just nu:
+          </>
+        }
+        items={[...profile, { key: 'message', label: 'Hälsning till bolaget', done: message.trim().length > 0, required: false }]}
+        confirmLabel="Skicka ansökan"
+        pending={state.pending}
+        onConfirm={() => void send()}
+        onClose={() => setConfirming(false)}
+      >
+        {profile.some((i) => !i.done) ? (
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--mx-muted)' }}>
+            Vill du fylla på profilen först? <Link href={`/s/${encodeURIComponent(tenantSlug)}/jag/redigera`} style={{ color: 'var(--mx-accent)', textDecoration: 'underline' }}>
+              Redigera profilen
+            </Link> — hälsningen får du då skriva
+            igen.
+          </p>
+        ) : null}
+      </CheckDialog>
     </form>
   );
 }

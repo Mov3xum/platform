@@ -94,6 +94,9 @@ export function NeedForm({ vocabulary, initial, startups, afterPath }: Props) {
               </option>
             ))}
           </select>
+          <span className="mt-1 block text-[11px] text-foreground-subtle">
+            Co-op-period = betald arbetsperiod i en Co-op-utbildning, t.ex. Högskolan i Gävles Co-op-program.
+          </span>
         </label>
       </div>
       <label className="block">

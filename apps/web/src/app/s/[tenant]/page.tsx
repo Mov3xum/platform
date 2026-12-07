@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { TALENT_COMPENSATION_LABELS, TALENT_NEED_KIND_LABELS, TALENT_WORK_MODE_LABELS, isTalentNeedKind, rankNeedsForStudent } from '@platform/shared';
 import { listPublishedNeeds, tagLabel } from '@/lib/talent/public';
 import { loadTalentPublic } from './_data';
-import { PublicCard, TagRow, TalentPublicShell } from './_shell';
+import { HowItWorks, PublicCard, TagRow, TalentPublicShell } from './_shell';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,11 +39,11 @@ export default async function TalentBoardPage({
       branding={branding}
       student={student}
       active="behov"
-      title={student ? `Uppdrag som passar dig, ${student.first_name}` : 'Exjobb, praktik och jobb hos bolagen i inkubatorn'}
+      title={student ? `Uppdrag som passar dig, ${student.first_name}` : 'Uppdragstorget — exjobb, praktik, Co-op och jobb hos bolagen i inkubatorn'}
       body={
         student
           ? 'Sorterat efter hur väl uppdragen matchar dina hashtags och vad du söker. Sök direkt — bolaget ser din profil först då.'
-          : 'Startups i inkubatorn söker studenter för examensarbeten, praktik, deltidsjobb och anställning. Skapa en profil så matchas du mot nya uppdrag och kan bli föreslagen av bolagen.'
+          : 'Startups i inkubatorn söker studenter för examensarbeten, praktik, Co-op-perioder, deltidsjobb och anställning. Titta runt bland uppdragen, eller skapa en profil så matchas du mot dem och kan bli föreslagen av bolagen.'
       }
     >
       {borttagen ? (
@@ -51,7 +51,8 @@ export default async function TalentBoardPage({
           <p style={{ margin: 0 }}>Din profil är borttagen. Tack för den här gången — du är välkommen tillbaka när som helst.</p>
         </PublicCard>
       ) : null}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {!student ? <HowItWorks base={base} /> : null}
+      <div id="uppdrag" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', scrollMarginTop: 16 }}>
         <Link href={base} className={`mx-btn mx-sm${!kindFilter ? ' mx-primary' : ''}`}>
           Alla
         </Link>

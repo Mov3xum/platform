@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { TALENT_COMPENSATION_LABELS, TALENT_NEED_KIND_LABELS, TALENT_WORK_MODE_LABELS, scoreTalentPair } from '@platform/shared';
+import { TALENT_COMPENSATION_LABELS, TALENT_NEED_KIND_LABELS, TALENT_WORK_MODE_LABELS, scoreTalentPair, studentProfileChecklist } from '@platform/shared';
 import { getPublishedNeed, tagLabel } from '@/lib/talent/public';
 import { listInterests } from '@/lib/talent/data';
 import { ApplyForm } from '@/components/talent/InterestForm';
@@ -74,7 +74,7 @@ export default async function PublicNeedPage({ params }: { params: Promise<{ ten
       </PublicCard>
       <PublicCard title={student ? 'Sök uppdraget' : 'Intresserad?'}>
         {student ? (
-          <ApplyForm tenantSlug={resolved.tenant.slug} needId={need.id} company={view.company} existing={existing?.status ?? null} />
+          <ApplyForm tenantSlug={resolved.tenant.slug} needId={need.id} company={view.company} existing={existing?.status ?? null} profile={studentProfileChecklist(student as unknown as Record<string, unknown>)} />
         ) : (
           <div style={{ display: 'grid', gap: 10 }}>
             <p style={{ margin: 0, fontSize: 14, color: 'var(--mx-muted)' }}>Skapa en profil (tar två minuter) eller logga in för att söka. Bolaget ser din profil först när du själv söker.</p>

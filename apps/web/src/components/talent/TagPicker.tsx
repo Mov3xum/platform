@@ -7,6 +7,8 @@ import {
   competenceTagLabelFromSlug,
   competenceTagsByArea,
   normalizeCompetenceTagSlug,
+  STUDENT_TAG_LEVEL_HINTS,
+  STUDENT_TAG_LEVEL_LABELS,
   type CompetenceLevel,
   type CompetenceTagDef,
   type StudentTag
@@ -18,6 +20,11 @@ import {
  * nivån (kan bidra → stark → expert). Fritext normaliseras till slug.
  * Renderar dolda `<input name=…>` när `name` ges (server-action-formulär);
  * annars styrs värdet via `onChange` (JSON-fetch på studentsidan).
+ *
+ * `variant="student"` (§ 54.6) är studentens väljare: valda hashtags står som
+ * rader med en nivåväljare i klartext och en ta bort-knapp (ingen dold
+ * klick-cykel), nivåerna förklaras, och `suggested` visar de hashtags bolagen
+ * efterfrågar just nu som färdiga förslag.
  */
 interface Props {
   vocabulary: readonly CompetenceTagDef[];
@@ -27,6 +34,9 @@ interface Props {
   name?: string;
   max: number;
   placeholder?: string;
+  variant?: 'default' | 'student';
+  /** Slugs att visa som färdiga förslag (student-varianten). */
+  suggested?: readonly string[];
 }
 
 const LEVEL_TONE: Record<CompetenceLevel, string> = {
@@ -35,7 +45,8 @@ const LEVEL_TONE: Record<CompetenceLevel, string> = {
   expert: 'bg-brand text-brand-foreground'
 };
 
-export function TagPicker({ vocabulary, value, onChange, withLevels = false, name, max, placeholder }: Props) {
+export function TagPicker({ vocabulary, value, onChange, withLevels = false, name, max, placeholder, variant = 'default', suggested = [] }: Props) {
+  const student = variant === 'student';
   const [query, setQuery] = useState('');
   const selected = useMemo(() => new Map(value.map((t) => [t.tag, t.level])), [value]);
   const byArea = useMemo(() => competenceTagsByArea(vocabulary).filter((a) => a.tags.length > 0), [vocabulary]);
@@ -53,7 +64,7 @@ export function TagPicker({ vocabulary, value, onChange, withLevels = false, nam
       onChange([...value, { tag: slug, level: 'contribute' }]);
       return;
     }
-    if (!withLevels) {
+    if (!withLevels || student) {
       onChange(value.filter((t) => t.tag !== slug));
       return;
     }
@@ -76,12 +87,12 @@ export function TagPicker({ vocabulary, value, onChange, withLevels = false, nam
         onClick={() => toggle(slug)}
         aria-pressed={on}
         className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-          on ? LEVEL_TONE[withLevels ? level! : 'expert'] : 'border border-default bg-surface text-foreground-muted hover:bg-canvas-subtle'
+          on ? LEVEL_TONE[withLevels && !student ? level! : 'expert'] : 'border border-default bg-surface text-foreground-muted hover:bg-canvas-subtle'
         }`}
-        title={withLevels && on ? `${COMPETENCE_LEVEL_LABELS[level!]} — klicka för nästa nivå` : undefined}
+        title={student ? (on ? 'Klicka för att ta bort' : 'Klicka för att lägga till') : withLevels && on ? `${COMPETENCE_LEVEL_LABELS[level!]} — klicka för nästa nivå` : undefined}
       >
         #{label}
-        {withLevels && on ? <span className="ml-1 opacity-80">· {COMPETENCE_LEVEL_LABELS[level!]}</span> : null}
+        {withLevels && on && !student ? <span className="ml-1 opacity-80">· {COMPETENCE_LEVEL_LABELS[level!]}</span> : null}
       </button>
     );
   };
@@ -93,12 +104,59 @@ export function TagPicker({ vocabulary, value, onChange, withLevels = false, nam
             <input key={t.tag} type="hidden" name={name} value={withLevels ? `${t.tag}:${t.level}` : t.tag} />
           ))
         : null}
-      {value.length > 0 ? (
+      {student ? (
+        value.length > 0 ? (
+          <ul className="divide-y divide-default rounded-xl border border-default bg-surface">
+            {value.map((t) => (
+              <li key={t.tag} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">#{labelOf(t.tag)}</span>
+                <select
+                  aria-label={`Nivå för ${labelOf(t.tag)}`}
+                  value={t.level}
+                  onChange={(e) => onChange(value.map((x) => (x.tag === t.tag ? { ...x, level: e.target.value as CompetenceLevel } : x)))}
+                  className="rounded-lg border border-default bg-surface px-2 py-1 text-xs text-foreground"
+                >
+                  {COMPETENCE_LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {STUDENT_TAG_LEVEL_LABELS[l]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => toggle(t.tag)}
+                  aria-label={`Ta bort ${labelOf(t.tag)}`}
+                  className="rounded-full border border-default px-2 py-0.5 text-xs text-foreground-muted hover:bg-canvas-subtle"
+                >
+                  Ta bort
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-foreground-subtle">Du har inte valt något än — klicka på ett förslag nedan eller skriv ett eget ord.</p>
+        )
+      ) : value.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">{value.map((t) => chip(t.tag, labelOf(t.tag)))}</div>
       ) : (
         <p className="text-xs text-foreground-subtle">Inga hashtags valda än.</p>
       )}
-      {withLevels ? (
+      {student ? (
+        <ul className="space-y-0.5 text-[11px] text-foreground-subtle">
+          {COMPETENCE_LEVELS.map((l) => (
+            <li key={l}>
+              <strong className="font-semibold text-foreground-muted">{STUDENT_TAG_LEVEL_LABELS[l]}:</strong> {STUDENT_TAG_LEVEL_HINTS[l]}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {student && suggested.some((slug) => !selected.has(slug)) ? (
+        <div>
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-foreground-subtle">Efterfrågas av bolagen just nu</p>
+          <div className="flex flex-wrap gap-1.5">{suggested.filter((slug) => !selected.has(slug)).map((slug) => chip(slug, labelOf(slug)))}</div>
+        </div>
+      ) : null}
+      {withLevels && !student ? (
         <p className="text-[11px] text-foreground-subtle">Klicka på en vald hashtag för att byta nivå: kan bidra → stark → expert → ta bort.</p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -106,7 +164,7 @@ export function TagPicker({ vocabulary, value, onChange, withLevels = false, nam
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={placeholder ?? 'Sök eller skriv en egen hashtag…'}
+          placeholder={placeholder ?? (student ? 'Skriv ett eget ord, t.ex. bokföring' : 'Sök eller skriv en egen hashtag…')}
           className="w-full max-w-xs rounded-xl border border-default bg-surface px-3 py-1.5 text-sm text-foreground outline-none focus:border-strong"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -139,7 +197,7 @@ export function TagPicker({ vocabulary, value, onChange, withLevels = false, nam
         </div>
       ) : (
         <details className="text-sm">
-          <summary className="cursor-pointer text-xs font-semibold text-foreground-muted">Bläddra bland hashtags per område</summary>
+          <summary className="cursor-pointer text-xs font-semibold text-foreground-muted">{student ? 'Visa fler förslag per område' : 'Bläddra bland hashtags per område'}</summary>
           <div className="mt-2 space-y-3">
             {byArea.map((a) => (
               <div key={a.area}>

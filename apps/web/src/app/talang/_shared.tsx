@@ -28,4 +28,4 @@ export function talentTabs(badges: { review?: number } = {}): PageTab[] {
 }
 
 export const TALENT_INTRO =
-  'Bolagen lägger upp behov (exjobb, praktik, deltid, anställning), Movexum granskar och publicerar, studenter registrerar sig på den publika studentsidan. Matchningen är deterministisk på hashtags — ni och bolagen beslutar, ingen AI bedömer studenter.';
+  'Bolagen lägger upp behov (exjobb, praktik, Co-op-period, deltid, anställning), Movexum granskar och publicerar, studenter registrerar sig på den publika studentsidan. Matchningen är deterministisk på hashtags — ni och bolagen beslutar, ingen AI bedömer studenter.';

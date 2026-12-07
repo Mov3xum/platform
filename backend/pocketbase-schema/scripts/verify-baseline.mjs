@@ -1568,7 +1568,9 @@ const REQUIRED_SELECT_VALUES = [
   // Kommunikationsportalens bildbank (§ 62): foton till genererade dokument.
   { collection: 'comm_resources', field: 'section', values: ['bildbank'], migration: '1700000228' },
   // Kommunikationsportalens logotyper (§ 62): uppladdade logotypfiler.
-  { collection: 'comm_resources', field: 'section', values: ['logotyper'], migration: '1700000229' }
+  { collection: 'comm_resources', field: 'section', values: ['logotyper'], migration: '1700000229' },
+  // Studenter & talang (§ 54.6): Co-op-period som uppdragstyp.
+  { collection: 'talent_needs', field: 'kind', values: ['coop'], migration: '1700000232' }
 ];
 
 const MUST_NOT_BE_REQUIRED = [

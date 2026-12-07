@@ -17,6 +17,11 @@ import {
   uncoveredNeedTags,
   validateStudentProfileInput,
   validateTalentNeedInput,
+  mostUsedTags,
+  studentProfileChecklist,
+  TALENT_NEED_KINDS,
+  TALENT_NEED_KIND_HINTS,
+  TALENT_NEED_KIND_LABELS,
   type RankableNeed,
   type RankableStudent
 } from './talent';
@@ -190,4 +195,30 @@ test('anonymizeStudent bär aldrig namn eller e-post; publicCompanyLabel döljer
   assert.ok(!('email' in a) && !('first_name' in a));
   assert.equal(publicCompanyLabel({ anonymous: true }, 'Fixkod AB', 'Movexum'), 'Startup i Movexums inkubator');
   assert.equal(publicCompanyLabel({ anonymous: false }, 'Fixkod AB'), 'Fixkod AB');
+});
+
+test('Co-op är en egen typ med etikett och förklaring; varje typ har båda', () => {
+  assert.ok(TALENT_NEED_KINDS.includes('coop'));
+  for (const k of TALENT_NEED_KINDS) {
+    assert.ok(TALENT_NEED_KIND_LABELS[k]);
+    assert.ok(TALENT_NEED_KIND_HINTS[k]);
+  }
+});
+
+test('studentProfileChecklist: visar vad som är ifyllt och vad som krävs — aldrig värden', () => {
+  const list = studentProfileChecklist({ first_name: 'Ada', email: 'a@b.se', university: ' ', tags: [], seeking: ['coop'], graduation_year: 2027 });
+  const by = Object.fromEntries(list.map((i) => [i.key, i]));
+  assert.equal(by.first_name!.done, true);
+  assert.equal(by.university!.done, false);
+  assert.equal(by.university!.required, true);
+  assert.equal(by.tags!.done, false);
+  assert.equal(by.seeking!.done, true);
+  assert.equal(by.graduation_year!.done, true);
+  assert.equal(by.summary!.done, false);
+  assert.equal(by.summary!.required, false);
+  assert.ok(!JSON.stringify(list).includes('Ada'));
+});
+
+test('mostUsedTags: vanligast först, en tagg räknas en gång per lista', () => {
+  assert.deepEqual(mostUsedTags([['python', 'python', 'cad'], ['python'], ['cad'], ['ekonomi']], 2), ['cad', 'python']);
 });
