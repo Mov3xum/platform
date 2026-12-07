@@ -11488,6 +11488,17 @@ kodkarta: `docs/integrations/impact-navigator.md`.
   (avslutsorsak, antal tecken, försök — aldrig innehåll) loggas och sparas i
   körningens `error`, som visas i historiken. Lägg aldrig tillbaka ett eget
   anrop + `JSON.parse` i ett steg — gå via `runAnalysisStep`.
+- **Resonemangsnivå (2026-12-07, `lib/ai/reasoning-effort.ts`, ren +
+  enhetstestad; gäller även Export Lab § 58).** Mistral Large 4 resonerar på
+  högsta nivå när `reasoning_effort` utelämnas (docs.mistral.ai, läst via
+  sökning — dokumentationen nås inte från byggmiljön). Resonemanget räknas
+  som svarstokens och tar tid; en extern mätning anger ungefär fyra gånger
+  längre svarstid och fyra gånger fler tokens än på låg nivå. Stegen skickar
+  därför `reasoning_effort: low` (`CallMistralOptions.reasoningEffort`;
+  Small 4 får `none`). Höj med `IMPACT_AI_REASONING_EFFORT` /
+  `EXPORT_LAB_AI_REASONING_EFFORT` (low | medium | high) i Coolify. Avvisar
+  leverantören parametern (400/422) görs anropet om utan den. Övriga ytor
+  (chatten m.fl.) skickar inte parametern och kör modellens standard.
 - **Lease, tidsgräns, mockläge (2026-11, porterat från originalet):**
   medan ett steg körs bär versionens `input_hash` ett analys-lease
   (`packages/shared/src/impact-lease.ts`); en andra begäran får
