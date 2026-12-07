@@ -12233,6 +12233,28 @@ sidor: den första i ordningen för ljus respektive mörk bakgrund. Blocket
 visar vilka två som används ("I dokument") och varje ruta som används är
 märkt.
 
+**Avsnitten är hopfällda boxar, tre designer att välja mellan (2026-12-07,
+§ 62.10 — ersätter "boxlös" för avsnittens yttre form).** Sidan visar de sex
+avsnitten som minimerade boxar (nummer, rubrik, en rad text, lägesrad som
+"9 mallar") så allt syns utan att scrolla; ett klick fäller ut innehållet.
+`app/kommunikation/SectionDeck.tsx` (klient) tar avsnitten som data från
+`page.tsx` och har en väljare **Kort · Flikar · Lista** (sparas per
+webbläsare, `localStorage` `movexum-comm-design`): *Kort* = rutnät där det
+öppnade kortet lägger sig överst i full bredd (layouten morfas med View
+Transitions där webbläsaren kan), *Flikar* = en rad kompakta boxar som följer
+med och ett avsnitt i taget under, *Lista* = staplade rader där flera kan
+vara öppna. Rörelse: boxarna kommer in en i taget, glöd i avsnittets
+accentfärg följer pekaren, accentlinje och hörnknapp animeras, höjden fälls
+ut med grid-rader — allt av vid `prefers-reduced-motion`. Effekterna ligger
+i `prototype.css` (`.mx-deck-*`); accenten per avsnitt är en brand-token
+(`--movexum-*`), aldrig en egen färg. Regler: innehållet monteras först när
+avsnittet öppnats (bildbankens foton laddas inte i onödan) och ligger sedan
+kvar; en transform sätts aldrig på en ÖPPEN box (den skulle flytta fasta
+dialoger i innehållet) och klippningen släpps när utfällningen är klar;
+`/kommunikation#<avsnitt>` öppnar avsnittet. Innehållet i avsnitten är
+oförändrat (hårlinjer, celler, `@container`). Ingen ny dataväg; riskklass
+n/a. Väljaren är till för att prova — när en design valts tas de andra bort.
+
 ### 62.2 Mallar = chatten med rätt agent
 
 Ett kort öppnar `/chatt?agent=<id>&q=<påbörjad fråga>`. Chattsidan

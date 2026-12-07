@@ -3679,3 +3679,131 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 .mx-sheet th.mx-sheet-rowno { z-index: 3; background: var(--doc-accent) !important; }
 .mx-sheet tfoot td { font-family: var(--font-heading); font-weight: 600; padding: 7px 10px; background: var(--doc-panel) !important; border-top: 2px solid var(--doc-ink); }
 .mx-sheet tfoot td input { font-weight: 600; }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   Kommunikationsportalen — avsnitt som hopfällda boxar (CLAUDE.md § 62.10).
+   Bara effekter här; ytor, kanter och typografi sätts med Tailwind-klasser i
+   SectionDeck.tsx. Accenten per box är en brand-token (--mx-deck-accent).
+   ─────────────────────────────────────────────────────────────────────────── */
+.mx-deck-box {
+  position: relative;
+  isolation: isolate;
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s ease, border-color .28s ease;
+}
+/* Glöd som följer pekaren (positionen sätts som CSS-variabler i klienten). */
+.mx-deck-box::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .4s ease;
+  background: radial-gradient(
+    380px circle at var(--mx-deck-x, 50%) var(--mx-deck-y, 0%),
+    color-mix(in srgb, var(--mx-deck-accent) 18%, transparent),
+    transparent 68%
+  );
+}
+.mx-deck-box:hover::before { opacity: 1; }
+.mx-deck-box[data-open='true']::before {
+  opacity: 1;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mx-deck-accent) 9%, transparent), transparent 220px);
+}
+/* Accentlinje i överkant: växer vid hover, full bredd när boxen är öppen. */
+.mx-deck-box::after {
+  content: '';
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: -1px;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  background: var(--mx-deck-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .5s cubic-bezier(.2, .8, .2, 1);
+}
+.mx-deck-box:hover::after { transform: scaleX(.22); }
+.mx-deck-box[data-open='true']::after { transform: scaleX(1); }
+
+/* Lyft bara på STÄNGDA boxar — en transform på en öppen box skulle flytta
+   fasta dialoger i innehållet. */
+.mx-deck-lift[data-open='false']:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--mx-deck-accent) 45%, var(--mx-line, transparent));
+  box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--mx-deck-accent) 60%, transparent);
+}
+.mx-deck-lift[data-open='false']:active { transform: translateY(-1px) scale(.995); }
+.mx-deck-row[data-open='false']:hover {
+  border-color: color-mix(in srgb, var(--mx-deck-accent) 45%, var(--mx-line, transparent));
+}
+.mx-deck-row .mx-deck-num { transition: transform .3s cubic-bezier(.2, .8, .2, 1), color .3s ease; }
+.mx-deck-row:hover .mx-deck-num,
+.mx-deck-row[data-open='true'] .mx-deck-num { transform: translateX(4px); color: var(--color-foreground); }
+
+/* Inträde: boxarna kommer in en i taget. `backwards` — ingen kvarliggande
+   transform efter animationen. */
+@keyframes mx-deck-in {
+  from { opacity: 0; transform: translateY(16px) scale(.975); }
+}
+.mx-deck-in {
+  animation: mx-deck-in .55s cubic-bezier(.2, .8, .2, 1) backwards;
+  animation-delay: calc(var(--mx-deck-i, 0) * 65ms);
+}
+
+/* Knappen i hörnet: vrids när boxen öppnas, fylls vid hover. */
+.mx-deck-toggle { transition: transform .4s cubic-bezier(.2, .8, .2, 1), background-color .25s ease, color .25s ease, border-color .25s ease; }
+.mx-deck-box:hover .mx-deck-toggle,
+.mx-deck-toggle-open {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: var(--color-brand-foreground);
+}
+.mx-deck-toggle-open { transform: rotate(180deg); }
+.mx-deck-row .mx-deck-toggle-open { transform: rotate(135deg); }
+
+.mx-deck-swatch { transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.mx-deck-box:hover .mx-deck-swatch { transform: translateY(-2px); }
+.mx-deck-box:hover .mx-deck-swatch:nth-child(even) { transform: translateY(2px); }
+
+/* Flikraden: prick som tänds för det öppna avsnittet. */
+.mx-deck-dot { background: var(--mx-deck-accent); opacity: .35; transition: opacity .3s ease, transform .3s ease; }
+.mx-deck-box[data-open='true'] .mx-deck-dot { opacity: 1; transform: scale(1.8); }
+.mx-deck-dock { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+/* Utfällning: höjden animeras med grid-rader (0fr → 1fr). Klippningen släpps
+   när utfällningen är klar (data-settled) så menyer och fokusringar syns. */
+.mx-deck-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s cubic-bezier(.2, .8, .2, 1); }
+.mx-deck-body[data-open='true'] { grid-template-rows: 1fr; }
+.mx-deck-body > div { min-height: 0; overflow: hidden; }
+.mx-deck-body[data-open='true'][data-settled='true'] > div { overflow: visible; }
+.mx-deck-body[data-open='false'] > div { visibility: hidden; transition: visibility 0s .45s; }
+
+@keyframes mx-deck-reveal {
+  from { opacity: 0; transform: translateY(10px); }
+}
+.mx-deck-body[data-open='true'] .mx-deck-reveal { animation: mx-deck-reveal .5s .08s cubic-bezier(.2, .8, .2, 1) backwards; }
+.mx-deck-panel { position: relative; }
+.mx-deck-panel:not([hidden]) { animation: mx-deck-reveal .4s cubic-bezier(.2, .8, .2, 1) backwards; }
+.mx-deck-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mx-deck-accent) 9%, transparent), transparent 220px);
+}
+.mx-deck-panel > * { position: relative; }
+
+/* Kortvyn morfar layouten (View Transitions) när ett kort öppnas. */
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mx-deck-box, .mx-deck-box::before, .mx-deck-box::after, .mx-deck-toggle, .mx-deck-swatch,
+  .mx-deck-dot, .mx-deck-body, .mx-deck-row .mx-deck-num { transition: none; }
+  .mx-deck-in, .mx-deck-panel:not([hidden]), .mx-deck-body[data-open='true'] .mx-deck-reveal { animation: none; }
+  .mx-deck-lift[data-open='false']:hover { transform: none; }
+}

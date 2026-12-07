@@ -15,6 +15,7 @@ import { COMM_AGENTS, type CommAgentDef } from '@/lib/communication/agents';
 import { PROMPT_FORMULA } from '@/lib/communication/prompt-guide';
 import { ensureCommAgents, listCommResources, loadCommAgents, type InstalledCommAgent } from '@/lib/communication/data';
 import { ResourceSection } from './ResourceSection';
+import { SectionDeck, type DeckSection } from './SectionDeck';
 import { CopyHex, InstallAgentsButton } from './PortalButtons';
 import { CELL_GRID, Cell, LABEL, LINK, LOGO_GRID, LogoFrame, Notice, QUIET } from './ui';
 
@@ -37,14 +38,37 @@ const SECTION_IDS = {
   riktlinjer: 'riktlinjer'
 } as const;
 
-const COLOR_GROUPS: Array<{ label: string; colors: Array<{ name: string; token: string; hex: string; role: string }> }> = [
+const COLOR_GROUPS: Array<{
+  label: string;
+  colors: Array<{ name: string; token: string; hex: string; role: string }>;
+}> = [
   {
     label: 'Primära färger',
     colors: [
-      { name: 'Mörkblå', token: 'morkbla', hex: '#002c40', role: 'Primärfärg — rubriker, knappar, ytor' },
-      { name: 'Djupblå', token: 'djupbla', hex: '#005470', role: 'Länkar och fördjupning' },
-      { name: 'Movexum blå', token: 'bla', hex: '#00a8de', role: 'Accent och info — aldrig stor yta' },
-      { name: 'Movexum lila', token: 'lila', hex: '#6138b5', role: 'Sekundär accent' }
+      {
+        name: 'Mörkblå',
+        token: 'morkbla',
+        hex: '#002c40',
+        role: 'Primärfärg — rubriker, knappar, ytor'
+      },
+      {
+        name: 'Djupblå',
+        token: 'djupbla',
+        hex: '#005470',
+        role: 'Länkar och fördjupning'
+      },
+      {
+        name: 'Movexum blå',
+        token: 'bla',
+        hex: '#00a8de',
+        role: 'Accent och info — aldrig stor yta'
+      },
+      {
+        name: 'Movexum lila',
+        token: 'lila',
+        hex: '#6138b5',
+        role: 'Sekundär accent'
+      }
     ]
   },
   {
@@ -52,14 +76,29 @@ const COLOR_GROUPS: Array<{ label: string; colors: Array<{ name: string; token: 
     colors: [
       { name: 'Movexum grön', token: 'gron', hex: '#4a7d4a', role: 'Positivt' },
       { name: 'Movexum gul', token: 'gul', hex: '#f0d22e', role: 'Varning' },
-      { name: 'Movexum orange', token: 'orange', hex: '#d67e47', role: 'Fel — vi använder aldrig röd' }
+      {
+        name: 'Movexum orange',
+        token: 'orange',
+        hex: '#d67e47',
+        role: 'Fel — vi använder aldrig röd'
+      }
     ]
   },
   {
     label: 'Pasteller och neutraler',
     colors: [
-      { name: 'Pastell blå', token: 'pastell-bla', hex: '#ebfafc', role: 'Små ytor, chips' },
-      { name: 'Pastell lila', token: 'pastell-lila', hex: '#e4dbfe', role: 'Små ytor, chips' },
+      {
+        name: 'Pastell blå',
+        token: 'pastell-bla',
+        hex: '#ebfafc',
+        role: 'Små ytor, chips'
+      },
+      {
+        name: 'Pastell lila',
+        token: 'pastell-lila',
+        hex: '#e4dbfe',
+        role: 'Små ytor, chips'
+      },
       { name: 'Svart', token: 'svart', hex: '#121212', role: 'Text' },
       { name: 'Vit', token: 'vit', hex: '#f2f2f2', role: 'Text på mörk yta' }
     ]
@@ -91,36 +130,6 @@ const FONT_FILES = [
   { label: 'Nunito Sans Regular', href: '/fonts/NunitoSans-Regular.ttf' },
   { label: 'Nunito Sans Bold', href: '/fonts/NunitoSans-Bold.ttf' }
 ];
-
-/**
- * Ett avsnitt: rubriken står till vänster (och följer med när man scrollar ett
- * långt avsnitt), innehållet fyller resten av bredden. Innehållsytan är en
- * `@container` — rutnäten inuti väljer kolumnantal efter YTAN, inte efter
- * fönstret, så de stämmer även när sidopanelen är öppen.
- */
-function Section({
-  id,
-  title,
-  text,
-  children
-}: {
-  id: string;
-  title: string;
-  text: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section id={id} className="scroll-mt-24 border-t border-default pt-7">
-      <div className="grid gap-x-12 gap-y-5 xl:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[280px_minmax(0,1fr)] 2xl:gap-x-16">
-        <header className="xl:sticky xl:top-2 xl:self-start">
-          <h2 className="font-heading text-[19px] font-semibold text-foreground">{title}</h2>
-          <p className="mt-1.5 max-w-prose text-[13px] leading-relaxed text-foreground-muted">{text}</p>
-        </header>
-        <div className="@container min-w-0 space-y-9">{children}</div>
-      </div>
-    </section>
-  );
-}
 
 function AgentCell({
   def,
@@ -174,8 +183,8 @@ function PromptFormula() {
     <div>
       <h3 className={LABEL}>Så skriver du en bra fråga — i fyra delar</h3>
       <p className="mt-2 max-w-prose text-[13px] leading-relaxed text-foreground-muted">
-        En mall öppnar chatten med rätt agent. Under Skrivtips i chattrutan står vad de fyra delarna bör innehålla
-        för just den mallen.
+        En mall öppnar chatten med rätt agent. Under Skrivtips i chattrutan står vad de fyra delarna bör innehålla för
+        just den mallen.
       </p>
       <ol className="mt-4 grid gap-x-12 @xl:grid-cols-2 @6xl:grid-cols-4">
         {PROMPT_FORMULA.map((part, i) => (
@@ -239,7 +248,12 @@ export default async function KommunikationPage() {
   // Självläkande: saknas agenter när ledningen öppnar sidan installeras de
   // direkt (idempotent; en befintlig, justerad agent skrivs aldrig över).
   if (canInstall && agents.size < COMM_AGENTS.length) {
-    const res = await ensureCommAgents(pb, { kind: 'user', id: user.id, tenant: user.tenant, roles: user.roles });
+    const res = await ensureCommAgents(pb, {
+      kind: 'user',
+      id: user.id,
+      tenant: user.tenant,
+      roles: user.roles
+    });
     if (res.failed.length) installNote = `${res.failed.length} agent(er) kunde inte installeras automatiskt.`;
     agents = await loadCommAgents(pb, user.tenant);
   }
@@ -263,8 +277,8 @@ export default async function KommunikationPage() {
       </RailSection>
       <RailSection label="Om agenterna">
         <RailNote>
-          En mall öppnar chatten med rätt agent. Filen skapas i Movexums profil och sparas i dina Filer. Agenterna drivs av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom
-          innan du delar.
+          En mall öppnar chatten med rätt agent. Filen skapas i Movexums profil och sparas i dina Filer. Agenterna drivs
+          av Mistral (Frankrike, EU), konfidentiella anteckningar exkluderas alltid. Läs igenom innan du delar.
         </RailNote>
       </RailSection>
       {canEditAgents ? (
@@ -284,16 +298,12 @@ export default async function KommunikationPage() {
     </>
   );
 
-  const nav: Array<{ id: string; label: string }> = [
-    { id: SECTION_IDS.varumarke, label: 'Varumärke' },
-    { id: SECTION_IDS.bildbank, label: 'Bildbank' },
-    { id: SECTION_IDS.mallar, label: 'Mallar' },
-    { id: SECTION_IDS.skriv, label: 'Skriv' },
-    { id: SECTION_IDS.kanaler, label: 'Kanaler' },
-    { id: SECTION_IDS.riktlinjer, label: 'Riktlinjer' }
-  ];
-
-  const channels: Array<{ title: string; text: string; href: string; cta: string }> = [
+  const channels: Array<{
+    title: string;
+    text: string;
+    href: string;
+    cta: string;
+  }> = [
     ...(marketing
       ? [
           {
@@ -311,7 +321,14 @@ export default async function KommunikationPage() {
       cta: 'Anslagstavlan'
     },
     ...(events
-      ? [{ title: 'Events', text: 'Planera event, bjud in och följ upp med utvärdering.', href: '/inflode/events', cta: 'Events' }]
+      ? [
+          {
+            title: 'Events',
+            text: 'Planera event, bjud in och följ upp med utvärdering.',
+            href: '/inflode/events',
+            cta: 'Events'
+          }
+        ]
       : []),
     {
       title: 'Omvärld',
@@ -321,40 +338,42 @@ export default async function KommunikationPage() {
     }
   ];
 
-  return (
-    <PageShell title="Kommunikation" rightPanel={rail}>
-      <div className="w-full max-w-[1760px] space-y-14 py-6">
-        <header className="space-y-4">
-          <h2 className="max-w-2xl font-heading text-[28px] font-semibold leading-tight text-foreground">
-            Allt du behöver för att kommunicera i Movexums profil
-          </h2>
-          <p className="max-w-2xl text-[14px] leading-relaxed text-foreground-muted">
-            Grafisk profil, mallar och AI-agenter som skapar presentationer, rapporter, pressmeddelanden, inbjudningar,
-            signaturer och texter — och kanalerna där vi syns.
-          </p>
-          <nav className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]" aria-label="Avsnitt">
-            {nav.map((n) => (
-              <a key={n.id} href={`#${n.id}`} className={QUIET}>
-                {n.label}
-              </a>
-            ))}
-          </nav>
-        </header>
+  const extra: Record<string, Pick<DeckSection, 'meta' | 'accent' | 'swatches'>> = {
+    [SECTION_IDS.varumarke]: {
+      meta: `${rows('logotyper').length || BUILTIN_LOGOS.length} logotyper · ${COLOR_GROUPS.reduce((n, g) => n + g.colors.length, 0)} färger · 2 typsnitt`,
+      accent: 'bla',
+      swatches: ['morkbla', 'bla', 'lila', 'gron', 'gul', 'orange']
+    },
+    [SECTION_IDS.bildbank]: {
+      meta: `${rows('bildbank').length} foton`,
+      accent: 'lila'
+    },
+    [SECTION_IDS.mallar]: {
+      meta: `${mallAgents.length} mallar`,
+      accent: 'orange'
+    },
+    [SECTION_IDS.skriv]: {
+      meta: `${skrivAgents.length} agenter`,
+      accent: 'gron'
+    },
+    [SECTION_IDS.kanaler]: {
+      meta: `${channels.length} kanaler`,
+      accent: 'gul'
+    },
+    [SECTION_IDS.riktlinjer]: {
+      meta: `${rows('riktlinjer').length} dokument`,
+      accent: 'ljuslila'
+    }
+  };
 
-        {resources.missingCollection ? (
-          <Notice>
-            Materialbiblioteket saknas på servern — kör migration 1700000226 (Sync PocketBase). Mallar och AI-agenter
-            fungerar ändå.
-          </Notice>
-        ) : resources.error ? (
-          <Notice>{resources.error}</Notice>
-        ) : null}
-
-        <Section
-          id={SECTION_IDS.varumarke}
-          title={COMM_RESOURCE_SECTION_META.varumarke.label}
-          text={COMM_RESOURCE_SECTION_META.varumarke.description}
-        >
+  const sections: DeckSection[] = [
+    {
+      id: SECTION_IDS.varumarke,
+      title: COMM_RESOURCE_SECTION_META.varumarke.label,
+      text: COMM_RESOURCE_SECTION_META.varumarke.description,
+      ...extra[SECTION_IDS.varumarke],
+      content: (
+        <>
           <div className="grid gap-x-14 gap-y-10 @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <div className="@container min-w-0">
               <h3 className={LABEL}>Logotyp</h3>
@@ -434,7 +453,12 @@ export default async function KommunikationPage() {
               </ul>
               <p className="mt-2 text-[12.5px] text-foreground-subtle">
                 Fria typsnitt (SIL Open Font License).{' '}
-                <a href="https://fonts.google.com/specimen/Sora" target="_blank" rel="noopener noreferrer" className={QUIET}>
+                <a
+                  href="https://fonts.google.com/specimen/Sora"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={QUIET}
+                >
                   Hela familjen Sora
                 </a>
               </p>
@@ -474,13 +498,17 @@ export default async function KommunikationPage() {
             canManage={canManage}
             emptyText={canManage ? 'Lägg till grafisk manual, presskit och annat varumärkesmaterial.' : undefined}
           />
-        </Section>
+        </>
+      )
+    },
 
-        <Section
-          id={SECTION_IDS.bildbank}
-          title={COMM_RESOURCE_SECTION_META.bildbank.label}
-          text={COMM_RESOURCE_SECTION_META.bildbank.description}
-        >
+    {
+      id: SECTION_IDS.bildbank,
+      title: COMM_RESOURCE_SECTION_META.bildbank.label,
+      text: COMM_RESOURCE_SECTION_META.bildbank.description,
+      ...extra[SECTION_IDS.bildbank],
+      content: (
+        <>
           <ResourceSection
             section="bildbank"
             rows={rows('bildbank')}
@@ -491,13 +519,17 @@ export default async function KommunikationPage() {
                 : 'Inga foton än. Utan foton får omslagen en helsvart yta.'
             }
           />
-        </Section>
+        </>
+      )
+    },
 
-        <Section
-          id={SECTION_IDS.mallar}
-          title={COMM_RESOURCE_SECTION_META.mallar.label}
-          text="Välj en mall — chatten öppnas med rätt agent. Filer sparas i dina Filer."
-        >
+    {
+      id: SECTION_IDS.mallar,
+      title: COMM_RESOURCE_SECTION_META.mallar.label,
+      text: 'Välj en mall — chatten öppnas med rätt agent. Filer sparas i dina Filer.',
+      ...extra[SECTION_IDS.mallar],
+      content: (
+        <>
           {installNote ? <Notice>{installNote}</Notice> : null}
           {missingAgents > 0 ? (
             canInstall ? (
@@ -516,7 +548,12 @@ export default async function KommunikationPage() {
           )}
           <ul className={mallAgents.length % 3 === 0 ? CELL_GRID.three : CELL_GRID.four}>
             {mallAgents.map((def) => (
-              <AgentCell key={def.key} def={def} installed={canChat ? agents.get(def.key) : undefined} canEditAgents={canEditAgents} />
+              <AgentCell
+                key={def.key}
+                def={def}
+                installed={canChat ? agents.get(def.key) : undefined}
+                canEditAgents={canEditAgents}
+              />
             ))}
           </ul>
           <ResourceSection
@@ -525,25 +562,38 @@ export default async function KommunikationPage() {
             canManage={canManage}
             emptyText={canManage ? 'Lägg till era egna Office-mallar (.potx, .dotx) och Canva-länkar.' : undefined}
           />
-        </Section>
+        </>
+      )
+    },
 
-        <Section
-          id={SECTION_IDS.skriv}
-          title="Skriv med AI"
-          text="Texter i Movexums ton — mejl, nyheter, inlägg för sociala medier, tal och underlag till nyhetsbrevet."
-        >
+    {
+      id: SECTION_IDS.skriv,
+      title: 'Skriv med AI',
+      text: 'Texter i Movexums ton — mejl, nyheter, inlägg för sociala medier, tal och underlag till nyhetsbrevet.',
+      ...extra[SECTION_IDS.skriv],
+      content: (
+        <>
           <ul className={CELL_GRID.three}>
             {skrivAgents.map((def) => (
-              <AgentCell key={def.key} def={def} installed={canChat ? agents.get(def.key) : undefined} canEditAgents={canEditAgents} />
+              <AgentCell
+                key={def.key}
+                def={def}
+                installed={canChat ? agents.get(def.key) : undefined}
+                canEditAgents={canEditAgents}
+              />
             ))}
           </ul>
-        </Section>
+        </>
+      )
+    },
 
-        <Section
-          id={SECTION_IDS.kanaler}
-          title={COMM_RESOURCE_SECTION_META.kanaler.label}
-          text={COMM_RESOURCE_SECTION_META.kanaler.description}
-        >
+    {
+      id: SECTION_IDS.kanaler,
+      title: COMM_RESOURCE_SECTION_META.kanaler.label,
+      text: COMM_RESOURCE_SECTION_META.kanaler.description,
+      ...extra[SECTION_IDS.kanaler],
+      content: (
+        <>
           <ul className={CELL_GRID.four}>
             {channels.map((c) => (
               <Cell
@@ -562,15 +612,21 @@ export default async function KommunikationPage() {
             section="kanaler"
             rows={rows('kanaler')}
             canManage={canManage}
-            emptyText={canManage ? 'Lägg till länkar till webben, LinkedIn, innehållskalender och pressrum.' : undefined}
+            emptyText={
+              canManage ? 'Lägg till länkar till webben, LinkedIn, innehållskalender och pressrum.' : undefined
+            }
           />
-        </Section>
+        </>
+      )
+    },
 
-        <Section
-          id={SECTION_IDS.riktlinjer}
-          title={COMM_RESOURCE_SECTION_META.riktlinjer.label}
-          text={COMM_RESOURCE_SECTION_META.riktlinjer.description}
-        >
+    {
+      id: SECTION_IDS.riktlinjer,
+      title: COMM_RESOURCE_SECTION_META.riktlinjer.label,
+      text: COMM_RESOURCE_SECTION_META.riktlinjer.description,
+      ...extra[SECTION_IDS.riktlinjer],
+      content: (
+        <>
           {knowledge ? (
             <ul className={CELL_GRID.three}>
               <Cell
@@ -590,7 +646,34 @@ export default async function KommunikationPage() {
             canManage={canManage}
             emptyText={canManage ? 'Lägg till tonalitetsguide, ordlista och skrivregler.' : undefined}
           />
-        </Section>
+        </>
+      )
+    }
+  ];
+
+  return (
+    <PageShell title="Kommunikation" rightPanel={rail}>
+      <div className="w-full max-w-[1760px] space-y-14 py-6">
+        <header className="space-y-4">
+          <h2 className="max-w-2xl font-heading text-[28px] font-semibold leading-tight text-foreground">
+            Allt du behöver för att kommunicera i Movexums profil
+          </h2>
+          <p className="max-w-2xl text-[14px] leading-relaxed text-foreground-muted">
+            Grafisk profil, mallar och AI-agenter som skapar presentationer, rapporter, pressmeddelanden, inbjudningar,
+            signaturer och texter — och kanalerna där vi syns.
+          </p>
+        </header>
+
+        {resources.missingCollection ? (
+          <Notice>
+            Materialbiblioteket saknas på servern — kör migration 1700000226 (Sync PocketBase). Mallar och AI-agenter
+            fungerar ändå.
+          </Notice>
+        ) : resources.error ? (
+          <Notice>{resources.error}</Notice>
+        ) : null}
+
+        <SectionDeck sections={sections} />
       </div>
     </PageShell>
   );
