@@ -181,6 +181,8 @@ export interface ChatHistoryEntry {
   role: 'user' | 'assistant';
   content: string;
   attachments?: ChatMessageAttachment[];
+  /** Färdigt block som läggs efter ett tidigare svar (verktygsunderlag). */
+  suffix?: string;
 }
 
 /**
@@ -208,7 +210,7 @@ export function buildChatPromptMessages(
       budget -= used;
       out[i] = { role: 'user', content: content + block };
     } else {
-      out[i] = { role: e.role, content };
+      out[i] = { role: e.role, content: content + (e.suffix ?? '') };
     }
   }
   return out;

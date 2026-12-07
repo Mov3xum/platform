@@ -27,6 +27,11 @@ import type { WebSearchSourceRef } from '@platform/shared';
  * - Källorna (titel + URL) returneras för visning under svaret (art. 13).
  */
 
+// Sökningen returnerar ett faktaunderlag, inte ett färdigt svar: huvudmodellen
+// ser aldrig källtexten, så underlaget måste bära siffror, perioder och
+// avgränsningar. 1 500 tokens (≈ 250 ord) räckte inte för en presentation.
+export const WEB_SEARCH_MAX_TOKENS = 4000;
+
 export const WEB_SEARCH_MODELS = ['mistral-medium-latest', 'mistral-large-latest'];
 
 export interface WebSearchResult {
@@ -70,7 +75,14 @@ function buildInstructions(today: string): string {
     'framför anonyma sidor. ' +
     'Skilj på vad som är fakta från källorna och vad som är din uppskattning. ' +
     'Hittar du inget tillförlitligt: säg det rakt ut i stället för att gissa. ' +
-    'Var koncis (max ~250 ord), inga rubriker, ingen fetstil. ' +
+    'Ditt svar är UNDERLAG till en kollega som ska skriva vidare, inte ett färdigt ' +
+    'svar till en läsare. Skriv därför ett faktaunderlag: en kort slutsats först ' +
+    '(2–3 meningar), sedan en punkt per uppgift du hittat med exakt siffra/datum/' +
+    'namn, vilken period eller vilket år den gäller och vilken källa den kommer ' +
+    'från. Ta med definitioner och avgränsningar som avgör hur en siffra ska ' +
+    'läsas (t.ex. vad som räknas som "startup"). Säger källorna olika: redovisa ' +
+    'båda och varför de skiljer sig. Avsluta med vad du INTE hittade. ' +
+    'Upp till ungefär 700 ord, inga rubriker, ingen fetstil. ' +
     `Dagens datum: ${today}.`
   );
 }
@@ -103,7 +115,7 @@ export async function runWebSearch(input: WebSearchInput): Promise<WebSearchResu
           { role: 'system', content: buildInstructions(today) },
           { role: 'user', content: userPrompt }
         ],
-        { builtins: [webSearchToolType()], temperature: 0.2, maxTokens: 1500 }
+        { builtins: [webSearchToolType()], temperature: 0.2, maxTokens: WEB_SEARCH_MAX_TOKENS }
       );
       const references = res.references ?? [];
       return {

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   classifyComplexity,
   modelChainForTier,
-  routeChatModels
+  routeChatModels,
+  isFollowUp,
+  escalationChain
 } from './model-router';
 import {
   describeModel,
@@ -159,4 +161,25 @@ test('routeChatModels: bilder + vald modell utan bildstöd → standardkedjan f�
       'mistral-medium-latest'
     ]);
   });
+});
+
+test('en kort följdfråga ärver nivån från frågan den bygger på', () => {
+  const prev = ['Analysera hela portföljens utveckling och jämför med förra året'];
+  assert.equal(classifyComplexity('gör det'), 'low');
+  assert.equal(classifyComplexity('gör det', { previousUserMessages: prev }), 'high');
+  assert.equal(classifyComplexity('och för förra året?', { previousUserMessages: ['Hur många bolag har vi?'] }), 'medium');
+  // Ett långt, fristående meddelande ärver inte.
+  const standalone = 'Vad heter coachen som ansvarar för bolaget som jobbar med träpallar och när träffades de senast enligt anteckningarna i systemet, jag undrar nämligen över en sak som gäller just dem och ingen annan del av portföljen';
+  assert.equal(isFollowUp(standalone), false);
+});
+
+test('flera frågor, webbsökning och öppet dokument ger minst medel', () => {
+  assert.equal(classifyComplexity('Vem är coach? När var mötet?'), 'medium');
+  assert.equal(classifyComplexity('hej', { webSearch: true }), 'medium');
+  assert.equal(classifyComplexity('byt titel', { hasOpenItem: true }), 'medium');
+});
+
+test('escalationChain: bara från låg och medel', () => {
+  assert.equal(escalationChain('high'), null);
+  assert.deepEqual(escalationChain('low'), modelChainForTier('high'));
 });

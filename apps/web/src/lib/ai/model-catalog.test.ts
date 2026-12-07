@@ -15,7 +15,7 @@ import {
   setModelCatalog,
   visionModelChain
 } from './models';
-import { contentToText } from './mistral-content';
+import { contentToText, contentToThinking } from './mistral-content';
 
 const CHAT = { completion_chat: true, function_calling: true };
 
@@ -199,4 +199,16 @@ test('contentToText: sträng, lista av delar och resonemang som aldrig visas', (
     ]),
     'Svaret är 42.'
   );
+});
+
+test('contentToThinking: bara resonemangsdelarna, som sträng eller lista', () => {
+  assert.equal(contentToThinking('hej'), '');
+  assert.equal(
+    contentToThinking([
+      { type: 'thinking', thinking: [{ type: 'text', text: 'Jag hämtar ' }, { type: 'text', text: 'bolagen.' }] },
+      { type: 'text', text: 'Svar' }
+    ]),
+    'Jag hämtar bolagen.'
+  );
+  assert.equal(contentToThinking([{ type: 'thinking', thinking: 'direkt' }]), 'direkt');
 });
