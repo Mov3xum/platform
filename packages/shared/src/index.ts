@@ -1984,6 +1984,7 @@ export * from './impact-inputs';
 export * from './impact-mock';
 export * from './impact-lease';
 export * from './analysis-lease';
+export * from './model-json';
 export * from './export-lab';
 export * from './export-lab-prompts';
 export * from './export-lab-inputs';

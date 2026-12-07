@@ -236,7 +236,7 @@ async function finishJob<T>(pb: PocketBase, user: SessionUser, jobId: string | n
         model_name: outcome.model,
         prompt_version: outcome.promptVersion,
         output: outcome.raw ?? null,
-        error: outcome.error ?? '',
+        error: outcome.error ? [outcome.error, outcome.diagnostic].filter(Boolean).join(' — ').slice(0, 2000) : '',
         completed_at: nowPb()
       }),
     'job'

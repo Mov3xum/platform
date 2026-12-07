@@ -19,7 +19,7 @@ import {
 } from './export-lab';
 import { KTH_IRL_AXES } from './kth-irl';
 
-export const EXPORT_PROMPT_VERSION = '2026-11-05-v1+mistral';
+export const EXPORT_PROMPT_VERSION = '2026-11-05-v1+mistral.2';
 
 export const EXPORT_DYNAMIC_INPUT_PREAMBLE = 'Dynamiskt analysunderlag (JSON):';
 
@@ -277,6 +277,6 @@ export function buildExportSystemPrompt(step: ExportPromptStep): string {
   return [
     EXPORT_COMMON_SYSTEM_PROMPT.trim(),
     buildExportStepInstructions(step).trim(),
-    `OUTPUTFORMAT\nSvara med exakt ETT JSON-objekt med följande form och inga andra fält, utan kodstaket och utan text före eller efter. Alla textfält på svenska. Använd null där formen tillåter det och tomma listor i stället för att utelämna fält.\n${EXPORT_OUTPUT_FORMATS[step]}`
+    `OUTPUTFORMAT\nSvara med exakt ETT JSON-objekt med följande form och inga andra fält, utan kodstaket och utan text före eller efter. Alla textfält på svenska. Använd null där formen tillåter det och tomma listor i stället för att utelämna fält.\n${EXPORT_OUTPUT_FORMATS[step]}\n\nOMFÅNG\nHela svaret måste rymmas i ett enda komplett JSON-objekt. Skriv koncist: högst tre meningar per textfält, högst sex poster per lista, högst två belägg per område och citat på högst 200 tecken. Ett kort, komplett svar är alltid bättre än ett långt som blir avklippt.`
   ].join('\n\n');
 }

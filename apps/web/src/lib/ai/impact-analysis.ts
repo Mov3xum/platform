@@ -8,7 +8,6 @@ import {
   normalizeImpactMateriality,
   normalizeImpactSufficiency,
   normalizeImpactUpdateAnalysis,
-  parseImpactModelJson,
   type ImpactDashboard,
   type ImpactFinalAnalysisAIInput,
   type ImpactMateriality,
@@ -19,7 +18,8 @@ import {
   type ImpactUpdateAnalysis,
   type ImpactUpdateAnalysisAIInput
 } from '@platform/shared';
-import { callMistralWithFallback, MistralError } from './mistral';
+import { callMistralWithFallback } from './mistral';
+import { runAnalysisStep, runMockAnalysisStep, type AnalysisFailureKind, type AnalysisOutcome, type AnalysisUsage } from './analysis-step';
 import { IMPACT_MOCK_MODEL, isImpactMockMode } from './impact-runtime';
 import { mockImpactFinalAnalysis, mockImpactMateriality, mockImpactSufficiency, mockImpactUpdateAnalysis } from '@platform/shared';
 
@@ -47,13 +47,14 @@ import { mockImpactFinalAnalysis, mockImpactMateriality, mockImpactSufficiency, 
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const IMPACT_MODELS = ['mistral-large-latest', 'mistral-medium-latest'];
-const MAX_TOKENS = 8000;
+// Svaret kapades tidigare vid 8 000 tokens (incident 2026-12) — se analysis-step.ts.
+const MAX_TOKENS = 16000;
 const TEMPERATURE = 0.2;
-/** Originalets steg-standarder: 240 s per försök, högst 2 omförsök vid kapacitet/utfall. */
+/** 240 s för hela steget (alla försök), högst 2 omförsök vid kapacitet/utfall. */
 export const IMPACT_DEFAULT_TIMEOUT_MS = 240_000;
 export const IMPACT_DEFAULT_MAX_RETRIES = 2;
 
-export type ImpactFailureKind = 'configuration' | 'invalid_output' | 'unavailable' | 'empty_output' | 'timeout';
+export type ImpactFailureKind = AnalysisFailureKind;
 
 export interface ImpactStepConfig {
   step: ImpactPromptStep;
@@ -82,31 +83,6 @@ export function getImpactStepConfig(step: ImpactPromptStep, env: NodeJS.ProcessE
   };
 }
 
-class ImpactTimeoutError extends Error {
-  constructor(ms: number) {
-    super(`AI-steget tog längre än ${Math.round(ms / 1000)} s.`);
-    this.name = 'ImpactTimeoutError';
-  }
-}
-
-function withDeadline<T>(run: () => Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new ImpactTimeoutError(ms)), ms);
-    run().then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      }
-    );
-  });
-}
-
-const RETRYABLE = new Set([0, 408, 429, 500, 502, 503, 504]);
-
 function mockStep(step: ImpactPromptStep, input: unknown): unknown {
   switch (step) {
     case 'materiality':
@@ -120,21 +96,8 @@ function mockStep(step: ImpactPromptStep, input: unknown): unknown {
   }
 }
 
-export interface ImpactAiUsage {
-  tokensIn: number;
-  tokensOut: number;
-}
-
-export interface ImpactAiOutcome<T> {
-  result: T | null;
-  raw: unknown;
-  model: string;
-  promptVersion: string;
-  usage: ImpactAiUsage;
-  latencyMs: number;
-  error?: string;
-  errorKind?: ImpactFailureKind;
-}
+export type ImpactAiUsage = AnalysisUsage;
+export type ImpactAiOutcome<T> = AnalysisOutcome<T>;
 
 /** Felmeddelanden i originalets anda — underlaget är sparat, användaren kan försöka igen. */
 export const IMPACT_FAILURE_MESSAGES: Record<ImpactFailureKind, string> = {
@@ -145,112 +108,73 @@ export const IMPACT_FAILURE_MESSAGES: Record<ImpactFailureKind, string> = {
   timeout: 'AI-analysen tog för lång tid och avbröts. Underlaget är sparat och du kan försöka igen.'
 };
 
-function serializeInput(input: unknown): string {
-  return JSON.stringify(input) ?? 'null';
+const PARTIAL_NOTE = 'AI-svaret blev avklippt innan det var klart. Det som hann komma är sparat — granska extra noga och kör om steget om något saknas.';
+
+function hasFinalCore(d: ImpactDashboard, partial: boolean): boolean {
+  if (!d.executiveSummary || !d.impactLevel.rationale) return false;
+  // Ett avklippt svar måste ha hunnit förbi områdesbedömningarna.
+  return !partial || d.whatCompanyNeedsToWorkOn.length > 0 || d.risks.length > 0;
 }
 
-async function runStep<T>(step: ImpactPromptStep, input: unknown, normalize: (raw: unknown) => T): Promise<ImpactAiOutcome<T>> {
-  const startedAt = Date.now();
+async function runStep<T>(step: ImpactPromptStep, input: unknown, normalize: (raw: unknown) => T, usable: (result: T, partial: boolean) => boolean): Promise<ImpactAiOutcome<T>> {
   const config = getImpactStepConfig(step);
-  const fail = (kind: ImpactFailureKind, model: string, raw: unknown, usage: ImpactAiUsage, retryCount: number): ImpactAiOutcome<T> => {
-    const latencyMs = Date.now() - startedAt;
-    console.info(JSON.stringify({ event: 'movexum.impact_ai_step', step, model, latencyMs, retryCount, ...usage, success: false, errorKind: kind }));
-    return { result: null, raw, model, promptVersion: IMPACT_PROMPT_VERSION, usage, latencyMs, error: IMPACT_FAILURE_MESSAGES[kind], errorKind: kind };
-  };
-  const succeed = (result: T, raw: unknown, model: string, usage: ImpactAiUsage, retryCount: number): ImpactAiOutcome<T> => {
-    const latencyMs = Date.now() - startedAt;
-    console.info(JSON.stringify({ event: 'movexum.impact_ai_step', step, model, latencyMs, retryCount, ...usage, success: true }));
-    return { result, raw, model, promptVersion: IMPACT_PROMPT_VERSION, usage, latencyMs };
-  };
+  const base = { event: 'movexum.impact_ai_step', tag: 'impact-analysis', step, promptVersion: IMPACT_PROMPT_VERSION, messages: IMPACT_FAILURE_MESSAGES, normalize };
 
   // Mockläge (originalets MockAIService): deterministiskt svar, inga tokens —
   // går genom SAMMA normalisering som ett modellsvar.
-  if (isImpactMockMode()) {
-    const usage = { tokensIn: 0, tokensOut: 0 };
-    const raw = mockStep(step, input);
-    try {
-      return succeed(normalize(raw), raw, IMPACT_MOCK_MODEL, usage, 0);
-    } catch (err) {
-      console.warn('[impact-analysis] mock normalize failed', { step, kind: err instanceof Error ? err.name : 'error' });
-      return fail('invalid_output', IMPACT_MOCK_MODEL, raw, usage, 0);
-    }
-  }
+  if (isImpactMockMode()) return runMockAnalysisStep(base, IMPACT_MOCK_MODEL, mockStep(step, input));
 
-  const system = buildImpactSystemPrompt(step);
-  const user = `${IMPACT_DYNAMIC_INPUT_PREAMBLE}\n${serializeInput(input)}`;
-  let retryCount = 0;
-  for (;;) {
-    try {
-      const res = await withDeadline(
-        () =>
-          callMistralWithFallback(
-            IMPACT_MODELS,
-            [
-              { role: 'system', content: system },
-              { role: 'user', content: user }
-            ],
-            { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, responseFormat: 'json_object' }
-          ),
-        config.timeoutMs
-      );
-      const usage = { tokensIn: res.usage.prompt_tokens, tokensOut: res.usage.completion_tokens };
-      const raw = parseImpactModelJson(res.text);
-      if (!raw) {
-        console.warn('[impact-analysis] no json in model answer', { step, model: res.modelUsed, finish: res.finishReason });
-        return fail('empty_output', res.modelUsed, null, usage, retryCount);
-      }
-      let result: T;
-      try {
-        result = normalize(raw);
-      } catch (err) {
-        console.warn('[impact-analysis] normalize failed', { step, model: res.modelUsed, kind: err instanceof Error ? err.name : 'error' });
-        return fail('invalid_output', res.modelUsed, raw, usage, retryCount);
-      }
-      return succeed(result, raw, res.modelUsed, usage, retryCount);
-    } catch (err) {
-      const usage = { tokensIn: 0, tokensOut: 0 };
-      if (err instanceof ImpactTimeoutError) {
-        console.warn('[impact-analysis] timeout', { step, timeoutMs: config.timeoutMs, retryCount });
-        return fail('timeout', IMPACT_MODELS[0], null, usage, retryCount);
-      }
-      const status = err instanceof MistralError ? err.status : -1;
-      if (status === 0 && /saknas/i.test(String((err as Error).message))) {
-        console.warn('[impact-analysis] not configured', { step });
-        return fail('configuration', IMPACT_MODELS[0], null, usage, retryCount);
-      }
-      if (RETRYABLE.has(status) && retryCount < config.maxRetries) {
-        retryCount += 1;
-        console.warn('[impact-analysis] retrying', { step, status, retryCount });
-        await new Promise((r) => setTimeout(r, 500 * retryCount));
-        continue;
-      }
-      console.warn('[impact-analysis] failed', { step, status, retryCount });
-      return fail('unavailable', IMPACT_MODELS[0], null, usage, retryCount);
-    }
-  }
+  return runAnalysisStep<T>({
+    ...base,
+    models: IMPACT_MODELS,
+    system: buildImpactSystemPrompt(step),
+    user: `${IMPACT_DYNAMIC_INPUT_PREAMBLE}\n${JSON.stringify(input) ?? 'null'}`,
+    temperature: TEMPERATURE,
+    maxTokens: MAX_TOKENS,
+    timeoutMs: config.timeoutMs,
+    maxRetries: config.maxRetries,
+    usable,
+    call: (models, messages, o) => callMistralWithFallback(models, messages, { temperature: o.temperature, maxTokens: o.maxTokens, responseFormat: 'json_object', onToken: o.onText })
+  });
 }
 
-export function runImpactMateriality(input: ImpactMaterialityAIInput): Promise<ImpactAiOutcome<ImpactMateriality>> {
-  return runStep('materiality', input, normalizeImpactMateriality);
+export async function runImpactMateriality(input: ImpactMaterialityAIInput): Promise<ImpactAiOutcome<ImpactMateriality>> {
+  const out = await runStep('materiality', input, normalizeImpactMateriality, (m) => m.selectedAspects.length > 0);
+  if (out.result && out.partial) out.result.warnings = [PARTIAL_NOTE, ...out.result.warnings];
+  return out;
 }
 
 export function runImpactSufficiency(input: ImpactSufficiencyAIInput): Promise<ImpactAiOutcome<ImpactSufficiency>> {
-  return runStep('sufficiency', input, normalizeImpactSufficiency);
+  return runStep('sufficiency', input, normalizeImpactSufficiency, (s) => s.aspectChecks.length > 0);
 }
 
-export function runImpactFinal(input: ImpactFinalAnalysisAIInput): Promise<ImpactAiOutcome<ImpactDashboard>> {
-  return runStep('final', input, (raw) => {
-    const d = normalizeImpactDashboard(raw);
-    // Som originalet: slutanalysen bär tillräcklighetsprövningens kvalitetstal.
-    d.informationQualityScore = input.informationStatus.overallInformationQuality;
-    return d;
-  });
+export async function runImpactFinal(input: ImpactFinalAnalysisAIInput): Promise<ImpactAiOutcome<ImpactDashboard>> {
+  const out = await runStep(
+    'final',
+    input,
+    (raw) => {
+      const d = normalizeImpactDashboard(raw);
+      // Som originalet: slutanalysen bär tillräcklighetsprövningens kvalitetstal.
+      d.informationQualityScore = input.informationStatus.overallInformationQuality;
+      return d;
+    },
+    hasFinalCore
+  );
+  if (out.result && out.partial) out.result.limitations = [PARTIAL_NOTE, ...out.result.limitations];
+  return out;
 }
 
-export function runImpactUpdate(input: ImpactUpdateAnalysisAIInput, previousInformationQuality: number | null): Promise<ImpactAiOutcome<ImpactUpdateAnalysis>> {
-  return runStep('update', input, (raw) => {
-    const r = normalizeImpactUpdateAnalysis(raw);
-    if (previousInformationQuality != null) r.updatedDashboard.informationQualityScore = previousInformationQuality;
-    return r;
-  });
+export async function runImpactUpdate(input: ImpactUpdateAnalysisAIInput, previousInformationQuality: number | null): Promise<ImpactAiOutcome<ImpactUpdateAnalysis>> {
+  const out = await runStep(
+    'update',
+    input,
+    (raw) => {
+      const r = normalizeImpactUpdateAnalysis(raw);
+      if (previousInformationQuality != null) r.updatedDashboard.informationQualityScore = previousInformationQuality;
+      return r;
+    },
+    (r, partial) => hasFinalCore(r.updatedDashboard, partial)
+  );
+  if (out.result && out.partial) out.result.updatedDashboard.limitations = [PARTIAL_NOTE, ...out.result.updatedDashboard.limitations];
+  return out;
 }
