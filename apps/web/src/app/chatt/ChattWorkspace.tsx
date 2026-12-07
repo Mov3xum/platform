@@ -101,10 +101,26 @@ interface ConvState {
   streaming: boolean;
   liveSteps: LiveStep[];
   liveText: string;
+  /** Modellens resonemang sedan senaste steget (statusraden). */
+  liveThought: string;
+  /** Lägesrad från servern medan turen förbereds. */
+  liveStatus: string;
   queue: QueuedTurn[];
   error: string | null;
   /** En turn blev klar medan tråden inte var öppen → grön prick tills den öppnas. */
   unread: boolean;
+}
+
+// En pågående tur som går att stoppa.
+interface RunningTurn {
+  turnId: string;
+  local: AbortController;
+  stopped: boolean;
+}
+
+function newTurnId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 // Nyckel för den ännu inte sparade "Ny chatt"-konversationen. Migreras till
@@ -120,6 +136,8 @@ function emptyConv(): ConvState {
     streaming: false,
     liveSteps: [],
     liveText: '',
+    liveThought: '',
+    liveStatus: '',
     queue: [],
     error: null,
     unread: false
@@ -199,6 +217,7 @@ function toUiMessages(messages: ToolRunMessage[]): UiMessage[] {
       approval_request: m.approval_request,
       meeting_request: m.meeting_request,
       sources: m.sources,
+      stopped: m.stopped,
       model: m.role === 'assistant' ? m.model : undefined
     }));
 }
@@ -220,6 +239,8 @@ export default function ChattWorkspace({
   // `convsRef` är sanningen (synkron åtkomst i körnings-callbacks som löper
   // parallellt); state speglar den för rendering.
   const [convs, setConvs] = useState<Record<string, ConvState>>({});
+  // Pågående turer per tråd (för stoppknappen).
+  const runningTurns = useRef(new Map<string, RunningTurn>());
   const [activeAgent, setActiveAgent] = useState<DashboardAgent | null>(
     () => (initialAgentId ? agents.find((a) => a.id === initialAgentId) || null : null)
   );
@@ -539,6 +560,9 @@ export default function ChattWorkspace({
         return {
           ...c,
           liveText,
+          // Ny runda: statusraden visar steget, och resonemanget börjar om.
+          liveThought: '',
+          liveStatus: '',
           liveSteps: [
             ...c.liveSteps,
             { id: ev.id, tool: ev.tool, label: ev.label, detail: ev.detail, running: true }
@@ -616,16 +640,29 @@ export default function ChattWorkspace({
       }
       return fallbackTurn(threadId, text, opts);
     };
-    updateConv(threadId, (c) => ({ ...c, streaming: true, liveSteps: [], liveText: '' }));
+    updateConv(threadId, (c) => ({
+      ...c,
+      streaming: true,
+      liveSteps: [],
+      liveText: '',
+      liveThought: '',
+      liveStatus: ''
+    }));
     // true när assistentens svar landade (styr den gröna oläst-pricken).
     let landed = false;
+    // Turens id gör den stoppbar (/api/chat/stop). `local` avbryter bara
+    // läsningen här — används om servern inte hittar turen.
+    const turn: RunningTurn = { turnId: newTurnId(), local: new AbortController(), stopped: false };
+    runningTurns.current.set(startKey, turn);
     try {
       let res: Response;
       try {
         res = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
+          signal: turn.local.signal,
           body: JSON.stringify({
+            turnId: turn.turnId,
             threadId: realId() ?? undefined,
             agentId: activeAgent?.id,
             text,
@@ -639,6 +676,7 @@ export default function ChattWorkspace({
           })
         });
       } catch {
+        if (turn.stopped) return;
         // Nätverks-/uppkopplingsfel → degradera till server-action.
         landed = await fallback();
         return;
@@ -685,9 +723,22 @@ export default function ChattWorkspace({
             if (threadId === DRAFT_KEY && typeof ev.threadId === 'string' && ev.threadId) {
               adoptDraftThread(ev.threadId);
               threadId = ev.threadId;
+              runningTurns.current.delete(startKey);
+              runningTurns.current.set(threadId, turn);
             }
           } else if (ev.type === 'step') {
             applyStep(threadId, ev as unknown as StepEvent);
+          } else if (ev.type === 'thinking') {
+            const delta = ev.delta;
+            if (typeof delta === 'string' && delta) {
+              // Bara slutet behövs för statusraden.
+              updateConv(threadId, (c) => ({ ...c, liveThought: (c.liveThought + delta).slice(-600) }));
+            }
+          } else if (ev.type === 'status') {
+            if (typeof ev.text === 'string') {
+              const text = ev.text.slice(0, 160);
+              updateConv(threadId, (c) => ({ ...c, liveStatus: text }));
+            }
           } else if (ev.type === 'token') {
             const delta = ev.delta;
             if (typeof delta === 'string' && delta) {
@@ -700,7 +751,15 @@ export default function ChattWorkspace({
             // nolla liveText så svaret inte visas dubbelt en kort stund.
             if (Array.isArray(ev.messages)) {
               const msgs = toUiMessages(ev.messages as ToolRunMessage[]);
-              updateConv(threadId, (c) => ({ ...c, liveText: '', messages: msgs, loaded: true }));
+              const warning = typeof ev.warning === 'string' ? ev.warning : null;
+              updateConv(threadId, (c) => ({
+                ...c,
+                liveText: '',
+                messages: msgs,
+                loaded: true,
+                // Svaret visas, men kunde inte sparas — säg det.
+                error: warning ?? c.error
+              }));
               afterTurn(threadId, msgs);
             } else {
               updateConv(threadId, (c) => ({ ...c, liveText: '' }));
@@ -729,6 +788,17 @@ export default function ChattWorkspace({
       }
       await refreshThreads();
     } catch (err) {
+      if (turn.stopped) {
+        // Läsningen avbröts här för att servern inte hittade turen. Den kan
+        // ändå ha körts klart och sparats — läs in tråden som den är.
+        const savedId = realId();
+        const msgs = savedId ? await getThreadMessagesAction(savedId).catch(() => null) : null;
+        if (msgs?.messages) {
+          const reloaded = toUiMessages(msgs.messages);
+          updateConv(threadId, (c) => ({ ...c, messages: reloaded, loaded: true }));
+        }
+        return;
+      }
       // Oväntat fel mitt i turen (t.ex. avbruten läsning, stale deploy i
       // fallbackTurn) — visa ett fel i tråden i stället för att tyst lämna
       // den hängande.
@@ -738,12 +808,16 @@ export default function ChattWorkspace({
         error: c.error || actionErrorMessage(err, 'Kunde inte hämta svar just nu — försök igen.')
       }));
     } finally {
+      runningTurns.current.delete(threadId);
+      runningTurns.current.delete(startKey);
       const inactive = activeThreadIdRef.current !== threadId;
       updateConv(threadId, (c) => ({
         ...c,
         streaming: false,
         liveSteps: [],
         liveText: '',
+        liveThought: '',
+        liveStatus: '',
         // Blev klar i bakgrunden → grön prick tills tråden öppnas.
         unread: landed && inactive ? true : c.unread
       }));
@@ -751,6 +825,29 @@ export default function ChattWorkspace({
       // körningar är oberoende och påverkas inte.
       runNext(threadId);
     }
+  }
+
+  // Stoppknappen: be servern avbryta turen. Det som hunnit göras sparas och
+  // kommer tillbaka som ett vanligt slutmeddelande ("Stoppat av dig"). Hittar
+  // servern inte turen (redan klar, eller i en annan container) slutar vi
+  // lyssna här; turen körs då klart och finns i tråden när den öppnas igen.
+  async function stopTurn(key: string) {
+    const turn = runningTurns.current.get(key);
+    if (!turn || turn.stopped) return;
+    turn.stopped = true;
+    updateConv(key, (c) => ({ ...c, liveStatus: 'Stoppar', liveThought: '' }));
+    let found = false;
+    try {
+      const res = await fetch('/api/chat/stop', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ turnId: turn.turnId })
+      });
+      found = res.ok && ((await res.json()) as { stopped?: boolean }).stopped === true;
+    } catch {
+      /* faller igenom till lokalt avbrott */
+    }
+    if (!found) turn.local.abort();
   }
 
   // Kör nästa köade meddelande i EN tråd om den inte redan kör något.
@@ -1031,6 +1128,9 @@ export default function ChattWorkspace({
           onModelChange={changeModel}
           liveSteps={activeConv?.liveSteps ?? []}
           liveText={activeConv?.liveText ?? ''}
+          liveThought={activeConv?.liveThought ?? ''}
+          liveStatus={activeConv?.liveStatus ?? ''}
+          onStop={streaming ? () => void stopTurn(activeThreadId ?? DRAFT_KEY) : undefined}
           queued={queuedItems}
           resetSignal={activeThreadId ?? 'new'}
           onPickAgent={setActiveAgent}

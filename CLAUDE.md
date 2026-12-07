@@ -1075,6 +1075,7 @@ omsättning.
 | `ai_funding_radar` | begränsad | Matchar utlysningar mot bolagsfas, vägledande |
 | `ai_portfolio_risk` | begränsad | Bara whitelistade fält, rankar bolag — ej personer |
 | `web_search` (chatt-verktyg, § 9.8) | begränsad | Internetsökning via Mistral Web Search (EU) på personalens opt-in; bara sanerad sökfråga lämnar plattformen; källor visas |
+| Sammanfattning av äldre turer i en chatt (`summarizeThreadHistory`, § 67.2) | minimal | Kort sammanfattning av användarens eget samtal så att det kan fortsätta; sparas i den ägaren-bara tråden; ingen profilering, ingen ny dataväg |
 | Quizets fritextbedömning (`lib/compass/quiz-ai.ts`, § 23.14) | begränsad | Pekar en besökares fritextsvar mot en av quizets resultatprofiler enligt personalens bedömningsinstruktion; fast låg vikt, deterministisk reserv, besökaren informeras, personalen ser motiveringen på leadet; bedömer svarets sakinnehåll, aldrig personen |
 | `procurement-extract` (AI-utläsning av upphandlingsunderlag, § 39.3) | begränsad | Läser ut strukturerade uppgifter ur ett dokument staff själva laddat upp till ett förifyllt utkast; människan granskar och sparar; ingen profilering |
 | `create_procurement` / `create_procurement_calloff` / `update_procurement_calloff` (chatt-verktyg, § 39.4) | n/a | Deterministiska mutationer via det delade skrivlagret; uppföljningsregler expanderas utan inferens |
@@ -2798,6 +2799,10 @@ PowerPoint"). Stegen persisteras dessutom PII-fritt på assistant-meddelandet
 - **PII (GDPR §5):** stegens etiketter är på kollektions-/dokumenttyp-nivå —
   aldrig filter, fältvärden eller användarinmatning. `steps` matas ALDRIG
   tillbaka in i modellprompten (historiken byggs bara från `role`/`content`).
+- **En rad som byts ut medan turen körs (2026-12, § 67.6).** Stegen radas
+  inte längre upp under ett pågående svar: statusraden visar det som görs just
+  nu och ersätts av nästa. Hela listan finns kvar under det färdiga svaret
+  ("N steg").
 - **Detaljnivå (2026-11, `lib/ai/step-detail.ts`, ren + enhetstestad):** varje
   steg visar även verktygsnamnet (`aggregate_collection`), en detaljrad om HUR
   det körs (`summa av amount_sek per startup · filter på date`) och vad det gav
@@ -2899,8 +2904,8 @@ SVG med `<img src=data:…>` direkt — använd `BrandSvgImage`.
 ### 17.7 Begränsningar (MVP)
 
 - Djupjobb-progress pollas (var 3:e s) i UI:t; PB-realtime kan ersätta det.
-- `chat_threads.summary` (auto-sammanfattning per turn) är reserverat men
-  inte aktiverat (full historik skickas ändå upp till 20 turer); cross-
+- `chat_threads.summary` bär sammanfattningen av äldre turer sedan 2026-12
+  (§ 67.2); taket på 20 turer per tråd är borta. Cross-
   konversationsminne sker via `agent_memory` (§16.4), inkopplat i trådchatten.
 - Chatt-input-bilagor sparas inte som filer i Filer; deras extraherade text
   sparas på user-meddelandet (`chat_attachments`, § 9.9) så senare turer kan
@@ -13227,3 +13232,148 @@ PowerPoint, logotyp i kalkylblad och i diagram som bild, val av logotyp per
 dokument (den första i ordningen gäller), rastrering på servern (EPS/AI/PDF
 kan inte användas) och byte av ordbilden i favicon och hemskärmsikon (§ 35.4
 — de ritas av ett skript).
+
+---
+
+## 67. Chattmotorn — mätning, minne mellan turer, stopp och live-rad (2026-12)
+
+Sex luckor från genomgången av motorn (§ 16.2 "Robusthet mot leverantören")
+och en ändring av hur ett pågående svar visas.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/ai/chat-eval.ts` (+ test), `scripts/chat-eval.mjs`, `eval/chat-golden.example.jsonl`, `docs/ai/chat-eval.md` | Mätning av chattens svar mot ett facit |
+| `packages/shared/src/chat-memory.ts` (+ test) | REN: underlag ur verktygsresultat, sammanfattning av äldre turer, vad klienten får, reserv vid sparfel |
+| `apps/web/src/lib/ai/turn-abort.ts` (+ test), `app/api/chat/stop/route.ts` | Stoppknappen |
+| `apps/web/src/lib/live-status.ts` (+ test) | REN: statusraden som byts ut |
+| `apps/web/src/lib/ai/model-router.ts` | Följdfrågor ärver nivå; modellbyte under turen |
+| `apps/web/src/lib/ai/web-search.ts` | Sökningen returnerar ett faktaunderlag |
+
+### 67.1 Mätning (`scripts/chat-eval.mjs`)
+
+Ett facit (`eval/chat-golden.jsonl`, en rad per fall) körs som riktiga chattar
+mot en körande miljö via `/api/chat/stream` — samma promptar, verktyg och
+modeller som användaren får. Per tur bedöms verktyg som kördes eller inte fick
+köras, text och tal i svaret, antal steg, källor, skapade filer, misslyckade
+skrivningar och tid; kriterier i klartext (`rubric`) bedöms av en
+granskarmodell när `MISTRAL_API_KEY` finns där skriptet körs. `--compare`
+visar vilka fall som rättats och försämrats mot en tidigare körning. Guiden
+står i `docs/ai/chat-eval.md`.
+
+- **Kör före och efter varje ändring av prompt, modell eller motor.** Facit
+  fylls av teamet med frågor personalen faktiskt ställt; exempelfilen är en
+  mall, och dess tal är platshållare.
+- `CHAT_EVAL_COOKIE` är inloggningen för ett personalkonto — miljövariabel,
+  aldrig i repot. Fall med skrivningar körs mot staging, inte produktion.
+- Riskklass n/a (mätverktyg). Granskarmodellen får frågan, kriterierna och
+  svaret — skriv inga personuppgifter i facit.
+
+### 67.2 Minne mellan turer
+
+- **Underlag ur verktygsresultaten (`ToolRunMessage.tool_context`).** Förut
+  sparades bara svarets text; det verktygen hämtade fanns inte kvar, så en
+  följdfråga fick läsa om allt. `runAgentLoop` bygger nu ett kort underlag per
+  tur (`buildToolContext`: en rad per anrop med korta argument och resultatet
+  kapat till 1 500 tecken, högst 6 000 per tur; dokument-, minnes- och
+  UX-verktyg bara som "utfört"), det sparas på svaret och läggs efter samma
+  svar i senare turers prompt (nyast först, högst 24 000 tecken), märkt som
+  data som kan ha ändrats. Bara de tolv senaste svaren behåller sitt underlag
+  i den sparade tråden.
+- **Sammanfattning i stället för tak på 20 turer.** De åtta senaste
+  användarturerna skickas ordagrant. När fler än fjorton turer ligger utanför
+  sammanfattningen skriver den minsta modellen en ny (`summarizeThreadHistory`,
+  högst 350 ord, personnummer maskas) som sparas i `chat_threads.summary` som
+  `{ v, upto, text }` och läggs först i prompten. Misslyckas den skickas
+  allt efter den förra sammanfattningen — aldrig ett hål i samtalet.
+  Meddelandena själva ligger kvar i tråden och visas som förut; taket på 150
+  turer skyddar bara fältets storlek.
+- **Dataskydd.** Underlaget är samma data användaren fick se i turen
+  (tenant-scope och fältmaskning gäller i verktygen). Det ligger i den
+  ägaren-bara, AI-denylistade `chat_threads` och skickas aldrig till
+  webbläsaren (`chatMessagesForClient`). Ingen migration: `summary` fanns
+  redan, `tool_context` ligger i `messages`.
+
+### 67.3 Stoppknappen
+
+Klienten ger varje tur ett slumpat id. Strömningsrouten registrerar turen
+(`registerTurn`) och ger loopen en `AbortSignal`; **Stoppa** anropar
+`/api/chat/stop` (inloggad personal, bara egna turer, avvisar anrop från andra
+webbplatser). Loopen slutar vid nästa kontrollpunkt: pågående modellanrop
+avbryts, inga fler verktyg körs. Det som hunnit skrivas sparas som ett svar
+märkt `stopped` ("Stoppat av dig — svaret är inte komplett"), och kvittona
+(§ 33.4) visar skrivningar som redan utförts — de ångras inte.
+
+- **En tappad anslutning stoppar inte turen.** Bara ett uttryckligt stopp gör
+  det; ett nätavbrott kostar inget arbete (turen körs klart och sparas).
+- Registret lever i processens minne. Hamnar stoppanropet i en annan
+  container svarar det `stopped: false`; klienten slutar då lyssna och turen
+  körs klart i bakgrunden.
+
+### 67.4 Webbsökningen
+
+Mistrals sökverktyg lämnar inte ut källornas text, bara modellens svar och
+källhänvisningar. Sökningen skriver därför ett **faktaunderlag** i stället för
+ett kort svar: slutsats, en punkt per uppgift med siffra, period och källa,
+avgränsningar, motstridiga källor och vad som inte hittades (upp till cirka
+700 ord, `WEB_SEARCH_MAX_TOKENS` = 4 000, tidigare 1 500 och "max 250 ord").
+Guidningen säger en sökning per avsnitt inför en presentation. Underlaget
+följer med till senare turer (§ 67.2). Dataflödet är oförändrat: bara den
+sanerade sökfrågan lämnar plattformen (§ 9.8).
+
+### 67.5 Modellvalet
+
+- **Följdfrågor ärver.** Ett kort meddelande, eller ett som syftar bakåt
+  ("gör det", "som en presentation"), får nivån från de två föregående
+  frågorna (`isFollowUp`).
+- **Fler signaler för medel:** flera frågor eller en uppräkning i samma
+  meddelande, över 160 tecken, webbsökning påslagen, ett dokument eller
+  utskick öppet bredvid chatten.
+- **Byte under turen.** En tur som startat på låg eller medel nivå byter till
+  den starkaste kedjan efter tre verktygsrundor (`escalationChain`,
+  `ESCALATE_AFTER_ITERATIONS`) — en fråga som kräver många steg var svårare än
+  den såg ut. Inte när användaren själv valt modell eller turen har bilder.
+
+### 67.6 En rad som byts ut
+
+Medan ett svar tas fram visas EN rad (`LiveStatus` i `DashboardChat`, logik i
+`liveStatusLine`): verktyget som körs just nu ("Söker på internet · +1 till"),
+annars sista meningen i modellens resonemang, annars en lägesrad från servern
+eller "Tänker". Raden ersätts — den nya tonar in — i stället för att stegen
+radas upp. En räknare visar antal steg hittills, och **Stoppa** sitter på
+raden. När svaret börjar skrivas försvinner raden; under det färdiga svaret
+finns hela listan ihopfälld ("N steg") som förut.
+
+- **Resonemanget** kommer ur modellens `thinking`-delar i strömmen
+  (`contentToThinking`, händelsen `thinking`). Det visas bara för den som
+  ställde frågan medan turen körs, renderas som ren text, sparas inte och
+  matas aldrig tillbaka till modellen. Med låg resonemangsnivå (§ 16.2)
+  skriver modellen lite eller inget resonemang — då visar raden stegen.
+- Statusraden kan visa modellens ord om data användaren redan får se i
+  svaret; ingen ny dataväg. EU AI Act art. 13: mer insyn i hur svaret tas
+  fram, inte mindre.
+
+### 67.7 Svar som inte kan sparas
+
+`saveThreadTurn` försöker fyra gånger: samma skrivning, en gång till efter en
+kort paus, en slimmad tråd (`slimMessagesForSave`: underlag bort, diagram och
+förhandsbilder bort ur alla svar utom de två senaste — fältet rymmer 2 MB) och
+till sist den slimmade tråden med superusern (tråden är redan ägar- och
+tenant-verifierad). Går inget av det skickas svaret ändå till klienten med en
+varning om att det inte finns kvar efter omladdning. Loggen bär status och
+fältnycklar, aldrig innehåll.
+
+### 67.8 Verifierat och inte byggt
+
+Verifierat: typkontroll, lint, alla enhetstester och bygge; mot en
+låtsasserver att resonemanget lämnas ut, att ett stopp avbryter ett väntande
+anrop och att ett stopp mitt i ett svar ger den text som hunnit komma.
+**Inte verifierat** (byggmiljön saknar PocketBase och Mistral): hela flödet i
+webbläsaren, att Mistral skickar `thinking`-delar i strömmen på det format
+koden läser, kvaliteten på sammanfattningarna och på sökningens underlag, och
+att modellen faktiskt använder underlaget i stället för att hämta om. Kör
+mätningen (§ 67.1) mot staging före och efter den här ändringen.
+
+**Inte byggt:** radering av mätningens trådar efter körning, stopp som når en
+tur i en annan container, källornas hela text i webbsökningen (verktyget
+lämnar inte ut den), en modell som avgör svårighet i stället för regler, och
+samma minne i den efemära chatten på `/idag`.

@@ -1,6 +1,6 @@
 import 'server-only';
 import { modelPrice } from './models';
-import { contentToText } from './mistral-content';
+import { contentToText, contentToThinking } from './mistral-content';
 import { reasoningEffortParam, shouldRetryWithoutReasoning, type ReasoningEffort } from './reasoning-effort';
 import {
   conversationsUrl,
@@ -31,6 +31,8 @@ function envMs(name: string, fallback: number): number {
 const requestTimeoutMs = () => envMs('MISTRAL_REQUEST_TIMEOUT_MS', 180_000);
 const streamIdleTimeoutMs = () => envMs('MISTRAL_STREAM_IDLE_TIMEOUT_MS', 180_000);
 const TIMEOUT_MESSAGE = 'AI-tjänsten svarade inte i tid.';
+/** Status på felet när anroparen själv avbröt (stoppknappen). Provas aldrig om. */
+export const ABORTED_STATUS = 499;
 
 // Modeller som avvisat `reasoning_effort` — parametern skickas inte igen till
 // dem i den här processen (annars kostar varje anrop ett avvisat försök).
@@ -150,6 +152,13 @@ export interface CallMistralOptions {
    * tur som bara anropar verktyg strömmar ingen text (delta.content är tom).
    */
   onToken?: (delta: string) => void;
+  /**
+   * Modellens resonemang medan det strömmas (bara tillsammans med `onToken`).
+   * För statusraden i chatten — sparas inte.
+   */
+  onThinking?: (delta: string) => void;
+  /** Avbryter anropet (stoppknappen). Kastar MistralError med status 499. */
+  signal?: AbortSignal;
 }
 
 export class MistralError extends Error {
@@ -274,7 +283,7 @@ export async function callMistral(
   for (let p = 0; p < providers.length; p++) {
     const provider = providers[p];
     try {
-      return await attemptChatProvider(provider, body, options.onToken);
+      return await attemptChatProvider(provider, body, options.onToken, options.onThinking, options.signal);
     } catch (err) {
       lastError = err instanceof MistralError ? err : new MistralError(String(err), 0);
       const status = lastError.status;
@@ -310,11 +319,16 @@ export async function callMistral(
 async function attemptChatProvider(
   provider: ChatProvider,
   body: Record<string, unknown>,
-  onToken?: (delta: string) => void
+  onToken?: (delta: string) => void,
+  onThinking?: (delta: string) => void,
+  signal?: AbortSignal
 ): Promise<MistralResponse> {
   let lastError: MistralError | null = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    if (signal?.aborted) throw new MistralError('Avbrutet.', ABORTED_STATUS);
     const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
     let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = (ms: number) => {
@@ -326,6 +340,7 @@ async function attemptChatProvider(
     };
     const disarm = () => {
       if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
     };
     arm(onToken ? streamIdleTimeoutMs() : requestTimeoutMs());
 
@@ -342,6 +357,7 @@ async function attemptChatProvider(
       });
     } catch (err) {
       disarm();
+      if (signal?.aborted) throw new MistralError('Avbrutet.', ABORTED_STATUS);
       // Tidsgränsen nådd: försök inte samma modell igen (tre försök vore nio
       // minuter) — kasta så att nästa modell i kedjan får ta över.
       if (timedOut) throw new MistralError(TIMEOUT_MESSAGE, 504);
@@ -364,7 +380,7 @@ async function attemptChatProvider(
       // hann strömmas (säkert att retrya) — annars returneras det partiella
       // svaret så vi aldrig dubbelskriver redan utskriven text.
       try {
-        return await readChatStream(response, onToken, () => arm(streamIdleTimeoutMs()));
+        return await readChatStream(response, onToken, () => arm(streamIdleTimeoutMs()), onThinking);
       } finally {
         disarm();
       }
@@ -384,6 +400,7 @@ async function attemptChatProvider(
       try {
         data = (await response.json()) as typeof data;
       } catch (err) {
+        if (signal?.aborted) throw new MistralError('Avbrutet.', ABORTED_STATUS);
         if (timedOut) throw new MistralError(TIMEOUT_MESSAGE, 504);
         throw new MistralError(err instanceof Error ? err.message : 'Oläsbart svar från AI-tjänsten.', 502);
       } finally {
@@ -427,7 +444,8 @@ async function attemptChatProvider(
 async function readChatStream(
   response: Response,
   onToken: (delta: string) => void,
-  onActivity?: () => void
+  onActivity?: () => void,
+  onThinking?: (delta: string) => void
 ): Promise<MistralResponse> {
   const reader = response.body?.getReader();
   if (!reader) throw new MistralError('AI-strömmen saknar kropp.', 503);
@@ -463,6 +481,10 @@ async function readChatStream(
     const choice = json.choices?.[0];
     const delta = choice?.delta;
     if (delta) {
+      if (onThinking) {
+        const thought = contentToThinking(delta.content);
+        if (thought) onThinking(thought);
+      }
       const piece = contentToText(delta.content);
       if (piece) {
         text += piece;
