@@ -1,5 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import UPNGModule from '@pdf-lib/upng';
+import { logoFramePng } from './logo-mask';
+import { readImageInfo } from './image-size';
+const UPNG = ((UPNGModule as unknown as { default?: typeof UPNGModule }).default ?? UPNGModule) as typeof UPNGModule;
 import { deckPoints, framePath, maskPath, pathArea, pointsToSvgPath, reversePath, svgPath, SYMBOL_ASPECT } from './deck-shapes';
 
 test('symbolen passas in i rutan utan att förvrängas', () => {
@@ -24,7 +30,7 @@ test('bågen har halvcirkel upptill och rak botten', () => {
 });
 
 test('reversePath byter riktning men behåller formen', () => {
-  for (const mask of ['symbol', 'arch', 'plain'] as const) {
+  for (const mask of ['symbol', 'arch', 'plain', 'rounded', 'circle', 'slant'] as const) {
     const a = maskPath(mask, 5, 5);
     const b = reversePath(a);
     assert.ok(Math.abs(pathArea(a) + pathArea(b)) < 1e-9, mask);
@@ -33,7 +39,7 @@ test('reversePath byter riktning men behåller formen', () => {
 });
 
 test('ramen har formen som hål: ytterkant och hål ritas åt olika håll', () => {
-  for (const mask of ['symbol', 'arch'] as const) {
+  for (const mask of ['symbol', 'arch', 'rounded', 'circle', 'slant'] as const) {
     const frame = framePath(mask, 5, 5, 0.1);
     const firstClose = frame.findIndex((c) => c[0] === 'Z');
     const outer = frame.slice(0, firstClose + 1);
@@ -54,4 +60,23 @@ test('pptx-punkter och SVG-bana beskriver samma kontur', () => {
   const points = deckPoints(cmds);
   assert.equal(points.filter((p) => 'close' in p).length, 2);
   assert.equal(pointsToSvgPath(points as unknown as Array<Record<string, unknown>>, 72), svgPath(cmds, 72));
+});
+
+test('logotypen som form: en ram i bakgrundens färg med logotypen som hål', () => {
+  const file = path.join(process.cwd(), 'apps/web/public/brand/movexum-wordmark-light.png');
+  const data = fs.readFileSync(file);
+  const info = readImageInfo(data)!;
+  const frame = logoFramePng({ data, type: 'png', width: info.width, height: info.height }, 5, 5, 'FFFFFF', 300);
+  assert.ok(frame);
+  if (!frame) return;
+  assert.equal(frame.width, 300);
+  assert.equal(frame.height, 300);
+  const rgba = new Uint8Array(UPNG.toRGBA8(UPNG.decode(frame.data.buffer.slice(frame.data.byteOffset, frame.data.byteOffset + frame.data.byteLength) as ArrayBuffer))[0]);
+  // Hörnet är täckt (logotypen ligger mitt i rutan), och någonstans på mittraden finns ett hål.
+  assert.deepEqual(Array.from(rgba.slice(0, 4)), [255, 255, 255, 255]);
+  let hole = false;
+  for (let x = 0; x < 300; x++) if (rgba[(150 * 300 + x) * 4 + 3] < 40) hole = true;
+  assert.ok(hole);
+  // En JPEG har ingen genomskinlighet — då finns ingen form.
+  assert.equal(logoFramePng({ data, type: 'jpeg', width: 10, height: 10 }, 5, 5, 'FFFFFF'), null);
 });

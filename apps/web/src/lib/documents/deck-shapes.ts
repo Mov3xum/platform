@@ -12,7 +12,7 @@ export type PathCmd =
   | ['C', number, number, number, number, number, number]
   | ['Z'];
 
-// x:et ur ordbilden: konturen av "x" i Sora SemiBold (public/fonts), utlagd i
+// Krysset: konturen av "x" i Sora SemiBold (public/fonts), utlagd i
 // sin egen ruta 0…1 med y nedåt (midjans små hack är utjämnade, så formen
 // håller i stor skala). Fjorton raka kanter — byt punkterna här om
 // organisationens symbol är en annan form.
@@ -66,10 +66,55 @@ export function rectPath(w: number, h: number): PathCmd[] {
   return [['M', 0, 0], ['L', w, 0], ['L', w, h], ['L', 0, h], ['Z']];
 }
 
-/** Formens kontur i en ruta w × h (valfri enhet, origo uppe till vänster). */
+function roundedPath(w: number, h: number): PathCmd[] {
+  const r = Math.min(w, h) * 0.12;
+  const k = r * KAPPA;
+  return [
+    ['M', r, 0],
+    ['L', w - r, 0],
+    ['C', w - r + k, 0, w, r - k, w, r],
+    ['L', w, h - r],
+    ['C', w, h - r + k, w - r + k, h, w - r, h],
+    ['L', r, h],
+    ['C', r - k, h, 0, h - r + k, 0, h - r],
+    ['L', 0, r],
+    ['C', 0, r - k, r - k, 0, r, 0],
+    ['Z']
+  ];
+}
+
+function circlePath(w: number, h: number): PathCmd[] {
+  const r = Math.min(w, h) / 2;
+  const cx = w / 2;
+  const cy = h / 2;
+  const k = r * KAPPA;
+  return [
+    ['M', cx, cy - r],
+    ['C', cx + k, cy - r, cx + r, cy - k, cx + r, cy],
+    ['C', cx + r, cy + k, cx + k, cy + r, cx, cy + r],
+    ['C', cx - k, cy + r, cx - r, cy + k, cx - r, cy],
+    ['C', cx - r, cy - k, cx - k, cy - r, cx, cy - r],
+    ['Z']
+  ];
+}
+
+/** Snedställd: en parallellogram som lutar åt höger. */
+function slantPath(w: number, h: number): PathCmd[] {
+  const d = w * 0.2;
+  return [['M', d, 0], ['L', w, 0], ['L', w - d, h], ['L', 0, h], ['Z']];
+}
+
+/**
+ * Formens kontur i en ruta w × h (valfri enhet, origo uppe till vänster).
+ * `logo` är ingen bana — logotypen läggs över fotot som en bild
+ * (logo-mask.ts) — och ger här hela rutan.
+ */
 export function maskPath(mask: SlidePhotoMask, w: number, h: number): PathCmd[] {
   if (mask === 'symbol') return symbolPath(w, h);
   if (mask === 'arch') return archPath(w, h);
+  if (mask === 'rounded') return roundedPath(w, h);
+  if (mask === 'circle') return circlePath(w, h);
+  if (mask === 'slant') return slantPath(w, h);
   return rectPath(w, h);
 }
 

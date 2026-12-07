@@ -16,6 +16,11 @@ export function DocLogosProvider({ logos, children }: { logos: DocumentLogoRefs;
   return <DocLogosContext.Provider value={logos}>{children}</DocLogosContext.Provider>;
 }
 
+/** Dokumentets logotyper (för former och mönster, § 67). */
+export function useDocLogos(): DocumentLogoRefs {
+  return useContext(DocLogosContext);
+}
+
 /**
  * `dark` = logotypen för mörk yta. `em` är platsens höjd i em — logotypen
  * passas in med samma regel som i filen (`fitLogo`), så en kvadratisk symbol

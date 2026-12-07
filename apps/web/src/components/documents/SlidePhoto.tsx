@@ -3,21 +3,50 @@
 import { useEffect, useId, useState } from 'react';
 import type { SlidePhotoMask } from '@/lib/documents/types';
 import { maskPath, svgPath } from '@/lib/documents/deck-shapes';
+import { statementPatternBox } from '@/lib/documents/doc-layout';
 import { Icon } from '@/components/proto/Icon';
+import { useDocLogos } from './DocLogo';
 
-// Foton i dokumentpanelens bilder (§ 67): ett foto synligt genom en form
-// (symbolen, en båge eller rakt), mönstret på budskapsbilden och väljaren som
-// byter en bilds foto mot ett annat ur bildbanken. Formerna kommer ur samma
-// modul som filen ritas med (deck-shapes.ts).
+// Foton i dokumentpanelens bilder (§ 67): ett foto med en form lagd över
+// (rundad, cirkel, båge, sned, kryss — eller organisationens logotyp),
+// logotypen som mönster på budskapsbilden och väljaren som byter en bilds foto
+// mot ett annat ur bildbanken. Formerna kommer ur samma modul som filen ritas
+// med (deck-shapes.ts); logotypen läggs som mask i webbläsaren.
 
 const BOX = 100;
 
-/** Ett foto genom en form. Utan foto (eller om det inte kan läsas) ritas formen i accentfärgen. */
+/** Ett foto med en form över. Utan foto (eller om det inte kan läsas) ritas formen i accentfärgen. */
 export function MaskedPhoto({ mask, photo, style }: { mask: SlidePhotoMask; photo?: string; style?: React.CSSProperties }) {
   const id = `mx-mask-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const logos = useDocLogos();
   const [broken, setBroken] = useState<string | null>(null);
-  const d = svgPath(maskPath(mask, BOX, BOX));
   const show = !!photo && broken !== photo;
+  if (mask === 'logo') {
+    // Logotypen som form: dess genomskinlighet avgör var fotot syns. Saknas
+    // logotypen visas bilden rak — som i filen.
+    const logo = logos.light ?? logos.dark;
+    const maskCss: React.CSSProperties = logo
+      ? {
+          WebkitMaskImage: `url("${logo.url}")`,
+          maskImage: `url("${logo.url}")`,
+          WebkitMaskSize: 'contain',
+          maskSize: 'contain',
+          WebkitMaskRepeat: 'no-repeat',
+          maskRepeat: 'no-repeat',
+          WebkitMaskPosition: 'center',
+          maskPosition: 'center'
+        }
+      : {};
+    return (
+      <div style={{ position: 'relative', width: '100%', aspectRatio: '1', overflow: 'hidden', background: show ? undefined : 'var(--doc-accent)', ...maskCss, ...style }} role="img" aria-label={show ? 'Foto' : 'Logotypen i accentfärgen'}>
+        {show && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="mx-slide-photo" src={photo} alt="" draggable={false} onError={() => setBroken(photo ?? null)} />
+        )}
+      </div>
+    );
+  }
+  const d = svgPath(maskPath(mask, BOX, BOX));
   return (
     <svg viewBox={`0 0 ${BOX} ${BOX}`} style={{ display: 'block', width: '100%', aspectRatio: '1', ...style }} role="img" aria-label={show ? 'Foto' : 'Form i accentfärgen'}>
       <defs>
@@ -42,12 +71,23 @@ export function FillPhoto({ photo }: { photo?: string }) {
   return <img className="mx-slide-photo" src={photo} alt="" draggable={false} onError={() => setBroken(photo)} />;
 }
 
-/** Mönstret på budskapsbilden: symbolen stor, i en svag ljus ton, delvis utanför kanten. */
-export function SymbolPattern() {
+/** Mönstret på budskapsbilden: logotypen stor och svag, delvis utanför kanten (6 em = 1 tum). */
+export function LogoPattern() {
+  const logo = useDocLogos().dark;
+  const [broken, setBroken] = useState(false);
+  if (!logo || broken) return null;
+  const box = statementPatternBox(logo.width / logo.height);
+  const em = (inch: number) => `${(inch * 6).toFixed(2)}em`;
   return (
-    <svg className="mx-slide-pattern" viewBox={`0 0 ${BOX} ${BOX}`} aria-hidden>
-      <path d={svgPath(maskPath('symbol', BOX, BOX))} fill="currentColor" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="mx-slide-pattern"
+      style={{ left: em(box.x), top: em(box.y), width: em(box.w), height: em(box.h) }}
+      src={logo.url}
+      alt=""
+      draggable={false}
+      onError={() => setBroken(true)}
+    />
   );
 }
 

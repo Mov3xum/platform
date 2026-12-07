@@ -45,13 +45,21 @@ export const COMPANY_MAX_BULLETS = 4;
 export const PHOTO_MAX_BULLETS = 6;
 export const TIMELINE_MAX_STEPS = 6;
 
-export const PHOTO_MASKS: readonly SlidePhotoMask[] = ['symbol', 'arch', 'plain'];
-export const PHOTO_MASK_LABEL: Record<SlidePhotoMask, string> = { symbol: 'Symbol', arch: 'Båge', plain: 'Rak' };
+export const PHOTO_MASKS: readonly SlidePhotoMask[] = ['plain', 'rounded', 'circle', 'arch', 'slant', 'symbol', 'logo'];
+export const PHOTO_MASK_LABEL: Record<SlidePhotoMask, string> = {
+  plain: 'Rak',
+  rounded: 'Rundad',
+  circle: 'Cirkel',
+  arch: 'Båge',
+  slant: 'Sned',
+  symbol: 'Kryss',
+  logo: 'Logotyp'
+};
 
-/** Formen fotot visas genom: bolagsbilden genom symbolen, bild och text rak — om inget annat valts. */
+/** Formen över fotot: bolagsbilden får en båge, bild och text en rak bild — om inget annat valts. */
 export function slideMask(s: SlideSpec): SlidePhotoMask {
   if (s.mask && PHOTO_MASKS.includes(s.mask)) return s.mask;
-  return s.layout === 'company' ? 'symbol' : 'plain';
+  return s.layout === 'company' ? 'arch' : 'plain';
 }
 
 /** Får blocket finnas på bilden? Avsnittsbilder och mallarna visar bara vissa block. */
@@ -85,6 +93,19 @@ export function joinStep(title: string, body: string): string {
   const t = title.trim();
   const b = body.trim();
   return b ? `${t}: ${b}` : t;
+}
+
+/**
+ * Var logotypen ligger som mönster på budskapsbilden (tum, bild 13,333 × 7,5):
+ * stor, nere till höger, delvis utanför kanten. En liggande ordbild blir bred
+ * och låg, en symbol hög.
+ */
+export function statementPatternBox(aspect: number): { x: number; y: number; w: number; h: number } {
+  const a = aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
+  const h = a >= 2 ? 3.4 : 7.6;
+  const w = h * a;
+  // Ovanför sidfoten när logotypen är låg; en hög symbol går ut över kanten.
+  return { x: 13.333 - w * 0.78, y: a >= 2 ? 7.5 - h - 0.95 : (7.5 - h) / 2 + 0.6, w, h };
 }
 
 /** Rubrikstorlek (pt) på budskapsbilden. */
@@ -252,9 +273,9 @@ export const NEW_SLIDE_LABEL: Record<NewSlideKind, string> = {
 /** En rad om vad mallen är till för — visas i mallväljaren. */
 export const NEW_SLIDE_HINT: Record<NewSlideKind, string> = {
   content: 'Rubrik till vänster, numrerade punkter till höger',
-  company: 'Presentera ett bolag: bild genom symbolen, fakta och kort om bolaget',
+  company: 'Presentera ett bolag: bild i valfri form, fakta och kort om bolaget',
   photo: 'Ett foto bredvid rubrik och punkter',
-  statement: 'En mening som ska fastna, på färgad yta med mönster',
+  statement: 'En mening som ska fastna, på färgad yta med logotypen som mönster',
   timeline: 'Steg eller milstolpar i ordning',
   section: 'Delar upp presentationen, med foto',
   agenda: 'Dagens punkter på en fotobild',

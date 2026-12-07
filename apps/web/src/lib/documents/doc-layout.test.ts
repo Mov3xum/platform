@@ -248,9 +248,10 @@ test('mallarna har egen uppställning och visar bara sina block', () => {
   assert.ok(!slideAccepts(company, 'chart') && !slideAccepts(company, 'table'));
   assert.ok(!slideAccepts(newSlide('statement'), 'bullets'));
   assert.ok(slideAccepts(newSlide('content'), 'table'));
-  assert.equal(slideMask(company), 'symbol');
+  assert.equal(slideMask(company), 'arch');
+  assert.equal(slideMask({ ...company, mask: 'logo' }), 'logo');
   assert.equal(slideMask(newSlide('photo')), 'plain');
-  assert.equal(slideMask({ ...company, mask: 'arch' }), 'arch');
+  assert.equal(slideMask({ ...company, mask: 'circle' }), 'circle');
   // Varje ny bild från mallväljaren överlever validatorn (annars försvinner den vid sparning).
   for (const kind of Object.keys(NEW_SLIDE_LABEL) as Array<keyof typeof NEW_SLIDE_LABEL>) {
     const v = validateDocumentSpec({ kind: 'pptx', title: 'T', slides: [newSlide(kind)] });

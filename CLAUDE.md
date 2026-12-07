@@ -13197,18 +13197,19 @@ kan inte användas) och byte av ordbilden i favicon och hemskärmsikon (§ 35.4
 
 **Behov.** Fler mallar när en presentation redigeras i chatten — bland annat
 en för att presentera ett bolag med bild — med mer uttryck i bild och mönster
-(fotot synligt genom symbolen), och ett enkelt sätt att byta bakgrundsbild
+(former över fotot, däribland organisationens logotyp), och ett enkelt sätt att byta bakgrundsbild
 och accent.
 
 | Fil | Syfte |
 |-----|-------|
-| `apps/web/src/lib/documents/deck-shapes.ts` (+ test) | REN: formerna (symbol, båge, rak) som banor; ram med formen som hål; SVG-bana och pptxgenjs-punkter ur samma kontur |
+| `apps/web/src/lib/documents/deck-shapes.ts` (+ test) | REN: formerna (rundad, cirkel, båge, sned, kryss) som banor; ram med formen som hål; SVG-bana och pptxgenjs-punkter ur samma kontur |
+| `apps/web/src/lib/documents/logo-mask.ts` | Logotypen som form: PNG-ram i bakgrundens färg med logotypen som hål |
 | `apps/web/src/lib/documents/doc-layout.ts` (+ test) | Mallarnas regler (`TEMPLATE_LAYOUTS`, `slideAccepts`, tak), `splitStep`/`joinStep`, fotoplanen (`photoPlan`, `explicitPhotoIds`), `newSlide` + `NEW_SLIDE_HINT` |
 | `apps/web/src/lib/documents/render-pptx.ts` | `addCompanySlide`, `addPhotoSlide`, `addStatementSlide`, `addTimelineSlide`, `addMaskedPhoto`, `currentPhoto` |
 | `apps/web/src/lib/documents/render-deck-pdf.ts` | Ritytan för PDF ritar `custGeom` (egen form) |
 | `apps/web/src/lib/documents/photos.server.ts` | `explicitIds` → `byId`; `listBildbankPhotoRefs` |
 | `apps/web/src/app/api/documents/photos/route.ts` | Bildbankens foton till fotoväljaren |
-| `apps/web/src/components/documents/SlidePhoto.tsx` | `MaskedPhoto`, `FillPhoto`, `SymbolPattern`, `PhotoPicker` |
+| `apps/web/src/components/documents/SlidePhoto.tsx` | `MaskedPhoto`, `FillPhoto`, `LogoPattern`, `PhotoPicker` |
 | `apps/web/src/components/documents/DeckView.tsx` | Mallarna i panelen, `TemplateGallery`, `TimelineSteps`, raden med accent/tema/Byt bild/Bildform |
 
 ### 67.1 Mallarna
@@ -13219,9 +13220,9 @@ uppställning** (`SlideSpec.layout`):
 
 | Mall | Layout | Innehåll |
 |---|---|---|
-| Bolag | `company` | Bolagets namn (`heading`), en mening (`subheading`), högst 6 fakta (`kpis` som etikett + värde), högst 4 punkter — och bolagets bild genom symbolen till höger |
+| Bolag | `company` | Bolagets namn (`heading`), en mening (`subheading`), högst 6 fakta (`kpis` som etikett + värde), högst 4 punkter — och bolagets bild till höger i vald form |
 | Bild och text | `photo` | Foto till vänster (rakt ut i kanten, eller genom en form), rubrik + högst 6 punkter + insikt till höger |
-| Budskap | `statement` | En mening på accentfärgad yta med symbolen som mönster; `subheading` = avsändare. Foto bara om ett valts |
+| Budskap | `statement` | En mening på accentfärgad yta med logotypen som mönster; `subheading` = avsändare. Foto bara om ett valts |
 | Tidslinje | `timeline` | Högst 6 steg längs en tunn linje; varje punkt skrivs "Rubrik: beskrivning" |
 
 Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
@@ -13236,24 +13237,34 @@ Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
 - **Chatten** kan använda layouterna (`SLIDE_ITEM_SCHEMA`): en `company`-bild
   per bolag när flera bolag presenteras.
 
-### 67.2 Bild genom symbolen och mönster
+### 67.2 Former över bilden, logotypen som form och mönster
 
-- **Symbolen** är konturen av x:et ur ordbilden (Sora SemiBold, `SYMBOL_POINTS`
-  i `deck-shapes.ts`, midjans hack utjämnade). **Organisationens egen symbol
-  finns inte i repot** — är den en annan form byts punkterna där, på ett
-  ställe. Formerna är `symbol`, `arch` (båge) och `plain` (rak), valbara per
-  bild under **Bildform** (`SlideSpec.mask`; bolagsbilden har symbolen som
-  standard, bild och text rak).
+- **Bildform** (`SlideSpec.mask`, väljs per bild ovanför bilden): **Rak**,
+  **Rundad**, **Cirkel**, **Båge**, **Sned**, **Kryss** och **Logotyp**.
+  Bolagsbilden har båge som standard, bild och text rak. Formerna är banor i
+  `deck-shapes.ts` (`maskPath`) — en ny form är en funktion där plus en rad i
+  `PHOTO_MASKS`/`PHOTO_MASK_LABEL`, typen och schemat.
 - **I filen** fyller fotot rutan och en ram i bakgrundens färg med formen som
   hål läggs ovanpå (`framePath`, PowerPoints `custGeom`). Hålet ritas åt
   motsatt håll mot ramen, så det blir ett hål oavsett fyllnadsregel
-  (kontrollerat i LibreOffice och i PDF-exporten). Bilden ligger kvar som en
+  (kontrollerat i LibreOffice och i PDF-exporten). Fotot ligger kvar som en
   vanlig bild i PowerPoint. I panelen klipps fotot med samma bana (SVG).
-- **Utan foto** ritas formen i accentfärgen — en bild får aldrig en tom ruta.
-- **Mönstret** på budskapsbilden är symbolen stor, i svag vit ton, delvis
-  utanför kanten. Det här är ett uttryckligt tillägg till formspråket i
-  § 17.3 (som i övrigt gäller: en accent, inga gradienter, skuggor eller kort):
-  symbolen får användas som bildform och som mönster på budskapsbilden.
+- **Logotypen som form** (`logo`): fotot syns genom organisationens logotyp
+  (den för ljus yta, § 66.1). `logo-mask.ts` bygger en PNG i bakgrundens färg
+  där logotypen är ett genomskinligt hål och lägger den över fotot — bara
+  logotypens PNG läses, fotot avkodas aldrig (ren JS, `@pdf-lib/upng`).
+  Logotypen passas in i rutan utan att förvrängas: en symbol fyller rutan, en
+  liggande ordbild blir ett band. En logotyp utan genomskinlig bakgrund
+  (JPEG) ger ingen form — bilden visas rak. I panelen används logotypen som
+  CSS-mask. Vilken av flera uppladdade logotyper som används går inte att
+  välja per bild (den första i portalens ordning gäller).
+- **Utan foto** ritas formen (eller logotypen) i accentfärgen — en bild får
+  aldrig en tom ruta.
+- **Mönstret** på budskapsbilden är logotypen stor och svag, delvis utanför
+  högerkanten (`statementPatternBox`; en ordbild ligger ovanför sidfoten, en
+  symbol går ut över kanten). Utan logotyp inget mönster. Det här är ett
+  uttryckligt tillägg till formspråket i § 17.3 (som i övrigt gäller: en
+  accent, inga gradienter, skuggor eller kort).
 
 ### 67.3 Foto per bild
 
@@ -13304,11 +13315,16 @@ av foto, byte av bildform, accent och tema). Enhetstester för former,
 fotoplan, validering och flytt.
 
 **Inte verifierat:** PowerPoint (Microsoft) — hålet i ramen är kontrollerat i
-LibreOffice, inte i PowerPoint; hela flödet mot en riktig PocketBase och
+LibreOffice, inte i PowerPoint; logotypformen med en riktig uppladdad symbol
+(provad med den inbyggda ordbilden); hela flödet mot en riktig PocketBase och
 bildbank (spara → ladda ned med valt foto); hur väl Mistral väljer de nya
 layouterna.
 
-**Inte byggt:** organisationens riktiga symbol (se § 67.2), uppladdning av en
+**Känd begränsning:** ett foto som används på flera bilder bäddas in en gång
+per bild i PowerPoint-filen (pptxgenjs slår inte ihop inbäddade bilder), så en
+presentation med många bolagsbilder kan bli stor.
+
+**Inte byggt:** val mellan flera uppladdade logotyper som form, uppladdning av en
 bolagsbild direkt i panelen (fotot väljs ur bildbanken), bolagets logotyp på
 bolagsbilden, att fylla bolagsbilden automatiskt ur bolagskortet, foto till
 höger på "Bild och text", fler accentfärger, och foto per avsnitt i

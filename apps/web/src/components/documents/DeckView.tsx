@@ -43,7 +43,7 @@ import { AI_DISCLAIMER } from '@/lib/documents/brand';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock, Tool } from './DocBlocks';
-import { FillPhoto, MaskedPhoto, PhotoPicker, SymbolPattern, type PickerPhoto } from './SlidePhoto';
+import { FillPhoto, MaskedPhoto, PhotoPicker, LogoPattern, type PickerPhoto } from './SlidePhoto';
 import { Grip, placeFromPointer, useDocDnd, useSortable, type DropPlace } from './DocDnd';
 import { DocLogo } from './DocLogo';
 
@@ -70,7 +70,7 @@ function Feature({
   shade: number;
   /** Utan foto: accentfärgad yta i stället för svart (budskapsbilden). */
   accent?: boolean;
-  /** Symbolen som mönster över ytan. */
+  /** Logotypen som mönster över ytan. */
   pattern?: boolean;
   children: React.ReactNode;
 }) {
@@ -86,7 +86,7 @@ function Feature({
           <div className="mx-slide-shade" style={{ opacity: 1 - shade / 100 }} />
         </>
       )}
-      {pattern && <SymbolPattern />}
+      {pattern && <LogoPattern />}
       {children}
     </div>
   );

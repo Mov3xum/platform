@@ -68,10 +68,11 @@ export interface QuoteSpec {
 export type SlideBlockKey = 'kpis' | 'bullets' | 'callout' | 'quote' | 'chart' | 'table';
 
 /**
- * Formen ett foto visas genom (§ 67): `symbol` = x:et ur ordbilden, `arch` =
- * båge, `plain` = rak bild utan form.
+ * Formen som läggs över ett foto (§ 67): `plain` = rak bild, `rounded` =
+ * rundade hörn, `circle`, `arch` = båge, `slant` = snedställd, `symbol` =
+ * kryss, `logo` = organisationens logotyp (fotot syns genom logotypen).
  */
-export type SlidePhotoMask = 'symbol' | 'arch' | 'plain';
+export type SlidePhotoMask = 'plain' | 'rounded' | 'circle' | 'arch' | 'slant' | 'symbol' | 'logo';
 
 export interface SlideSpec {
   /**

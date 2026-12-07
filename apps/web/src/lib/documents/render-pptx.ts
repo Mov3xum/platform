@@ -15,10 +15,12 @@ import {
   slideBlocks,
   slideMask,
   splitStep,
+  statementPatternBox,
   statementPt,
   type PhotoSlot
 } from './doc-layout';
 import { deckPoints, framePath, maskPath } from './deck-shapes';
+import { logoFramePng, type LogoFrame } from './logo-mask';
 import type { SlidePhotoMask } from './types';
 import type { DeckBackend, DeckSlide } from './deck-canvas';
 
@@ -72,6 +74,9 @@ interface Ctx {
   P: Palette;
   logoLight: DeckLogo | null;
   logoDark: DeckLogo | null;
+  /** Logotypen som form över ett foto (§ 67), och färdiga ramar per mått + färg. */
+  maskLogo: DocumentLogo | null;
+  frames: Map<string, LogoFrame | null>;
   photos: DocumentPhoto[];
   /** Uttryckligt valda foton per id, och fotot per bild (omslag, bilderna, avslut). */
   bank: Record<string, DocumentPhoto>;
@@ -661,13 +666,26 @@ function addOrderedStack(slide: DeckSlide, ctx: Ctx, s: SlideSpec, order: SlideB
 function addMaskedPhoto(slide: DeckSlide, ctx: Ctx, mask: SlidePhotoMask, x: number, y: number, w: number, h: number) {
   const { P } = ctx;
   const photo = currentPhoto(ctx);
+  const bleed = 0.03;
+  if (mask === 'logo') {
+    // Logotypen som form: en ram i bakgrundens färg med logotypen som hål.
+    const key = `${w.toFixed(2)}x${h.toFixed(2)}:${P.bg}`;
+    if (!ctx.frames.has(key)) ctx.frames.set(key, ctx.maskLogo ? logoFramePng(ctx.maskLogo, w, h, P.bg) : null);
+    const frame = ctx.frames.get(key);
+    if (photo) addPhoto(slide, photo, x, y, w, h);
+    else slide.addShape('rect', { x, y, w, h, fill: { color: P.accent }, line: { type: 'none' } });
+    // Utan logotyp med genomskinlig bakgrund finns ingen form — bilden visas rak.
+    if (frame) {
+      slide.addImage({ data: dataUri(frame.data, 'image/png'), x: x - bleed, y: y - bleed, w: w + bleed * 2, h: h + bleed * 2, altText: '' });
+    }
+    return;
+  }
   if (!photo) {
     slide.addShape('custGeom', { x, y, w, h, points: deckPoints(maskPath(mask, w, h)), fill: { color: P.accent }, line: { type: 'none' } });
     return;
   }
   addPhoto(slide, photo, x, y, w, h);
   if (mask === 'plain') return;
-  const bleed = 0.03;
   slide.addShape('custGeom', {
     x: x - bleed, y: y - bleed, w: w + bleed * 2, h: h + bleed * 2,
     points: deckPoints(framePath(mask, w, h, bleed)),
@@ -676,7 +694,7 @@ function addMaskedPhoto(slide: DeckSlide, ctx: Ctx, mask: SlidePhotoMask, x: num
   });
 }
 
-/** Bolag: namn, en mening, fakta och kort om bolaget — med bolagets bild genom symbolen. */
+/** Bolag: namn, en mening, fakta och kort om bolaget — med bolagets bild i vald form. */
 function addCompanySlide(ctx: Ctx, s: SlideSpec) {
   const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
   const box = 5.3;
@@ -716,7 +734,7 @@ function addPhotoSlide(ctx: Ctx, s: SlideSpec) {
   if (s.notes) slide.addNotes(s.notes);
 }
 
-/** Budskap: en mening på accentfärgad yta (eller valt foto) med symbolen som mönster. */
+/** Budskap: en mening på accentfärgad yta (eller valt foto) med logotypen som mönster. */
 function addStatementSlide(ctx: Ctx, s: SlideSpec) {
   const slide = ctx.pptx.addSlide({ masterName: MASTER_FEATURE });
   const photo = currentPhoto(ctx);
@@ -726,14 +744,12 @@ function addStatementSlide(ctx: Ctx, s: SlideSpec) {
   } else {
     slide.addShape('rect', { x: 0, y: 0, w: W, h: H, fill: { color: ctx.accentBase }, line: { type: 'none' } });
   }
-  // Mönstret: symbolen stor, utanför kanten, i en svag ljus ton.
-  const size = 9.2;
-  slide.addShape('custGeom', {
-    x: W - 6.4, y: (H - size) / 2, w: size, h: size,
-    points: deckPoints(maskPath('symbol', size, size)),
-    fill: { color: WHITE, transparency: photo ? 88 : 90 },
-    line: { type: 'none' }
-  });
+  // Mönstret: logotypen stor och svag, delvis utanför kanten. Utan logotyp inget mönster.
+  const mark = ctx.logoDark;
+  if (mark) {
+    const box = statementPatternBox(mark.width / mark.height);
+    slide.addImage({ data: mark.data, x: box.x, y: box.y, w: box.w, h: box.h, transparency: 88, altText: '' });
+  }
   const label = ctx.section || ctx.eyebrow;
   if (label) eyebrow(slide, label, MX, TOP, 9, WHITE);
   const heading = s.heading || '';
@@ -913,6 +929,8 @@ export function buildDeck(backend: DeckBackend, spec: DocumentSpec, logos: Docum
     P: palette(dark, accent),
     logoLight: deckLogo(logos.light),
     logoDark: deckLogo(logos.dark),
+    maskLogo: logos.light ?? logos.dark ?? null,
+    frames: new Map(),
     photos: spec.photos ?? [],
     bank: spec.photoBank ?? {},
     plan: photoPlan(spec),
