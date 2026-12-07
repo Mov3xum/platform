@@ -7,6 +7,7 @@ import type {
   SectionSpec,
   SheetSpec,
   SlideBlockKey,
+  SlidePhotoMask,
   SlideSpec,
   TableSpec
 } from './types';
@@ -17,7 +18,131 @@ import type {
 // Enhetstestad i doc-layout.test.ts.
 
 /** Hur en bild ställs upp — speglar addContentSlide i render-pptx.ts. */
-export type SlideVariant = 'section' | 'quote' | 'split' | 'chart-split' | 'stack';
+export type SlideVariant = 'section' | 'quote' | 'split' | 'chart-split' | 'stack' | TemplateLayout;
+
+// ── Mallar med fast uppställning (§ 67) ───────────────────────────────────
+// En vanlig innehållsbild ställs upp efter sitt innehåll. De här mallarna har
+// en bestämd uppställning och visar bara de block som står i TEMPLATE_BLOCKS —
+// validatorn tar bort övriga, så det som sparas är det som syns.
+
+export type TemplateLayout = 'company' | 'photo' | 'statement' | 'timeline';
+export const TEMPLATE_LAYOUTS: readonly TemplateLayout[] = ['company', 'photo', 'statement', 'timeline'];
+
+export function isTemplateLayout(v: unknown): v is TemplateLayout {
+  return typeof v === 'string' && (TEMPLATE_LAYOUTS as readonly string[]).includes(v);
+}
+
+const TEMPLATE_BLOCKS: Record<TemplateLayout, readonly SlideBlockKey[]> = {
+  company: ['kpis', 'bullets'],
+  photo: ['bullets', 'callout'],
+  statement: [],
+  timeline: ['bullets']
+};
+
+/** Högst så många fakta och punkter ryms på bolagsbilden, och steg på tidslinjen. */
+export const COMPANY_MAX_FACTS = 6;
+export const COMPANY_MAX_BULLETS = 4;
+export const PHOTO_MAX_BULLETS = 6;
+export const TIMELINE_MAX_STEPS = 6;
+
+export const PHOTO_MASKS: readonly SlidePhotoMask[] = ['symbol', 'arch', 'plain'];
+export const PHOTO_MASK_LABEL: Record<SlidePhotoMask, string> = { symbol: 'Symbol', arch: 'Båge', plain: 'Rak' };
+
+/** Formen fotot visas genom: bolagsbilden genom symbolen, bild och text rak — om inget annat valts. */
+export function slideMask(s: SlideSpec): SlidePhotoMask {
+  if (s.mask && PHOTO_MASKS.includes(s.mask)) return s.mask;
+  return s.layout === 'company' ? 'symbol' : 'plain';
+}
+
+/** Får blocket finnas på bilden? Avsnittsbilder och mallarna visar bara vissa block. */
+export function slideAccepts(s: SlideSpec, key: SlideBlockKey): boolean {
+  if (isTemplateLayout(s.layout)) return TEMPLATE_BLOCKS[s.layout].includes(key);
+  if (s.layout === 'section' || s.layout === 'title') return key === 'bullets';
+  return true;
+}
+
+/** Flest punkter bilden visar. */
+export function slideBulletCap(s: SlideSpec): number {
+  if (s.layout === 'company') return COMPANY_MAX_BULLETS;
+  if (s.layout === 'photo') return PHOTO_MAX_BULLETS;
+  if (s.layout === 'timeline') return TIMELINE_MAX_STEPS;
+  return MAX_SLIDE_BULLETS;
+}
+
+export function slideKpiCap(s: SlideSpec): number {
+  return s.layout === 'company' ? COMPANY_MAX_FACTS : MAX_SLIDE_KPIS;
+}
+
+/** Ett steg på tidslinjen skrivs "Rubrik: beskrivning" — delas vid första kolon följt av mellanslag. */
+export function splitStep(text: string): { title: string; body: string } {
+  const t = String(text ?? '');
+  const at = t.indexOf(': ');
+  if (at > 0 && at <= 60) return { title: t.slice(0, at).trim(), body: t.slice(at + 2).trim() };
+  return { title: t.trim(), body: '' };
+}
+
+export function joinStep(title: string, body: string): string {
+  const t = title.trim();
+  const b = body.trim();
+  return b ? `${t}: ${b}` : t;
+}
+
+/** Rubrikstorlek (pt) på budskapsbilden. */
+export function statementPt(text: string): number {
+  return text.length > 90 ? 38 : text.length > 40 ? 48 : 60;
+}
+
+// ── Foton per bild (§ 67) ─────────────────────────────────────────────────
+
+const PHOTO_ID = /^[a-z0-9]{15}$/;
+export const PHOTO_NONE = 'none';
+/** Flest uttryckligt valda foton i ett dokument (varje foto bäddas in i filen). */
+export const MAX_EXPLICIT_PHOTOS = 12;
+
+/** Ett sparat fotoval: bildbankens id, `none`, eller undefined (plattformen väljer). */
+export function normalizePhotoRef(raw: unknown): string | undefined {
+  if (raw === PHOTO_NONE) return PHOTO_NONE;
+  return typeof raw === 'string' && PHOTO_ID.test(raw) ? raw : undefined;
+}
+
+/**
+ * Fotot på en plats: ett id (uttryckligt valt), ett löpnummer (plattformens
+ * foton i tur och ordning) eller null (ingen bild).
+ */
+export type PhotoSlot = string | number | null;
+
+/** Tar bilden ett foto — och får plattformen välja ett om inget är valt? */
+export function slidePhotoMode(s: SlideSpec): 'auto' | 'explicit' | 'never' {
+  const v = slideVariant(s);
+  if (v === 'section' || v === 'quote' || v === 'company' || v === 'photo') return 'auto';
+  return v === 'statement' ? 'explicit' : 'never';
+}
+
+/**
+ * Fotot per bild i visningsordning: omslag, bilderna, avslut. Renderaren och
+ * dokumentpanelen läser samma plan, så panelen visar samma foto som filen.
+ */
+export function photoPlan(spec: Pick<DocumentSpec, 'slides' | 'cover_photo' | 'closing_photo'>): PhotoSlot[] {
+  let n = 0;
+  const slot = (ref: string | undefined, mode: 'auto' | 'explicit' | 'never'): PhotoSlot => {
+    if (mode === 'never' || ref === PHOTO_NONE) return null;
+    if (ref && PHOTO_ID.test(ref)) return ref;
+    return mode === 'auto' ? n++ : null;
+  };
+  const out: PhotoSlot[] = [slot(spec.cover_photo, 'auto')];
+  for (const s of spec.slides ?? []) out.push(slot(s.photo, slidePhotoMode(s)));
+  out.push(slot(spec.closing_photo, 'auto'));
+  return out;
+}
+
+/** Alla uttryckligt valda foton i dokumentet (varje id en gång, högst MAX_EXPLICIT_PHOTOS). */
+export function explicitPhotoIds(spec: Pick<DocumentSpec, 'slides' | 'cover_photo' | 'closing_photo'>): string[] {
+  const out: string[] = [];
+  for (const slot of photoPlan(spec)) {
+    if (typeof slot === 'string' && !out.includes(slot)) out.push(slot);
+  }
+  return out.slice(0, MAX_EXPLICIT_PHOTOS);
+}
 
 export function isAgendaSlide(s: SlideSpec): boolean {
   return !!s.bullets?.length || /^(agenda|innehåll|dagordning)\b/i.test(s.heading || '');
@@ -25,6 +150,7 @@ export function isAgendaSlide(s: SlideSpec): boolean {
 
 export function slideVariant(s: SlideSpec): SlideVariant {
   if (s.layout === 'section' || s.layout === 'title') return 'section';
+  if (isTemplateLayout(s.layout)) return s.layout;
   const bullets = s.bullets ?? [];
   const hasChart = !!s.chart;
   const hasTable = !!(s.table && s.table.columns.length > 0);
@@ -94,19 +220,85 @@ export const NEW_TABLE: TableSpec = {
 export const NEW_CALLOUT: CalloutSpec = { variant: 'info', title: 'Insikt', body: 'Skriv insikten här.' };
 export const NEW_QUOTE: QuoteSpec = { text: 'Skriv citatet här.' };
 
-export type NewSlideKind = 'content' | 'section' | 'kpi' | 'chart' | 'table' | 'quote';
+export type NewSlideKind =
+  | 'content'
+  | 'section'
+  | 'kpi'
+  | 'chart'
+  | 'table'
+  | 'quote'
+  | 'company'
+  | 'photo'
+  | 'statement'
+  | 'timeline'
+  | 'agenda'
+  | 'results';
 
 export const NEW_SLIDE_LABEL: Record<NewSlideKind, string> = {
   content: 'Rubrik och punkter',
+  company: 'Bolag',
+  photo: 'Bild och text',
+  statement: 'Budskap',
+  timeline: 'Tidslinje',
   section: 'Avsnittsbild',
+  agenda: 'Agenda',
   kpi: 'Nyckeltal',
+  results: 'Resultat',
   chart: 'Diagram',
   table: 'Tabell',
   quote: 'Citat'
 };
 
+/** En rad om vad mallen är till för — visas i mallväljaren. */
+export const NEW_SLIDE_HINT: Record<NewSlideKind, string> = {
+  content: 'Rubrik till vänster, numrerade punkter till höger',
+  company: 'Presentera ett bolag: bild genom symbolen, fakta och kort om bolaget',
+  photo: 'Ett foto bredvid rubrik och punkter',
+  statement: 'En mening som ska fastna, på färgad yta med mönster',
+  timeline: 'Steg eller milstolpar i ordning',
+  section: 'Delar upp presentationen, med foto',
+  agenda: 'Dagens punkter på en fotobild',
+  kpi: 'Stora siffror på rad',
+  results: 'Nyckeltal, diagram och en insikt',
+  chart: 'Ett diagram i full bredd',
+  table: 'En tabell',
+  quote: 'Ett citat på en fotobild'
+};
+
 export function newSlide(kind: NewSlideKind): SlideSpec {
   switch (kind) {
+    case 'company':
+      return {
+        layout: 'company',
+        heading: 'Bolagets namn',
+        subheading: 'En mening om vad bolaget gör och för vem.',
+        kpis: [
+          { label: 'Grundat', value: 'År' },
+          { label: 'Bransch', value: 'Bransch' },
+          { label: 'Fas', value: 'Fas' }
+        ],
+        bullets: ['Problemet bolaget löser', 'Lösningen', 'Nästa steg']
+      };
+    case 'photo':
+      return { layout: 'photo', heading: 'Ny rubrik', bullets: ['Skriv en punkt'] };
+    case 'statement':
+      return { layout: 'statement', heading: 'Skriv budskapet här.' };
+    case 'timeline':
+      return {
+        layout: 'timeline',
+        heading: 'Tidslinje',
+        bullets: ['Steg 1: Beskriv steget', 'Steg 2: Beskriv steget', 'Steg 3: Beskriv steget']
+      };
+    case 'agenda':
+      return { layout: 'section', heading: 'Agenda', bullets: ['Första punkten', 'Andra punkten', 'Tredje punkten'] };
+    case 'results':
+      return {
+        layout: 'content',
+        heading: 'Resultat',
+        kpis: NEW_KPIS.map((k) => ({ ...k })),
+        chart: structuredClone(NEW_CHART),
+        callout: { ...NEW_CALLOUT }
+      };
     case 'section':
       return { layout: 'section', heading: 'Nytt avsnitt' };
     case 'kpi':
@@ -249,20 +441,27 @@ export function moveToSlide(slides: SlideSpec[], from: number, to: number, move:
   const dst = slides[to];
   if (!src || !dst || from === to) return { slides };
   const fail = (error: string): SlideMoveResult => ({ slides, error });
-  const dstIsSection = slideVariant(dst) === 'section';
+  const refuse = (key: SlideBlockKey): string | null => {
+    if (slideAccepts(dst, key)) return null;
+    if (slideVariant(dst) === 'section') return 'En avsnittsbild visar bara rubrik och punkter — välj en annan bild.';
+    return `Den här sortens bild visar inte ${SLIDE_BLOCK_HAS[key]} — välj en annan bild.`;
+  };
   let nextSrc: SlideSpec = src;
   let nextDst: SlideSpec = dst;
 
   const addBullets = (items: string[]): string | null => {
+    const no = refuse('bullets');
+    if (no) return no;
     const have = dst.bullets ?? [];
-    if (have.length + items.length > MAX_SLIDE_BULLETS) return 'Bilden har redan så många punkter den kan ha.';
+    if (have.length + items.length > slideBulletCap(dst)) return 'Bilden har redan så många punkter den kan ha.';
     nextDst = { ...nextDst, bullets: [...have, ...items] };
     return null;
   };
   const addKpis = (items: KpiSpec[]): string | null => {
-    if (dstIsSection) return 'En avsnittsbild visar bara rubrik och punkter — välj en annan bild.';
+    const no = refuse('kpis');
+    if (no) return no;
     const have = dst.kpis ?? [];
-    if (have.length + items.length > MAX_SLIDE_KPIS) return `En bild kan ha högst ${MAX_SLIDE_KPIS} nyckeltal.`;
+    if (have.length + items.length > slideKpiCap(dst)) return `Bilden kan ha högst ${slideKpiCap(dst)} nyckeltal.`;
     nextDst = { ...nextDst, kpis: [...have, ...items] };
     return null;
   };
@@ -291,7 +490,8 @@ export function moveToSlide(slides: SlideSpec[], from: number, to: number, move:
       const err = addKpis(src.kpis ?? []);
       if (err) return fail(err);
     } else {
-      if (dstIsSection) return fail('En avsnittsbild visar bara rubrik och punkter — välj en annan bild.');
+      const no = refuse(key);
+      if (no) return fail(no);
       if (hasSlideBlock(dst, key)) return fail(`Bilden har redan ${SLIDE_BLOCK_HAS[key]} — ta bort det först eller välj en annan bild.`);
       nextDst = { ...nextDst, [key]: src[key] };
     }

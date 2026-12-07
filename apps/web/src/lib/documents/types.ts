@@ -67,8 +67,20 @@ export interface QuoteSpec {
 /** Innehållsblocken på en bild (allt utom rubrik, underrubrik och talarmanus). */
 export type SlideBlockKey = 'kpis' | 'bullets' | 'callout' | 'quote' | 'chart' | 'table';
 
+/**
+ * Formen ett foto visas genom (§ 67): `symbol` = x:et ur ordbilden, `arch` =
+ * båge, `plain` = rak bild utan form.
+ */
+export type SlidePhotoMask = 'symbol' | 'arch' | 'plain';
+
 export interface SlideSpec {
-  layout: 'title' | 'content' | 'section' | 'table' | 'chart' | 'kpi' | 'quote';
+  /**
+   * `company` (bolagspresentation med bild), `photo` (bild och text),
+   * `statement` (budskap på färgad yta) och `timeline` (tidslinje) är egna
+   * mallar med fast uppställning (§ 67) — övriga är innehållsbilder där
+   * uppställningen följer av innehållet.
+   */
+  layout: 'title' | 'content' | 'section' | 'table' | 'chart' | 'kpi' | 'quote' | 'company' | 'photo' | 'statement' | 'timeline';
   heading?: string;
   subheading?: string;
   bullets?: string[];
@@ -78,6 +90,13 @@ export interface SlideSpec {
   table?: TableSpec;
   chart?: ChartSpec;
   notes?: string;
+  /**
+   * Bildens foto: id för ett foto i bildbanken, eller `none` för ingen bild.
+   * Utelämnat = plattformen väljer (fotona delas ut i tur och ordning).
+   */
+  photo?: string;
+  /** Formen fotot visas genom på mallarna `company` och `photo`. */
+  mask?: SlidePhotoMask;
   /**
    * Blockens ordning på bilden när den avviker från standard (nyckeltal,
    * punkter, insikt, citat, diagram, tabell). Sätts när användaren drar ett
@@ -197,8 +216,14 @@ export interface DocumentSpec {
   sheets?: SheetSpec[];
   /** docx + pdf */
   sections?: SectionSpec[];
+  /** pptx: omslagets foto (bildbankens id, eller `none`). Utelämnat = plattformen väljer. */
+  cover_photo?: string;
+  /** pptx: avslutningsbildens foto (bildbankens id, eller `none`). */
+  closing_photo?: string;
   /** Foton ur bildbanken (server-satta, se DocumentPhoto). */
   photos?: DocumentPhoto[];
+  /** Foton som valts uttryckligen per bild, per id (server-satta — aldrig av modellen). */
+  photoBank?: Record<string, DocumentPhoto>;
   /** Logotyper (server-satta, se DocumentLogo). Saknas de används plattformens inbyggda bild. */
   logos?: DocumentLogos;
 }

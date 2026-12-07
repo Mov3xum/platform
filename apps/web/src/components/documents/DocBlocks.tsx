@@ -37,13 +37,16 @@ export function BulletList({
   items,
   onChange,
   variant = 'slide',
-  fontEm
+  fontEm,
+  max = 50
 }: {
   items: string[];
   onChange?: (next: string[]) => void;
   variant?: 'slide' | 'page';
   /** Textstorlek i em (bilder). */
   fontEm?: number;
+  /** Flest punkter listan får ha (mallar med fast uppställning, § 67). */
+  max?: number;
 }) {
   const set = (i: number, v: string) => onChange?.(items.map((b, j) => (j === i ? v : b)));
   const remove = (i: number) => onChange?.(items.filter((_, j) => j !== i));
@@ -68,9 +71,11 @@ export function BulletList({
           />
           {onChange && (
             <span className="mx-doc-rm">
-              <Tool onClick={() => addAfter(i)} title="Ny punkt under">
-                <Icon name="plus" size={11} />
-              </Tool>
+              {items.length < max && (
+                <Tool onClick={() => addAfter(i)} title="Ny punkt under">
+                  <Icon name="plus" size={11} />
+                </Tool>
+              )}
               {items.length > 1 && (
                 <Tool onClick={() => remove(i)} title="Ta bort punkten">
                   <Icon name="x" size={11} />
@@ -90,7 +95,10 @@ export function KpiRow({
   kpis,
   onChange,
   valueEm = 3.6,
-  widthEm = 70
+  widthEm = 70,
+  perRow: perRowProp,
+  max = 8,
+  noun = 'Nyckeltal'
 }: {
   kpis: KpiSpec[];
   onChange?: (next: KpiSpec[]) => void;
@@ -98,8 +106,14 @@ export function KpiRow({
   valueEm?: number;
   /** Radens ungefärliga bredd i em — siffran krymper så att den ryms på en rad. */
   widthEm?: number;
+  /** Antal per rad (annars upp till fyra på en rad, fler på två). */
+  perRow?: number;
+  /** Flest nyckeltal raden får ha. */
+  max?: number;
+  /** Vad en post kallas ("Nyckeltal", "Fakta"). */
+  noun?: string;
 }) {
-  const perRow = kpis.length <= 4 ? kpis.length : Math.ceil(kpis.length / 2);
+  const perRow = perRowProp ?? (kpis.length <= 4 ? kpis.length : Math.ceil(kpis.length / 2));
   const set = (i: number, patch: Partial<KpiSpec>) => onChange?.(kpis.map((k, j) => (j === i ? { ...k, ...patch } : k)));
   const longest = Math.max(...kpis.map((k) => k.value.length), 1);
   // Krymp siffran när den inte ryms i kolumnen (som renderaren gör).
@@ -110,9 +124,9 @@ export function KpiRow({
     <div className="mx-doc-hover">
       {onChange && (
         <span className="mx-doc-tools">
-          {kpis.length < 8 && (
-            <Tool onClick={() => onChange([...kpis, { label: 'Nyckeltal', value: '0' }])} title="Lägg till nyckeltal">
-              <Icon name="plus" size={11} /> Nyckeltal
+          {kpis.length < max && (
+            <Tool onClick={() => onChange([...kpis, { label: noun === 'Fakta' ? 'Etikett' : 'Nyckeltal', value: noun === 'Fakta' ? 'Värde' : '0' }])} title={`Lägg till ${noun.toLowerCase()}`}>
+              <Icon name="plus" size={11} /> {noun}
             </Tool>
           )}
           {kpis.length > 1 && (
@@ -139,7 +153,8 @@ export function KpiRow({
                   {parts.suffix && <span style={{ fontSize: '0.42em' }}> {parts.suffix}</span>}
                 </div>
               )}
-              {(k.delta || k.caption || onChange) && (
+              {/* Fakta (bolagsbilden) har ingen förändring eller kommentar att fylla i. */}
+              {(k.delta || k.caption || (onChange && noun !== 'Fakta')) && (
                 <Opt empty={!k.delta && !k.caption} className="mx-doc-kpi-meta">
                   {(k.delta || onChange) && (
                     <EditableText

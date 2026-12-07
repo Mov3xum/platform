@@ -4,7 +4,22 @@ import { FONT_HEADING, FONT_BODY, hex, accentTheme, accentOnDark, trendColor, AI
 import { resolveLogos } from './assets';
 import { splitKpiValue, chartNumberFormat, estimateLines, fitLogo } from './deck-layout';
 import { seriesColors, shareRows, chartDecimals, valueLabel } from './chart-design';
-import { SLIDE_BLOCK_ORDER, slideBlocks } from './doc-layout';
+import {
+  COMPANY_MAX_BULLETS,
+  COMPANY_MAX_FACTS,
+  PHOTO_MAX_BULLETS,
+  SLIDE_BLOCK_ORDER,
+  TIMELINE_MAX_STEPS,
+  isTemplateLayout,
+  photoPlan,
+  slideBlocks,
+  slideMask,
+  splitStep,
+  statementPt,
+  type PhotoSlot
+} from './doc-layout';
+import { deckPoints, framePath, maskPath } from './deck-shapes';
+import type { SlidePhotoMask } from './types';
 import type { DeckBackend, DeckSlide } from './deck-canvas';
 
 // PowerPoint-renderare (pptxgenjs, ren JS) i Movexums formspråk (§ 2, § 62),
@@ -58,7 +73,13 @@ interface Ctx {
   logoLight: DeckLogo | null;
   logoDark: DeckLogo | null;
   photos: DocumentPhoto[];
-  photoIdx: number;
+  /** Uttryckligt valda foton per id, och fotot per bild (omslag, bilderna, avslut). */
+  bank: Record<string, DocumentPhoto>;
+  plan: PhotoSlot[];
+  /** Platsen i planen för bilden som ritas. */
+  at: number;
+  /** Accentens grundfärg — bär vit text (budskapsbilden), även i mörkt tema. */
+  accentBase: string;
   date: string;
   eyebrow: string;
   section: string | null;
@@ -125,11 +146,16 @@ function defineMasters(ctx: Ctx) {
 
 // ── Fotoytor ──────────────────────────────────────────────────────────────
 
-function nextPhoto(ctx: Ctx): DocumentPhoto | null {
-  if (!ctx.photos.length) return null;
-  const p = ctx.photos[ctx.photoIdx % ctx.photos.length];
-  ctx.photoIdx += 1;
-  return p;
+/**
+ * Fotot för bilden som ritas, enligt planen (§ 67): det användaren valt, annars
+ * plattformens foton i tur och ordning. Ett valt foto som inte kunde läsas ger
+ * ingen bild — aldrig ett annat foto än det som valts.
+ */
+function currentPhoto(ctx: Ctx): DocumentPhoto | null {
+  const slot = ctx.plan[ctx.at];
+  if (slot === null || slot === undefined) return null;
+  if (typeof slot === 'string') return ctx.bank[slot] ?? null;
+  return ctx.photos.length ? ctx.photos[slot % ctx.photos.length] : null;
 }
 
 /** Foto som fyller rutan utan förvrängning (beskärs, toppen prioriteras). */
@@ -153,7 +179,7 @@ function addShade(slide: DeckSlide, x: number, y: number, w: number, h: number, 
 /** Feature-yta: helbildsfoto med ton, eller helsvart. */
 function featureSlide(ctx: Ctx, shade = 45): DeckSlide {
   const slide = ctx.pptx.addSlide({ masterName: MASTER_FEATURE });
-  const photo = nextPhoto(ctx);
+  const photo = currentPhoto(ctx);
   if (photo) {
     addPhoto(slide, photo, 0, 0, W, H);
     addShade(slide, 0, 0, W, H, shade);
@@ -240,14 +266,23 @@ function addList(slide: DeckSlide, ctx: Ctx, bullets: string[], x: number, y: nu
 
 // ── Nyckeltal: stora siffror, tunna avdelare, ingen ram ───────────────────
 
-function addStats(slide: DeckSlide, ctx: Ctx, kpis: KpiSpec[], x: number, y: number, w: number, maxFs: number): number {
+function addStats(
+  slide: DeckSlide,
+  ctx: Ctx,
+  kpis: KpiSpec[],
+  x: number,
+  y: number,
+  w: number,
+  maxFs: number,
+  opts: { minFs?: number; perRow?: number } = {}
+): number {
   const { P } = ctx;
-  const perRow = kpis.length <= 4 ? kpis.length : Math.ceil(kpis.length / 2);
+  const perRow = opts.perRow ?? (kpis.length <= 4 ? kpis.length : Math.ceil(kpis.length / 2));
   const colW = w / perRow;
   const pad = 0.3;
   const parts = kpis.map((k) => splitKpiValue(k.value));
   const longest = Math.max(...parts.map((p) => p.number.length + p.suffix.length * 0.45), 1);
-  const fs = Math.max(26, Math.min(maxFs, ((colW - pad - 0.1) * 72) / (longest * 0.6)));
+  const fs = Math.max(opts.minFs ?? 26, Math.min(maxFs, ((colW - pad - 0.1) * 72) / (longest * 0.6)));
   const valueH = (fs * 1.08) / 72;
   let cy = y;
   for (let r = 0; r < kpis.length; r += perRow) {
@@ -616,8 +651,146 @@ function addOrderedStack(slide: DeckSlide, ctx: Ctx, s: SlideSpec, order: SlideB
   }
 }
 
+// ── Mallar med fast uppställning (§ 67) ───────────────────────────────────
+
+/**
+ * Ett foto synligt genom en form: fotot fyller rutan, och ovanpå läggs en ram
+ * i bakgrundens färg med formen som hål. Utan foto ritas formen själv i
+ * accentfärgen, så bilden aldrig får en tom ruta.
+ */
+function addMaskedPhoto(slide: DeckSlide, ctx: Ctx, mask: SlidePhotoMask, x: number, y: number, w: number, h: number) {
+  const { P } = ctx;
+  const photo = currentPhoto(ctx);
+  if (!photo) {
+    slide.addShape('custGeom', { x, y, w, h, points: deckPoints(maskPath(mask, w, h)), fill: { color: P.accent }, line: { type: 'none' } });
+    return;
+  }
+  addPhoto(slide, photo, x, y, w, h);
+  if (mask === 'plain') return;
+  const bleed = 0.03;
+  slide.addShape('custGeom', {
+    x: x - bleed, y: y - bleed, w: w + bleed * 2, h: h + bleed * 2,
+    points: deckPoints(framePath(mask, w, h, bleed)),
+    fill: { color: P.bg },
+    line: { type: 'none' }
+  });
+}
+
+/** Bolag: namn, en mening, fakta och kort om bolaget — med bolagets bild genom symbolen. */
+function addCompanySlide(ctx: Ctx, s: SlideSpec) {
+  const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
+  const box = 5.3;
+  const bx = W - MX - box;
+  const by = TOP + (BOTTOM - TOP - box) / 2;
+  addMaskedPhoto(slide, ctx, slideMask(s), bx, by, box, box);
+  const leftW = bx - MX - 0.7;
+  let y = addHeader(slide, ctx, s, { x: MX, w: leftW, size: 40 });
+  const facts = (s.kpis ?? []).slice(0, COMPANY_MAX_FACTS);
+  if (facts.length) {
+    y = addStats(slide, ctx, facts, MX, y, leftW, 24, { minFs: 13, perRow: facts.length === 4 ? 2 : Math.min(3, facts.length) });
+  }
+  const bullets = (s.bullets ?? []).slice(0, COMPANY_MAX_BULLETS);
+  if (bullets.length && BOTTOM - y > 0.8) addList(slide, ctx, bullets, MX, y, leftW, BOTTOM - y, false);
+  if (s.notes) slide.addNotes(s.notes);
+}
+
+/** Bild och text: fotot till vänster (rakt ut i kanten, eller genom en form), texten till höger. */
+function addPhotoSlide(ctx: Ctx, s: SlideSpec) {
+  const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
+  const mask = slideMask(s);
+  let tx: number;
+  if (mask === 'plain') {
+    addMaskedPhoto(slide, ctx, mask, 0, 0, 5.7, H);
+    tx = 6.5;
+  } else {
+    const box = 5.2;
+    addMaskedPhoto(slide, ctx, mask, MX, TOP + (BOTTOM - TOP - box) / 2, box, box);
+    tx = MX + box + 0.7;
+  }
+  const tw = W - MX - tx;
+  let y = addHeader(slide, ctx, s, { x: tx, w: tw, size: 34 });
+  const bullets = (s.bullets ?? []).slice(0, PHOTO_MAX_BULLETS);
+  const calloutH = s.callout ? addCallout(DRY_SLIDE, ctx, s.callout, tx, 0, tw) : 0;
+  if (bullets.length) y = addList(slide, ctx, bullets, tx, y, tw, Math.max(1, BOTTOM - y - calloutH), false);
+  if (s.callout && BOTTOM - y > 0.6) addCallout(slide, ctx, s.callout, tx, y, tw);
+  if (s.notes) slide.addNotes(s.notes);
+}
+
+/** Budskap: en mening på accentfärgad yta (eller valt foto) med symbolen som mönster. */
+function addStatementSlide(ctx: Ctx, s: SlideSpec) {
+  const slide = ctx.pptx.addSlide({ masterName: MASTER_FEATURE });
+  const photo = currentPhoto(ctx);
+  if (photo) {
+    addPhoto(slide, photo, 0, 0, W, H);
+    addShade(slide, 0, 0, W, H, 45);
+  } else {
+    slide.addShape('rect', { x: 0, y: 0, w: W, h: H, fill: { color: ctx.accentBase }, line: { type: 'none' } });
+  }
+  // Mönstret: symbolen stor, utanför kanten, i en svag ljus ton.
+  const size = 9.2;
+  slide.addShape('custGeom', {
+    x: W - 6.4, y: (H - size) / 2, w: size, h: size,
+    points: deckPoints(maskPath('symbol', size, size)),
+    fill: { color: WHITE, transparency: photo ? 88 : 90 },
+    line: { type: 'none' }
+  });
+  const label = ctx.section || ctx.eyebrow;
+  if (label) eyebrow(slide, label, MX, TOP, 9, WHITE);
+  const heading = s.heading || '';
+  const size2 = statementPt(heading);
+  const tw = 9.4;
+  const lines = estimateLines(heading, tw, size2, 0.55);
+  const th = Math.min(4.6, (lines * size2 * 1.1) / 72 + 0.1);
+  const subH = s.subheading ? 1.0 : 0;
+  const y = Math.max(1.5, (H - th - subH) / 2 - 0.1);
+  slide.addText(heading, { x: MX, y, w: tw, h: th, fontSize: size2, color: WHITE, fontFace: FONT_HEADING, margin: 0, valign: 'top', lineSpacingMultiple: 1.0, fit: 'shrink' });
+  if (s.subheading) {
+    slide.addText(s.subheading, { x: MX, y: y + th + 0.3, w: 8.4, h: 0.9, fontSize: 18, color: WHITE, fontFace: FONT_BODY, margin: 0, valign: 'top', lineSpacingMultiple: 1.15 });
+  }
+  featureFooter(slide, ctx);
+  if (s.notes) slide.addNotes(s.notes);
+}
+
+/** Tidslinje: stegen i kolumner längs en tunn linje, varje steg märkt med accentfärgen. */
+function addTimelineSlide(ctx: Ctx, s: SlideSpec) {
+  const { P } = ctx;
+  const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
+  const top = addHeader(slide, ctx, s, { x: MX, w: CW * 0.8, size: 32 });
+  const steps = (s.bullets ?? []).slice(0, TIMELINE_MAX_STEPS).map(splitStep);
+  const n = Math.max(1, steps.length);
+  const gap = 0.4;
+  const colW = (CW - gap * (n - 1)) / n;
+  const titleFs = n <= 3 ? 24 : n <= 4 ? 20 : 17;
+  const bodyFs = n <= 4 ? 14 : 12.5;
+  const y0 = Math.max(top + 0.3, 3.1);
+  const lineY = y0 + 0.55;
+  slide.addShape('line', { x: MX, y: lineY, w: CW, h: 0, line: { color: P.rule, width: 0.75 } });
+  steps.forEach((step, i) => {
+    const x = MX + i * (colW + gap);
+    eyebrow(slide, String(i + 1).padStart(2, '0'), x, y0, colW, P.muted, 11);
+    slide.addShape('roundRect', { x, y: lineY - 0.035, w: Math.min(colW, 0.9), h: 0.07, rectRadius: 0.035, fill: { color: P.accent }, line: { type: 'none' } });
+    const titleLines = Math.min(3, estimateLines(step.title, colW, titleFs, 0.55));
+    const th = (titleLines * titleFs * 1.14) / 72 + 0.08;
+    const ty = lineY + 0.4;
+    slide.addText(step.title, { x, y: ty, w: colW, h: th, fontSize: titleFs, color: P.ink, fontFace: FONT_HEADING, margin: 0, valign: 'top', lineSpacingMultiple: 1.0, fit: 'shrink' });
+    if (step.body) {
+      const by = ty + th + 0.15;
+      slide.addText(step.body, { x, y: by, w: colW, h: Math.max(0.4, BOTTOM - by), fontSize: bodyFs, color: P.soft, fontFace: FONT_BODY, margin: 0, valign: 'top', lineSpacingMultiple: 1.12, fit: 'shrink' });
+    }
+  });
+  if (s.notes) slide.addNotes(s.notes);
+}
+
+function addTemplateSlide(ctx: Ctx, s: SlideSpec) {
+  if (s.layout === 'company') return addCompanySlide(ctx, s);
+  if (s.layout === 'photo') return addPhotoSlide(ctx, s);
+  if (s.layout === 'statement') return addStatementSlide(ctx, s);
+  return addTimelineSlide(ctx, s);
+}
+
 function addContentSlide(ctx: Ctx, s: SlideSpec) {
   if (s.layout === 'section' || s.layout === 'title') return addSectionSlide(ctx, s);
+  if (isTemplateLayout(s.layout)) return addTemplateSlide(ctx, s);
   if (s.quote && !s.bullets?.length && !s.kpis?.length && !s.chart && !s.table && !s.callout) return addQuoteSlide(ctx, s, s.quote);
 
   const slide = ctx.pptx.addSlide({ masterName: MASTER_CONTENT });
@@ -741,7 +914,10 @@ export function buildDeck(backend: DeckBackend, spec: DocumentSpec, logos: Docum
     logoLight: deckLogo(logos.light),
     logoDark: deckLogo(logos.dark),
     photos: spec.photos ?? [],
-    photoIdx: 0,
+    bank: spec.photoBank ?? {},
+    plan: photoPlan(spec),
+    at: 0,
+    accentBase: hex(accentTheme(spec.accent).base),
     date: new Date().toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' }),
     eyebrow: (spec.eyebrow || '').trim(),
     section: null,
@@ -749,7 +925,12 @@ export function buildDeck(backend: DeckBackend, spec: DocumentSpec, logos: Docum
   };
   defineMasters(ctx);
   addCover(ctx, spec);
-  for (const s of spec.slides || []) addContentSlide(ctx, s);
+  const slides = spec.slides || [];
+  slides.forEach((s, i) => {
+    ctx.at = i + 1;
+    addContentSlide(ctx, s);
+  });
+  ctx.at = slides.length + 1;
   addClosing(ctx);
 }
 

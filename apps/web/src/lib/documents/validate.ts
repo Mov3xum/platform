@@ -14,7 +14,18 @@ import type {
   QuoteSpec,
   CellType
 } from './types';
-import { normalizeSlideOrder, slideBlocks, withSlideOrder } from './doc-layout';
+import {
+  PHOTO_MASKS,
+  SLIDE_BLOCK_ORDER,
+  isTemplateLayout,
+  normalizePhotoRef,
+  normalizeSlideOrder,
+  slideAccepts,
+  slideBlocks,
+  slideBulletCap,
+  slideKpiCap,
+  withSlideOrder
+} from './doc-layout';
 
 // Hårda tak — robusthet (EU AI Act art. 15 / CLAUDE.md § 10). Skyddar mot
 // token-/minnesexplosion och avvisar korrupt input (SOC 2 processing
@@ -137,7 +148,9 @@ function validateQuote(raw: unknown): QuoteSpec | undefined {
 
 function validateSlides(raw: unknown): SlideSpec[] {
   if (!Array.isArray(raw)) return [];
-  const layouts: SlideSpec['layout'][] = ['title', 'content', 'section', 'table', 'chart', 'kpi', 'quote'];
+  const layouts: SlideSpec['layout'][] = [
+    'title', 'content', 'section', 'table', 'chart', 'kpi', 'quote', 'company', 'photo', 'statement', 'timeline'
+  ];
   return raw.slice(0, MAX_SLIDES).map((s) => {
     const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
     const layout = layouts.includes(String(o.layout) as SlideSpec['layout'])
@@ -158,6 +171,21 @@ function validateSlides(raw: unknown): SlideSpec[] {
     const chart = validateChart(o.chart);
     if (chart) out.chart = chart;
     if (o.notes) out.notes = str(o.notes, MAX_CELL);
+    // Bildens foto (§ 67): bara ett id-format eller "none" — fotot läses ur
+    // tenantens bildbank på servern, aldrig från en adress.
+    const photo = normalizePhotoRef(o.photo);
+    if (photo) out.photo = photo;
+    // Mallar med fast uppställning visar bara vissa block och ett visst antal
+    // punkter — resten tas bort, så det som sparas är det som syns.
+    if (isTemplateLayout(layout)) {
+      for (const key of SLIDE_BLOCK_ORDER) if (!slideAccepts(out, key)) delete out[key];
+      if (out.bullets) out.bullets = out.bullets.slice(0, slideBulletCap(out));
+      if (out.kpis) out.kpis = out.kpis.slice(0, slideKpiCap(out));
+      if ((layout === 'company' || layout === 'photo') && PHOTO_MASKS.includes(o.mask as never)) {
+        out.mask = o.mask as SlideSpec['mask'];
+      }
+      return out;
+    }
     // Blockens ordning (§ 64.6): bara kända block som finns på bilden, och
     // bara när ordningen avviker från standard.
     const order = normalizeSlideOrder(o.order);
@@ -311,6 +339,10 @@ function slideHasBody(s: SlideSpec): boolean {
 
 function slideIsKeepable(s: SlideSpec): boolean {
   if (s.layout === 'title' || s.layout === 'section') return Boolean(s.heading || s.subheading);
+  // Mallarna (§ 67) bärs av rubriken eller sitt eget innehåll.
+  if (s.layout === 'statement') return Boolean(s.heading);
+  if (s.layout === 'timeline') return Boolean(s.bullets && s.bullets.length);
+  if (s.layout === 'company' || s.layout === 'photo') return Boolean(s.heading || slideHasBody(s));
   return slideHasBody(s);
 }
 
@@ -339,6 +371,10 @@ export function validateDocumentSpec(raw: unknown): ValidateResult {
   }
 
   if (kind === 'pptx') {
+    const cover = normalizePhotoRef(o.cover_photo);
+    if (cover) spec.cover_photo = cover;
+    const closing = normalizePhotoRef(o.closing_photo);
+    if (closing) spec.closing_photo = closing;
     const all = validateSlides(o.slides);
     if (all.length === 0) return { ok: false, error: 'pptx kräver minst en slide i `slides`.' };
     // Släng tomma slides (rubrik utan innehåll). Faller tillbaka på allt om

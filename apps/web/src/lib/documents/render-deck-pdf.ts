@@ -23,6 +23,7 @@ import { niceMax } from './chart-design';
 import { formatChartValue } from './deck-layout';
 import { buildDeck, DECK_SIZE_IN } from './render-pptx';
 import type { DeckBackend, DeckChartSeries, DeckSlide } from './deck-canvas';
+import { pointsToSvgPath } from './deck-shapes';
 
 // Presentationen som PDF, bild för bild (§ 66). Ingen egen layout: bildernas
 // uppställning ritas av SAMMA kod som PowerPoint-filen (`buildDeck` i
@@ -370,7 +371,7 @@ class PdfSlide implements DeckSlide {
     return this;
   }
 
-  addShape(shapeName: pptxgen.SHAPE_NAME, options: pptxgen.ShapeProps = {}): unknown {
+  addShape(shapeName: pptxgen.SHAPE_NAME | 'custGeom', options: pptxgen.ShapeProps = {}): unknown {
     const o = options;
     const x = Number(o.x ?? 0) * IN;
     const y = Number(o.y ?? 0) * IN;
@@ -388,6 +389,22 @@ class PdfSlide implements DeckSlide {
           end: { x: x + w, y: PAGE_H - (y + h) },
           thickness: strokeW,
           color: col(stroke)
+        })
+      );
+      return this;
+    }
+    if (shapeName === 'custGeom') {
+      // Egen form (§ 67): punkterna står i tum från formens övre vänstra hörn.
+      const d = pointsToSvgPath((o.points ?? []) as unknown as Array<Record<string, unknown>>, IN);
+      if (!d) return this;
+      this.deck.push(() =>
+        this.page.drawSvgPath(d, {
+          x,
+          y: PAGE_H - y,
+          color: fill ? col(fill) : undefined,
+          opacity,
+          borderColor: stroke ? col(stroke) : undefined,
+          borderWidth: stroke ? strokeW : 0
         })
       );
       return this;

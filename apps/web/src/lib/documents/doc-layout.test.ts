@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import type { DocumentSpec, SheetSpec, SlideSpec } from './types';
 import { validateDocumentSpec } from './validate';
 import {
+  COMPANY_MAX_BULLETS,
+  COMPANY_MAX_FACTS,
+  NEW_SLIDE_HINT,
+  explicitPhotoIds,
+  joinStep,
+  normalizePhotoRef,
+  photoPlan,
+  slideAccepts,
+  slideMask,
+  splitStep,
   moveItem,
   moveSlideBlock,
   moveToSlide,
@@ -223,4 +233,108 @@ test('nyckeltalstaket gäller även vid flytt', () => {
   const r = moveToSlide(slides, 0, 1, { type: 'kpi', index: 0 });
   assert.match(r.error || '', /högst 8/);
   assert.equal(r.slides, slides);
+});
+
+// ── Mallar med fast uppställning och foton per bild (§ 67) ────────────────
+
+test('mallarna har egen uppställning och visar bara sina block', () => {
+  for (const kind of ['company', 'photo', 'statement', 'timeline'] as const) {
+    const s = newSlide(kind);
+    assert.equal(slideVariant(s), kind);
+    assert.ok(validateDocumentSpec({ kind: 'pptx', title: 'T', slides: [s] }).ok, kind);
+  }
+  const company = newSlide('company');
+  assert.ok(slideAccepts(company, 'kpis') && slideAccepts(company, 'bullets'));
+  assert.ok(!slideAccepts(company, 'chart') && !slideAccepts(company, 'table'));
+  assert.ok(!slideAccepts(newSlide('statement'), 'bullets'));
+  assert.ok(slideAccepts(newSlide('content'), 'table'));
+  assert.equal(slideMask(company), 'symbol');
+  assert.equal(slideMask(newSlide('photo')), 'plain');
+  assert.equal(slideMask({ ...company, mask: 'arch' }), 'arch');
+  // Varje ny bild från mallväljaren överlever validatorn (annars försvinner den vid sparning).
+  for (const kind of Object.keys(NEW_SLIDE_LABEL) as Array<keyof typeof NEW_SLIDE_LABEL>) {
+    const v = validateDocumentSpec({ kind: 'pptx', title: 'T', slides: [newSlide(kind)] });
+    assert.ok(v.ok && v.spec.slides?.length === 1, kind);
+    assert.ok(NEW_SLIDE_HINT[kind]);
+  }
+});
+
+test('validatorn tar bort block och poster som mallen inte visar', () => {
+  const v = validateDocumentSpec({
+    kind: 'pptx',
+    title: 'T',
+    cover_photo: 'abcdefghijklmno',
+    closing_photo: 'https://ond.example/bild.jpg',
+    slides: [
+      {
+        layout: 'company',
+        heading: 'Bolag',
+        mask: 'arch',
+        photo: 'none',
+        kpis: Array.from({ length: 8 }, (_, i) => ({ label: `F${i}`, value: 'v' })),
+        bullets: ['a', 'b', 'c', 'd', 'e', 'f'],
+        chart: { type: 'bar', categories: ['x'], series: [{ name: 's', values: [1] }] },
+        quote: { text: 'q' }
+      },
+      { layout: 'content', heading: 'Vanlig', bullets: ['a'], mask: 'arch', photo: '../../etc/passwd' },
+      { layout: 'statement', subheading: 'utan rubrik' }
+    ]
+  });
+  assert.ok(v.ok);
+  if (!v.ok) return;
+  const [company, plain] = v.spec.slides!;
+  assert.equal(v.spec.slides!.length, 2, 'budskap utan rubrik släpps');
+  assert.equal(company.kpis?.length, COMPANY_MAX_FACTS);
+  assert.equal(company.bullets?.length, COMPANY_MAX_BULLETS);
+  assert.equal(company.chart, undefined);
+  assert.equal(company.quote, undefined);
+  assert.equal(company.mask, 'arch');
+  assert.equal(company.photo, 'none');
+  assert.equal(plain.mask, undefined);
+  assert.equal(plain.photo, undefined, 'bara id-format eller none godtas');
+  assert.equal(v.spec.cover_photo, 'abcdefghijklmno');
+  assert.equal(v.spec.closing_photo, undefined);
+});
+
+test('photoPlan: valt foto går före, övriga delas ut i tur och ordning', () => {
+  const id = 'abcdefghijklmno';
+  const plan = photoPlan({
+    cover_photo: id,
+    slides: [
+      { layout: 'section', heading: 'Del' },
+      { layout: 'content', heading: 'Text', bullets: ['a'] },
+      { layout: 'company', heading: 'Bolag', photo: 'none' },
+      { layout: 'photo', heading: 'Bild' },
+      { layout: 'statement', heading: 'Budskap' },
+      { layout: 'statement', heading: 'Budskap', photo: id },
+      { layout: 'quote', quote: { text: 'q' } }
+    ]
+  });
+  assert.deepEqual(plan, [id, 0, null, null, 1, null, id, 2, 3]);
+  assert.deepEqual(explicitPhotoIds({ cover_photo: id, slides: [{ layout: 'statement', heading: 'B', photo: id }] }), [id]);
+  assert.equal(normalizePhotoRef('none'), 'none');
+  assert.equal(normalizePhotoRef('ABC'), undefined);
+});
+
+test('tidslinjens steg delas vid första kolon följt av mellanslag', () => {
+  assert.deepEqual(splitStep('Formation: Idén prövas'), { title: 'Formation', body: 'Idén prövas' });
+  assert.deepEqual(splitStep('Kl 10:00: Start'), { title: 'Kl 10:00', body: 'Start' });
+  assert.deepEqual(splitStep('Bara rubrik'), { title: 'Bara rubrik', body: '' });
+  assert.equal(joinStep('Steg', ''), 'Steg');
+  assert.equal(joinStep(' Steg ', ' text '), 'Steg: text');
+});
+
+test('moveToSlide nekar block som målbildens mall inte visar', () => {
+  const slides = [
+    { layout: 'content' as const, heading: 'A', bullets: ['x'], chart: { type: 'bar' as const, categories: ['a'], series: [{ name: 's', values: [1] }] } },
+    newSlide('company'),
+    newSlide('statement')
+  ];
+  assert.ok(moveToSlide(slides, 0, 1, { type: 'block', key: 'chart' }).error);
+  assert.ok(moveToSlide(slides, 0, 2, { type: 'bullet', index: 0 }).error);
+  const ok = moveToSlide(slides, 0, 1, { type: 'bullet', index: 0 });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.slides[1].bullets?.length, 4);
+  // Bolagsbilden är nu full (4 punkter) — nästa flytt nekas.
+  assert.ok(moveToSlide(ok.slides.map((s, i) => (i === 0 ? { ...s, bullets: ['y'] } : s)), 0, 1, { type: 'bullet', index: 0 }).error);
 });

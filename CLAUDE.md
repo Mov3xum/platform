@@ -12736,7 +12736,7 @@ nytt dokument och hur träffsäkra operationerna blir på långa dokument — pr
 på riktiga underlag och justera verktygsbeskrivningen vid behov.
 
 **Inte byggt:** visning av uppladdade filer (PDF/Word man själv laddat upp)
-i panelen, byte av foto per bild, kommentarer,
+i panelen, kommentarer,
 delning av ett dokument med kollegor (Filer är ägaren-bara), presentationsläge
 i helskärm bild för bild, och sidbrytningar i rapportvyn.
 
@@ -13190,3 +13190,126 @@ PowerPoint, logotyp i kalkylblad och i diagram som bild, val av logotyp per
 dokument (den första i ordningen gäller), rastrering på servern (EPS/AI/PDF
 kan inte användas) och byte av ordbilden i favicon och hemskärmsikon (§ 35.4
 — de ritas av ett skript).
+
+---
+
+## 67. Bildmallar, foto per bild och snabbt accentbyte i presentationer (2026-12)
+
+**Behov.** Fler mallar när en presentation redigeras i chatten — bland annat
+en för att presentera ett bolag med bild — med mer uttryck i bild och mönster
+(fotot synligt genom symbolen), och ett enkelt sätt att byta bakgrundsbild
+och accent.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/documents/deck-shapes.ts` (+ test) | REN: formerna (symbol, båge, rak) som banor; ram med formen som hål; SVG-bana och pptxgenjs-punkter ur samma kontur |
+| `apps/web/src/lib/documents/doc-layout.ts` (+ test) | Mallarnas regler (`TEMPLATE_LAYOUTS`, `slideAccepts`, tak), `splitStep`/`joinStep`, fotoplanen (`photoPlan`, `explicitPhotoIds`), `newSlide` + `NEW_SLIDE_HINT` |
+| `apps/web/src/lib/documents/render-pptx.ts` | `addCompanySlide`, `addPhotoSlide`, `addStatementSlide`, `addTimelineSlide`, `addMaskedPhoto`, `currentPhoto` |
+| `apps/web/src/lib/documents/render-deck-pdf.ts` | Ritytan för PDF ritar `custGeom` (egen form) |
+| `apps/web/src/lib/documents/photos.server.ts` | `explicitIds` → `byId`; `listBildbankPhotoRefs` |
+| `apps/web/src/app/api/documents/photos/route.ts` | Bildbankens foton till fotoväljaren |
+| `apps/web/src/components/documents/SlidePhoto.tsx` | `MaskedPhoto`, `FillPhoto`, `SymbolPattern`, `PhotoPicker` |
+| `apps/web/src/components/documents/DeckView.tsx` | Mallarna i panelen, `TemplateGallery`, `TimelineSteps`, raden med accent/tema/Byt bild/Bildform |
+
+### 67.1 Mallarna
+
+"Ny bild" öppnar en **mallväljare** där varje mall visas som den bild den ger,
+i dokumentets egna färger (tolv mallar). Fyra är nya layouter med **fast
+uppställning** (`SlideSpec.layout`):
+
+| Mall | Layout | Innehåll |
+|---|---|---|
+| Bolag | `company` | Bolagets namn (`heading`), en mening (`subheading`), högst 6 fakta (`kpis` som etikett + värde), högst 4 punkter — och bolagets bild genom symbolen till höger |
+| Bild och text | `photo` | Foto till vänster (rakt ut i kanten, eller genom en form), rubrik + högst 6 punkter + insikt till höger |
+| Budskap | `statement` | En mening på accentfärgad yta med symbolen som mönster; `subheading` = avsändare. Foto bara om ett valts |
+| Tidslinje | `timeline` | Högst 6 steg längs en tunn linje; varje punkt skrivs "Rubrik: beskrivning" |
+
+Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
+(avsnittsbild med punkter) och **Resultat** (nyckeltal + diagram + insikt).
+
+- **Mallarna visar bara sina block** (`slideAccepts`). Validatorn tar bort
+  övriga block och poster över taket, så det som sparas är det som syns;
+  panelens blockval och flytt mellan bilder (`moveToSlide`) följer samma
+  regel. Tabell och diagram hör hemma på en vanlig bild.
+- **Samma kod ritar PowerPoint och PDF** (`buildDeck`, § 66.3); Word-exporten
+  får mallarnas rubrik, fakta och punkter som avsnitt.
+- **Chatten** kan använda layouterna (`SLIDE_ITEM_SCHEMA`): en `company`-bild
+  per bolag när flera bolag presenteras.
+
+### 67.2 Bild genom symbolen och mönster
+
+- **Symbolen** är konturen av x:et ur ordbilden (Sora SemiBold, `SYMBOL_POINTS`
+  i `deck-shapes.ts`, midjans hack utjämnade). **Organisationens egen symbol
+  finns inte i repot** — är den en annan form byts punkterna där, på ett
+  ställe. Formerna är `symbol`, `arch` (båge) och `plain` (rak), valbara per
+  bild under **Bildform** (`SlideSpec.mask`; bolagsbilden har symbolen som
+  standard, bild och text rak).
+- **I filen** fyller fotot rutan och en ram i bakgrundens färg med formen som
+  hål läggs ovanpå (`framePath`, PowerPoints `custGeom`). Hålet ritas åt
+  motsatt håll mot ramen, så det blir ett hål oavsett fyllnadsregel
+  (kontrollerat i LibreOffice och i PDF-exporten). Bilden ligger kvar som en
+  vanlig bild i PowerPoint. I panelen klipps fotot med samma bana (SVG).
+- **Utan foto** ritas formen i accentfärgen — en bild får aldrig en tom ruta.
+- **Mönstret** på budskapsbilden är symbolen stor, i svag vit ton, delvis
+  utanför kanten. Det här är ett uttryckligt tillägg till formspråket i
+  § 17.3 (som i övrigt gäller: en accent, inga gradienter, skuggor eller kort):
+  symbolen får användas som bildform och som mönster på budskapsbilden.
+
+### 67.3 Foto per bild
+
+- **Byt bild** (ovanför bilden, på omslag, avsnitt, citat, bolag, bild och
+  text, budskap och avslut) öppnar bildbankens foton, filtrerade per album.
+  Valen: ett foto, **Välj åt mig** (plattformens foton i tur och ordning, som
+  förut) eller **Ingen bild**.
+- **Lagring:** bara bildbankens id (eller `none`) sparas — `SlideSpec.photo`,
+  `DocumentSpec.cover_photo`, `closing_photo`. Validatorn godtar bara
+  id-formatet; en adress kan aldrig anges. Servern läser fotona ur tenantens
+  bildbank med användarens token (`loadBildbankPhotos({ explicitIds })`) och
+  lägger dem i `DocumentSpec.photoBank`, som aldrig sparas
+  (`toStoredDocument`). Högst 12 olika valda foton per dokument.
+- **En plan, två läsare:** `photoPlan(spec)` säger vilket foto varje bild har.
+  Renderaren och panelen läser samma plan. Ett valt foto som inte längre går
+  att läsa ger ingen bild — aldrig ett annat foto.
+- Chatten ska behålla `photo` och `mask` när den ersätter en bild (står i
+  schemat).
+
+### 67.4 Accent och tema
+
+Raden med **Accent** och **Tema** står nu ovanför varje bild (tidigare bara
+på omslaget); etiketten redigeras fortfarande på omslaget. Accenten gäller
+hela dokumentet (en accent per presentation, § 17.3) och inga nya färger har
+tillkommit.
+
+### 67.5 Regelefterlevnad
+
+- **RLS/åtkomst:** fotolistan och fotona läses med användarens token
+  (bildbanken är staff/observer, § 62.4); bilderna visas via portalens
+  tenant-scopade proxy. Ett id från en annan tenant ger ingen bild.
+  Routen kräver inloggning och lämnar bara id, rubrik och album.
+- **GDPR:** foton på personer är personuppgifter — samma regel som i § 62.5
+  (bara bilder ni har rätt att använda). Ingen ny lagring: dokumentet bär
+  id:n, filen bär bilden som förut.
+- **XSS:** formerna ritas som React-SVG ur tal i koden; fotots adress byggs av
+  ett validerat id.
+- **Riskklass:** n/a — ingen AI-inferens i mallarna eller fotovalet. Inga nya
+  kollektioner, fält i PocketBase eller migrationer (strukturen ligger i
+  `user_files.spec`).
+
+### 67.6 Verifierat och inte byggt
+
+Verifierat: PowerPoint-filen (öppnad i LibreOffice) och PDF-exporten med alla
+mallar, i ljust och mörkt tema och med två accenter; panelen på en testsida i
+Chromium med bildbanken ersatt av testdata (mallväljaren, ny bolagsbild, val
+av foto, byte av bildform, accent och tema). Enhetstester för former,
+fotoplan, validering och flytt.
+
+**Inte verifierat:** PowerPoint (Microsoft) — hålet i ramen är kontrollerat i
+LibreOffice, inte i PowerPoint; hela flödet mot en riktig PocketBase och
+bildbank (spara → ladda ned med valt foto); hur väl Mistral väljer de nya
+layouterna.
+
+**Inte byggt:** organisationens riktiga symbol (se § 67.2), uppladdning av en
+bolagsbild direkt i panelen (fotot väljs ur bildbanken), bolagets logotyp på
+bolagsbilden, att fylla bolagsbilden automatiskt ur bolagskortet, foto till
+höger på "Bild och text", fler accentfärger, och foto per avsnitt i
+Word/PDF-rapporter.

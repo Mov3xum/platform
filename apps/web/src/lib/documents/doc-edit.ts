@@ -52,9 +52,10 @@ export function toStoredDocument(
   photoIds: string[] = [],
   stamp: { by?: DocumentEditor; at?: string } = {}
 ): StoredDocument {
-  const { photos: _photos, logos: _logos, ...rest } = spec;
+  const { photos: _photos, logos: _logos, photoBank: _bank, ...rest } = spec;
   void _photos;
   void _logos;
+  void _bank;
   const ids = photoIds.filter((id) => RECORD_ID.test(id)).slice(0, 8);
   return {
     v: STORED_DOCUMENT_VERSION,
