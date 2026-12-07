@@ -19,6 +19,7 @@ import {
   type ImpactUpdateAnalysisAIInput
 } from '@platform/shared';
 import { callMistralWithFallback } from './mistral';
+import { parseReasoningEffort, type ReasoningEffort } from './reasoning-effort';
 import { runAnalysisStep, runMockAnalysisStep, type AnalysisFailureKind, type AnalysisOutcome, type AnalysisUsage } from './analysis-step';
 import { IMPACT_MOCK_MODEL, isImpactMockMode } from './impact-runtime';
 import { mockImpactFinalAnalysis, mockImpactMateriality, mockImpactSufficiency, mockImpactUpdateAnalysis } from '@platform/shared';
@@ -50,6 +51,14 @@ export const IMPACT_MODELS = ['mistral-large-latest', 'mistral-medium-latest'];
 // Svaret kapades tidigare vid 8 000 tokens (incident 2026-12) — se analysis-step.ts.
 const MAX_TOKENS = 16000;
 const TEMPERATURE = 0.2;
+/**
+ * Stegen fyller i ett JSON-objekt ur ett givet underlag. Large 4 resonerar på
+ * högsta nivå om inget anges, vilket gör steget flera gånger långsammare —
+ * standard här är låg nivå. Höj med `IMPACT_AI_REASONING_EFFORT` (low | medium | high).
+ */
+function reasoningEffort(env: NodeJS.ProcessEnv = process.env): ReasoningEffort {
+  return parseReasoningEffort(env.IMPACT_AI_REASONING_EFFORT) ?? 'low';
+}
 /** 240 s för hela steget (alla försök), högst 2 omförsök vid kapacitet/utfall. */
 export const IMPACT_DEFAULT_TIMEOUT_MS = 240_000;
 export const IMPACT_DEFAULT_MAX_RETRIES = 2;
@@ -134,7 +143,7 @@ async function runStep<T>(step: ImpactPromptStep, input: unknown, normalize: (ra
     timeoutMs: config.timeoutMs,
     maxRetries: config.maxRetries,
     usable,
-    call: (models, messages, o) => callMistralWithFallback(models, messages, { temperature: o.temperature, maxTokens: o.maxTokens, responseFormat: 'json_object', onToken: o.onText })
+    call: (models, messages, o) => callMistralWithFallback(models, messages, { temperature: o.temperature, maxTokens: o.maxTokens, responseFormat: 'json_object', reasoningEffort: reasoningEffort(), onToken: o.onText })
   });
 }
 

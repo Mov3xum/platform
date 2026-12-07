@@ -23,6 +23,7 @@ import {
   type ExportUpdateAnalysis
 } from '@platform/shared';
 import { callMistralWithFallback } from './mistral';
+import { parseReasoningEffort, type ReasoningEffort } from './reasoning-effort';
 import { runAnalysisStep, runMockAnalysisStep, type AnalysisFailureKind, type AnalysisOutcome, type AnalysisUsage } from './analysis-step';
 import { EXPORT_MOCK_MODEL, isExportMockMode } from './export-runtime';
 
@@ -44,6 +45,14 @@ import { EXPORT_MOCK_MODEL, isExportMockMode } from './export-runtime';
 export const EXPORT_MODELS = ['mistral-large-latest', 'mistral-medium-latest'];
 const MAX_TOKENS = 16000;
 const TEMPERATURE = 0.2;
+/**
+ * Stegen fyller i ett JSON-objekt ur ett givet underlag. Large 4 resonerar på
+ * högsta nivå om inget anges, vilket gör steget flera gånger långsammare —
+ * standard här är låg nivå. Höj med `EXPORT_LAB_AI_REASONING_EFFORT` (low | medium | high).
+ */
+function reasoningEffort(env: NodeJS.ProcessEnv = process.env): ReasoningEffort {
+  return parseReasoningEffort(env.EXPORT_LAB_AI_REASONING_EFFORT) ?? 'low';
+}
 export const EXPORT_DEFAULT_TIMEOUT_MS = 240_000;
 export const EXPORT_DEFAULT_MAX_RETRIES = 2;
 
@@ -122,7 +131,7 @@ async function runStep<T>(step: ExportStep, input: unknown, normalize: (raw: unk
     timeoutMs: config.timeoutMs,
     maxRetries: config.maxRetries,
     usable,
-    call: (models, messages, o) => callMistralWithFallback(models, messages, { temperature: o.temperature, maxTokens: o.maxTokens, responseFormat: 'json_object', onToken: o.onText })
+    call: (models, messages, o) => callMistralWithFallback(models, messages, { temperature: o.temperature, maxTokens: o.maxTokens, responseFormat: 'json_object', reasoningEffort: reasoningEffort(), onToken: o.onText })
   });
 }
 
