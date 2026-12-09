@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import type { DocumentSpec, LetterSpec, SectionSpec } from '@/lib/documents/types';
 import type { DocumentPhotoRef } from '@/lib/documents/doc-edit';
-import { NEW_CALLOUT, NEW_CHART, NEW_KPIS, NEW_QUOTE, NEW_TABLE, moveItem, newSection } from '@/lib/documents/doc-layout';
+import { NEW_CALLOUT, NEW_CHART, NEW_KPIS, NEW_QUOTE, NEW_TABLE, moveItem, newSection, paperCoverSlot } from '@/lib/documents/doc-layout';
 import { DocLogo } from './DocLogo';
 import { AI_DISCLAIMER, letterDate } from '@/lib/documents/brand';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock, Tool } from './DocBlocks';
 import { AppearanceBar } from './DeckView';
+import { PhotoPicker, bankPhotoUrl, usePhotoBank } from './SlidePhoto';
 
 // Rapport, PDF och brev i dokumentpanelen (§ 64): omslag + löpande sida i
 // samma ordning som renderarna (render-pdf.ts / render-docx.ts). Sidbrytningar
@@ -320,10 +321,16 @@ export function PaperView({
   epoch?: number;
 }) {
   const sections = spec.sections ?? [];
-  const [broken, setBroken] = useState(false);
+  const [broken, setBroken] = useState<string | null>(null);
+  // Fotoväljaren för omslaget: bildbankens foton hämtas första gången den öppnas.
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const bank = usePhotoBank(photoOpen);
   const setSections = (next: SectionSpec[]) => onChange?.({ ...spec, sections: next });
   const meta = onChange ? (patch: Partial<DocumentSpec>) => onChange({ ...spec, ...patch }) : undefined;
-  const photo = photos[0]?.url;
+  // Omslagets foto enligt SAMMA regel som renderarna: bortvalt ⇒ inget,
+  // valt ⇒ det, annars plattformens foto.
+  const slot = paperCoverSlot(spec);
+  const photo = slot === null ? undefined : typeof slot === 'string' ? bankPhotoUrl(slot) : photos[0]?.url;
 
   const body = (
     <>
@@ -362,15 +369,43 @@ export function PaperView({
           <>
             {meta && (
               <div className="mb-3 rounded-xl border border-default bg-surface p-3">
-                <AppearanceBar spec={spec} onChange={meta} />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <AppearanceBar spec={spec} onChange={meta} />
+                  <button
+                    type="button"
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition ${
+                      photoOpen
+                        ? 'border-strong bg-canvas-muted text-foreground'
+                        : 'border-default bg-surface text-foreground-muted hover:border-strong hover:text-foreground'
+                    }`}
+                    onClick={() => {
+                      if (!photoOpen) bank.retry();
+                      setPhotoOpen((v) => !v);
+                    }}
+                    aria-expanded={photoOpen}
+                    title="Välj foto ur bildbanken för omslaget, eller ta bort bilden"
+                  >
+                    <Icon name="image" size={12} /> Byt bild
+                  </button>
+                </div>
+                {photoOpen && (
+                  <PhotoPicker
+                    photos={bank.photos}
+                    error={bank.error}
+                    value={spec.cover_photo}
+                    allowAuto
+                    onPick={(next) => meta({ cover_photo: next })}
+                    onClose={() => setPhotoOpen(false)}
+                  />
+                )}
               </div>
             )}
             <div className="mx-paper">
               <div className="mx-paper-cover mx-doc-zone" style={{ position: 'relative' }}>
-                {photo && !broken && (
+                {photo && broken !== photo && (
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img className="mx-slide-photo" src={photo} alt="" draggable={false} onError={() => setBroken(true)} />
+                    <img className="mx-slide-photo" src={photo} alt="" draggable={false} onError={() => setBroken(photo)} />
                     <div className="mx-slide-shade" style={{ opacity: 0.5 }} />
                   </>
                 )}

@@ -2309,6 +2309,12 @@ export function buildChatTools(
               items: { type: 'string' },
               description: 'Valfritt: id:n på foton i bildbanken (comm_resources, section = bildbank) som ska användas, i ordning. Utelämna för automatiskt val.'
             },
+            cover_photo: {
+              type: 'string',
+              description:
+                'Omslagets foto (presentation, Word, PDF): "none" = inget foto på omslaget (svart yta), eller id för ett foto i bildbanken. ' +
+                'Utelämna för att låta plattformen välja.'
+            },
             subtitle: { type: 'string', description: 'Valfri undertitel' },
             letter: {
               type: 'object',
@@ -2386,7 +2392,11 @@ export function buildChatTools(
           'allt annat lämnas orört. Filen byggs om och den nya versionen visas direkt för användaren, ' +
           'som kan återställa den föregående. `position` är postens plats enligt `read_document` ' +
           '(1 = första posten). I en presentation är omslaget bild 1 och styrs av title/subtitle/eyebrow ' +
-          '(set_meta); position 1 visas alltså som bild 2. Samma regler som för generate_document: ' +
+          '(set_meta); position 1 visas alltså som bild 2. BILDER: omslagets foto tas bort med ' +
+          'set_meta + cover_photo:"none" (presentation, Word och PDF — i Word/PDF är det dokumentets ' +
+          'enda foto), byts med ett id ur bildbanken och återställs med "auto". En presentation har ' +
+          'dessutom closing_photo (avslutningsbilden) och `photo` per bild. Ett diagram tas bort genom ' +
+          'att ersätta posten utan `chart`. Samma regler som för generate_document: ' +
           'hitta aldrig på siffror. Skapa ett NYTT dokument med generate_document bara när användaren ' +
           'ber om ett annat dokument eller ett annat format.',
         parameters: {
@@ -2403,7 +2413,7 @@ export function buildChatTools(
                     type: 'string',
                     enum: ['set_meta', 'replace', 'insert', 'append', 'remove', 'move', 'replace_all'],
                     description:
-                      'set_meta = titel/undertitel/etikett/accent/tema/brevuppgifter. replace = ersätt posten på `position`. ' +
+                      'set_meta = titel/undertitel/etikett/accent/tema/brevuppgifter/omslagets foto. replace = ersätt posten på `position`. ' +
                       'insert = ny post på `position`. append = ny post sist. remove = ta bort posten på `position`. ' +
                       'move = flytta `from` till `to`. replace_all = ersätt hela listan med `items`.'
                   },
@@ -2419,7 +2429,17 @@ export function buildChatTools(
                   eyebrow: { type: 'string' },
                   accent: { type: 'string', enum: ['blue', 'purple', 'teal', 'green'] },
                   theme: { type: 'string', enum: ['light', 'dark'] },
-                  letter: { type: 'object', description: 'Brevuppgifter (samma fält som i generate_document).' }
+                  letter: { type: 'object', description: 'Brevuppgifter (samma fält som i generate_document).' },
+                  cover_photo: {
+                    type: 'string',
+                    description:
+                      'set_meta: fotot på omslaget (presentation, Word, PDF). "none" = ta bort bilden, "auto" = plattformen väljer, ' +
+                      'eller id för ett foto i bildbanken (comm_resources med section = bildbank). Nuvarande värde står i read_document.'
+                  },
+                  closing_photo: {
+                    type: 'string',
+                    description: 'set_meta, bara presentation: fotot på avslutningsbilden. Samma värden som cover_photo.'
+                  }
                 },
                 required: ['op']
               }

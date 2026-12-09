@@ -12983,6 +12983,51 @@ bredvid förblir markerbar och redigerbar. En blå linje visar var det hamnar.
   dra tabellkolumner, och att hålla över en bild i listen för att öppna den
   och släppa på exakt plats.
 
+### 64.7 Omslagets foto i Word och PDF — ta bort, byta, återställa (2026-12-09)
+
+**Incident.** "Ta bort bilden" i chatten gjorde ingenting för en rapport i
+Word eller PDF. Omslagets foto valdes av plattformen (`spec.photos[0]`) och
+det fanns inget fält som styrde det: `cover_photo` godtogs bara för
+presentationer, `edit_document` kunde inte sätta fältet alls (inte heller för
+en presentation), och `read_document` visade inte att omslaget bar ett foto.
+Dokumentpanelens Word/PDF-vy saknade fotoväljare.
+
+- **Ett fält, samma som i presentationer:** `DocumentSpec.cover_photo` gäller
+  nu pptx, docx och pdf — `none` (ingen bild), ett id ur bildbanken, eller
+  utelämnat (plattformen väljer). `paperCoverSlot`/`paperCoverPhoto`
+  (`doc-layout.ts`, rena + enhetstestade) är ENDA regeln och läses av
+  `render-docx.ts`, `render-pdf.ts`, `PaperView` och lagringen. Ett valt foto
+  som inte kan läsas ger ingen bild — aldrig ett annat foto. Ett brev har
+  inget omslag och därför inget foto.
+- **Chatten:** `edit_document` → `set_meta` tar `cover_photo` (alla tre
+  format) och `closing_photo` (bara presentation). `parsePhotoChoice`:
+  `"none"`, tom sträng och null = ta bort bilden; `"auto"` = plattformen
+  väljer; annars ett id. **Ett ogiltigt värde är ett fel** — det får aldrig
+  tyst bli "plattformen väljer", för då står bilden kvar fast chatten svarar
+  att den är borta. `changes` i verktygssvaret säger "tog bort fotot på
+  omslaget" / "bytte foto på omslaget", och guidningen förbjuder chatten att
+  påstå något annat. `read_document` visar `cover_photo` (och
+  `closing_photo` för presentationer). `generate_document` tar `cover_photo`
+  vid skapandet ("en rapport utan omslagsbild").
+- **Dokumentpanelen:** Word/PDF-vyn har **Byt bild** bredvid accentvalet —
+  samma `PhotoPicker` som presentationerna (Välj åt mig · Ingen bild · foto ur
+  bildbanken). Hämtningen av bildbanken är hooken `usePhotoBank`
+  (`SlidePhoto.tsx`), delad med `DeckView`.
+- **Lagringen (`store.server.ts`):** plattformens foto hämtas bara när
+  omslaget står på "välj åt mig"; ett uttryckligt valt foto läses ur
+  tenantens bildbank per id. Plattformens tidigare val (`photo_ids`) ligger
+  kvar när bilden tas bort, så samma foto kommer tillbaka med "auto". Exporten
+  (§ 66.3) och kortets omslag i chatten följer samma val.
+- **Diagram** är `chart` i ett avsnitt och tas bort genom att avsnittet
+  ersätts utan `chart`. **Logotypen** kan inte tas bort (§ 66).
+- Ingen ny dataväg, inga nya fält i PocketBase, ingen migration; riskklass
+  oförändrad (§ 64.4). **Verifierat:** Word- och PDF-filen renderad med
+  plattformens foto, utan foto och med ett valt foto (bilderna i filerna
+  kontrollerade); panelens väljare i Chromium på en testsida.
+  **Inte verifierat:** hela flödet mot PocketBase och Mistral — att modellen
+  faktiskt väljer `set_meta` med `cover_photo:"none"` när användaren skriver
+  "ta bort bilden".
+
 ---
 
 ## 65. Marknadsverktyget i chatten — utskick, inbjudningar, enkäter, event och leads (2026-12)
