@@ -18,9 +18,11 @@ import {
   co2GramsForTokens,
   waterMlForTokens,
   formatCo2Grams,
-  formatWaterMl
+  formatWaterMl,
+  summarizeChatFeedback
 } from '@platform/shared';
 import type {
+  ChatFeedback,
   Tool,
   ToolRun,
   ToolRunFeedback,
@@ -408,6 +410,34 @@ export async function loadUsageView({
     });
   }
 
+  // ── Tumme upp/ned på svar i chatten (§ 9.10) ───────────────────────
+  // Raderna bär betyg, kommentar, modell och agent — aldrig samtalet
+  // (chat_threads är ägaren-bara). RLS: ledningen (som når den här vyn) ser
+  // tenantens rader.
+  let chatFeedback: ChatFeedback[] = [];
+  let chatFeedbackComplete = true;
+  let chatFeedbackMissing = false;
+  try {
+    const list = await collectPages<ChatFeedback>(
+      (page, perPage) =>
+        pb.collection('chat_feedback').getList<ChatFeedback>(page, perPage, {
+          filter: pb.filter('tenant = {:tenant} && created >= {:since}', {
+            tenant: user.tenant,
+            since: pbDate(sinceIso)
+          }),
+          fields: 'id,rating,reason,model,agent,created',
+          sort: '-created'
+        }),
+      { maxRows: PERIOD_MAX_ROWS }
+    );
+    chatFeedback = list.items;
+    chatFeedbackComplete = list.complete;
+  } catch (error) {
+    // Fail-soft: kollektionen saknas tills migration 1700000234 körts.
+    chatFeedbackMissing = formatPbError(error).includes('404');
+    console.warn('[insights] chat_feedback unavailable', { tenant: user.tenant, error });
+  }
+
   // ── Load users referenced in runs (for role attribution) ────────────
   const userIds = Array.from(new Set(runs.map((r) => r.triggered_by).filter(Boolean)));
   const usersById = new Map<string, UserRecord>();
@@ -687,6 +717,11 @@ export async function loadUsageView({
   // Review-kö: senaste 👎 med orsak (människa-i-loopen → promptfix).
   const recentDowns = feedback.filter((f) => f.rating === 'down').slice(0, 10);
 
+  // ── Chattens tumme upp/ned (§ 9.10) ────────────────────────────────
+  const chatQuality = summarizeChatFeedback(chatFeedback);
+  // Review-kö: de senaste med tumme ned (raderna är redan sorterade nyast först).
+  const chatRecentDowns = chatFeedback.filter((f) => f.rating === 'down').slice(0, 10);
+
   // ── Ärlighet om kapade läsningar (§ 33.4) ─────────────────────────
   // Totaler (tokens/kostnad/CO₂) är exakta när events lästes kompletta eller
   // månadsrollupen täckte dem; annars "≥". Fördelningar (per modell/yta/
@@ -705,6 +740,7 @@ export async function loadUsageView({
   }
   if (!activitiesComplete) truncatedSources.push('aktiviteter');
   if (!feedbackComplete) truncatedSources.push('kvalitetsfeedback');
+  if (!chatFeedbackComplete) truncatedSources.push('feedback i chatten');
 
   // ── Right rail ──────────────────────────────────────────────────────
   const rail = (
@@ -1251,6 +1287,144 @@ export async function loadUsageView({
                             {f.reason
                               ? f.reason
                               : 'Ingen orsak angiven.'}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* ── Svar i chatten (tumme upp/ned, § 9.10) ───────────── */}
+        <section className="rounded-2xl border border-default bg-surface p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-[14px] font-semibold text-foreground">Svar i chatten</h2>
+              <p className="text-[11px] text-foreground-subtle">
+                tumme upp och tumme ned från användarna · källa: chat_feedback
+              </p>
+            </div>
+            <span className="text-[11px] text-foreground-subtle tabular-nums">
+              {formatNumber(chatQuality.total)} betyg
+            </span>
+          </div>
+
+          {chatQuality.total === 0 ? (
+            <div className="text-[13px] text-foreground-muted">
+              Inga betyg i perioden. Under varje svar i chatten finns tumme upp och
+              tumme ned. Samtalen är privata — här visas bara betyget, en frivillig
+              kommentar, modellen som svarade och vald agent.
+              {chatFeedbackMissing && (
+                <p className="mt-3 text-[11px] text-movexum-morkorange dark:text-movexum-pastell-orange">
+                  Kollektionen chat_feedback saknas i databasen — kör &quot;Sync
+                  PocketBase&quot; (migration 1700000234).
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="mb-4 grid grid-cols-2 gap-2 text-[12px] md:grid-cols-4">
+                <div className="rounded-lg bg-canvas-subtle px-3 py-2">
+                  <div className="text-foreground-subtle">Totalt</div>
+                  <div className="text-[18px] font-semibold tabular-nums text-foreground">
+                    {formatNumber(chatQuality.total)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-canvas-subtle px-3 py-2">
+                  <div className="text-foreground-subtle">Tumme upp</div>
+                  <div className="text-[18px] font-semibold tabular-nums text-foreground">
+                    {formatNumber(chatQuality.up)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-canvas-subtle px-3 py-2">
+                  <div className="text-foreground-subtle">Tumme ned</div>
+                  <div className="text-[18px] font-semibold tabular-nums text-foreground">
+                    {formatNumber(chatQuality.down)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-canvas-subtle px-3 py-2">
+                  <div className="text-foreground-subtle">Andel tumme ned</div>
+                  <div className="text-[18px] font-semibold tabular-nums text-foreground">
+                    {formatPercent(chatQuality.downRate)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="flex flex-col gap-4">
+                  {(
+                    [
+                      {
+                        title: 'Per modell',
+                        groups: chatQuality.byModel,
+                        label: (key: string) => key || 'Okänd modell'
+                      },
+                      {
+                        title: 'Per agent',
+                        groups: chatQuality.byAgent,
+                        label: (key: string) =>
+                          key ? toolById.get(key)?.name || 'Borttagen agent' : 'Utan agent'
+                      }
+                    ] as const
+                  ).map((block) => (
+                    <div key={block.title}>
+                      <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-foreground-subtle">
+                        {block.title}
+                      </h3>
+                      <div className="flex flex-col gap-2.5">
+                        {block.groups.map((row) => (
+                          <div key={row.key || '—'}>
+                            <div className="mb-1 flex items-center justify-between gap-2">
+                              <span className="truncate text-[13px] font-medium text-foreground">
+                                {block.label(row.key)}
+                              </span>
+                              <span className="text-[11px] text-foreground-subtle tabular-nums">
+                                {row.up} upp · {row.down} ned · {formatPercent(row.downRate)}
+                              </span>
+                            </div>
+                            <div className="h-1.5 overflow-hidden rounded bg-canvas-muted">
+                              <div
+                                className="h-full bg-movexum-orange"
+                                style={{ width: `${row.downRate * 100}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Senaste tumme ned — samtalet visas aldrig, bara kommentaren. */}
+                <div>
+                  <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-foreground-subtle">
+                    Senaste tumme ned
+                  </h3>
+                  {chatRecentDowns.length === 0 ? (
+                    <div className="text-[13px] text-foreground-muted">Ingen tumme ned i perioden.</div>
+                  ) : (
+                    <ul className="flex flex-col gap-2">
+                      {chatRecentDowns.map((f) => (
+                        <li
+                          key={f.id}
+                          className="rounded-xl border border-default bg-canvas-subtle px-3 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[12px] font-medium text-foreground">
+                              {f.agent ? toolById.get(f.agent)?.name || 'Borttagen agent' : 'Chatten'}
+                              {f.model ? ` · ${f.model}` : ''}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-foreground-subtle tabular-nums">
+                              {new Date(f.created).toLocaleDateString('sv-SE', {
+                                timeZone: 'Europe/Stockholm'
+                              })}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 whitespace-pre-line text-[12px] text-foreground-muted">
+                            {f.reason ? f.reason : 'Ingen kommentar.'}
                           </p>
                         </li>
                       ))}

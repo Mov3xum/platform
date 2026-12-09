@@ -3644,6 +3644,40 @@ await ensureCollection({
   deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${OWNER_DIRECT}`
 });
 
+// Migration 1700000234: chat_feedback — tumme upp/ned på svar i chatten
+// (CLAUDE.md § 9.10). Bär bara betyg, frivillig kommentar, modell och agent —
+// aldrig samtalets innehåll (chat_threads är ägaren-bara). Ägaren läser och
+// skriver sina rader; ledningen läser tenantens för sammanställning.
+// createRule jämför bara auth mot ägare/body (§ 21.3); flyttlåset på tenant
+// läggs av ensureCollection (withMoveLocks).
+await ensureCollection({
+  id: 'chat_feedback_collection',
+  name: 'chat_feedback',
+  type: 'base',
+  fields: [
+    { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
+    { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
+    { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+    { name: 'user', type: 'relation', required: true, collectionId: usersId, cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+    { name: 'thread', type: 'relation', required: true, collectionId: 'chat_threads_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+    { name: 'message_at', type: 'text', required: true, min: 1, max: 40 },
+    { name: 'rating', type: 'select', required: true, maxSelect: 1, values: ['up', 'down'] },
+    { name: 'reason', type: 'text', required: false, max: 1000 },
+    { name: 'model', type: 'text', required: false, max: 120 },
+    { name: 'agent', type: 'relation', required: false, collectionId: 'tools_collection', cascadeDelete: false, minSelect: 0, maxSelect: 1 }
+  ],
+  indexes: [
+    'CREATE UNIQUE INDEX idx_chat_feedback_unique ON chat_feedback (user, thread, message_at)',
+    'CREATE INDEX idx_chat_feedback_tenant_created ON chat_feedback (tenant, created)',
+    'CREATE INDEX idx_chat_feedback_thread ON chat_feedback (thread)'
+  ],
+  listRule: `${ANY_AUTH} && ${TENANT_DIRECT} && (@request.auth.id = user || ${STAFF_OR_LEAD})`,
+  viewRule: `${ANY_AUTH} && ${TENANT_DIRECT} && (@request.auth.id = user || ${STAFF_OR_LEAD})`,
+  createRule: `${ANY_AUTH} && @request.auth.tenant != "" && @request.auth.id = user && @request.body.tenant = @request.auth.tenant`,
+  updateRule: `${ANY_AUTH} && ${TENANT_DIRECT} && @request.auth.id = user && @request.body.user:isset = false && @request.body.thread:isset = false && @request.body.message_at:isset = false`,
+  deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && @request.auth.id = user`
+});
+
 // Migration 1700000142 + 1700000148: meeting_transcripts — owner-only
 // mötesarbetsdata i chatten. Speglas här så en PB-instans utan körda migrationer
 // kan självläka i deploy-jobbet innan verify-baseline asserterar existens.
@@ -6912,6 +6946,8 @@ const FORCE_CREATE_RULES = {
   user_file_chunks: `${ANY_AUTH} && @request.auth.id = owner`,
   ai_usage_events: `${ANY_AUTH} && @request.auth.id = user`,
   tool_run_feedback: `${ANY_AUTH} && @request.auth.id = user`,
+  // Feedback i chatten (§ 9.10, migration 1700000234) — ägaren + pinnad tenant.
+  chat_feedback: `${ANY_AUTH} && @request.auth.tenant != "" && @request.auth.id = user && @request.body.tenant = @request.auth.tenant`,
   agent_actions: `${ANY_AUTH} && @request.auth.id = actor`,
   // Startupkompassen/inflöde + integrationskatalog (synkat med 1700000111).
   // Publika inflödesflöden skriver via superuser → loosning här rör dem ej.

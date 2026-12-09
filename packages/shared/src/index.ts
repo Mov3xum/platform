@@ -1991,6 +1991,7 @@ export * from './procurement';
 export * from './contacts';
 export * from './contact-groups';
 export * from './feedback';
+export * from './chat-feedback';
 export * from './impact-navigator';
 export * from './impact-prompts';
 export * from './impact-inputs';
