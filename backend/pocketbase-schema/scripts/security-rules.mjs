@@ -314,3 +314,15 @@ export function hasSuperuserRateLimit(current) {
       Number(r.duration) >= SUPERUSER_AUTH_RATE_LIMIT.duration
   );
 }
+
+/**
+ * Användartokenens livslängd i sekunder (CLAUDE.md § 68, "Kom ihåg mig"):
+ * 30 dagar — samma tid som den sparade cookien (REMEMBER_MAX_AGE_S i
+ * apps/web/src/lib/session-token.ts). Spegel av migration 1700000233.
+ */
+export const USER_AUTH_TOKEN_DURATION_S = 60 * 60 * 24 * 30;
+
+/** `true` när `users`-kollektionen har rätt tokenlivslängd. */
+export function hasUserAuthTokenDuration(collection) {
+  return Number(collection?.authToken?.duration) === USER_AUTH_TOKEN_DURATION_S;
+}

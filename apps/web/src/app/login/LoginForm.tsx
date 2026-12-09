@@ -3,7 +3,17 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({
+  next,
+  rememberedEmail = '',
+  rememberDefault = false
+}: {
+  next: string;
+  /** E-postadressen från förra inloggningen, när "Kom ihåg mig" var ikryssad. */
+  rememberedEmail?: string;
+  /** Användarens senaste val på enheten (urkryssad första gången). */
+  rememberDefault?: boolean;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -17,12 +27,13 @@ export function LoginForm({ next }: { next: string }) {
     const email = String(formData.get('email') || '').trim();
     const password = String(formData.get('password') || '');
     const nextPath = String(formData.get('next') || '/dashboard');
+    const remember = formData.get('remember') === 'on';
 
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, password, next: nextPath })
+        body: JSON.stringify({ email, password, next: nextPath, remember })
       });
 
       const data = (await res.json().catch(() => ({}))) as { error?: string; redirectTo?: string };
@@ -59,6 +70,7 @@ export function LoginForm({ next }: { next: string }) {
           name="email"
           required
           autoComplete="email"
+          defaultValue={rememberedEmail}
           placeholder="namn@movexum.se"
           className={fieldClass}
         />
@@ -72,6 +84,8 @@ export function LoginForm({ next }: { next: string }) {
             name="password"
             required
             autoComplete="current-password"
+            // E-posten är redan ifylld — börja i lösenordsfältet.
+            autoFocus={Boolean(rememberedEmail)}
             placeholder="Ange ditt lösenord"
             className={fieldClass + ' pr-12'}
           />
@@ -103,7 +117,8 @@ export function LoginForm({ next }: { next: string }) {
           <input
             type="checkbox"
             name="remember"
-            defaultChecked
+            defaultChecked={rememberDefault}
+            aria-describedby="remember-hint"
             className="h-4 w-4 rounded border-strong text-brand accent-movexum-morkbla focus:ring-2 focus:ring-movexum-pastell-lila dark:accent-movexum-bla dark:focus:ring-movexum-morklila"
           />
           Kom ihåg mig
@@ -112,6 +127,9 @@ export function LoginForm({ next }: { next: string }) {
           Glömt lösenord?
         </Link>
       </div>
+      <p id="remember-hint" className="-mt-2 text-xs text-foreground-subtle">
+        Håller dig inloggad på den här enheten och fyller i din e-post nästa gång. Kryssa inte i på en delad dator.
+      </p>
 
       {error ? (
         <p className="rounded-xl bg-movexum-pastell-orange px-4 py-3 text-sm text-movexum-morkorange">{error}</p>

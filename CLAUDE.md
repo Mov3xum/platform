@@ -1196,7 +1196,8 @@ kontrollkatalogen i 27002 (2022, ~93 kontroller).
   och `/api/health` + `/api/internal/` är explicit undantagna.
   `MOVEXUM_ALLOW_INSECURE_COOKIES=true` vinner alltid över flaggan
   (samma escape-hatch som ovan).
-- **Auth-cookie:** `httpOnly` + `SameSite=Lax`. `Secure` följer det
+- **Auth-cookie:** `httpOnly` + `SameSite=Lax`; livslängd och förnyelse
+  styrs av "Kom ihåg mig" (§ 68). `Secure` följer det
   faktiska request-protokollet via `x-forwarded-proto`
   (`shouldUseSecureCookie` i `lib/actions/auth.ts`): https → `Secure`,
   http → inte `Secure`. Att tvinga `Secure` på en ren http-anslutning ger
@@ -1205,9 +1206,10 @@ kontrollkatalogen i 27002 (2022, ~93 kontroller).
   `MOVEXUM_ALLOW_INSECURE_COOKIES=true` tvingar av `Secure` helt
   (explicit escape-hatch).
 - **Sessionsvalidering & users-fältlås (A.5.15–A.5.18, 2026-09-30):**
-  auth-cookien `pb_auth` bär `{ token, model }` där `model` är en OSIGNERAD
+  auth-cookien `pb_auth` bar `{ token, model }` där `model` var en OSIGNERAD
   kopia av användarposten — redigerbar av kontoinnehavaren (DevTools) och
-  därför aldrig en sanningskälla. `getCurrentUser` (`lib/auth.server.ts`)
+  därför aldrig en sanningskälla. (Sedan § 68 skrivs ingen `model` alls;
+  cookien bär tokenen och sessionens inställningar, lika osignerade.) `getCurrentUser` (`lib/auth.server.ts`)
   tar identiteten ur TOKENENS payload (`lib/session-token.ts`, ren +
   enhetstestad: `type: "auth"`, ej utgången, giltigt id), läser posten
   färskt från PocketBase med samma token (PB verifierar signaturen) och
@@ -13401,3 +13403,170 @@ mätningen (§ 67.1) mot staging före och efter den här ändringen.
 tur i en annan container, källornas hela text i webbsökningen (verktyget
 lämnar inte ut den), en modell som avgör svårighet i stället för regler, och
 samma minne i den efemära chatten på `/idag`.
+
+---
+
+## 68. "Kom ihåg mig" — sparad inloggning, förnyelse och ifylld e-post (2026-12)
+
+**Läget före.** Kryssrutan "Kom ihåg mig" fanns i inloggningsformuläret men
+lästes aldrig. Varje inloggning gav en cookie på 14 dagar, och
+PocketBase-tokenen i den förnyades aldrig: den gällde i PocketBase-standard
+(5 dagar i 0.39.3, uppmätt lokalt) och sedan var man utloggad, hur aktiv man
+än varit. Inget fylldes i vid nästa inloggning.
+
+**Nu.** Ikryssad ruta betyder två saker, och båda gäller "inför nästa
+inloggning":
+
+| | Ikryssad | Inte ikryssad |
+|---|---|---|
+| Sessionen | Sparad cookie, 30 dagar, förlängs medan plattformen används | Sessionscookie; servern avslutar den efter 12 timmar utan aktivitet |
+| Nästa inloggning | E-posten ifylld, rutan ikryssad, markören i lösenordsfältet | Inget ifyllt, rutan urkryssad |
+
+Rutan är urkryssad första gången på en enhet (dataskydd som standard,
+§ 10.2); därefter gäller användarens senaste val.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/session-token.ts` (+ test) | REN: cookiens format (`serializeAuthCookie`, `parseAuthCookie`), livslängd (`authCookieOptions`), inaktivitetsgräns, förnyelseplan (`planSessionRenewal`), `secureCookieForProto` |
+| `apps/web/src/lib/login-hint.ts` (+ test) | REN: cookien `mx_login_hint` (valet + e-post) |
+| `apps/web/src/app/api/auth/login/route.ts` | Sätter båda cookies efter lyckad inloggning |
+| `apps/web/src/app/api/auth/refresh/route.ts` | Förnyar token och aktivitetsstämpel |
+| `apps/web/src/components/SessionKeepAlive.tsx` | Anropar förnyelsen (root-layouten, alla inloggade ytor) |
+| `apps/web/src/app/login/{page,LoginForm}.tsx` | Läser valet på servern och fyller i formuläret |
+| `backend/pocketbase-schema/migrations/1700000233_users_auth_token_duration.js` | `users.authToken.duration` = 30 dagar |
+
+### 68.1 Auth-cookien
+
+`pb_auth` bär `{ v: 2, token, remember, iat, seen }` — tokenen, valet, när
+tokenen utfärdades och senaste aktivitet. **Ingen kopia av användarposten**
+(`model`) skrivs längre: den lästes aldrig (§ 10.3), och e-post och roller
+hör inte hemma i en cookie. Profiländringen på `/konto` skriver därför inte
+om cookien.
+
+- **Ikryssad:** `Max-Age` 30 dagar (`REMEMBER_MAX_AGE_S`).
+- **Inte ikryssad:** ingen `Max-Age` (försvinner när webbläsaren stängs).
+  Webbläsare som återställer flikar behåller sessionscookies, så
+  `parseAuthCookie` avvisar dessutom en sådan session när `seen` är äldre än
+  12 timmar (`SESSION_IDLE_MAX_S`). Gränsen gäller överallt där sessionen
+  läses (`getCurrentUser`, `getServerPb`).
+- **Äldre cookies** (utan `v`) räknas som ihågkomna och skrivs om vid första
+  förnyelsen. Ingen loggas ut av ändringen.
+- Fälten är osignerade, som cookien alltid varit. Den som kan ändra dem har
+  redan tokenen; de styr bekvämlighet, aldrig behörighet. Identiteten kommer
+  ur tokenen och rollerna ur PocketBase, som förut.
+- **Alla tre ställen som skriver cookien** (inloggningsrouten, den oanvända
+  `loginAction`, förnyelsen) går genom `serializeAuthCookie` +
+  `authCookieOptions`. Skriv aldrig `pb_auth` med egna attribut — en
+  `maxAge` på fel ställe gör en sessionscookie till en sparad.
+
+### 68.2 Förnyelsen (`POST /api/auth/refresh`)
+
+`SessionKeepAlive` anropar routen när appen öppnas, när fliken blir synlig
+eller får fokus, när nätet kommer tillbaka och var femte minut medan fliken
+syns (högst ett anrop per minut och flik). Routen avgör vad som ska göras:
+
+- Tokenen äldre än 12 timmar (eller äldre cookieformat) → ny token från
+  PocketBase (`authRefresh`), cookien skrivs om. För en ihågkommen session
+  flyttas cookiens utgång därmed 30 dagar fram.
+- Icke ihågkommen session, senaste stämpel äldre än 5 minuter → `seen`
+  skrivs om (samma token).
+- Annars ingenting. De flesta anrop gör inget PocketBase-anrop.
+
+**Två regler (bindande):**
+
+1. **Routen tar aldrig bort en cookie.** Den skriver bara en cookie som är
+   minst lika färsk som den som kom in. En session som inte gäller får 401
+   och lämnas orörd; `getCurrentUser` avvisar den vid nästa sidladdning. Ett
+   sent svar kan därför inte logga ut någon som just loggat in i en annan
+   flik.
+2. **Ett fel hos PocketBase är inte ett besked om sessionen.** Bara 401 från
+   PocketBase (lösenordet bytt, kontot raderat, förfalskad token) betyder
+   ogiltig. Nätverksfel, tidsgräns (6 s), 5xx, 429 och oväntade svar lämnar
+   cookien som den är; nästa anrop försöker igen.
+
+- PocketBase återkallar inte den gamla tokenen vid förnyelse. Två flikar som
+  förnyar samtidigt får var sin giltig token; ingen ordning krävs.
+- Den nya tokenen prövas innan den skrivs: giltig auth-token för samma
+  användar-id, annars behålls den gamla.
+- Klienten loggar aldrig ut och navigerar aldrig. Vid 401 slutar fliken
+  fråga. En dold flik frågar inte, så en icke ihågkommen session i en
+  bortglömd flik hålls inte vid liv.
+- Routen är publik i middleware:n (svarar själv 401 utan cookie).
+  `auth-refresh` omfattas inte av auth-gaten (§ 21.8) och kräver ingen
+  header.
+- Loggen bär bara status (`[auth] token refresh unavailable { status }`).
+
+### 68.3 Tokenens livslängd
+
+En inloggning gäller som längst så länge tokenen gäller, så
+`users.authToken.duration` är satt till **30 dagar** — samma tid som den
+sparade cookien. Det är gränsen för hur länge en ihågkommen användare kan
+vara borta och fortfarande vara inloggad; den som använder plattformen
+oftare än så loggas inte ut.
+
+- `USER_AUTH_TOKEN_DURATION_S` i `scripts/security-rules.mjs` är källan.
+  `setup-via-api.mjs` sätter värdet (schemat kommer därifrån, § 63),
+  migration 1700000233 speglar det, och `verify-baseline.mjs` fäller
+  deployen om det avviker. Ett test låser att talet är samma som
+  `REMEMBER_MAX_AGE_S`.
+- Bara `duration` skickas. Tokenhemligheten rörs inte, så ingen loggas ut av
+  ändringen (provat lokalt: en token utfärdad före ändringen gäller och går
+  att förnya efter).
+- Webbappen läser tokenens utgång ur tokenen och fungerar med vilken
+  livslängd som helst; med en kortare blir frånvarogränsen kortare.
+- **Avvägning (§ 10.3):** en läckt token gäller i upp till 30 dagar i stället
+  för 5–14. Ett lösenordsbyte gör alla tokens ogiltiga. Sessioner utan "Kom
+  ihåg mig" begränsas av webbappens 12 timmar, men tokenen i sig gäller sin
+  fulla tid för den som kopierat den ur webbläsaren.
+
+### 68.4 Ifylld e-post (`mx_login_hint`)
+
+Efter varje lyckad inloggning skrivs cookien `mx_login_hint`: `{ remember:
+true, email }` när rutan var ikryssad, annars `{ remember: false }` — ingen
+adress, och en tidigare sparad adress skrivs över. Inloggningssidan läser
+den på servern, så adressen står i HTML:en från start (ingen blinkning,
+fungerar utan JavaScript).
+
+- `httpOnly`, `SameSite=Lax`, `Path=/login` (skickas inte till andra sidor),
+  ett år.
+- Utloggning tar inte bort den — det är meningen: valet gäller nästa
+  inloggning. För att glömma adressen: logga in med rutan urkryssad.
+- Värdet tvättas när det läses (`cleanHintEmail`): bara något som ser ut som
+  en e-postadress hamnar i fältet. Cookien ger ingen behörighet.
+- **GDPR:** användarens egen adress på den egna enheten efter ett aktivt
+  val; inget nytt lagras på servern. Texten under rutan säger vad som händer
+  och avråder från delade datorer.
+
+### 68.5 Regelefterlevnad
+
+- Riskklass (EU AI Act): n/a — ingen AI.
+- ISO 27001 A.5.15–A.5.18 / A.8.9: sessionen verifieras oförändrat mot
+  PocketBase vid varje request (fail-closed); cookieattributen är samma som
+  förut utöver livslängden.
+- Inga nya kollektioner eller fält. Migration 1700000233 är ett nytt,
+  oföränderligt filnummer.
+
+### 68.6 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt med den byggda appen: inloggning med
+och utan kryss (cookieattribut), omstart av webbläsaren (sparade cookies
+kvar, sessionscookies borta), utloggning → ifylld e-post i serverns HTML,
+urkryssning glömmer adressen, förnyelse av gammal token, omstämpling,
+12 timmars inaktivitet, äldre cookieformat, förfalskad token, lösenordsbyte,
+raderat konto, PocketBase nere (cookien orörd, inloggad igen när PocketBase
+är tillbaka), synken och baseline, migrationen i JSVM. **Inte verifierat:**
+staging och produktion, iOS-PWA:ns hantering av sessionscookies, och vilken
+tokenlivslängd som gäller live i dag.
+
+**Känd begränsning:** förnyelsen svarar utifrån cookien som kom in. Loggar
+användaren ut i ett fönster medan ett förnyelseanrop från ett ANNAT synligt
+fönster är på väg (normalt under en sekund, som längst tidsgränsen på 6 s,
+och bara när en förnyelse faktiskt ska göras) kan cookien skrivas tillbaka.
+HTTP-cookies kan inte skrivas villkorat. I samma flik avbryts anropet av
+utloggningens sidbyte.
+
+**Inte byggt:** en övre gräns för hur länge en ihågkommen session får
+förlängas, en lista över inloggade enheter med "logga ut överallt"
+(PocketBase-tokens går inte att återkalla en och en), och `next` i
+omdirigeringen när en cookie med utgången token finns kvar.
+

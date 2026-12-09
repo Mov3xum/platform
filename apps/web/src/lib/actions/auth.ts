@@ -13,6 +13,8 @@ import { getServerPbUrl } from '@/lib/pb-url';
 import { describeLoginInfraError, probePocketBase, probeSummary } from '@/lib/pb-health';
 import { parseVerificationToken } from '@/lib/verification-token';
 import { checkRateLimit, recordFailure, clearFailures } from '@/lib/rate-limit';
+import { authCookieOptions, secureCookieForProto, serializeAuthCookie } from '@/lib/session-token';
+import { LOGIN_HINT_COOKIE, loginHintCookieOptions, serializeLoginHint } from '@/lib/login-hint';
 
 // Brute-force-skydd: per IP+e-post (riktad gissning) och per IP (spraying).
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -21,22 +23,16 @@ const LOGIN_MAX_PER_IP = 40;
 const RESET_MAX_PER_IP = 10;
 const RESET_MAX_PER_EMAIL = 3;
 
-async function isHttpsRequest(): Promise<boolean> {
-  const h = await headers();
-  const raw = h.get('x-forwarded-proto') || h.get('x-forwarded-protocol') || '';
-  // Kedjade proxies: "https, http" — första värdet är klientens protokoll.
-  return raw.split(',')[0]!.trim().toLowerCase() === 'https';
-}
-
 // Secure-flaggan följer det faktiska request-protokollet (x-forwarded-proto
 // sätts av Coolify/Traefik-proxyn): https → Secure, http → inte Secure. Att
 // tvinga Secure på en ren http-anslutning ger ingen säkerhetsvinst (trafiken
 // är redan klartext) men gör att webbläsaren tyst SLÄPPER auth-cookien →
 // omöjligt att logga in på http-staging. `MOVEXUM_ALLOW_INSECURE_COOKIES=true`
-// tvingar av Secure helt (explicit escape-hatch).
+// tvingar av Secure helt (explicit escape-hatch). Regeln bor i
+// `secureCookieForProto` (lib/session-token.ts).
 async function shouldUseSecureCookie(): Promise<boolean> {
-  if (process.env.MOVEXUM_ALLOW_INSECURE_COOKIES === 'true') return false;
-  return isHttpsRequest();
+  const h = await headers();
+  return secureCookieForProto(h.get('x-forwarded-proto') || h.get('x-forwarded-protocol'));
 }
 
 async function getClientIp(): Promise<string> {
@@ -76,6 +72,8 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     const email = String(formData.get('email') || '').trim();
     const password = String(formData.get('password') || '');
     const next = String(formData.get('next') || '/dashboard');
+    // "Kom ihåg mig" (§ 68) — samma regler som /api/auth/login.
+    const remember = formData.get('remember') === 'on';
 
     if (!email || !password) {
       return { error: 'E-post och lösenord krävs.' };
@@ -131,51 +129,20 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     // Lyckad inloggning — nollställ brute-force-räknarna.
     await Promise.all([clearFailures(accountKey), clearFailures(ipKey)]);
 
-    // Trim down the cookie payload to just what getCurrentUser needs.
-    // The full PB user record with expanded tenant can easily exceed the 4KB
-    // browser cookie limit, which silently drops the cookie and creates a
-    // login → /dashboard → /login redirect loop with no error.
     const m = pb.authStore.model as Record<string, unknown> | null;
     // Användaraktivitet (§ 57): senaste inloggning — best-effort, blockerar aldrig.
     if (m && typeof m.id === 'string' && typeof m.tenant === 'string') {
       void recordLogin(m.id, m.tenant);
     }
-    const expandTenant =
-      (m?.expand as { tenant?: { id: string; name: string; slug: string } } | undefined)?.tenant;
-    const compactModel = m
-      ? {
-          id: m.id,
-          email: m.email,
-          collectionId: m.collectionId,
-          collectionName: m.collectionName,
-          verified: m.verified,
-          tenant: m.tenant,
-          roles: m.roles,
-          display_name: m.display_name,
-          avatar: m.avatar,
-          linked_startups: m.linked_startups,
-          disabled_modules: m.disabled_modules,
-          enabled_modules: m.enabled_modules,
-          expand: expandTenant
-            ? { tenant: { id: expandTenant.id, name: expandTenant.name, slug: expandTenant.slug } }
-            : undefined
-        }
-      : null;
-
-    const payload = encodeURIComponent(JSON.stringify({
-      token: pb.authStore.token,
-      model: compactModel
-    }));
-
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const secure = await shouldUseSecureCookie();
     const store = await cookies();
-    store.set(AUTH_COOKIE, payload, {
-      httpOnly: true,
-      secure: await shouldUseSecureCookie(),
-      sameSite: 'lax',
-      path: '/',
-      // 14 days; PB tokens themselves expire per collection settings
-      maxAge: 60 * 60 * 24 * 14
-    });
+    store.set(
+      AUTH_COOKIE,
+      serializeAuthCookie({ token: pb.authStore.token, remember, issuedAt: nowSeconds, seenAt: nowSeconds }),
+      authCookieOptions({ remember, secure })
+    );
+    store.set(LOGIN_HINT_COOKIE, serializeLoginHint({ remember, email }), loginHintCookieOptions(secure));
 
     // Auth state lives in the root layout (getCurrentUser reads the cookie there).
     // A Server Action redirect does not purge the client Router Cache, so without

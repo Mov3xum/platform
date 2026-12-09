@@ -11,7 +11,9 @@ import {
   PROTECTED_FILE_FIELDS,
   withMoveLocks as withMoveLocksForSync,
   desiredRateLimits as desiredRateLimitsForSync,
-  hasSuperuserRateLimit as hasSuperuserRateLimitForSync
+  hasSuperuserRateLimit as hasSuperuserRateLimitForSync,
+  hasUserAuthTokenDuration,
+  USER_AUTH_TOKEN_DURATION_S
 } from './security-rules.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -84,16 +86,22 @@ test('API-sync behåller server-only notiser och reparerar äldre createRules id
     let writes = 0;
     let settingsWrites = 0;
     let rateLimits = { enabled: false, rules: [{ label: '*:auth', duration: 3, maxRequests: 2 }] };
+    // users: bara tokenlivslängden synkas här (§ 68) — hemligheten skickas aldrig.
+    const users = { name: 'users', authToken: { duration: 432000 } };
+    let tokenWrites = 0;
     const context = {
       SECURITY_RULES,
       PROTECTED_FILE_FIELDS,
       withMoveLocks: withMoveLocksForSync,
       desiredRateLimits: desiredRateLimitsForSync,
       hasSuperuserRateLimit: hasSuperuserRateLimitForSync,
+      hasUserAuthTokenDuration,
+      USER_AUTH_TOKEN_DURATION_S,
       FORCE_CREATE_RULES: { notifications: '@request.auth.id != ""' },
       pb: {
         collections: {
           async getOne(name) {
+            if (name === users.name) return JSON.parse(JSON.stringify(users));
             if (name !== collection.name) throw { status: 404 };
             return { ...collection };
           },
@@ -101,6 +109,13 @@ test('API-sync behåller server-only notiser och reparerar äldre createRules id
             return [{ ...collection }];
           },
           async update(name, patch) {
+            if (name === users.name) {
+              // JSON-jämförelse: objektet kommer ur en annan vm-kontext.
+              assert.equal(JSON.stringify(patch), JSON.stringify({ authToken: { duration: USER_AUTH_TOKEN_DURATION_S } }));
+              users.authToken = { ...users.authToken, ...patch.authToken };
+              tokenWrites++;
+              return;
+            }
             assert.equal(name, collection.name);
             Object.assign(collection, patch);
             writes++;
@@ -128,6 +143,8 @@ test('API-sync behåller server-only notiser och reparerar äldre createRules id
     assert.equal(writes, firstWrites, 'en andra sync skriver inte om reglerna');
     assert.equal(settingsWrites, 1, 'rate-limiten sätts en gång och lämnas sedan orörd');
     assert.ok(hasSuperuserRateLimitForSync(rateLimits));
+    assert.equal(tokenWrites, 1, 'tokenlivslängden sätts en gång och lämnas sedan orörd');
+    assert.ok(hasUserAuthTokenDuration(users));
   }
 });
 
@@ -316,4 +333,31 @@ test('migration 1700000218 ger samma läge som desiredRateLimits', () => {
   vm.runInNewContext(readFileSync(RATE_MIGRATION, 'utf8'), { migrate: (u) => (up = u) });
   up({ settings: () => settings, save: () => {} });
   assert.deepEqual(JSON.parse(JSON.stringify(settings.rateLimits)), expected);
+});
+
+// ── "Kom ihåg mig" (§ 68): tokenlivslängd ──────────────────────────────────
+
+test('migration 1700000233 sätter samma tokenlivslängd som USER_AUTH_TOKEN_DURATION_S, utan att röra hemligheten', () => {
+  const migration = join(here, '..', 'migrations', '1700000233_users_auth_token_duration.js');
+  const users = { authToken: { duration: 432000, secret: 'orörd' } };
+  let saved = 0;
+  let up;
+  vm.runInNewContext(readFileSync(migration, 'utf8'), { migrate: (u) => (up = u) });
+  const app = { findCollectionByNameOrId: (name) => (name === 'users' ? users : null), save: () => saved++ };
+  up(app);
+  assert.equal(users.authToken.duration, USER_AUTH_TOKEN_DURATION_S);
+  assert.equal(users.authToken.secret, 'orörd');
+  assert.equal(saved, 1);
+  assert.equal(hasUserAuthTokenDuration(users), true);
+  // Idempotent: redan rätt värde sparas inte igen.
+  up(app);
+  assert.equal(saved, 1);
+  assert.equal(hasUserAuthTokenDuration({ authToken: { duration: 432000 } }), false);
+  assert.equal(hasUserAuthTokenDuration({}), false);
+});
+
+test('tokenen lever lika länge som den sparade cookien i webbappen', () => {
+  const web = readFileSync(join(here, '..', '..', '..', 'apps', 'web', 'src', 'lib', 'session-token.ts'), 'utf8');
+  assert.match(web, /export const REMEMBER_MAX_AGE_S = 60 \* 60 \* 24 \* 30;/);
+  assert.equal(USER_AUTH_TOKEN_DURATION_S, 60 * 60 * 24 * 30);
 });

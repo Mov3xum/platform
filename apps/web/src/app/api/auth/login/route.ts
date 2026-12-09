@@ -8,6 +8,8 @@ import { checkRateLimit, clearFailures, recordFailure } from '@/lib/rate-limit';
 import { clientIpFromRequest } from '@/lib/client-ip';
 import { sanitizeAppPath } from '@/lib/relative-redirect';
 import { recordLogin } from '@/lib/user-activity/record.server';
+import { authCookieOptions, secureCookieForProto, serializeAuthCookie } from '@/lib/session-token';
+import { LOGIN_HINT_COOKIE, loginHintCookieOptions, serializeLoginHint } from '@/lib/login-hint';
 
 type PbError = {
   status?: number;
@@ -21,11 +23,7 @@ const LOGIN_MAX_PER_IP = 40;
 const LOGIN_MAX_PER_EMAIL = 20;
 
 function shouldUseSecureCookie(req: NextRequest): boolean {
-  if (process.env.MOVEXUM_ALLOW_INSECURE_COOKIES === 'true') return false;
-  // Kedjade proxies ger "https, http" — första värdet är klientens protokoll
-  // (samma tolkning som middleware:n; utan split tappades Secure tyst).
-  const raw = req.headers.get('x-forwarded-proto') || req.nextUrl.protocol.replace(':', '');
-  return raw.split(',')[0]!.trim().toLowerCase() === 'https';
+  return secureCookieForProto(req.headers.get('x-forwarded-proto') || req.nextUrl.protocol.replace(':', ''));
 }
 
 // Öppen-redirect-skydd: delad sanering (kontrolltecken/backslash/tab-bypass,
@@ -35,9 +33,9 @@ function sanitizeNextPath(nextPath: string): string {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  let body: { email?: string; password?: string; next?: string } = {};
+  let body: { email?: string; password?: string; next?: string; remember?: unknown } = {};
   try {
-    body = (await req.json()) as { email?: string; password?: string; next?: string };
+    body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: 'Ogiltig request-body.' }, { status: 400 });
   }
@@ -45,6 +43,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const email = String(body.email || '').trim();
   const password = String(body.password || '');
   const nextPath = sanitizeNextPath(String(body.next || '/dashboard'));
+  // "Kom ihåg mig" (§ 68): bara ett uttryckligt `true` räknas.
+  const remember = body.remember === true;
 
   if (!email || !password) {
     return NextResponse.json({ error: 'E-post och lösenord krävs.' }, { status: 400 });
@@ -125,44 +125,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (model && typeof model.id === 'string' && typeof model.tenant === 'string') {
     void recordLogin(model.id, model.tenant);
   }
-  const expandTenant =
-    (model?.expand as { tenant?: { id: string; name: string; slug: string } } | undefined)?.tenant;
 
-  const compactModel = model
-    ? {
-        id: model.id,
-        email: model.email,
-        collectionId: model.collectionId,
-        collectionName: model.collectionName,
-        verified: model.verified,
-        tenant: model.tenant,
-        roles: model.roles,
-        display_name: model.display_name,
-        avatar: model.avatar,
-        linked_startups: model.linked_startups,
-        disabled_modules: model.disabled_modules,
-        enabled_modules: model.enabled_modules,
-        expand: expandTenant
-          ? { tenant: { id: expandTenant.id, name: expandTenant.name, slug: expandTenant.slug } }
-          : undefined
-      }
-    : null;
-
-  const payload = encodeURIComponent(
-    JSON.stringify({
-      token: pb.authStore.token,
-      model: compactModel
-    })
-  );
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const secure = shouldUseSecureCookie(req);
 
   const res = NextResponse.json({ success: true, redirectTo: nextPath });
-  res.cookies.set(AUTH_COOKIE, payload, {
-    httpOnly: true,
-    secure: shouldUseSecureCookie(req),
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 14
-  });
+  // Ikryssad: sparad cookie som förlängs medan plattformen används.
+  // Inte ikryssad: sessionscookie + inaktivitetsgräns på servern.
+  res.cookies.set(
+    AUTH_COOKIE,
+    serializeAuthCookie({ token: pb.authStore.token, remember, issuedAt: nowSeconds, seenAt: nowSeconds }),
+    authCookieOptions({ remember, secure })
+  );
+  // Inför nästa inloggning: valet, och e-postadressen när rutan var ikryssad.
+  res.cookies.set(LOGIN_HINT_COOKIE, serializeLoginHint({ remember, email }), loginHintCookieOptions(secure));
 
   return res;
 }

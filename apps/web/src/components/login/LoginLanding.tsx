@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { loginAccentVar } from '@platform/shared';
 import { Logo } from '@/components/Logo';
 import { LoginForm } from '@/app/login/LoginForm';
+import type { LoginHint } from '@/lib/login-hint';
 import type { LoginBrandingView } from '@/lib/login-branding';
 
 // Inloggningssidans mallar (CLAUDE.md § 48). Ren presentation av det
@@ -19,6 +20,8 @@ export interface LoginLandingProps {
   logoDarkUrl?: string;
   /** Inloggad admin förhandsgranskar — visa en banner i stället för att redirecta. */
   preview?: boolean;
+  /** "Kom ihåg mig" från förra inloggningen på enheten (§ 68). */
+  hint?: LoginHint;
 }
 
 export function LoginLanding(props: LoginLandingProps) {
@@ -101,11 +104,13 @@ function AccentBackdrop({ view }: { view: LoginBrandingView }) {
 function FormCard({
   view,
   next,
+  hint,
   glass = false,
   flat = false
 }: {
   view: LoginBrandingView;
   next: string;
+  hint?: LoginHint;
   glass?: boolean;
   flat?: boolean;
 }) {
@@ -119,7 +124,7 @@ function FormCard({
       <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">{view.headline}</h1>
       <p className="mt-2 text-sm text-foreground-muted">{view.tagline}</p>
       <div className="mt-8">
-        <LoginForm next={next} />
+        <LoginForm next={next} rememberedEmail={hint?.email ?? ''} rememberDefault={hint?.remember === true} />
       </div>
     </div>
   );
@@ -156,7 +161,7 @@ function Footer({ light = false }: { light?: boolean }) {
 }
 
 // ── Centrerad (standard) ────────────────────────────────────────────
-function CenteredLayout({ view, next, logoLightUrl, logoDarkUrl }: LoginLandingProps) {
+function CenteredLayout({ view, next, logoLightUrl, logoDarkUrl, hint }: LoginLandingProps) {
   const media = hasMedia(view);
   return (
     <main className="relative isolate flex min-h-[100svh] w-full items-center justify-center overflow-hidden px-4 py-24 sm:px-6">
@@ -170,7 +175,7 @@ function CenteredLayout({ view, next, logoLightUrl, logoDarkUrl }: LoginLandingP
         <Logo width={140} height={30} logoLightUrl={logoLightUrl} logoDarkUrl={logoDarkUrl} />
       </div>
       <div className="w-full max-w-md">
-        <FormCard view={view} next={next} />
+        <FormCard view={view} next={next} hint={hint} />
         <Footer />
       </div>
     </main>
@@ -183,6 +188,7 @@ function SplitLayout({
   next,
   logoLightUrl,
   logoDarkUrl,
+  hint,
   side
 }: LoginLandingProps & { side: 'left' | 'right' }) {
   const media = hasMedia(view);
@@ -209,7 +215,7 @@ function SplitLayout({
       </aside>
       <section className="flex items-center justify-center px-6 py-16 sm:px-10">
         <div className="w-full max-w-md">
-          <FormCard view={view} next={next} flat />
+          <FormCard view={view} next={next} hint={hint} flat />
           <Footer />
         </div>
       </section>
@@ -218,7 +224,7 @@ function SplitLayout({
 }
 
 // ── Heltäckande ─────────────────────────────────────────────────────
-function CoverLayout({ view, next, logoLightUrl, logoDarkUrl }: LoginLandingProps) {
+function CoverLayout({ view, next, logoLightUrl, logoDarkUrl, hint }: LoginLandingProps) {
   const media = hasMedia(view);
   return (
     <main className="relative isolate flex min-h-[100svh] w-full items-center justify-center overflow-hidden px-4 py-24 sm:px-6">
@@ -234,7 +240,7 @@ function CoverLayout({ view, next, logoLightUrl, logoDarkUrl }: LoginLandingProp
         <Logo width={140} height={30} variant="dark" logoLightUrl={logoLightUrl} logoDarkUrl={logoDarkUrl} />
       </div>
       <div className="w-full max-w-md">
-        <FormCard view={view} next={next} glass />
+        <FormCard view={view} next={next} hint={hint} glass />
         <Footer light />
       </div>
     </main>
@@ -242,7 +248,7 @@ function CoverLayout({ view, next, logoLightUrl, logoDarkUrl }: LoginLandingProp
 }
 
 // ── Färgpanel ───────────────────────────────────────────────────────
-function PanelLayout({ view, next, logoLightUrl, logoDarkUrl }: LoginLandingProps) {
+function PanelLayout({ view, next, logoLightUrl, logoDarkUrl, hint }: LoginLandingProps) {
   const media = hasMedia(view);
   const accent = loginAccentVar(view.accent);
   return (
@@ -265,7 +271,7 @@ function PanelLayout({ view, next, logoLightUrl, logoDarkUrl }: LoginLandingProp
       </aside>
       <section className="flex items-center justify-center px-6 py-16 sm:px-10">
         <div className="w-full max-w-md">
-          <FormCard view={view} next={next} />
+          <FormCard view={view} next={next} hint={hint} />
           <Footer />
         </div>
       </section>
