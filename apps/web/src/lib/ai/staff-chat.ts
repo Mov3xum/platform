@@ -155,6 +155,15 @@ const STAFF_TOOL_GUIDANCE =
   'Ett diagram är `chart` i ett avsnitt/en bild och tas bort genom att ersätta ' +
   'posten utan `chart`. Logotypen kan inte tas bort. Säg aldrig att en bild är ' +
   'borttagen om inte `changes` i verktygssvaret säger det.\n' +
+  '- KALKYLBLAD (Excel): ett blad är ett rutnät där rad 1 är rubrikerna och ' +
+  'kolumnerna heter A, B, C. Skriv FORMLER ("=SUM(B2:B10)", "=B2/C2", engelska ' +
+  'funktionsnamn, komma mellan argument) för allt som räknas fram — räkna aldrig ' +
+  'summor eller andelar själv. I ett befintligt blad ändrar du enskilda celler med ' +
+  '`edit_document` (set_cells, fill för att dra en formel nedåt, format_cells, ' +
+  'append_rows, sort_rows) — ersätt inte hela bladet. Verktygssvaret listar ' +
+  'formler som ger fel (`formula_errors`): rätta dem innan du svarar. Användaren ' +
+  'ser formlerna på svenska (SUMMA, OM, LETARAD) och kan själv redigera, ' +
+  'formatera och sortera i bladet.\n' +
   '- `export_document` (när tillgängligt): samma dokument i ett annat FORMAT. ' +
   'Ber användaren om "som pdf", "exportera till word", "pdf av presentationen": ' +
   'anropa `export_document` — skapa aldrig ett nytt dokument för att byta ' +

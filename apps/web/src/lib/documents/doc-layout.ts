@@ -6,7 +6,6 @@ import type {
   KpiSpec,
   QuoteSpec,
   SectionSpec,
-  SheetSpec,
   SlideBlockKey,
   SlideSpec,
   TableSpec
@@ -370,10 +369,6 @@ export function newSection(): SectionSpec {
   return { heading: 'Ny rubrik', level: 1, paragraphs: ['Skriv texten här.'] };
 }
 
-export function newSheetRow(sheet: SheetSpec): Array<string | number> {
-  return sheet.columns.map(() => '');
-}
-
 // ── Dra och släpp (§ 64.6) ────────────────────────────────────────────────
 // Dokumentet är en struktur, inte en fri yta: att "flytta" något betyder att
 // byta dess plats i strukturen (ordning i en lista, blockens ordning på bilden,
@@ -583,24 +578,4 @@ export function parseCellInput(raw: string, previous?: string | number): string 
 export function parseNumberInput(raw: string): number {
   const n = Number(String(raw).replace(/\s/g, '').replace('−', '-').replace(',', '.'));
   return Number.isFinite(n) ? n : 0;
-}
-
-function columnSum(rows: Array<Array<string | number>>, ci: number): number {
-  return rows.reduce((sum, r) => sum + (typeof r[ci] === 'number' ? (r[ci] as number) : 0), 0);
-}
-
-/**
- * Byter bladets rader och håller summaraden i takt: en summa som VAR lika med
- * kolumnens summa räknas om; ett annat tal (medel, eget värde) eller text
- * lämnas orörd — vi gissar aldrig vad ett tal i summaraden betyder.
- */
-export function withRows(sheet: SheetSpec, rows: Array<Array<string | number>>): SheetSpec {
-  if (!sheet.totals?.length) return { ...sheet, rows };
-  const totals = sheet.totals.map((t, ci) => {
-    if (typeof t !== 'number') return t;
-    const before = columnSum(sheet.rows, ci);
-    if (Math.abs(before - t) > 1e-6 * Math.max(1, Math.abs(t))) return t;
-    return Math.round(columnSum(rows, ci) * 1e6) / 1e6;
-  });
-  return { ...sheet, rows, totals };
 }

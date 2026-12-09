@@ -3681,20 +3681,51 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 .mx-paper-block { margin-top: 1.4em; }
 .mx-paper-foot { margin-top: 3em; padding-top: 0.9em; border-top: 1px solid var(--doc-rule); font-size: 0.66em; color: var(--doc-muted); }
 
-/* ── Kalkylblad ────────────────────────────────────────────── */
-.mx-sheet-wrap { overflow: auto; border: 1px solid var(--color-border-default, #e4e4e7); border-radius: 10px; background: var(--doc-bg); }
-.mx-sheet { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; color: var(--doc-ink); }
-.mx-sheet th { position: sticky; top: 0; z-index: 2; background: var(--doc-accent); color: var(--doc-on-feature); font-family: var(--font-heading); font-weight: 600; text-align: left; padding: 0; white-space: nowrap; }
-.mx-sheet th > .mx-doc-edit { display: block; padding: 8px 10px; }
-.mx-sheet td { border-bottom: 1px solid var(--doc-rule); border-right: 1px solid var(--doc-rule); padding: 0; background: var(--doc-bg); }
-.mx-sheet tr:nth-child(even) td { background: #fafafa; }
-.mx-sheet td input { width: 100%; min-width: 90px; border: 0; background: transparent; padding: 6px 10px; font: inherit; color: inherit; outline: none; }
-.mx-sheet td input:focus { box-shadow: inset 0 0 0 2px var(--movexum-bla); }
-.mx-sheet td[data-num='true'] input { text-align: right; font-variant-numeric: tabular-nums; }
-.mx-sheet .mx-sheet-rowno { position: sticky; left: 0; z-index: 1; width: 44px; min-width: 44px; text-align: center; color: var(--doc-muted); font-size: 11px; background: var(--doc-panel) !important; }
-.mx-sheet th.mx-sheet-rowno { z-index: 3; background: var(--doc-accent) !important; }
-.mx-sheet tfoot td { font-family: var(--font-heading); font-weight: 600; padding: 7px 10px; background: var(--doc-panel) !important; border-top: 2px solid var(--doc-ink); }
-.mx-sheet tfoot td input { font-weight: 600; }
+/* ── Kalkylblad (§ 70) ─────────────────────────────────────── */
+/* Rutnätet är dokumentets yta (vit i båda teman, som filen); verktygsrad,
+   formelfält och flikar ligger på appens yta och följer temat. */
+.mx-xl { display: flex; flex-direction: column; min-height: 0; flex: 1; --mx-xl-sel: var(--movexum-bla); }
+.mx-xl-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--doc-bg); outline: none; overscroll-behavior: contain; }
+.mx-xl-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; color: var(--doc-ink); user-select: none; }
+.mx-xl-colhead, .mx-xl-rowhead, .mx-xl-corner {
+  background: var(--doc-panel); color: var(--doc-muted); font-weight: 400; font-size: 11px; text-align: center;
+  border-right: 1px solid var(--doc-rule); border-bottom: 1px solid var(--doc-rule); padding: 0; cursor: default;
+}
+.mx-xl-colhead { position: sticky; top: 0; z-index: 4; height: 24px; }
+.mx-xl-rowhead { position: sticky; left: 0; z-index: 3; height: 26px; font-variant-numeric: tabular-nums; }
+.mx-xl-corner { position: sticky; top: 0; left: 0; z-index: 8; cursor: pointer; }
+.mx-xl-colhead[data-on='true'], .mx-xl-rowhead[data-on='true'] { background: color-mix(in srgb, var(--mx-xl-sel) 14%, var(--doc-panel)); color: var(--doc-ink); }
+.mx-xl-colhead[data-on='true'][data-full='true'], .mx-xl-rowhead[data-on='true'][data-full='true'] { background: var(--doc-accent); color: var(--doc-on-feature); }
+.mx-xl-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 1; }
+.mx-xl-resize:hover { background: color-mix(in srgb, var(--mx-xl-sel) 45%, transparent); }
+.mx-xl-cell {
+  position: relative; height: 26px; padding: 0 6px; background: var(--doc-bg); cursor: cell;
+  border-right: 1px solid var(--doc-rule); border-bottom: 1px solid var(--doc-rule);
+  white-space: nowrap; overflow: hidden; text-overflow: clip; vertical-align: middle;
+}
+.mx-xl-cell[data-num='true'] { font-variant-numeric: tabular-nums; }
+.mx-xl-cell[data-err='true'] { color: var(--movexum-morkorange); }
+.mx-xl-cell[data-head='true'] { background: var(--doc-accent); color: var(--doc-on-feature); font-family: var(--font-heading); font-weight: 600; }
+/* Markeringens ton ligger som ett lager över cellens egen fyllning. */
+.mx-xl-cell[data-sel='true'] { background-image: linear-gradient(color-mix(in srgb, var(--mx-xl-sel) 13%, transparent), color-mix(in srgb, var(--mx-xl-sel) 13%, transparent)); }
+.mx-xl-cell[data-head='true'][data-sel='true'] { background-image: linear-gradient(color-mix(in srgb, #ffffff 22%, transparent), color-mix(in srgb, #ffffff 22%, transparent)); }
+.mx-xl-cell[data-ref='true'] { background-image: linear-gradient(color-mix(in srgb, var(--movexum-lila) 12%, transparent), color-mix(in srgb, var(--movexum-lila) 12%, transparent)); outline: 1px dashed var(--movexum-lila); outline-offset: -1px; }
+.mx-xl-cell[data-clip='true'] { outline: 1px dashed var(--mx-xl-sel); outline-offset: -1px; }
+.mx-xl-cell[data-fillto='true'] { outline: 1px dashed var(--doc-muted); outline-offset: -1px; }
+.mx-xl-cell[data-editing='true'] { overflow: visible; z-index: 6; padding: 0; }
+.mx-xl-frozen > .mx-xl-cell { position: sticky; top: 24px; z-index: 3; }
+.mx-xl-frozen > .mx-xl-rowhead { top: 24px; z-index: 6; }
+.mx-xl-input {
+  position: absolute; top: 0; left: 0; height: 100%; min-width: 100%; box-sizing: border-box; padding: 0 5px;
+  border: 2px solid var(--mx-xl-sel); background: #ffffff; color: #121212; font: inherit; font-weight: 400; font-style: normal; outline: none;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--movexum-svart) 18%, transparent);
+}
+.mx-xl-fill { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; background: var(--mx-xl-sel); border: 1px solid #ffffff; cursor: crosshair; z-index: 5; }
+.mx-xl-filter {
+  position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 4px; background: color-mix(in srgb, #ffffff 22%, transparent); color: inherit; cursor: pointer;
+}
+.mx-xl-filter[data-on='true'] { background: #ffffff; color: var(--doc-accent); }
 
 /* ───────────────────────────────────────────────────────────────────────────
    Kommunikationsportalen — avsnitt som hopfällda boxar (CLAUDE.md § 62.10).

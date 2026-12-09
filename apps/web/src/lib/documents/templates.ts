@@ -114,13 +114,27 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   {
     id: 'financial_summary',
     label: 'Finansiell sammanställning',
-    description: 'Excel-sammanställning av finansiella nyckeltal med KPI-band och summeringsrad.',
+    description: 'Excel-sammanställning av finansiella nyckeltal med formler för summor, andelar och förändring.',
     kind: 'xlsx',
     accent: 'blue',
     outline: [
-      'Blad "Översikt" med KPI-band (kpis) + tabell över år (kolumntyper: number/currency/percent), totals-rad.',
+      'Blad "Översikt": en rad per år eller post (kolumntyper number/currency/percent). Sista raden "Summa" med =SUM(...)-formler — inte färdiga tal.',
+      'Beräknade kolumner (marginal, andel, förändring mot föregående år) skrivs som formler, t.ex. "=C2/B2" och "=(B3-B2)/B2".',
       'Ev. blad "Per bolag" med en rad per bolag och relevanta kolumner.',
-      'Använd kolumntyper currency för SEK-belopp, percent för marginaler.'
+      'Använd kolumntyper currency för SEK-belopp, percent för andelar (0.25 = 25 %). Summaraden: fet med kantlinje ovanför (formats).'
+    ]
+  },
+  {
+    id: 'budget',
+    label: 'Budget eller kalkyl',
+    description: 'Excel-budget: poster och perioder med formler för radsummor, kolumnsummor och andelar.',
+    kind: 'xlsx',
+    accent: 'blue',
+    outline: [
+      'Blad "Budget": kolumn A = post, en kolumn per period (type currency), sista kolumnen "Summa" = SUM över raden ("=SUM(B2:E2)").',
+      'Sista raden "Summa" = SUM per kolumn ("=SUM(B2:B9)"); fet med kantlinje ovanför (formats). Lås första kolumnen (freeze_columns 1).',
+      'Antaganden som formlerna bygger på (t.ex. prisökning, moms) läggs i ett eget blad "Antaganden" och refereras: "=B2*(1+Antaganden!B2)".',
+      'Hitta inte på belopp: fråga efter dem eller lämna cellerna tomma så att användaren fyller i dem.'
     ]
   },
   {

@@ -85,6 +85,8 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
   const [epoch, setEpoch] = useState(0);
 
   const past = useRef<DocumentSpec[]>([]);
+  const future = useRef<DocumentSpec[]>([]);
+  const [redoCount, setRedoCount] = useState(0);
   const lastChange = useRef(0);
   const draftRef = useRef<DocumentSpec | null>(null);
   const dirtyRef = useRef(false);
@@ -97,6 +99,8 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
     draftRef.current = next.doc?.spec ?? null;
     dirtyRef.current = false;
     past.current = [];
+    future.current = [];
+    setRedoCount(0);
     setState(next);
     setDraft(next.doc?.spec ?? null);
     setDirty(false);
@@ -136,16 +140,19 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
     else void load(true);
   }, [remoteRev, load]);
 
-  const change = useCallback((next: DocumentSpec) => {
+  const change = useCallback((next: DocumentSpec, opts?: { discrete?: boolean }) => {
     const prev = draftRef.current;
     if (!prev) return;
     const now = Date.now();
-    // Tangenttryckningar i samma svep blir ETT ångra-steg.
-    if (now - lastChange.current > COALESCE_MS) {
+    // Tangenttryckningar i samma svep blir ETT ångra-steg. En ändring märkt
+    // `discrete` (en cell i ett kalkylblad, en flytt) är alltid ett eget steg.
+    if (opts?.discrete || now - lastChange.current > COALESCE_MS) {
       past.current = [...past.current.slice(-(MAX_UNDO - 1)), prev];
       setUndoCount(past.current.length);
     }
-    lastChange.current = now;
+    future.current = [];
+    setRedoCount(0);
+    lastChange.current = opts?.discrete ? 0 : now;
     draftRef.current = next;
     dirtyRef.current = true;
     setDraft(next);
@@ -156,12 +163,28 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
   const undo = useCallback(() => {
     const prev = past.current.pop();
     if (!prev) return;
+    if (draftRef.current) future.current.push(draftRef.current);
     lastChange.current = 0;
     draftRef.current = prev;
     dirtyRef.current = true;
     setDraft(prev);
     setDirty(true);
     setUndoCount(past.current.length);
+    setRedoCount(future.current.length);
+    setEpoch((e) => e + 1);
+  }, []);
+
+  const redo = useCallback(() => {
+    const next = future.current.pop();
+    if (!next) return;
+    if (draftRef.current) past.current.push(draftRef.current);
+    lastChange.current = 0;
+    draftRef.current = next;
+    dirtyRef.current = true;
+    setDraft(next);
+    setDirty(true);
+    setUndoCount(past.current.length);
+    setRedoCount(future.current.length);
     setEpoch((e) => e + 1);
   }, []);
 
@@ -278,11 +301,14 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
         e.preventDefault();
         undo();
+      } else if (mod && !typing && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+        e.preventDefault();
+        redo();
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [save, undo]);
+  }, [save, undo, redo]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -372,6 +398,9 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
             <button type="button" className={HEAD_BTN} onClick={undo} disabled={undoCount === 0 || saving} title="Ångra (Ctrl+Z)">
               <Icon name="rotate-ccw" size={13} />
               <span className="hidden sm:inline">Ångra</span>
+            </button>
+            <button type="button" className={HEAD_BTN} onClick={redo} disabled={redoCount === 0 || saving} title="Gör om (Ctrl+Y)" aria-label="Gör om">
+              <Icon name="redo" size={13} />
             </button>
             <button
               type="button"
@@ -518,8 +547,18 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
       )}
 
       <footer className="shrink-0 border-t border-default bg-surface px-4 py-1.5 text-[11px] text-foreground-subtle">
-        Klicka i texten för att ändra, och dra i handtaget (de sex prickarna) för att flytta punkter, block och bilder — större ändringar
-        kan du be chatten om. Den nedladdade filen har samma innehåll; radbrytningar kan skilja något. {AI_DISCLAIMER}.
+        {kind === 'xlsx' ? (
+          <>
+            Skriv i en cell eller i formelfältet — formler börjar med = (t.ex. =SUMMA(B2:B10)). Dra i cellens hörn för att fylla, högerklicka
+            för fler val. Excel-filen har samma celler och formler, och ett blad sist (”Om dokumentet”) med titel och AI-raden.{' '}
+          </>
+        ) : (
+          <>
+            Klicka i texten för att ändra, och dra i handtaget (de sex prickarna) för att flytta punkter, block och bilder — större ändringar
+            kan du be chatten om. Den nedladdade filen har samma innehåll; radbrytningar kan skilja något.{' '}
+          </>
+        )}
+        {AI_DISCLAIMER}.
       </footer>
     </section>
   );
