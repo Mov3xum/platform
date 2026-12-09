@@ -217,28 +217,6 @@ export default function FilesBrowser({
     });
   }
 
-  function indexForChat() {
-    setError(null);
-    setNotice(null);
-    startTransition(async () => {
-      const res = await fetch('/api/filer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'index-my-files' })
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; indexed?: number; skipped?: number };
-      if (!res.ok || data.error) {
-        setError(data.error || 'Kunde inte indexera filerna.');
-        return;
-      }
-      await refresh();
-      const parts: string[] = [];
-      if (data.indexed) parts.push(`${data.indexed} fil${data.indexed === 1 ? '' : 'er'} sökbara i chatten`);
-      if (data.skipped) parts.push(`${data.skipped} hoppades över (ingen text kunde läsas ut — t.ex. bild eller skannad PDF)`);
-      setNotice(parts.length ? parts.join(' · ') : 'Inga nya filer att indexera.');
-    });
-  }
-
   // ── Render-hjälpare ────────────────────────────────────────────────────────
   const selectedFiles: UserFileListItem[] | null = useMemo(() => {
     if (!openKey) return null;
@@ -294,8 +272,9 @@ export default function FilesBrowser({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-sm text-foreground-muted">
-              Allt material samlat — sorterat på ämne eller bolag av AI, redo att dela och ladda
-              ner. Dra filer från datorn och släpp dem var som helst på sidan för att ladda upp.
+              Allt material samlat — sorterat på ämne eller bolag av AI, sökbart i AI-chatten och
+              redo att dela och ladda ner. Dra filer från datorn och släpp dem var som helst på
+              sidan för att ladda upp.
             </p>
             <p className="mt-2 text-xs text-foreground-subtle">
               {files.length} filer · {folderCount} mappar · {formatBytes(totalBytes)} totalt
@@ -310,16 +289,6 @@ export default function FilesBrowser({
             >
               <Icon name="sparkle" size={14} />
               Sortera med AI
-            </button>
-            <button
-              type="button"
-              onClick={indexForChat}
-              disabled={isPending}
-              title="Gör dina filer (PDF, Excel, Word, PowerPoint, text) sökbara i AI-chatten"
-              className="inline-flex items-center gap-2 rounded-xl border border-default px-3 py-2 text-[13px] font-medium text-foreground transition hover:border-strong disabled:opacity-50"
-            >
-              <Icon name="search" size={14} />
-              Gör sökbara i chatten
             </button>
             <button
               type="button"

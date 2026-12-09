@@ -5265,11 +5265,11 @@ når deras egna filer, via verktyget `search_my_files`.
 | `backend/pocketbase-schema/migrations/1700000120_extend_user_files_rag.js` | `extracted_text`/`indexed`/`chunk_count` på `user_files` |
 | `backend/pocketbase-schema/migrations/1700000121_create_user_file_chunks.js` | Collection `user_file_chunks` (RAG-index, owner-only) |
 | `apps/web/src/lib/ai/rag.ts` | Delad RAG-kärna + `indexUserFile`/`searchUserFiles` |
-| `apps/web/src/lib/ai/tools.ts` | Verktygen `search_my_files` (fragment-RAG + filnamns-fallback) och `read_my_file` (lista/läs HELA filer) — agent-actor, owner-scopade |
-| `apps/web/src/lib/user-files-index.server.ts` | **ENDA** extraktions-/indexeringsvägen för personliga filer (format-lista, PB-filter, `extractAndIndexUserFile`) — delad av route och action |
-| `apps/web/src/lib/actions/files.ts` | Uppladdning (server action) + `indexMyFilesAction` — anropar den delade modulen |
-| `apps/web/src/app/api/filer/route.ts` | Uppladdning/indexering via route handler (det /filer faktiskt använder) — anropar den delade modulen |
-| `apps/web/src/app/filer/FilesBrowser.tsx` | Knappen "Gör sökbara i chatten" |
+| `apps/web/src/lib/ai/tools.ts` | Verktygen `search_my_files` (fragment-RAG + filnamns-fallback) och `read_my_file` (lista/läs HELA filer; indexerar en fil utan text när den läses) — agent-actor, owner-scopade |
+| `apps/web/src/lib/user-files-index.server.ts` | **ENDA** extraktions-/indexeringsvägen för personliga filer (format-lista, `extractAndIndexUserFile`) — delad av alla vägar in i Filer |
+| `apps/web/src/lib/actions/files.ts` | Uppladdning (server action) — anropar den delade modulen |
+| `apps/web/src/app/api/filer/route.ts` | Uppladdning via route handler (det /filer faktiskt använder) — anropar den delade modulen |
+| `apps/web/src/lib/documents/save.ts` | `saveGeneratedFile` — genererade dokument, exporter och rapporter indexeras när de sparas |
 
 ### 27.2 Datamodell
 
@@ -5286,16 +5286,20 @@ når deras egna filer, via verktyget `search_my_files`.
 1. Vid uppladdning (`/api/filer` från `/filer`, eller `uploadUserFileAction`)
    extraheras text ur PDF/Excel/**Word/PowerPoint**/text/CSV/Markdown,
    **personnummer-saneras** och cachas i `user_files.extracted_text`, chunkas +
-   embeddas till `user_file_chunks` (best-effort, fail-soft). Befintliga filer
-   indexeras via knappen **"Gör sökbara i chatten"** på `/filer` (capad
-   40/körning). **Incident 2026-09:** routen och server-actionen hade varsin
-   kopia av extraktionen, och routens kunde bara PDF/Excel/text — en PowerPoint
-   som laddades upp via `/filer` fick aldrig text, och "Gör sökbara" hoppade
-   dessutom över den i sitt PB-filter. Nu finns EN modul
-   (`lib/user-files-index.server.ts`) med format-listan, PB-filtret
-   (`EXTRACTABLE_USER_FILE_FILTER`, MÅSTE spegla `extractableUserFileKinds`)
-   och indexeraren; route och action anropar den. Skriv aldrig en ny
-   extraktionskopia.
+   embeddas till `user_file_chunks` (best-effort, fail-soft).
+   **Indexeringen är automatisk (2026-12) — det finns ingen knapp.** Varje väg
+   som lägger en fil i Filer anropar `extractAndIndexUserFile`: uppladdning,
+   `saveGeneratedFile` (dokument från chatten, exporter, Vinnova-/e-Aid-
+   underlag), sparade dokumentversioner (§ 64), mötesprotokoll (§ 34) och
+   bedömningar (§ 51.3). En ny väg in i Filer MÅSTE göra detsamma. Knappen
+   "Gör sökbara i chatten" och åtgärden `index-my-files` är borttagna.
+   En fil som ändå saknar text — uppladdad eller genererad före 2026-12, eller
+   ett indexeringsfel — indexeras när chatten läser den med `read_my_file`.
+   **Incident 2026-09:** routen och server-actionen hade varsin kopia av
+   extraktionen, och routens kunde bara PDF/Excel/text — en PowerPoint som
+   laddades upp via `/filer` fick aldrig text. Nu finns EN modul
+   (`lib/user-files-index.server.ts`) med format-listan och indexeraren; alla
+   vägar anropar den. Skriv aldrig en ny extraktionskopia.
 2. I chatten anropar modellen `search_my_files` → frågan embeddas, rankas mot
    **användarens egna** chunkar (owner = den inloggade) och de bästa styckena
    matas tillbaka. Faller tillbaka på `~`-nyckelordssökning över `extracted_text`.
@@ -5308,8 +5312,9 @@ når deras egna filer, via verktyget `search_my_files`.
    `indexed`); med `query` fuzzy-matchas filnamnet (tolerant mot felstavning,
    understreck, filändelse — enhetstestat i `fuzzy.test.ts`); med `file_id`
    (eller entydig namnträff) returneras hela den sanerade `extracted_text`
-   sidvis (`offset`/`next_offset`). Finns filen men saknar text svarar
-   verktyget `has_text: false` med orsak (ej indexerad / format utan textlager)
+   sidvis (`offset`/`next_offset`). Saknar filen text görs först ett
+   indexeringsförsök; går ingen text att läsa ut svarar verktyget
+   `has_text: false` med orsak (format utan textlager)
    — modellen instrueras (`KNOWLEDGE_GUIDANCE`) att säga exakt det och ALDRIG
    påstå att filen saknas innan den listat filerna. `search_my_files` matchar
    aldrig på filnamn, så en fil som nämns vid namn går alltid via `read_my_file`.
@@ -5344,9 +5349,10 @@ når deras egna filer, via verktyget `search_my_files`.
 
 - **PDF/Excel/Word/PowerPoint/text** extraheras (PPTX/DOCX via den dependency-fria
   OOXML-extraktorn, § 26.5). **Bilder** extraheras inte (ingen OCR).
-- **Agent-genererade dokument** (PPTX/XLSX/DOCX/PDF i `user_files`) indexeras inte
-  automatiskt vid skapande; kör "Gör sökbara i chatten" för att indexera dem
-  (alla extraherbara format) i efterhand.
+- **Filer från före 2026-12 som aldrig indexerats** (främst agent-genererade
+  dokument) får text först när chatten läser dem med `read_my_file` eller när
+  dokumentet sparas på nytt. Tills dess hittar `search_my_files` dem bara på
+  filnamn, inte på innehåll.
 - **Cosine i JS** över ägarens chunkar räcker gott för ett personligt arkiv;
   samma skalningsväg som § 26.5 vid behov.
 

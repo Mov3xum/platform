@@ -61,6 +61,7 @@ import { renderInlineVisual } from './visuals';
 import { describeStepArgs } from './step-detail';
 import { getTemplate, listTemplateSummaries, TEMPLATE_IDS } from '@/lib/documents/templates';
 import { createGeneratedDocument, exportDocumentToFile, loadDocumentState, saveDocumentRevision } from '@/lib/documents/store.server';
+import { extractAndIndexUserFile } from '@/lib/user-files-index.server';
 import { isCommAgentKey } from '@/lib/documents/photo-policy';
 import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { applyDocumentOps, documentForModel, sheetTooLargeForAgent } from '@/lib/documents/doc-edit';
@@ -3728,7 +3729,7 @@ async function runSearchMyFiles(
             'Inget textstycke matchade, men filer med MATCHANDE NAMN finns i din ' +
             'Filer-yta (ovan). Läs en av dem med read_my_file (file_id) — svaret ' +
             'anger om filen har text (`has_text`); saknar den text: säg det, och ' +
-            'föreslå "Gör sökbara i chatten" på /filer eller ett textbaserat format.'
+            'föreslå ett textbaserat format.'
         }
       };
     }
@@ -3836,10 +3837,9 @@ function renderUserFileSlice(doc: UserFileRow, offset: number): ToolResult {
         ...entry,
         has_text: false,
         note:
-          'Filen FINNS i användarens Filer-yta men saknar extraherad text. Orsak: ' +
-          'antingen är den inte indexerad än (be användaren köra "Gör sökbara i ' +
-          'chatten" på /filer) eller så har formatet inget textlager (bild, ' +
-          'skannad PDF). Säg detta rakt ut — påstå aldrig att filen saknas.'
+          'Filen FINNS i användarens Filer-yta men ingen text kunde läsas ut ' +
+          'ur den — formatet saknar textlager (bild, skannad PDF). Säg detta ' +
+          'rakt ut och föreslå ett textbaserat format — påstå aldrig att filen saknas.'
       }
     };
   }
@@ -3897,10 +3897,21 @@ async function runReadMyFile(args: Record<string, unknown>, ctx: ToolDispatchCon
       })
       .catch(() => null);
 
+  // Filer görs sökbara automatiskt när de hamnar i Filer. Saknar en fil ändå
+  // text (äldre fil, eller ett indexeringsfel) görs ett försök här, så
+  // användaren aldrig behöver indexera något själv.
+  const actorId = ctx.actor.id;
+  const readWithText = async (id: string): Promise<UserFileRow | null> => {
+    const doc = await readById(id);
+    if (!doc || doc.extracted_text) return doc;
+    await extractAndIndexUserFile(ctx.pb, ctx.tenantId, actorId, doc.id).catch(() => 0);
+    return (await readById(doc.id)) ?? doc;
+  };
+
   try {
     // 1) Exakt fil via id — owner/tenant enforce:as i filtret.
     if (fileId) {
-      const doc = await readById(fileId);
+      const doc = await readWithText(fileId);
       if (!doc) {
         return { ok: false, error: `Ingen fil med id '${fileId}' i dina filer. Lista först utan query.` };
       }
@@ -3956,7 +3967,7 @@ async function runReadMyFile(args: Record<string, unknown>, ctx: ToolDispatchCon
     }
 
     // 6) Entydig träff → läs hela filen (med tung extracted_text).
-    const doc = await readById(String(ranked[0].item.id));
+    const doc = await readWithText(String(ranked[0].item.id));
     if (!doc) return { ok: false, error: 'Filen kunde inte läsas (kan ha raderats).' };
     return renderUserFileSlice(doc, offset);
   } catch (err) {

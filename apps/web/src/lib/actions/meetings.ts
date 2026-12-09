@@ -649,8 +649,8 @@ async function saveMeetingUnlocked(
 
       // Gör protokollet sökbart i chatten direkt (`search_my_files`, § 27) —
       // texten är redan personnummer-sanerad. Best-effort: ett indexfel får
-      // aldrig stoppa sparandet (filen finns; "Gör sökbara i chatten" i /filer
-      // kan köras i efterhand).
+      // aldrig stoppa sparandet (filen finns; chatten indexerar den när den
+      // läses via `read_my_file`).
       try {
         await pb.collection('user_files').update(file.id, { extracted_text: content });
         const idx = await indexUserFile(pb, {

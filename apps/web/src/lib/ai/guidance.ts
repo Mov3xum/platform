@@ -115,7 +115,7 @@ export const KNOWLEDGE_GUIDANCE =
   'read_my_file (matcha på namn, eller lista med tom query och läs via ' +
   '`file_id`). Säg ALDRIG att en fil saknas förrän du listat filerna; finns ' +
   'filen men utan text (`has_text: false`) — säg exakt det och vad användaren ' +
-  'kan göra ("Gör sökbara i chatten" på /filer, eller ett textbaserat format).';
+  'kan göra (ladda upp filen i ett textbaserat format).';
 
 /**
  * Webbsökning (Mistral Web Search, § 9.8) — alltid tillgänglig i chatten.
