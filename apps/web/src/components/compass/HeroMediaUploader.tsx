@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/proto';
@@ -164,6 +165,7 @@ function MediaSlot({
   }
 
   return (
+    <FileDropZone inputRef={inputRef} disabled={busy} className="grid rounded-xl">
     <div
       style={{
         padding: 12,
@@ -244,5 +246,6 @@ function MediaSlot({
         </div>
       )}
     </div>
+    </FileDropZone>
   );
 }

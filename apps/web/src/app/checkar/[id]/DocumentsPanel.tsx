@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/proto';
@@ -61,7 +62,7 @@ export function DocumentsPanel({ applicationId, documents, canUpload, allowRepor
   }
 
   return (
-    <div className="space-y-3">
+    <FileDropZone inputRef={fileRef} disabled={!canUpload || uploading} className="space-y-3 rounded-xl">
       {error && <Notice kind="error">{error}</Notice>}
       {documents.length === 0 ? (
         <p className="text-sm text-foreground-subtle">Inga bilagor.</p>
@@ -113,6 +114,6 @@ export function DocumentsPanel({ applicationId, documents, canUpload, allowRepor
         </div>
       )}
       <p className="text-xs text-foreground-subtle">Ladda inte upp personuppgifter i onödan — bilagorna är underlag för Movexums bedömning.</p>
-    </div>
+    </FileDropZone>
   );
 }

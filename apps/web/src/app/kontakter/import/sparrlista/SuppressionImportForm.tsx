@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { importSuppressionsAction, type SuppressionImportState } from '@/lib/actions/email-campaigns';
@@ -34,12 +35,12 @@ export function SuppressionImportForm() {
   }
   return (
     <form action={action} className="space-y-4 rounded-3xl border border-default bg-surface p-5">
-      <div>
+      <FileDropZone className="rounded-xl">
         <label className={labelClass} htmlFor="file">
           Fil (.csv eller .xlsx)
         </label>
         <input id="file" name="file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required className={inputClass} />
-      </div>
+      </FileDropZone>
       <div>
         <label className={labelClass} htmlFor="reason">
           Orsak för rader utan statuskolumn

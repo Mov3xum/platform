@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState, useTransition } from 'react';
 import {
   previewVinnovaImportAction,
@@ -73,12 +74,14 @@ export function ImportForm() {
       <h2 className="text-base font-semibold text-foreground">Ladda upp fil</h2>
 
       <div className="mt-4 space-y-4">
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".xlsx"
-          className="block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-1.5 file:text-brand-foreground"
-        />
+        <FileDropZone className="rounded-xl py-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx"
+            className="block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-1.5 file:text-brand-foreground"
+          />
+        </FileDropZone>
 
         <div className="flex flex-wrap items-center gap-3">
           <button

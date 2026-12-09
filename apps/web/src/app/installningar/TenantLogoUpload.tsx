@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import Image from 'next/image';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { Check, ImageIcon, Trash2, Upload } from 'lucide-react';
@@ -67,7 +68,7 @@ function LogoUploadPanel({
   const anySuccess = uploadState?.success || deleteState?.success;
 
   return (
-    <div className="flex flex-col gap-3">
+    <FileDropZone inputRef={fileRef} label="Släpp logotypen här" className="flex flex-col gap-3 rounded-2xl">
       <div>
         <div className="text-sm font-medium text-foreground">{label}</div>
         <p className="text-xs text-foreground-subtle">{hint}</p>
@@ -155,7 +156,7 @@ function LogoUploadPanel({
           <Check className="h-3.5 w-3.5" /> Logotypen sparades!
         </p>
       )}
-    </div>
+    </FileDropZone>
   );
 }
 

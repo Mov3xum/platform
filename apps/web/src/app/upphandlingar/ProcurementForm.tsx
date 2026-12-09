@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useId, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -226,7 +227,7 @@ export function ProcurementForm({
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       {mode === 'create' && (
-        <section className="rounded-3xl border border-dashed border-strong bg-canvas-subtle p-5">
+        <FileDropZone inputRef={fileRef} disabled={uploading} className="rounded-3xl border border-dashed border-strong bg-canvas-subtle p-5">
           <div className="flex flex-wrap items-center gap-3">
             <Icon name="upload" size={16} />
             <div className="min-w-0 flex-1">
@@ -257,7 +258,7 @@ export function ProcurementForm({
           <div className="mt-2">
             <AiBanner />
           </div>
-        </section>
+        </FileDropZone>
       )}
 
       {error && <Notice kind="error">{error}</Notice>}

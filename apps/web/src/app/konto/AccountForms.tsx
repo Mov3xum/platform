@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import Image from 'next/image';
 import { useActionState, useRef, useState } from 'react';
 import { Camera, Check, Eye, EyeOff, KeyRound, User } from 'lucide-react';
@@ -62,8 +63,8 @@ export function ProfileForm({
       </div>
 
       <form action={formAction} className="space-y-5">
-        {/* Avatar */}
-        <div className="flex items-center gap-5">
+        {/* Avatar — bilden kan också dras hit från datorn */}
+        <FileDropZone inputRef={fileRef} label="Släpp bilden här" className="flex items-center gap-5 rounded-xl">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -106,7 +107,7 @@ export function ProfileForm({
             className="hidden"
             onChange={handleFileChange}
           />
-        </div>
+        </FileDropZone>
 
         {/* Display name */}
         <label className="block">

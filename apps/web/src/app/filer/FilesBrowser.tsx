@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from 'react';
 import { DocumentPanel } from '@/components/documents/DocumentPanel';
+import { FileDropZone } from '@/components/FileDropZone';
 import { Icon } from '@/components/proto/Icon';
 import {
   FILE_TOPICS,
@@ -16,6 +17,11 @@ type StartupOption = { id: string; name: string };
 type View = 'amnen' | 'bolag';
 
 const NO_COMPANY = '__none__';
+
+/** Speglar mime-listan i `lib/user-file-upload.ts` — servern är gränsen. */
+const UPLOAD_ACCEPT = '.pptx,.xlsx,.docx,.pdf,.txt,.md,.csv,.png,.jpg,.jpeg,.webp';
+/** Varje fil klassas och indexeras av AI vid uppladdning — håll omgången rimlig. */
+const MAX_UPLOAD_BATCH = 20;
 
 const KIND_LABEL: Record<string, string> = {
   pptx: 'PowerPoint',
@@ -54,6 +60,9 @@ export default function FilesBrowser({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  // Besked från släppytan om filer som inte togs med (fel format).
+  const [dropNote, setDropNote] = useState<string | null>(null);
   const [sortQueue, setSortQueue] = useState<UserFileListItem[] | null>(null);
   // Dokument i chatten (§ 64): samma dokumentpanel som i chatten, över sidan.
   const [openDoc, setOpenDoc] = useState<UserFileListItem | null>(null);
@@ -144,20 +153,53 @@ export default function FilesBrowser({
     else await refresh();
   }
 
-  function onUploadChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  /** Laddar upp en eller flera filer, en i taget (filväljaren och dra-och-släpp delar vägen). */
+  function uploadFiles(list: File[]) {
+    const batch = list.slice(0, MAX_UPLOAD_BATCH);
+    if (batch.length === 0) return;
+    const skipped = list.length - batch.length;
     setError(null);
-    const fd = new FormData();
-    fd.append('action', 'upload');
-    fd.append('file', file);
+    setNotice(null);
+    setUploading({ done: 0, total: batch.length });
     startTransition(async () => {
-      const res = await fetch('/api/filer', { method: 'POST', body: fd });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok || data.error) setError(data.error || 'Kunde inte ladda upp filen.');
-      else await refresh();
+      const failed: string[] = [];
+      let uploaded = 0;
+      for (const [i, file] of batch.entries()) {
+        setUploading({ done: i, total: batch.length });
+        const fd = new FormData();
+        fd.append('action', 'upload');
+        fd.append('file', file);
+        try {
+          const res = await fetch('/api/filer', { method: 'POST', body: fd });
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          if (!res.ok || data.error) failed.push(`${file.name}: ${data.error || `HTTP ${res.status}`}`);
+          else uploaded += 1;
+        } catch {
+          failed.push(`${file.name}: ingen kontakt med servern`);
+        }
+      }
+      if (uploaded > 0) await refresh();
+      setUploading(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
+
+      const problems: string[] = [];
+      if (failed.length === 1 && batch.length === 1) problems.push(failed[0].slice(failed[0].indexOf(': ') + 2));
+      else if (failed.length > 0) {
+        problems.push(
+          `${failed.length} av ${batch.length} filer kunde inte laddas upp. ${failed.slice(0, 3).join(' · ')}${failed.length > 3 ? ' …' : ''}`
+        );
+      }
+      if (skipped > 0) {
+        problems.push(`Högst ${MAX_UPLOAD_BATCH} filer laddas upp åt gången — ${skipped} togs inte med.`);
+      }
+      if (problems.length > 0) setError(problems.join(' '));
+      if (uploaded > 1) setNotice(`${uploaded} filer uppladdade.`);
     });
+  }
+
+  function onUploadChange(e: React.ChangeEvent<HTMLInputElement>) {
+    setDropNote(null);
+    uploadFiles(Array.from(e.target.files ?? []));
   }
 
   function sortWithAi() {
@@ -219,7 +261,16 @@ export default function FilesBrowser({
   }
 
   return (
-    <div className="space-y-6">
+    <FileDropZone
+      size="page"
+      multiple
+      accept={UPLOAD_ACCEPT}
+      onFiles={uploadFiles}
+      onMessage={setDropNote}
+      disabled={isPending || Boolean(openDoc) || Boolean(sortQueue)}
+      label="Släpp filerna för att ladda upp dem"
+      className="space-y-6 rounded-3xl"
+    >
       {openDoc && (
         <DocumentPanel
           key={openDoc.id}
@@ -244,7 +295,7 @@ export default function FilesBrowser({
           <div className="min-w-0">
             <p className="text-sm text-foreground-muted">
               Allt material samlat — sorterat på ämne eller bolag av AI, redo att dela och ladda
-              ner.
+              ner. Dra filer från datorn och släpp dem var som helst på sidan för att ladda upp.
             </p>
             <p className="mt-2 text-xs text-foreground-subtle">
               {files.length} filer · {folderCount} mappar · {formatBytes(totalBytes)} totalt
@@ -277,13 +328,18 @@ export default function FilesBrowser({
               className="inline-flex items-center gap-2 rounded-xl bg-brand px-3 py-2 text-[13px] font-medium text-brand-foreground transition hover:bg-brand-hover disabled:opacity-50"
             >
               <Icon name="upload" size={14} />
-              Ladda upp
+              {uploading
+                ? uploading.total > 1
+                  ? `Laddar upp ${uploading.done + 1} av ${uploading.total}…`
+                  : 'Laddar upp…'
+                : 'Ladda upp'}
             </button>
             <input
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept=".pptx,.xlsx,.docx,.pdf,.txt,.md,.csv,.png,.jpg,.jpeg,.webp"
+              multiple
+              accept={UPLOAD_ACCEPT}
               onChange={onUploadChange}
             />
           </div>
@@ -293,6 +349,12 @@ export default function FilesBrowser({
       {error && (
         <div className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">
           {error}
+        </div>
+      )}
+
+      {dropNote && (
+        <div role="alert" className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">
+          {dropNote}
         </div>
       )}
 
@@ -445,7 +507,7 @@ export default function FilesBrowser({
           }}
         />
       )}
-    </div>
+    </FileDropZone>
   );
 }
 

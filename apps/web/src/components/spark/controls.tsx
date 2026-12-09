@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
@@ -443,10 +444,10 @@ export function ImportForm({ canApply }: { canApply: boolean }) {
           });
         }}
       >
-        <div>
+        <FileDropZone className="rounded-xl">
           <label className={labelClass}>Fil (Excel eller CSV)</label>
           <input name="file" type="file" accept=".xlsx,.csv,text/csv" className={inputClass} required />
-        </div>
+        </FileDropZone>
         <div>
           <label className={labelClass}>Intervjuande organisation</label>
           <input className={inputClass} maxLength={160} value={org} placeholder="t.ex. Högskolan i Gävle" onChange={(e) => setOrg(e.target.value)} />

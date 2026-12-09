@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useTransition, useState, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { runConnectorTurnAction } from '@/lib/actions/connectors';
@@ -88,6 +89,7 @@ export function ConnectorChatForm({
   };
 
   return (
+    <FileDropZone inputRef={fileInputRef} multiple maxFiles={5} label="Släpp för att bifoga" className="rounded-3xl">
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -207,5 +209,6 @@ export function ConnectorChatForm({
         </button>
       </div>
     </form>
+    </FileDropZone>
   );
 }

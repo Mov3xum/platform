@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 
@@ -47,7 +48,7 @@ export function ImageUploadField({
   }
 
   return (
-    <div>
+    <FileDropZone inputRef={fileRef} label="Släpp bilden här" className="rounded-xl">
       <p className="block text-sm font-medium text-foreground-muted">{label}</p>
       <div className="mt-2 flex items-start gap-4">
         <button
@@ -102,6 +103,6 @@ export function ImageUploadField({
         onChange={handleChange}
       />
       {removed ? <input type="hidden" name={removeName} value="on" /> : null}
-    </div>
+    </FileDropZone>
   );
 }

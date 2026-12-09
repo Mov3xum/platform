@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -121,7 +122,8 @@ export function KnowledgeManager({ toolId, items }: KnowledgeManagerProps) {
         </p>
       )}
 
-      <form ref={formRef} onSubmit={handleUpload} className="mt-5 space-y-3">
+      <FileDropZone className="mt-5 rounded-xl">
+      <form ref={formRef} onSubmit={handleUpload} className="space-y-3">
         <div>
           <label htmlFor="kb_title" className="block text-sm font-medium text-foreground-muted">
             Etikett (valfri)
@@ -161,6 +163,7 @@ export function KnowledgeManager({ toolId, items }: KnowledgeManagerProps) {
           {isPending && !busyId ? 'Laddar upp…' : 'Lägg till i kunskapsbas'}
         </button>
       </form>
+      </FileDropZone>
     </section>
   );
 }

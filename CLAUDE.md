@@ -13580,19 +13580,81 @@ fungerar utan JavaScript).
 
 ### 68.6 Verifierat och inte byggt
 
-Verifierat mot PocketBase 0.39.3 lokalt med den byggda appen: inloggning med
-och utan kryss (cookieattribut), omstart av webbläsaren (sparade cookies
-kvar, sessionscookies borta), utloggning → ifylld e-post i serverns HTML,
-urkryssning glömmer adressen, förnyelse av gammal token, omstämpling,
-12 timmars inaktivitet, äldre cookieformat, förfalskad token, lösenordsbyte,
-raderat konto, PocketBase nere (cookien orörd, inloggad igen när PocketBase
-är tillbaka), utloggning med ett förnyelsesvar som kommer fram efteråt,
-gränsen för påhittade tokens, synken och baseline, migrationen i JSVM. **Inte verifierat:**
-staging och produktion, iOS-PWA:ns hantering av sessionscookies, och vilken
-tokenlivslängd som gäller live i dag.
+Verifierat: PowerPoint-filen (öppnad i LibreOffice) och PDF-exporten med alla
+mallar, i ljust och mörkt tema och med två accenter; panelen på en testsida i
+Chromium med bildbanken ersatt av testdata (mallväljaren, ny bolagsbild, val
+av foto, accent och tema, symbolen som mönster). Enhetstester för fotoplan,
+validering, symbolregeln och flytt.
 
-**Inte byggt:** en övre gräns för hur länge en ihågkommen session får
-förlängas, en lista över inloggade enheter med "logga ut överallt"
-(PocketBase-tokens går inte att återkalla en och en), och `next` i
-omdirigeringen när en cookie med utgången token finns kvar.
+**Inte verifierat:** PowerPoint (Microsoft); symbolen med organisationens
+riktiga uppladdade filer (provad med en testsymbol); hela flödet mot en riktig
+PocketBase och bildbank (spara → ladda ned med valt foto); hur väl Mistral
+väljer de nya layouterna.
 
+**Känd begränsning:** ett foto som används på flera bilder bäddas in en gång
+per bild i PowerPoint-filen (pptxgenjs slår inte ihop inbäddade bilder), så en
+presentation med många bolagsbilder kan bli stor.
+
+**Inte byggt:** val av vilken symbol som används när flera laddats upp, symbolen
+på fler bilder än budskapsbilden, uppladdning av en
+bolagsbild direkt i panelen (fotot väljs ur bildbanken), bolagets logotyp på
+bolagsbilden, att fylla bolagsbilden automatiskt ur bolagskortet, foto till
+höger på "Bild och text", fler accentfärger, och foto per avsnitt i
+Word/PDF-rapporter.
+
+## 69. Dra och släpp filer från datorn — en delad släppyta (2026-12)
+
+**Behov.** Filer ska kunna dras från datorn och släppas direkt i webbläsaren
+på varje ställe där något laddas upp. 23 uppladdningsytor hade bara
+filväljaren, och en fil som släpptes bredvid fick webbläsaren att lämna sidan
+och öppna filen.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/file-drop.ts` (+ `.test.ts`) | REN: bär dragningen filer (`dragHasFiles`), `accept`-regeln (`fileMatchesAccept`, ändelse eller typ — med ändelsen som reserv när webbläsaren inte rapporterar typ), urval per släpp (`selectDroppedFiles`), beskedet till användaren (`dropMessage`) |
+| `apps/web/src/components/FileDropZone.tsx` | Släppytan — läggs runt ett filfält |
+| `apps/web/src/components/FileDropGuard.tsx` | Monterad i rotlayouten: läget "en fil dras" (`useFileDragActive`) och vakten mot släpp utanför en yta |
+
+- **Släpp = välj.** `FileDropZone` lägger den släppta filen i ytans filfält
+  (`input.files` via `DataTransfer`) och avfyrar fältets `change`. Det som
+  händer är därför exakt detsamma som när filen väljs i filväljaren: samma
+  `onChange`, samma `ref.current.files`, samma formulärdata. Där ett val
+  laddar upp direkt (Filer, omslagsbild) gör ett släpp det också; där man
+  trycker "Ladda upp" efter valet gör man det efter släppet. Ytor utan
+  filfält tar emot filerna med `onFiles`.
+- **Ny uppladdningsyta ⇒ lägg `FileDropZone` runt filfältet.** Skriv inte
+  egna `onDrop`-hanterare för filer. Format och antal läses från fältets
+  `accept`/`multiple`; `inputRef` pekar ut fältet när ytan har flera.
+- **Medan en fil dras** tänds alla ytor på sidan (streckad ram + "Släpp filen
+  här"), så man ser var den kan släppas. En fil i fel format tas inte emot och
+  ytan säger vilka format som gäller. Filtret är en hjälp — servern validerar
+  typ och storlek som förut (klienten är aldrig gränsen).
+- **Vakten.** En fil som släpps utanför en yta gör ingenting (tidigare
+  öppnade webbläsaren filen och sidan försvann). Bara dragningar som bär
+  filer berörs — text, länkar, kanban och dokumentpanelens dragningar går
+  förbi. Ytor med egen hantering (chatten, anslagstavlans redigerare,
+  kampanjbilder, Kommunikationsportalen, Impact Navigator) och nakna
+  filfält lämnas i fred (`defaultPrevented` / `input[type=file]`).
+- **Filer (`/filer`)**: hela sidan är släppyta och tar flera filer åt gången
+  (även i filväljaren). Filerna laddas upp en i taget med räknare; högst 20
+  per omgång (varje fil klassas och indexeras av AI, § 24/§ 27). Fel
+  redovisas per fil — en trasig fil stoppar inte de andra.
+- **Övriga ytor som fått släpp:** Kunskapsbasen, agentens kunskapsbas,
+  uppdragets dokumentation, upphandlingens underlag (båda), stödcheckens
+  bilagor, utbildningsdokument, avtal, de minimis-beslut, importerna (CRM,
+  Vinnova, kontakter, spärrlista, mål, SPARK), bilagor i verktygskörningar
+  och connector-chatt, profilbild, tenant-logotyp, bildfält och
+  Startupkompassens omslagsmedia.
+- **Regelefterlevnad:** ingen ny dataväg, inga nya fält eller routes — filen
+  går samma väg som från filväljaren (samma RBAC, validering och
+  rate-limit). Riskklass n/a.
+- **Verifierat** i Chromium med simulerade släpp: synligt och dolt filfält,
+  flera filer med tak, formulär som skickas, fel format, släpp utanför yta,
+  dragning som lämnar fönstret; och mot de riktiga komponenterna för Filer,
+  Kunskapsbasen, upphandlingens underlag och logotypen med uppladdnings-
+  routerna ersatta av attrapper. **Inte verifierat:** en riktig dragning från
+  Utforskaren/Finder (testet skapar händelserna i sidan), Safari och Firefox,
+  och övriga ytor i inloggat läge mot PocketBase.
+- **Inte byggt:** släpp av mappar, flera filer åt gången i Kunskapsbasen och
+  dokumentpanelerna (en fil per uppladdning som förut), och dra-och-släpp på
+  pekskärm (webbläsarna stöder inte fildragning där).

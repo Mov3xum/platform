@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -118,7 +119,7 @@ export function GoalImportForm({
               ))}
             </select>
           </div>
-          <div>
+          <FileDropZone className="rounded-xl">
             <label className={labelClass} htmlFor="file">
               Fil (.xlsx eller .csv)
             </label>
@@ -130,7 +131,7 @@ export function GoalImportForm({
               required
               className={fileInputClass}
             />
-          </div>
+          </FileDropZone>
         </div>
         <p className="text-xs text-foreground-subtle">
           Alla blad i Excel-filen läses, och rubrikraden hittas även om bladet börjar med en titelrad. Verksamhetsplanens kolumner
