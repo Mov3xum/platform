@@ -67,6 +67,21 @@ export const ICON_PATHS: Record<string, string> = {
   mic: 'M9 2h6v12a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4',
   bot: 'M4 8h16v10H4z M12 8V4 M9 13h.01 M15 13h.01 M8 18h8',
   'rotate-ccw': 'M1 4v6h6 M3.5 15a9 9 0 1 0 2.1-9.4L1 10',
+  // Kalkylblad (§ 70): verktygsradens ikoner.
+  redo: 'M23 4v6h-6 M20.5 15a9 9 0 1 1-2.1-9.4L23 10',
+  underline: 'M7 4v7a5 5 0 0 0 10 0V4 M5 20h14',
+  'align-left': 'M4 6h16 M4 10h10 M4 14h16 M4 18h10',
+  'align-center': 'M4 6h16 M7 10h10 M4 14h16 M7 18h10',
+  'align-right': 'M4 6h16 M10 10h10 M4 14h16 M10 18h10',
+  wrap: 'M4 6h16 M4 12h13a3 3 0 0 1 0 6h-4 M15 16l-2 2 2 2 M4 18h5',
+  borders: 'M4 4h16v16H4z M12 4v16 M4 12h16',
+  'sort-asc': 'M7 5v14 M4 16l3 3 3-3 M13 7h3 M13 12h5 M13 17h7',
+  'sort-desc': 'M7 5v14 M4 16l3 3 3-3 M13 7h7 M13 12h5 M13 17h3',
+  sigma: 'M17 5H7l6 7-6 7h10',
+  'paint-fill': 'M4 13l8-8 8 8-8 8z M12 5V3 M20.5 19.5h.01',
+  'text-color': 'M7 16l5-12 5 12 M9 12h6 M5 21h14',
+  lock: 'M6 11h12v9H6z M9 11V8a3 3 0 0 1 6 0v3',
+  table: 'M4 5h16v14H4z M4 10h16 M10 5v14',
   briefcase: 'M3 8h18v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16',
   pin: 'M12 17v5 M5 17h14L17 12V5H7v7z',
   edit3: 'M12 20h9 M16.5 3.5a2 2 0 0 1 3 3L7 19l-4 1 1-4z',
@@ -86,7 +101,12 @@ export const ICON_PATHS: Record<string, string> = {
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   code: 'M8 8l-4 4 4 4 M16 8l4 4-4 4 M14 5l-4 14',
   'file-text': 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M14 3v5h5 M9 13h7 M9 17h7',
-  expand: 'M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7'
+  expand: 'M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7',
+  // Feedback på svar i chatten (§ 9.10)
+  'thumb-up':
+    'M7 10v11 M7 10H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3 M7 10l4-7a2.5 2.5 0 0 1 2.5 2.5V9h5.2a2 2 0 0 1 2 2.4l-1.4 8a2 2 0 0 1-2 1.6H7',
+  'thumb-down':
+    'M17 14V3 M17 14h3a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-3 M17 14l-4 7a2.5 2.5 0 0 1-2.5-2.5V15H5.3a2 2 0 0 1-2-2.4l1.4-8a2 2 0 0 1 2-1.6H17'
 };
 
 export type IconName = keyof typeof ICON_PATHS | string;

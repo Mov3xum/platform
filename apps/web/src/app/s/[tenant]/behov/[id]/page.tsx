@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { TALENT_COMPENSATION_LABELS, TALENT_NEED_KIND_LABELS, TALENT_WORK_MODE_LABELS, scoreTalentPair, studentProfileChecklist } from '@platform/shared';
+import { TALENT_COMPENSATION_LABELS, TALENT_NEED_KIND_LABELS, TALENT_WORK_MODE_LABELS, formatTalentDate, scoreTalentPair, studentProfileChecklist } from '@platform/shared';
 import { getPublishedNeed, tagLabel } from '@/lib/talent/public';
 import { listInterests } from '@/lib/talent/data';
 import { ApplyForm } from '@/components/talent/InterestForm';
@@ -20,6 +20,10 @@ export default async function PublicNeedPage({ params }: { params: Promise<{ ten
   const { need, view } = found;
   const base = `/s/${encodeURIComponent(resolved.tenant.slug)}`;
   const labels = (slug: string) => tagLabel(vocabulary, slug);
+  // Datum i klartext ("18 jan 2027 – 4 jun 2027") — samma format som på torget.
+  const from = formatTalentDate(view.starts_at);
+  const to = formatTalentDate(view.ends_at);
+  const periodText = from && to ? `${from} – ${to}` : from ? `från ${from}` : to ? `till ${to}` : 'Enligt överenskommelse';
   const match = student ? scoreTalentPair({ ...need }, student) : null;
   const existing = student ? (await listInterests(resolved.pb, resolved.tenant.id, { need: need.id, student: student.id })).items[0] ?? null : null;
 
@@ -30,7 +34,7 @@ export default async function PublicNeedPage({ params }: { params: Promise<{ ten
         <dl style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', margin: 0, fontSize: 14 }}>
           <div>
             <dt className="mx-label">Period</dt>
-            <dd style={{ margin: 0 }}>{view.period}</dd>
+            <dd style={{ margin: 0 }}>{periodText}</dd>
           </div>
           {view.scope ? (
             <div>
@@ -58,7 +62,7 @@ export default async function PublicNeedPage({ params }: { params: Promise<{ ten
           {view.deadline ? (
             <div>
               <dt className="mx-label">Sök senast</dt>
-              <dd style={{ margin: 0 }}>{view.deadline}</dd>
+              <dd style={{ margin: 0 }}>{formatTalentDate(view.deadline)}</dd>
             </div>
           ) : null}
         </dl>

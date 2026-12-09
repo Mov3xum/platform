@@ -24,6 +24,12 @@ export interface DocumentTemplate {
   theme?: DocumentTheme;
   /** docx/pdf: rendera som brev (brevmallen, § 62). */
   letter?: boolean;
+  /**
+   * docx/pdf: omslaget får ett foto ur bildbanken (§ 62.5). Bara
+   * Kommunikationsportalens utåtriktade mallar — övriga dokument får
+   * omslaget utan foto (photo-policy.ts). Presentationer får alltid foton.
+   */
+  coverPhoto?: boolean;
   /** Steg-för-steg-struktur (sektioner/slides) som modellen ska följa. */
   outline: string[];
 }
@@ -108,13 +114,27 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   {
     id: 'financial_summary',
     label: 'Finansiell sammanställning',
-    description: 'Excel-sammanställning av finansiella nyckeltal med KPI-band och summeringsrad.',
+    description: 'Excel-sammanställning av finansiella nyckeltal med formler för summor, andelar och förändring.',
     kind: 'xlsx',
     accent: 'blue',
     outline: [
-      'Blad "Översikt" med KPI-band (kpis) + tabell över år (kolumntyper: number/currency/percent), totals-rad.',
+      'Blad "Översikt": en rad per år eller post (kolumntyper number/currency/percent). Sista raden "Summa" med =SUM(...)-formler — inte färdiga tal.',
+      'Beräknade kolumner (marginal, andel, förändring mot föregående år) skrivs som formler, t.ex. "=C2/B2" och "=(B3-B2)/B2".',
       'Ev. blad "Per bolag" med en rad per bolag och relevanta kolumner.',
-      'Använd kolumntyper currency för SEK-belopp, percent för marginaler.'
+      'Använd kolumntyper currency för SEK-belopp, percent för andelar (0.25 = 25 %). Summaraden: fet med kantlinje ovanför (formats).'
+    ]
+  },
+  {
+    id: 'budget',
+    label: 'Budget eller kalkyl',
+    description: 'Excel-budget: poster och perioder med formler för radsummor, kolumnsummor och andelar.',
+    kind: 'xlsx',
+    accent: 'blue',
+    outline: [
+      'Blad "Budget": kolumn A = post, en kolumn per period (type currency), sista kolumnen "Summa" = SUM över raden ("=SUM(B2:E2)").',
+      'Sista raden "Summa" = SUM per kolumn ("=SUM(B2:B9)"); fet med kantlinje ovanför (formats). Lås första kolumnen (freeze_columns 1).',
+      'Antaganden som formlerna bygger på (t.ex. prisökning, moms) läggs i ett eget blad "Antaganden" och refereras: "=B2*(1+Antaganden!B2)".',
+      'Hitta inte på belopp: fråga efter dem eller lämna cellerna tomma så att användaren fyller i dem.'
     ]
   },
   {
@@ -226,6 +246,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     label: 'Onepager (projekt, program, event)',
     description: 'En-sidare i Movexums profil för ett projekt, program eller event: vad, för vem, varför, hur, när, kontakt.',
     kind: 'pdf',
+    coverPhoto: true,
     accent: 'blue',
     outline: [
       'Sektion "I korthet": callout (variant info) med en mening om vad det är och för vem.',
@@ -241,6 +262,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     label: 'Pressmeddelande',
     description: 'Pressmeddelande i Movexums profil (Word): rubrik, ingress, brödtext, citat, fakta, presskontakt och "Om Movexum".',
     kind: 'docx',
+    coverPhoto: true,
     accent: 'blue',
     outline: [
       'Sätt `eyebrow` till "Pressmeddelande", `title` till rubriken (nyheten i en mening, högst 12 ord) och `subtitle` till ort och datum.',
@@ -258,6 +280,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     label: 'Inbjudan (event)',
     description: 'Inbjudan på en sida (PDF) att bifoga eller skriva ut: vad, varför, program, praktiskt och anmälan.',
     kind: 'pdf',
+    coverPhoto: true,
     accent: 'blue',
     outline: [
       'Sätt `eyebrow` till eventets typ (t.ex. "Frukostmöte"), `title` till eventets namn och `subtitle` till datum, tid och plats.',
@@ -273,6 +296,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     label: 'Program och körschema',
     description: 'Program för deltagarna och körschema för arrangören (Word): tider, punkter, ansvariga och förberedelser.',
     kind: 'docx',
+    coverPhoto: true,
     accent: 'blue',
     outline: [
       'Sektion "Översikt": en paragraf om eventet + bullets med datum, plats, värd och antal deltagare.',
@@ -288,6 +312,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     label: 'Kommunikationsplan',
     description: 'Kommunikationsplan (Word) för en lansering, ett event eller ett projekt: mål, målgrupper, budskap, aktiviteter och uppföljning.',
     kind: 'docx',
+    coverPhoto: true,
     accent: 'blue',
     outline: [
       'Sektion "Bakgrund och mål": en paragraf + 2–4 bullets med mål som går att följa upp.',

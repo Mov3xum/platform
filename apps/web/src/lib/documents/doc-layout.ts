@@ -1,11 +1,11 @@
 import type {
   CalloutSpec,
   ChartSpec,
+  DocumentPhoto,
   DocumentSpec,
   KpiSpec,
   QuoteSpec,
   SectionSpec,
-  SheetSpec,
   SlideBlockKey,
   SlideSpec,
   TableSpec
@@ -150,6 +150,48 @@ export function explicitPhotoIds(spec: Pick<DocumentSpec, 'slides' | 'cover_phot
     if (typeof slot === 'string' && !out.includes(slot)) out.push(slot);
   }
   return out.slice(0, MAX_EXPLICIT_PHOTOS);
+}
+
+/**
+ * Omslagets foto i en rapport (Word/PDF): ett id (uttryckligt valt), 0
+ * (plattformens foto) eller null (ingen bild — bortvald, eller ett brev som
+ * saknar omslag). Renderarna, dokumentpanelen och lagringen läser samma regel.
+ */
+export function paperCoverSlot(spec: Pick<DocumentSpec, 'cover_photo' | 'letter'>): PhotoSlot {
+  if (spec.letter || spec.cover_photo === PHOTO_NONE) return null;
+  return spec.cover_photo && PHOTO_ID.test(spec.cover_photo) ? spec.cover_photo : 0;
+}
+
+/**
+ * Fotot renderaren ritar på rapportens omslag. Ett valt foto som inte kunde
+ * läsas ger ingen bild — aldrig ett annat foto än det som valts.
+ */
+export function paperCoverPhoto(
+  spec: Pick<DocumentSpec, 'cover_photo' | 'letter' | 'photos' | 'photoBank'>
+): DocumentPhoto | null {
+  const slot = paperCoverSlot(spec);
+  if (slot === null) return null;
+  if (typeof slot === 'string') return spec.photoBank?.[slot] ?? null;
+  return spec.photos?.[0] ?? null;
+}
+
+/** Tolkningen av ett fotoval som chatten skickar (`cover_photo` / `closing_photo` i set_meta). */
+export type PhotoChoice = { ok: true; value: string | undefined } | { ok: false };
+
+/**
+ * `none` (eller tomt/null — "ta bort") = ingen bild, `auto` = plattformen
+ * väljer, annars ett id ur bildbanken. Allt annat avvisas: en ogiltig
+ * referens får aldrig tyst tolkas som "plattformen väljer", för då står
+ * bilden kvar fast chatten bad om något annat.
+ */
+export function parsePhotoChoice(raw: unknown): PhotoChoice {
+  if (raw === null || raw === false) return { ok: true, value: PHOTO_NONE };
+  if (typeof raw !== 'string') return { ok: false };
+  const v = raw.trim();
+  const low = v.toLowerCase();
+  if (low === '' || low === PHOTO_NONE || low === 'ingen') return { ok: true, value: PHOTO_NONE };
+  if (low === 'auto') return { ok: true, value: undefined };
+  return PHOTO_ID.test(v) ? { ok: true, value: v } : { ok: false };
 }
 
 export function isAgendaSlide(s: SlideSpec): boolean {
@@ -325,10 +367,6 @@ export function newSlide(kind: NewSlideKind): SlideSpec {
 
 export function newSection(): SectionSpec {
   return { heading: 'Ny rubrik', level: 1, paragraphs: ['Skriv texten här.'] };
-}
-
-export function newSheetRow(sheet: SheetSpec): Array<string | number> {
-  return sheet.columns.map(() => '');
 }
 
 // ── Dra och släpp (§ 64.6) ────────────────────────────────────────────────
@@ -540,24 +578,4 @@ export function parseCellInput(raw: string, previous?: string | number): string 
 export function parseNumberInput(raw: string): number {
   const n = Number(String(raw).replace(/\s/g, '').replace('−', '-').replace(',', '.'));
   return Number.isFinite(n) ? n : 0;
-}
-
-function columnSum(rows: Array<Array<string | number>>, ci: number): number {
-  return rows.reduce((sum, r) => sum + (typeof r[ci] === 'number' ? (r[ci] as number) : 0), 0);
-}
-
-/**
- * Byter bladets rader och håller summaraden i takt: en summa som VAR lika med
- * kolumnens summa räknas om; ett annat tal (medel, eget värde) eller text
- * lämnas orörd — vi gissar aldrig vad ett tal i summaraden betyder.
- */
-export function withRows(sheet: SheetSpec, rows: Array<Array<string | number>>): SheetSpec {
-  if (!sheet.totals?.length) return { ...sheet, rows };
-  const totals = sheet.totals.map((t, ci) => {
-    if (typeof t !== 'number') return t;
-    const before = columnSum(sheet.rows, ci);
-    if (Math.abs(before - t) > 1e-6 * Math.max(1, Math.abs(t))) return t;
-    return Math.round(columnSum(rows, ci) * 1e6) / 1e6;
-  });
-  return { ...sheet, rows, totals };
 }

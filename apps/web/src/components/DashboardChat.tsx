@@ -6,6 +6,7 @@ import type {
   AgentActionReceipt,
   AgentActivityStep,
   ApprovalRequestRef,
+  ChatFeedbackState,
   ChatMessageAttachment,
   GeneratedFileRef,
   InlineVisualRef,
@@ -17,6 +18,7 @@ import { liveStatusLine } from '@/lib/live-status';
 import VoiceInputButton from '@/components/VoiceInputButton';
 import ChatHelpGuide from '@/components/ChatHelpGuide';
 import PromptTips from '@/components/PromptTips';
+import MessageFeedback, { type RateMessage } from '@/components/chat/MessageFeedback';
 import { DeckCoverCard } from '@/components/documents/DeckCoverCard';
 import BrandSvgImage from '@/components/BrandSvgImage';
 import { embedSvgFonts, loadBrandFontCss, svgToDataUrl } from '@/lib/svg-fonts';
@@ -112,6 +114,8 @@ export interface UiMessage {
   sources?: WebSearchSourceRef[];
   /** Turen stoppades av användaren — texten är det som hann skrivas. */
   stopped?: boolean;
+  /** Serverns tidsstämpel för meddelandet — nyckeln för tumme upp/ned (§ 9.10). */
+  at?: string;
 }
 
 // Ett pågående verktygssteg under en streamande turn.
@@ -807,6 +811,10 @@ interface Props {
   onOpenMeeting?: () => void;
   // Starta mötesläget från agentens möteskort (`start_meeting`, § 34).
   onStartMeeting?: (req: MeetingRequestRef) => void;
+  /** Den inloggades tumme upp/ned per svar (nyckel = svarets `at`, § 9.10). */
+  feedback?: Record<string, ChatFeedbackState>;
+  /** Sparar tumme upp/ned på ett svar. Utan den visas inga tummar. */
+  onFeedback?: (messageAt: string, ...args: Parameters<RateMessage>) => ReturnType<RateMessage>;
 }
 
 const AGENT_TONES = [
@@ -858,7 +866,9 @@ export default function DashboardChat({
   onCancelQueued,
   onApproval,
   onOpenMeeting,
-  onStartMeeting
+  onStartMeeting,
+  feedback,
+  onFeedback
 }: Props) {
   const [input, setInput] = useState(initialInput);
   // Hjälp-guiden ("Vad kan chatten göra?") — rollspecifik, § 33.3.
@@ -1520,8 +1530,21 @@ export default function DashboardChat({
    * redovisas per period under Inställningar → AI-analys (§ 28.2).
    */
   function renderTurnUsage(msg: UiMessage) {
-    if (!msg.model) return null;
-    return <p className="mt-1.5 text-[11px] text-foreground-subtle">{modelLabel(msg.model, models)}</p>;
+    const label = msg.model ? modelLabel(msg.model, models) : null;
+    // Tumme upp/ned (§ 9.10): bara på svar som finns sparade i tråden.
+    const messageAt = msg.at;
+    if (onFeedback && messageAt) {
+      return (
+        <MessageFeedback
+          key={messageAt}
+          state={feedback?.[messageAt]}
+          onRate={(rating, reason) => onFeedback(messageAt, rating, reason)}
+          trailing={label ? <span className="text-[11px] text-foreground-subtle">{label}</span> : null}
+        />
+      );
+    }
+    if (!label) return null;
+    return <p className="mt-1.5 text-[11px] text-foreground-subtle">{label}</p>;
   }
 
   function renderActions(actions?: AgentActionReceipt[]) {

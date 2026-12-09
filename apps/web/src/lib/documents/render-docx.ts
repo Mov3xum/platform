@@ -34,6 +34,7 @@ import {
 import { TRANSPARENT_PNG, resolveLogos } from './assets';
 import { minimalChartSvg, valueLabel } from './chart-design';
 import { splitKpiValue, fitLogo } from './deck-layout';
+import { paperCoverPhoto } from './doc-layout';
 
 // Word-renderare (docx, ren JS) i Movexums formspråk — samma som
 // presentationerna och Movexums sociala kanaler (§ 62): svart omslag med foto
@@ -340,7 +341,7 @@ export async function renderDocx(spec: DocumentSpec): Promise<Buffer> {
   if (spec.letter) return renderLetterDocx(spec, spec.letter, assets, accent);
 
   // ── Omslag: foto ur bildbanken + svart fält med vit text (som Movexums inlägg)
-  const photo = spec.photos?.[0];
+  const photo = paperCoverPhoto(spec);
   const coverChildren: Paragraph[] = [
     new Paragraph({
       spacing: { after: 480 },

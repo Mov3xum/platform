@@ -99,22 +99,66 @@ export interface SlideSpec {
 }
 
 // ── XLSX ────────────────────────────────────────────────────────────────
+// Kalkylblad (§ 70). Bladet är ett rutnät som i Excel: rad 1 är kolumnernas
+// etiketter (`columns[].label`), rad 2 och nedåt är `rows`. En cell är ett
+// tal, en text eller en formel (en text som börjar med "=", lagrad med
+// engelska funktionsnamn: "=SUM(B2:B10)").
 export type CellType = 'text' | 'number' | 'currency' | 'percent' | 'date';
+
+/** Talformat för en cell. 'general' = som det skrevs; 'text' = alltid text. */
+export type CellFormatKind = 'general' | 'text' | 'number' | 'currency' | 'percent' | 'date';
+
+export interface CellStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** Textfärg — hex ur Movexums palett (se SHEET_COLORS). */
+  color?: string;
+  /** Fyllning — hex ur paletten. */
+  fill?: string;
+  align?: 'left' | 'center' | 'right';
+  wrap?: boolean;
+  format?: CellFormatKind;
+  /** Antal decimaler (0–6). Utelämnat = automatiskt. */
+  decimals?: number;
+  /** Kantlinjer: delmängd av "tblr" (top, bottom, left, right). */
+  border?: string;
+}
+
+/** Format för ett område, t.ex. { range: "A1:D1", bold: true }. Senare poster vinner. */
+export interface SheetFormat extends CellStyle {
+  range: string;
+}
 
 export interface SheetColumn {
   key: string;
   label: string;
+  /** Kolumnens talformat ('text' = inget särskilt format). */
   type?: CellType;
+  /** Bredd i bildpunkter i panelen (räknas om till Excels kolumnbredd i filen). */
+  width?: number;
+  /** Format för hela kolumnen (även rader som läggs till senare). */
+  style?: CellStyle;
 }
 
 export interface SheetSpec {
   name: string;
   columns: SheetColumn[];
   rows: Array<Array<string | number>>;
-  /** Summeringsrad per kolumn-index (0-baserad). */
+  /**
+   * Äldre summeringsrad. Läggs vid validering sist bland raderna som en
+   * vanlig rad med SUM-formler — sparade blad har aldrig fältet.
+   */
   totals?: Array<string | number>;
-  /** KPI-band ovanför tabellen (renderas som färgade sammanfattningskort). */
+  /** Nyckeltal för bladet (visas ovanför rutnätet och på filens blad "Om dokumentet"). */
   kpis?: KpiSpec[];
+  /** Cellformat per område. */
+  formats?: SheetFormat[];
+  /** false = rad 1 är en vanlig rad (ingen rubrikstil, inget filter, ingen låsning). */
+  header?: boolean;
+  /** Antal låsta kolumner från vänster (0–3). */
+  freeze_columns?: number;
 }
 
 // ── DOCX / PDF ──────────────────────────────────────────────────────────
@@ -215,7 +259,7 @@ export interface DocumentSpec {
   sheets?: SheetSpec[];
   /** docx + pdf */
   sections?: SectionSpec[];
-  /** pptx: omslagets foto (bildbankens id, eller `none`). Utelämnat = plattformen väljer. */
+  /** pptx + docx + pdf: omslagets foto (bildbankens id, eller `none`). Utelämnat = plattformen väljer. */
   cover_photo?: string;
   /** pptx: avslutningsbildens foto (bildbankens id, eller `none`). */
   closing_photo?: string;

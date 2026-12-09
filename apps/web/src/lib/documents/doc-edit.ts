@@ -1,5 +1,8 @@
 import type { DocumentSpec, DocumentKind, SlideSpec, SectionSpec, SheetSpec } from './types';
 import { validateDocumentSpec } from './validate';
+import { SheetCalc } from '../sheets/calc';
+import { MODEL_SHEET_ROW_CAP as SHEET_ROW_CAP, applySheetOp, isSheetOp, sheetForModel } from './sheet-edit';
+import { PHOTO_NONE, parsePhotoChoice } from './doc-layout';
 
 // Dokument i chatten (§ 64): ett genererat dokument sparas inte bara som fil
 // utan också som sin STRUKTUR (specen renderaren byggde filen av). Då kan det
@@ -221,6 +224,8 @@ export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
 export const MAX_DOCUMENT_OPS = 40;
 
 const META_KEYS = ['title', 'subtitle', 'eyebrow', 'accent', 'theme', 'letter'] as const;
+/** Fotovalen på dokumentet: omslaget (presentation, Word, PDF) och avslutningsbilden (presentation). */
+const PHOTO_META_KEYS = ['cover_photo', 'closing_photo'] as const;
 
 export type ApplyOpsResult =
   | { ok: true; spec: DocumentSpec; summary: string[] }
@@ -259,6 +264,15 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
     const where = `Ändring ${i + 1} (${name || 'okänd'})`;
     const inRange = (p: number | null): p is number => p !== null && p >= 1 && p <= items.length;
 
+    // Kalkylblad (§ 70.5): ändringar på cellnivå.
+    if (isSheetOp(name)) {
+      if (current.kind !== 'xlsx') return { ok: false, error: `${where}: gäller bara kalkylblad.` };
+      const res = applySheetOp(items, op);
+      if (!res.ok) return { ok: false, error: `${where}: ${res.error}` };
+      items = res.sheets;
+      summary.push(res.summary);
+      continue;
+    }
     if (name === 'set_meta') {
       let touched = 0;
       for (const k of META_KEYS) {
@@ -268,8 +282,40 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
         else draft[k] = op[k];
         touched += 1;
       }
-      if (!touched) return { ok: false, error: `${where}: ange minst ett av ${META_KEYS.join(', ')}.` };
-      summary.push('ändrade dokumentets uppgifter');
+      // Fotona på omslag och avslut. Tomt/null betyder här "ta bort bilden"
+      // (`none`), inte "plattformen väljer" — annars står bilden kvar.
+      for (const k of PHOTO_META_KEYS) {
+        if (op[k] === undefined) continue;
+        const place = k === 'cover_photo' ? 'omslaget' : 'avslutningsbilden';
+        if (current.kind === 'xlsx') return { ok: false, error: `${where}: ett kalkylblad har inga foton.` };
+        if (k === 'closing_photo' && current.kind !== 'pptx') {
+          return { ok: false, error: `${where}: closing_photo finns bara i presentationer. I Word och PDF är omslagets foto (cover_photo) dokumentets enda foto.` };
+        }
+        if (k === 'cover_photo' && draft.letter) {
+          return { ok: false, error: `${where}: ett brev har inget omslag och därför inget foto.` };
+        }
+        const choice = parsePhotoChoice(op[k]);
+        if (!choice.ok) {
+          return {
+            ok: false,
+            error: `${where}: ${k} måste vara "none" (ingen bild), "auto" (plattformen väljer) eller id för ett foto i bildbanken (15 tecken).`
+          };
+        }
+        if (choice.value === undefined) delete draft[k];
+        else draft[k] = choice.value;
+        summary.push(
+          choice.value === PHOTO_NONE
+            ? `tog bort fotot på ${place}`
+            : choice.value
+              ? `bytte foto på ${place}`
+              : `lät plattformen välja foto på ${place}`
+        );
+        touched += 1;
+      }
+      if (!touched) {
+        return { ok: false, error: `${where}: ange minst ett av ${[...META_KEYS, ...PHOTO_META_KEYS].join(', ')}.` };
+      }
+      if (META_KEYS.some((k) => op[k] !== undefined)) summary.push('ändrade dokumentets uppgifter');
       continue;
     }
     if (name === 'replace_all') {
@@ -325,7 +371,9 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
     }
     return {
       ok: false,
-      error: `${where}: okänd operation. Giltiga: set_meta, replace, insert, append, remove, move, replace_all.`
+      error:
+        `${where}: okänd operation. Giltiga: set_meta, replace, insert, append, remove, move, replace_all` +
+        (current.kind === 'xlsx' ? ', set_cells, fill, format_cells, insert_rows, append_rows, delete_rows, insert_columns, delete_columns, sort_rows, rename_sheet.' : '.')
     };
   }
 
@@ -339,7 +387,7 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
 
 // ── Dokumentet som chatten läser det ──────────────────────────────────────
 
-export const MODEL_SHEET_ROW_CAP = 40;
+export const MODEL_SHEET_ROW_CAP = SHEET_ROW_CAP;
 export const MODEL_DOCUMENT_CHAR_CAP = 60_000;
 
 export interface DocumentForModel {
@@ -350,6 +398,13 @@ export interface DocumentForModel {
   accent?: string;
   theme?: string;
   letter?: unknown;
+  /**
+   * Fotot på omslaget: `auto` (plattformen har valt ett ur bildbanken),
+   * `none` (ingen bild) eller fotots id. Saknas för kalkylblad och brev.
+   */
+  cover_photo?: string;
+  /** Presentation: fotot på avslutningsbilden (samma värden). */
+  closing_photo?: string;
   /** Antal poster totalt (även när bara en del visas). */
   total: number;
   items: Array<Record<string, unknown>>;
@@ -360,17 +415,6 @@ function forModelItem(kind: DocumentKind, item: DocumentItem, position: number):
   const base: Record<string, unknown> = { position };
   // Omslaget är bild 1 i en presentation, så listans första post visas som bild 2.
   if (kind === 'pptx') base.shown_as = `bild ${position + 1}`;
-  if (kind === 'xlsx') {
-    const sheet = item as SheetSpec;
-    const rows = sheet.rows.slice(0, MODEL_SHEET_ROW_CAP);
-    return {
-      ...base,
-      ...sheet,
-      rows,
-      rows_total: sheet.rows.length,
-      ...(sheet.rows.length > rows.length ? { rows_truncated: true } : {})
-    };
-  }
   return { ...base, ...(item as unknown as Record<string, unknown>) };
 }
 
@@ -391,7 +435,7 @@ function headline(kind: DocumentKind, item: DocumentItem, position: number): Rec
  * högst MODEL_SHEET_ROW_CAP rader, och passerar helheten teckentaket ges bara
  * rubrikerna (modellen ber då om enskilda positioner).
  */
-export function documentForModel(spec: DocumentSpec, positions?: number[]): DocumentForModel {
+export function documentForModel(spec: DocumentSpec, positions?: number[], opts: { rowStart?: number } = {}): DocumentForModel {
   const all = documentItems(spec);
   const wanted = positions && positions.length ? new Set(positions) : null;
   const meta = {
@@ -402,13 +446,29 @@ export function documentForModel(spec: DocumentSpec, positions?: number[]): Docu
     ...(spec.accent ? { accent: spec.accent } : {}),
     ...(spec.theme ? { theme: spec.theme } : {}),
     ...(spec.letter ? { letter: spec.letter } : {}),
+    // Fotona syns inte i texten — utan de här raderna vet modellen inte att
+    // omslaget bär en bild som går att ta bort eller byta.
+    ...(spec.kind !== 'xlsx' && !spec.letter ? { cover_photo: spec.cover_photo ?? 'auto' } : {}),
+    ...(spec.kind === 'pptx' ? { closing_photo: spec.closing_photo ?? 'auto' } : {}),
     total: all.length
   };
+  // Ett kalkylblad läses med formlerna som text och det de ger bredvid (§ 70.5).
+  const calc = spec.kind === 'xlsx' ? new SheetCalc(spec.sheets ?? []) : null;
   const full = all
     .map((item, i) => ({ item, position: i + 1 }))
     .filter((x) => !wanted || wanted.has(x.position))
-    .map((x) => forModelItem(spec.kind, x.item, x.position));
-  const out: DocumentForModel = { ...meta, items: full };
+    .map((x) => (calc ? sheetForModel(calc, x.position - 1, x.position, opts.rowStart) : forModelItem(spec.kind, x.item, x.position)));
+  const out: DocumentForModel = {
+    ...meta,
+    items: full,
+    ...(calc
+      ? {
+          note:
+            'Rad 1 är rubrikraden (columns[].label); rows[0] är rad `first_row`. Formler står som text ("=SUM(B2:B10)") och det de ger ' +
+            'står i formula_results. Ändra enskilda celler med set_cells — ersätt inte hela bladet.'
+        }
+      : {})
+  };
   if (JSON.stringify(out).length <= MODEL_DOCUMENT_CHAR_CAP) return out;
   return {
     ...meta,

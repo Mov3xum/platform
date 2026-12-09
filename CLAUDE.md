@@ -998,6 +998,64 @@ rader (varje person ratar oberoende).
 på den syntetiserade assistant-turn:en (index 1 från `output_md`);
 server-actionen validerar det specialfallet.
 
+**Tumme upp / tumme ned i chatten (`/chatt`, 2026-12).** Under varje svar i
+chatten finns tumme upp och tumme ned (`components/chat/MessageFeedback.tsx`).
+Ett klick sparar betyget direkt, ett klick på samma tumme tar bort det, och
+tumme ned öppnar ett frivilligt kommentarsfält.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/chat-feedback.ts` (+ `.test.ts`) | REN: betyg, nyckelformat, tvätt av kommentaren, sammanställning (`summarizeChatFeedback`) |
+| `backend/pocketbase-schema/migrations/1700000234_create_chat_feedback.js` | Collection `chat_feedback` |
+| `apps/web/src/lib/ai/chat-feedback.server.ts` | ENDA läs- och skrivvägen (`loadThreadFeedback`, `saveChatFeedback`) |
+| `apps/web/src/app/api/chat/feedback/route.ts` | POST: sätt, ändra eller ta bort (`clear`) ett betyg |
+| `apps/web/src/app/installningar/ai-analys/UsageView.tsx` | Avsnittet "Svar i chatten" |
+
+- **Samtalet delas aldrig.** `chat_threads` är strikt ägaren-bara (§ 17.2), så
+  feedbacken ligger i en egen kollektion som bär betyget, kommentaren,
+  modellen som svarade och vald agent — aldrig frågan eller svaret. Ledningen
+  ser hur chatten fungerar utan att kunna läsa någons samtal; därför finns
+  ingen länk från ett betyg till tråden. Kommentarsfältet säger det.
+- **Nyckeln är svarets tidsstämpel** (`ToolRunMessage.at` → `message_at`),
+  inte ett index: äldre turer kan rensas ur tråden. Unikt index
+  `(user, thread, message_at)` ger en rad per svar; fyra samtidiga klick blir
+  en rad (krocken fångas och blir en uppdatering).
+- **Behörighet:** routen kräver Movexum-personal (samma krets som chatten),
+  avvisar anrop från andra webbplatser och har en gräns på 120 anrop per 5
+  minuter och användare. `saveChatFeedback` läser tråden med `loadOwnedThread`
+  (ägare + tenant i koden) och kräver att `message_at` är ett assistentsvar i
+  tråden. `tenant` och `user` sätts alltid från den inloggade.
+- **RLS (§ 21.3):** list/view = ägaren eller admin/incubator_lead i tenanten
+  (`:each ?=`); createRule jämför bara auth mot ägare och body (pinnad
+  tenant); update/delete = ägaren, med `user`/`thread`/`message_at` låsta och
+  flyttlås på tenant. Speglat i `setup-via-api.mjs` (+ `FORCE_CREATE_RULES`),
+  asserterat i `verify-baseline.mjs` (must-exist, `REQUIRED_APP_FIELDS`,
+  AI-denylist).
+- **GDPR § 5 / art. 17:** kommentaren kapas (1 000 tecken) och personnummer
+  maskas på skrivvägen; UI:t ber om inga personuppgifter. cascade på tenant,
+  användare och tråd — raderas tråden eller kontot försvinner betygen.
+  `chat_feedback` är **denylistad för AI** (`redaction.ts`): autonoma
+  körningar går med superuser och skulle annars läsa allas kommentarer.
+  Loggar bär status och fältnycklar, aldrig kommentaren.
+- **Sammanställning:** Inställningar → AI-analys → Användning → "Svar i
+  chatten": antal, andel tumme ned, per modell, per agent och de tio senaste
+  tumme ned med kommentar. Sidan nås av admin/incubator_lead — samma krets
+  som får läsa tenantens rader (RLS); övriga läser bara sina egna betyg.
+- **Schema-drift:** saknas kollektionen svarar routen 503 och namnger
+  migrationen; tråden öppnas ändå, utan ifyllda betyg.
+- **Känd begränsning:** direkt mot PocketBases API kan Movexum-personal
+  skapa en rad som pekar på en annan persons tråd i samma tenant (createRule
+  kan inte pröva trådens ägare, § 21.3). Raden visar inget av tråden och
+  syns bara för den som skapade den och för ledningen; appens route släpper
+  inte igenom det.
+- **Riskklass:** minimal (intern kvalitetssignal, ingen AI-inferens).
+- **Verifierat** mot PocketBase 0.39.3 lokalt: migrationen och synken ger
+  samma regler, baseline passerar, och i webbläsaren: betygsätt, kommentera,
+  ladda om, ta bort, byt betyg, ljust och mörkt läge, sammanställningen.
+- **Inte byggt:** att modellen får veta att förra svaret fick tumme ned,
+  färdiga orsaker att kryssa i, och tummar på svar i Startupkompassens
+  publika chatt.
+
 ### 9.11 Agent-systemprompt och kunskapsbas
 
 Varje agent (`tools`-rad) kan ges en egen **systemprompt** (roll/scope) och
@@ -2724,6 +2782,8 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
   - **Foto bär feature-ytorna** (omslag, sektioner, citat, avslut): helbild ur
     bildbanken (§ 62.5) med en jämn mörk ton (svart, 45–55 % täckning — aldrig
     gradient) och vit text. Utan foton: helsvart yta med samma typografi.
+    Foton läggs bara i presentationer och i det som hör till Kommunikation —
+    inte i varje dokument (§ 62.5).
   - **Svart, vitt och EN accentfärg per dokument** (`accent`, i mörkt tema den
     ljusa varianten via `accentOnDark`). Aldrig hela paletten — diagramserier
     är accent + gråskala (`chart-design.ts`, `seriesColors`).
@@ -9568,7 +9628,7 @@ det.
   någon väntar på mottagaren) går alltid fram och kan inte stängas av
   (`setNotificationKindChannel` vägrar, UI:t visar "Alltid på").
 - **Sammanslagning:** typer med `groupable` (comment, status_change,
-  stage_advance, support_check_comment) slås ihop per sak så länge den
+  stage_advance, support_check_comment, talent_need_review) slås ihop per sak så länge den
   tidigare notisen är oläst: `count` ökar, `latest_at`/`actor`/innehåll
   uppdateras och `seen_at` nollas (klockans siffra tänds igen).
 - **Ny notistyp:** lägg den i `NOTIFICATION_KINDS` + `NOTIFICATION_CATALOG`
@@ -11146,6 +11206,92 @@ och `talent_needs_published` — kan kopplas som indikator i Mål & VP (§ 42).
   studenttorget".
 - Riskklass oförändrad (n/a — ingen AI). Inga nya personuppgifter.
 
+### 54.6 Behovsflödet — fasta steg, ett inskick, ett kvitto (2026-12-09)
+
+**Incident.** "Skicka till Movexum" gick att göra hur många gånger som helst.
+Tre orsaker, reproducerade lokalt: (1) Movexum-personal fick gå mellan vilka
+lägen som helst (`canTransitionNeed` svarade ja på allt för `staff`), så
+knappen "Skicka till Movexum" visades i utkast, publicerat, pausat och
+avslutat; (2) bolaget kunde växla utkast ↔ granskning utan gräns och varje
+varv gav en NY notis till varje granskare; (3) formuläret gav inget kvitto —
+efter inskick landade man på listan utan besked. Dessutom tömdes hela
+formuläret vid ett valideringsfel, och i redigeringsläget gick fälten
+tillbaka till de gamla värdena efter Spara (React 19 nollställer ett
+`<form action>` när dess action är klar), så ett andra klick skrev över
+ändringen.
+
+- **Statusmaskinen** (`packages/shared/src/talent.ts`, enhetstestad) har fasta
+  steg per part. Bolaget: utkast → granskning (kan dra tillbaka), publicerat ⇄
+  pausat, avsluta, öppna igen som utkast. Movexum: publicera (ur utkast,
+  granskning, paus), skicka tillbaka till bolaget, pausa, avsluta, öppna
+  igen — **aldrig "till granskning"**. `needTransitionsFor` ger knapparna i
+  ordning och `needTransitionLabel` texten ("Skicka till Movexum för
+  granskning", "Dra tillbaka från granskning", "Skicka tillbaka till bolaget",
+  "Publicera igen") — `NeedStatusButtons` har ingen egen lista.
+- **Ett inskick = ett behov = en notis.** `createTalentNeed` körs under lås
+  per bolag + person och returnerar ett behov som samma person nyss skapat
+  med samma rubrik (2 min) i stället för att skapa ett till.
+  `setTalentNeedStatus`/`updateTalentNeed` körs under lås per behov, och ett
+  byte till den status behovet redan har är en no-op utan notis.
+  `talent_need_review` är `groupable` (§ 50.3): upprepade inskick av samma
+  behov slås ihop till EN oläst notis per granskare.
+- **Ändring av publicerad eller pausad annons granskas igen** — men bara när
+  något studenterna ser faktiskt ändrats (`needContentChanged`). Förut kunde
+  bolaget pausa, skriva om annonsen och publicera den igen utan granskning;
+  en sparning utan ändringar tog å andra sidan ned annonsen i onödan.
+- **Formuläret** (`NeedForm`): inskick via `onSubmit` (preventDefault + egen
+  transition) så inget nollställs; `action` står kvar för klick före
+  hydrering. Knapparna är låsta från klicket tills nästa sida visas
+  ("Skickar…" → "Skickat"). Ett utkast kan sparas och skickas i samma steg
+  ("Spara och skicka till Movexum"). Efter spara leder formuläret till
+  behovets sida med `?kvitto=skickat|utkast|sparat|granskas`, som
+  `NeedReceipt` skriver ut i klartext.
+- **Rätt knappar för rätt roll:** Movexum-personal som öppnar ett behov under
+  Mitt bolag ser Movexums steg (servern behandlar dem redan som granskare).
+- Inga nya fält, kollektioner eller migrationer. Riskklass n/a (ingen AI).
+
+### 54.7 Uppdragstorget — bredd, sök och tre uppställningar (2026-12-09)
+
+Studentsidans annonslista (`/s/<slug>`) var en 920 px bred kolumn med
+datum som `2027-01-18 – 2027-06-04`, filterknappar på 11 px och fyra stycken
+"Så funkar det" före första annonsen på mobil.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/talent.ts` (+ test) | REN: `formatTalentDate`, `needPeriodShort` ("jan–jun 2027"), `needDeadlineInfo` (nedräkning sista två veckorna), `isNewTalentNeed`, `matchesTalentSearch`, `countNeedsByKind`, `parseTalentBoardDesign` |
+| `app/s/[tenant]/page.tsx` | Läser behoven, räknar fram `BoardItem` och väljer uppställning |
+| `app/s/[tenant]/_board.tsx` | Byggstenar + uppställningarna Kort och Lista (ingen `'use client'`) |
+| `app/s/[tenant]/BoardSplit.tsx` | Delad vy (klient) |
+| `app/prototype.css` (`.mx-torg-*`) | All layout; mobil först |
+
+- **Gemensamt för alla tre:** sidan är 1 360 px bred (`data-wide`; formulär
+  och enskilda annonser behåller den smala kolumnen), rubriken står bredvid
+  "Så funkar det" på bred skärm och stegen är en rad att svepa i på mobil,
+  sök (`?q=`, vanligt GET-formulär — varje ord måste finnas i rubrik, text,
+  bolag, ort eller hashtag), filter per typ med antal, datum i klartext,
+  "Nytt" i sju dagar, sista ansökningsdag med nedräkning. Filterraden följer
+  med när man scrollar; på mobil scrollar den i sidled och sökfältet glider
+  ur bild. Tryckytor ≥ 40 px, sökfältet 16 px (iOS zoomar inte).
+- **Uppställningarna** (`?design=kort|lista|delad`, standard `kort`
+  = `DEFAULT_TALENT_BOARD_DESIGN`): *Kort* — rutnät, tre kolumner på dator,
+  en på mobil, med text och hashtags. *Lista* — filter i sidokolumn och
+  annonserna som rader med kolumner (period, plats, ersättning, sök senast);
+  tätast. *Delad vy* — lista till vänster och vald annons i sin helhet till
+  höger; under 1 024 px leder ett tryck till annonsens sida (raden är en
+  vanlig länk, klicket fångas bara på bred skärm). Personalen jämför dem via
+  länkarna under Studenter & talang → Studentsidan. **Väljaren är till för
+  att prova — när en uppställning valts tas de andra två bort** (sätt
+  standarden, ta bort parametern och de oanvända klasserna).
+- **Inloggad student:** egna hashtags står först och i grönt; raden "passar
+  dig" visas bara när minst en hashtag stämmer och bara med det som talar
+  för uppdraget. Sorteringen är oförändrat den deterministiska rankningen.
+- **Ingen ny dataväg:** samma `toPublicNeed`-projektion som förut; den delade
+  vyn får annonstexten som prop (den visades redan på annonsens sida). Ingen
+  AI. Färger bara ur `--mx-*` och befintliga chipklasser.
+- **Inte åtgärdat:** studentsidan är ritad för ljust läge (logotypen är låst
+  till ljus variant); i en webbläsare där mörkt läge valts i appen blir
+  ytorna mörka men logotyp och pastellchips följer inte med.
+
 ---
 
 ## 55. E-postkampanjer — en motor för inbjudan, påminnelse och uppföljning (2026-10)
@@ -12460,6 +12606,20 @@ migration **1700000228**, union på select-värdet; speglat i
   sektioner, citat, avslut), PDF/Word ett på omslaget, Excel och brev inga.
   `DocumentSpec.photos` sätts bara av servern — modellen kan aldrig skicka
   bilddata. Verktygssvaret säger när bildbanken är tom.
+- **Inte ett foto på varje dokument (beslut 2026-12-09,
+  `lib/documents/photo-policy.ts`, ren + enhetstestad).** Presentationer får
+  alltid foton. Ett Word-/PDF-dokument får omslagsfoto bara när det hör till
+  Kommunikation: mallen är märkt `coverPhoto` (`program_onepager`,
+  `press_release`, `event_invitation`, `event_program`,
+  `communication_plan`), chatten körs med en av portalens agenter
+  (`tools.key` = `comm_*`, läst av `runsAsCommAgent`) eller användaren själv
+  bett om bilder (`photo_ids`). Övriga dokument — kvartalsrapport,
+  bolagsprofil, coach-briefing, status-PM, den generella rapporten utan
+  portalens agent — får omslaget som svart yta utan foto, och bildbanken
+  läses inte alls. Regeln gäller när dokumentet SKAPAS
+  (`documentPhotoSlots`); ett dokument som redan har foton behåller dem när
+  det sparas om (§ 64.1). Ny mall under Kommunikation som ska ha foto ⇒ sätt
+  `coverPhoto` (testet låser listan).
 - **GDPR:** foton på personer är personuppgifter. Ladda bara upp bilder ni har
   rätt att använda utåt (samtycke/avtal med den som syns, som för
   Instagram); märk `intern` om de inte får delas. Bildbanken når aldrig
@@ -12772,7 +12932,7 @@ textändring byter aldrig bild på omslaget).
   och aldrig över osparade ändringar). Samma panel öppnas från **Filer**.
 - **Vyer:** presentation = bildlist + bild i samma uppställning som
   PowerPoint-filen (omslag, sektioner, citat, innehållsbilder, avslut);
-  rapport/PDF = omslag + löpande sida; brev = brevmallen; kalkylblad = flikar
+  rapport/PDF = omslag + löpande sida; brev = brevmallen; kalkylblad = rutnät med flikar (§ 70)
   och celler. Vyerna är HTML i dokumentets egna färger (`.mx-doc`-blocket i
   `prototype.css`: speglar `brand.ts`/`render-pptx.ts`, accenten är
   `--movexum-*`). **Dokumentets yta följer inte appens tema** — ett dokument
@@ -12791,9 +12951,7 @@ textändring byter aldrig bild på omslaget).
 - **Validatorn gäller även här:** en bild utan innehåll släpps vid sparning
   (§ 17.3) och panelen säger hur många som togs bort. Nya bilder och avsnitt
   får därför alltid platshållartext — aldrig påhittade siffror.
-- **Kalkylblad:** tal känns igen på svenska ("1 240,5"); en summa i
-  summaraden räknas om bara när den VAR kolumnens summa (`withRows`) — ett
-  medelvärde eller eget tal lämnas orört.
+- **Kalkylblad** är ett rutnät med formler, format och flera blad — se § 70.
 
 ### 64.3 Chatten ändrar dokumentet
 
@@ -12804,10 +12962,11 @@ textändring byter aldrig bild på omslaget).
   formatet kan aldrig bytas (ett annat format är en EXPORT, § 66 —
   `export_document`). I en presentation är omslaget bild 1, så
   `position` 1 visas som bild 2 — verktyget säger det (`shown_as`).
-- **Stora dokument:** blad visas för modellen med högst 40 rader, och ett blad
-  den bara sett en del av får den inte ersätta (raderna den aldrig såg skulle
-  försvinna). Passerar dokumentet 60 000 tecken ges bara rubrikerna och
-  modellen ber om enskilda positioner.
+- **Stora dokument:** blad visas för modellen 40 rader i taget (`row_start`
+  hämtar nästa fönster, § 70.5), och ett blad den bara sett en del av får den
+  inte ersätta (raderna den aldrig såg skulle försvinna) — det ändras med
+  celloperationerna. Passerar dokumentet 60 000 tecken ges bara rubrikerna
+  och modellen ber om enskilda positioner.
 - **Vilket dokument:** systemprompten får blocket DOKUMENT I CHATTEN (trådens
   redigerbara dokument och vilket som är öppet i panelen). Klienten skickar
   `openDocumentId`; det godtas bara om dokumentet hör till tråden.
@@ -12950,6 +13109,51 @@ bredvid förblir markerbar och redigerbar. En blå linje visar var det hamnar.
   mellan olika fält (en punkt till en insikt), dra avsnitt i rapportvyn,
   dra tabellkolumner, och att hålla över en bild i listen för att öppna den
   och släppa på exakt plats.
+
+### 64.7 Omslagets foto i Word och PDF — ta bort, byta, återställa (2026-12-09)
+
+**Incident.** "Ta bort bilden" i chatten gjorde ingenting för en rapport i
+Word eller PDF. Omslagets foto valdes av plattformen (`spec.photos[0]`) och
+det fanns inget fält som styrde det: `cover_photo` godtogs bara för
+presentationer, `edit_document` kunde inte sätta fältet alls (inte heller för
+en presentation), och `read_document` visade inte att omslaget bar ett foto.
+Dokumentpanelens Word/PDF-vy saknade fotoväljare.
+
+- **Ett fält, samma som i presentationer:** `DocumentSpec.cover_photo` gäller
+  nu pptx, docx och pdf — `none` (ingen bild), ett id ur bildbanken, eller
+  utelämnat (plattformen väljer). `paperCoverSlot`/`paperCoverPhoto`
+  (`doc-layout.ts`, rena + enhetstestade) är ENDA regeln och läses av
+  `render-docx.ts`, `render-pdf.ts`, `PaperView` och lagringen. Ett valt foto
+  som inte kan läsas ger ingen bild — aldrig ett annat foto. Ett brev har
+  inget omslag och därför inget foto.
+- **Chatten:** `edit_document` → `set_meta` tar `cover_photo` (alla tre
+  format) och `closing_photo` (bara presentation). `parsePhotoChoice`:
+  `"none"`, tom sträng och null = ta bort bilden; `"auto"` = plattformen
+  väljer; annars ett id. **Ett ogiltigt värde är ett fel** — det får aldrig
+  tyst bli "plattformen väljer", för då står bilden kvar fast chatten svarar
+  att den är borta. `changes` i verktygssvaret säger "tog bort fotot på
+  omslaget" / "bytte foto på omslaget", och guidningen förbjuder chatten att
+  påstå något annat. `read_document` visar `cover_photo` (och
+  `closing_photo` för presentationer). `generate_document` tar `cover_photo`
+  vid skapandet ("en rapport utan omslagsbild").
+- **Dokumentpanelen:** Word/PDF-vyn har **Byt bild** bredvid accentvalet —
+  samma `PhotoPicker` som presentationerna (Välj åt mig · Ingen bild · foto ur
+  bildbanken). Hämtningen av bildbanken är hooken `usePhotoBank`
+  (`SlidePhoto.tsx`), delad med `DeckView`.
+- **Lagringen (`store.server.ts`):** plattformens foto hämtas bara när
+  omslaget står på "välj åt mig"; ett uttryckligt valt foto läses ur
+  tenantens bildbank per id. Plattformens tidigare val (`photo_ids`) ligger
+  kvar när bilden tas bort, så samma foto kommer tillbaka med "auto". Exporten
+  (§ 66.3) och kortets omslag i chatten följer samma val.
+- **Diagram** är `chart` i ett avsnitt och tas bort genom att avsnittet
+  ersätts utan `chart`. **Logotypen** kan inte tas bort (§ 66).
+- Ingen ny dataväg, inga nya fält i PocketBase, ingen migration; riskklass
+  oförändrad (§ 64.4). **Verifierat:** Word- och PDF-filen renderad med
+  plattformens foto, utan foto och med ett valt foto (bilderna i filerna
+  kontrollerade); panelens väljare i Chromium på en testsida.
+  **Inte verifierat:** hela flödet mot PocketBase och Mistral — att modellen
+  faktiskt väljer `set_meta` med `cover_photo:"none"` när användaren skriver
+  "ta bort bilden".
 
 ---
 
@@ -13715,3 +13919,212 @@ och öppna filen.
 - **Inte byggt:** släpp av mappar, flera filer åt gången i Kunskapsbasen och
   dokumentpanelerna (en fil per uppladdning som förut), och dra-och-släpp på
   pekskärm (webbläsarna stöder inte fildragning där).
+
+---
+
+## 70. Kalkylblad — rutnät, formler och Excel-fil från chatten (2026-12)
+
+**Behov.** Excel-dokument från chatten ska fungera som Excel: formler som
+räknas om, format, flera blad, och en fil som går att räkna vidare i. Före
+ändringen var ett kalkylblad en tabell med fasta tal (summaraden var ett
+utskrivet värde) och panelen en enkel inmatningstabell.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/sheets/a1.ts` | REN: cellreferenser (`colName`, `parseRangeKey`), gränser, bladnamn enligt Excels regler |
+| `apps/web/src/lib/sheets/function-names.ts` | Funktionskatalogen: 112 funktioner med engelskt och svenskt namn, argument och beskrivning. **Katalogen är vitlistan** (§ 70.6) |
+| `apps/web/src/lib/sheets/formula.ts` (+ test) | REN: tolkning (Pratt-parser → AST), svensk ↔ kanonisk form, flytt av referenser (`shiftFormula`, `adjustFormula`), `isSafeFormula`/`excelFileFormula` |
+| `apps/web/src/lib/sheets/functions.ts` | Funktionernas beräkning (matematik, statistik, logik, sök, text, datum, finans) |
+| `apps/web/src/lib/sheets/calc.ts` (+ test) | `SheetCalc`: uträkning med minne, cirkelskydd, visning, statusradens summor, fel-lista |
+| `apps/web/src/lib/sheets/model.ts` | Bladets modell: `normalizeSheet(s)` (validatorn), cellformat som områden, talformat, datum |
+| `apps/web/src/lib/sheets/ops.ts` (+ test) | REN: skriva celler, format, infoga/ta bort rader och kolumner, sortera, fyll, klistra in, blad |
+| `apps/web/src/lib/sheets/grid-ui.ts` (+ test) | REN: rutnätets tangentlogik (hopp till kant, pekläge, funktionsförslag) |
+| `apps/web/src/lib/documents/sheet-edit.ts` (+ test) | Chattens celloperationer (`applySheetOp`) och bladet som modellen läser det (`sheetForModel`) |
+| `apps/web/src/lib/documents/render-xlsx.ts` | Excel-filen |
+| `apps/web/src/components/documents/SheetView.tsx`, `sheet/SheetToolbar.tsx`, `sheet/SheetTabs.tsx` | Rutnätet i dokumentpanelen |
+
+Ingen ny dependency: formelmotorn är egen. `exceljs` användes redan (§ 17.3).
+
+### 70.1 Modellen — cell A1 i panelen är A1 i filen
+
+`SheetSpec` är oförändrat `columns` + `rows`, men läses som ett rutnät:
+**rad 1 är kolumnernas `label`, rad r ≥ 2 är `rows[r-2]`**. Det gör att
+äldre dokument öppnas utan migration, och att en referens betyder samma sak
+i chatten, panelen och filen. `header: false` gör rad 1 till en vanlig rad.
+
+- **Formler** är strängar som börjar med `=` och lagras i kanonisk form:
+  engelska namn, komma mellan argument, punkt som decimaltecken
+  (`=SUM(B2:B10)`). I panelen visas och skrivs de på svenska
+  (`=SUMMA(B2:B10)`, semikolon, decimalkomma) — `localizeFormula` /
+  `parseUserFormula`. Båda formerna godtas vid inmatning. Referenser:
+  `A1`, `$A$1`, `A1:B5`, `B:D`, `2:4`, `Blad!A1`, `'Blad två'!A1`.
+- **Format** (`formats: [{ range, bold, fill, format, … }]`, `columns[].style`): fet,
+  kursiv, understruken, genomstruken, textfärg, fyllning, justering,
+  radbrytning, talformat (`general | number | currency | percent | date |
+  text`), decimaler och kantlinjer. Lagras som områden, inte per cell.
+  **Färger väljs ur en fast lista** (`SHEET_COLORS`): Movexums palett samt
+  dokumentens gråskala (svart, vitt och de två grå som `brand.ts` redan
+  använder) — ett annat värde släpps av validatorn (§ 2.2, § 5).
+- **Validatorn** (`normalizeSheets`, anropad av `validateDocumentSpec`) är
+  enda vägen in: okända fält släpps, text kapas (2 000 tecken per cell),
+  bladnamn rättas till Excels regler (≤ 31 tecken, unika), tal som skrivits
+  som text i en talkolumn blir tal ("800 000" → 800000). Den äldre
+  `totals`-raden görs om till en vanlig sista rad med `=SUM(…)` i fetstil —
+  summan räknas alltså om när raderna ändras.
+- **Gränser:** 20 blad, 60 kolumner, 5 000 rader, 2 000 formatområden per
+  blad. Dokumentets sparade struktur har dessutom taket i § 64.1 (1,5 MB).
+
+### 70.2 Formelmotorn
+
+- 112 funktioner med svenska namn, bl.a. SUMMA, MEDEL, ANTAL.OM, SUMMA.OMF,
+  OM, IFS, OMFEL, LETARAD, XLETAUPP, INDEX/PASSA, AVRUNDA, TEXT, DATUM,
+  EDATUM, ISOVECKONR, BETALNING, NETNUVÄRDE och IR.
+- Fel är värden som i Excel (`#DIVISION/0!`, `#REFERENS!`, `#NAMN?`,
+  `#VÄRDEFEL!`, `#SAKNAS!`, `#OGILTIGT!`) och går att fånga med OMFEL.
+  En cirkelreferens ger `#CIRKEL!` i stället för att hänga.
+- Ett ISO-datum (`2026-12-09`) räknas som datum; `=IDAG()` är dagens datum
+  i svensk tid (§ 38). En formel vars resultat är ett datum visas som datum.
+- Uträkningen sker i webbläsaren (panelen) och på servern (filen,
+  förhandsbilden, chattens läsning) med **samma kod**, så talen kan inte
+  skilja sig åt.
+- **Inte en kopia av Excel:** matrisformler som spiller över flera celler,
+  namngivna områden, tabellreferenser (`Tabell1[Kolumn]`) och funktioner
+  utanför katalogen finns inte. En okänd funktion ger `#NAMN?`.
+
+### 70.3 Rutnätet i dokumentpanelen
+
+Samma panel som övriga dokument (§ 64.2): öppnas bredvid chatten, sparas med
+Spara/Ctrl+S, versioner och återställning som förut.
+
+- **Markera och skriv:** klick, dra, Skift+klick, piltangenter,
+  Ctrl+pil (hopp till kant), Ctrl+A, klick på kolumn-/radhuvud. Skriv direkt
+  i cellen eller i formelfältet; F2 eller dubbelklick redigerar. Enter/Tab
+  går vidare, Esc avbryter. Namnrutan visar cellen och tar en adress.
+- **Formler:** förslag på funktioner medan man skriver (Tab väljer), en rad
+  som visar funktionens argument, och **pekläge** — klicka på en cell eller
+  dra över ett område medan en formel skrivs så infogas referensen.
+- **Fyllhandtag:** dra i markeringens hörn; formler följer med och
+  referenserna flyttas. Ctrl+D fyller nedåt.
+- **Klipp ut, kopiera, klistra in** (Ctrl+X/C/V): inom bladet följer formler
+  och format med; till och från Excel och andra program går värdena som
+  tabbseparerad text.
+- **Verktygsrad:** talformat, fler/färre decimaler, fet/kursiv/understruken,
+  textfärg och fyllning ur paletten, kantlinjer, justering, radbrytning,
+  autosumma, sortera stigande/fallande, filter, infoga och ta bort rader och
+  kolumner, rubrikrad av/på, lås första kolumnen, accentfärg.
+- **Sortering och filter** gäller tabellen markören står i — området
+  avgränsas av tomma rader och av en summarad, som aldrig sorteras in.
+  Filtret döljer rader i panelen och sparas inte i dokumentet.
+- **Blad** som flikar nedtill: lägg till, byt namn (dubbelklick), duplicera,
+  flytta, ta bort. Ett namnbyte uppdaterar formler som pekar på bladet.
+- **Statusraden** visar summa, medel och antal för markeringen.
+- **Ångra/gör om** (Ctrl+Z, Ctrl+Y): varje cell- eller formatändring är ett
+  eget steg. Gör om finns nu för alla dokumenttyper i panelen.
+- **Infoga och ta bort** rader och kolumner flyttar formlernas referenser i
+  ALLA blad (`adjustFormula`); en summa direkt under en infogad rad växer så
+  att den nya raden räknas med. En referens till något som tagits bort blir
+  `#REFERENS!`.
+- Blad med fler än 160 rader ritar bara raderna som syns.
+- Rutnätet har dokumentets egna färger (`.mx-xl*` i `prototype.css`, vit yta
+  i både ljust och mörkt läge, § 64.2); verktygsrad, flikar och menyer bär
+  appens tokens.
+
+### 70.4 Excel-filen
+
+`renderXlsx` skriver bladet som det ser ut i panelen: rubrikraden på rad 1
+(accentfärg, Sora, låst), data från rad 2, **formlerna som formler** med det
+uträknade värdet som cachat resultat, talformat som Excel-format
+(`excelNumFmt` speglar visningen), datum som datum, kolumnbredder, låsta
+rutor och autofilter över tabellen. Arbetsboken räknas om när den öppnas.
+
+- Titel, undertitel, nyckeltal (`kpis`) och AI-raden (§ 9.7) ligger på ett
+  eget sista blad, **Om dokumentet** — de stod förut överst på varje blad och
+  hade förskjutit alla cellreferenser. AI-raden står även i utskriftens
+  sidfot. Zebraränder ritas inte längre.
+- Funktioner som kom efter Excel 2010 (IFS, XLOOKUP, TEXTJOIN, MAXIFS m.fl.)
+  skrivs med prefixet `_xlfn.`, som Excel kräver.
+- Nedladdning och export är oförändrade (§ 64, § 66): ett kalkylblad laddas
+  ned som Excel.
+- Kortet i chatten visar första bladet som ett litet rutnät med de uträknade
+  värdena (`renderSheetPreview` i `preview.ts`).
+
+### 70.5 Chatten
+
+- `generate_document` med `kind: xlsx` tar `sheets` enligt modellen ovan;
+  verktygsbeskrivningen och `staff-chat.ts` säger att summor, andelar och
+  jämförelser ska skrivas som formler, inte som uträknade tal. Mallarna
+  `financial_summary` och `budget` är skrivna för formler.
+- `edit_document` har celloperationer för kalkylblad: `set_cells` (karta
+  cell → värde, eller område + värden), `fill`, `format_cells`,
+  `insert_rows`, `append_rows` (läggs före en summarad), `delete_rows`,
+  `insert_columns`, `delete_columns`, `sort_rows`, `rename_sheet`. Bladet
+  väljs med `position` eller `sheet_name`. Operationerna går genom samma
+  rena funktioner som panelen (`ops.ts`) och samma validator.
+- `read_document` ger bladet med formlerna som text, resultaten bredvid
+  (`formula_results`) och en lista över formler som ger fel
+  (`formula_errors`), 40 rader i taget (`row_start`).
+- Efter `generate_document` och `edit_document` får modellen
+  `formula_errors` tillbaka, så att en trasig formel rättas i samma tur
+  i stället för att lämnas till användaren.
+- Siffrorna ska som förut komma ur verktygssvar i samma konversation
+  (§ 17.3). Formlerna räknar på dem — de ersätter inte källan.
+
+### 70.6 Säkerhet och regelefterlevnad
+
+- **Formler i filen är vitlistade.** Bara en formel som går att tolka, som
+  enbart använder funktioner ur katalogen och vars bladreferenser pekar på
+  blad som finns i arbetsboken skrivs som formel (`isSafeFormula(text,
+  sheetNames)`). Allt annat — `WEBSERVICE`, `HYPERLINK`, `DDE`, `CALL`,
+  länkar till andra arbetsböcker eller nätverkssökvägar
+  (`'[fil.xlsx]Blad'!A1`, `'\\server\[x.xlsx]S'!A1`) — skrivs som text.
+  Ett bladnamn med tecknen `[ ] \ / : * ?` går inte ens att tolka
+  (`QUOTED_SHEET_RE`). Regeln kom efter en granskning där en sådan referens
+  gick igenom som formel; lägg aldrig till en väg som skriver en formel till
+  filen utan `excelFileFormula`.
+  Formeln som skrivs är den som byggts om ur syntaxträdet, aldrig
+  användarens eller modellens råa sträng. Det hindrar att en fil som delas
+  vidare hämtar data utifrån eller startar program när den öppnas
+  (formelinjektion). Enhetstestat mot den renderade filen.
+- **Ingen ny dataväg.** Bladet sparas i `user_files.spec` (ägaren-bara,
+  denylistad för `query_collection`, § 64.4); inga nya kollektioner, fält,
+  routes eller migrationer. Klienten är inte gränsen — panelens sparning går
+  genom samma validator som vid skapandet.
+- **XSS (§ 10.3):** celler ritas som React-text; inget `dangerouslySetInnerHTML`.
+- **Robusthet (art. 15):** strukturen kommer från klienten eller modellen och
+  räknas på servern, så varje loop har ett tak: formellängd 2 000 tecken,
+  nästlingsdjup 64, cirkelskydd, gränserna i § 70.1, högst 30 miljoner
+  cellläsningar via områden per uträkning (`MAX_CALC_CELL_READS`, därefter
+  `#OGILTIGT!`), högst 16 miljoner tecken text ur formler
+  (`MAX_CALC_TEXT_CHARS`), textfunktioner som kontrollerar längden INNAN
+  strängen byggs (`joinCapped`, 32 767 tecken per cell) och en budget för
+  cellskrivningar när formatområden vecklas ut (`MAX_FORMAT_CELL_WRITES`).
+  En ny funktion får aldrig loopa över ett tal från användaren
+  (NETTOARBETSDAGAR räknas i sluten form). Budgetarna gäller per uträkning;
+  en begäran kan göra flera (fil, förhandsbild, fel-lista).
+- **GDPR § 5:** ett kalkylblad innehåller det användaren eller chatten lagt
+  i det — samma data som dokumentet redan fick innehålla. Loggar bär status,
+  aldrig cellinnehåll.
+- **EU AI Act:** riskklassen för `generate_document`/`edit_document` är
+  oförändrad (begränsad, § 10.1). Uträkningen är deterministisk; AI-raden
+  finns i filen och i panelens sidfot.
+
+### 70.7 Verifierat och inte byggt
+
+Verifierat: enhetstester för tolkning, uträkning, operationer och filen
+(`lib/sheets/*.test.ts`, `lib/documents/sheet-edit.test.ts`); den renderade
+filen öppnad i LibreOffice, där alla formler räknas om till samma värden
+(även `_xlfn.`-funktionerna, referenser mellan blad och datum); rutnätet i
+Chromium mot en testsida med panelens komponenter och servern ersatt av en
+attrapp — inmatning, formler på svenska, pekläge, fyllhandtag, kopiera och
+klistra in, format, sortering, filter, infoga, flera blad, ett blad med 600
+rader, ångra/gör om, spara, mörkt läge och mobilbredd utan sidscroll.
+
+**Inte verifierat:** Microsoft Excel (bara LibreOffice), hur väl Mistral
+använder formler och celloperationerna (ingen nyckel i byggmiljön), hela
+flödet mot en riktig PocketBase (skapa → redigera → spara → ladda ned), och
+redigering på pekskärm (rutnätet är byggt för mus och tangentbord).
+
+**Inte byggt:** sammanfogade celler, diagram i bladet, villkorsstyrd
+formatering, datavalidering (listrutor), sök och ersätt, kommentarer,
+pivottabeller, import av en uppladdad .xlsx till rutnätet, export som CSV
+eller PDF, en knapp för "nytt kalkylblad" utanför chatten, och radhöjder.

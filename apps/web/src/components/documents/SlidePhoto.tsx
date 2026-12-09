@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { statementPatternBox } from '@/lib/documents/doc-layout';
 import { Icon } from '@/components/proto/Icon';
 import { useDocLogos } from './DocLogo';
@@ -42,6 +42,36 @@ export interface PickerPhoto {
   title: string;
   album: string;
   url: string;
+}
+
+/** Miniatyren för ett foto i bildbanken (Kommunikationsportalens tenant-scopade proxy, § 62). */
+export const bankPhotoUrl = (id: string) => `/api/kommunikation/resources/${id}/file?thumb=1`;
+
+/**
+ * Bildbankens foton till fotoväljaren: hämtas första gången väljaren öppnas
+ * och behålls sedan. `retry` nollställer ett fel så nästa öppning försöker igen.
+ */
+export function usePhotoBank(open: boolean): { photos: PickerPhoto[] | null; error: string | null; retry: () => void } {
+  const [photos, setPhotos] = useState<PickerPhoto[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || photos !== null || error) return;
+    let alive = true;
+    fetch('/api/documents/photos', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { photos?: PickerPhoto[] };
+        if (alive) setPhotos(Array.isArray(body.photos) ? body.photos : []);
+      })
+      .catch(() => {
+        if (alive) setError('Bildbanken kunde inte hämtas. Stäng väljaren och försök igen.');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, photos, error]);
+  const retry = useCallback(() => setError(null), []);
+  return { photos, error, retry };
 }
 
 const CHIP =

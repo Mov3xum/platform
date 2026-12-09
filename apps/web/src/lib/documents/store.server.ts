@@ -8,10 +8,11 @@ import { extractAndIndexUserFile } from '@/lib/user-files-index.server';
 import { renderDocument } from './index';
 import { saveGeneratedFile } from './save';
 import { loadBildbankPhotos } from './photos.server';
+import { documentPhotoCapacity, documentPhotoSlots, type DocumentPhotoContext } from './photo-policy';
 import { loadDocumentLogos, type LoadedDocumentLogos } from './logos.server';
 import { renderPreviewSvg } from './preview';
 import { MIME, safeFilename } from './brand';
-import { explicitPhotoIds } from './doc-layout';
+import { PHOTO_NONE, explicitPhotoIds, paperCoverSlot } from './doc-layout';
 import { EXPORT_FORMAT_NAME, planExport, type ExportFormat } from './export';
 import { renderDeckPdf } from './render-deck-pdf';
 import type { DocumentSpec } from './types';
@@ -55,10 +56,29 @@ export type DocumentSaveResult =
   | { ok: true; ref: GeneratedFileRef; state: DocumentState }
   | { ok: false; status: number; error: string };
 
-/** Omslag, sektioner, citat och avslut i en presentation; omslaget i PDF/Word. */
-function photoSlots(spec: DocumentSpec): number {
-  if (spec.kind === 'xlsx' || spec.letter) return 0;
-  return spec.kind === 'pptx' ? 4 : 1;
+/**
+ * Platser för foton i dokumentets FORMAT: omslag, sektioner, citat och avslut
+ * i en presentation; omslaget i PDF/Word. Om ett NYTT dokument får foton
+ * avgörs av `documentPhotoSlots` (photo-policy.ts) — inte varje dokument.
+ */
+const photoSlots = documentPhotoCapacity;
+
+/**
+ * Så många av plattformens egna foton dokumentet behöver. En rapport vars
+ * omslag är utan bild, eller har ett uttryckligt valt foto, behöver inget.
+ */
+function autoPhotoSlots(spec: DocumentSpec): number {
+  const slots = photoSlots(spec);
+  if (slots === 0 || spec.kind === 'pptx') return slots;
+  return paperCoverSlot(spec) === 0 ? slots : 0;
+}
+
+/** Uttryckligt valda foton (bildbankens id:n) som filen ska bära. */
+function chosenPhotoIds(spec: DocumentSpec): string[] {
+  if (photoSlots(spec) === 0) return [];
+  if (spec.kind === 'pptx') return explicitPhotoIds(spec);
+  const slot = paperCoverSlot(spec);
+  return typeof slot === 'string' ? [slot] : [];
 }
 
 function previewOf(spec: DocumentSpec): string | undefined {
@@ -87,7 +107,10 @@ function logoRef(brand: LoadedDocumentLogos, surface: 'light' | 'dark') {
  */
 function coverOf(doc: StoredDocument, brand?: LoadedDocumentLogos): DocumentCoverRef | undefined {
   if (doc.spec.kind !== 'pptx') return undefined;
-  const photoId = doc.photo_ids?.[0];
+  // Samma regel som renderaren: bortvalt foto ⇒ inget, valt foto ⇒ det,
+  // annars plattformens första.
+  const chosen = doc.spec.cover_photo;
+  const photoId = chosen === PHOTO_NONE ? undefined : chosen || doc.photo_ids?.[0];
   const logo = brand ? logoRef(brand, 'dark') : null;
   return {
     ...(doc.spec.subtitle ? { subtitle: doc.spec.subtitle } : {}),
@@ -165,13 +188,18 @@ export interface CreateDocumentParams {
   spec: DocumentSpec;
   /** Foton användaren valt uttryckligen (bildbankens id:n). */
   preferPhotoIds?: string[];
+  /**
+   * Avgör om ett Word-/PDF-dokument får omslagsfoto (mall, portalens agent).
+   * Utelämnad = bara presentationer och uttryckligt valda foton.
+   */
+  photoContext?: Omit<DocumentPhotoContext, 'explicit'>;
   chatThreadId?: string;
 }
 
 export interface CreatedDocument {
   ref: GeneratedFileRef;
   photosUsed: number;
-  /** Bildbanken saknar foton helt (omslaget blev en svart yta). */
+  /** Dokumentet skulle ha foton men bildbanken saknar foton helt (omslaget blev en svart yta). */
   bankEmpty: boolean;
 }
 
@@ -180,18 +208,21 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
   const spec: DocumentSpec = { ...p.spec };
   let photoIds: string[] = [];
   let bankEmpty = false;
-  const slots = photoSlots(spec);
+  const preferIds = p.preferPhotoIds ?? [];
+  // Foton ur bildbanken: presentationer och det som hör till Kommunikation —
+  // inte varje dokument (photo-policy.ts).
+  const slots = documentPhotoSlots(spec, { ...p.photoContext, explicit: preferIds.length > 0 });
   if (slots > 0) {
     const bank = await loadBildbankPhotos(p.pb, p.tenant, {
       seed: spec.title,
       max: slots,
-      preferIds: p.preferPhotoIds ?? [],
+      preferIds,
       explicitIds: explicitPhotoIds(spec)
     });
     if (bank.photos.length) {
       spec.photos = bank.photos;
       photoIds = bank.ids;
-    } else if (bank.available === 0) bankEmpty = true;
+    } else if (slots > 0 && bank.available === 0) bankEmpty = true;
     if (Object.keys(bank.byId).length) spec.photoBank = bank.byId;
   }
   const brand = await loadDocumentLogos(p.pb, p.tenant);
@@ -343,18 +374,24 @@ async function saveRevisionLocked(
   delete next.photoBank;
   const wanted = opts.photoIds ?? current.photo_ids ?? [];
   // Foton användaren valt för enskilda bilder (§ 68) — läses ur tenantens bildbank.
-  const explicit = explicitPhotoIds(next);
-  // Ett brev har inga foton — men valet av foton behålls, så de kommer
-  // tillbaka om brevlayouten tas bort igen.
-  let photoIds: string[] = photoSlots(next) > 0 ? [] : wanted;
-  if ((wanted.length || explicit.length) && photoSlots(next) > 0) {
+  const explicit = chosenPhotoIds(next);
+  const autoSlots = autoPhotoSlots(next);
+  // En rapport som får tillbaka "plattformen väljer" efter att omslaget varit
+  // utan eget foto har inget sparat val att återanvända — då väljs ett nytt.
+  const fresh =
+    !wanted.length && autoSlots > 0 && next.kind !== 'pptx' && paperCoverSlot(current.spec) !== 0 ? autoSlots : 0;
+  // Ett brev har inga foton, och en rapport kan ha omslaget utan bild — men
+  // plattformens val behålls, så samma foto kommer tillbaka om brevlayouten
+  // tas bort eller bilden läggs tillbaka.
+  let photoIds: string[] = autoSlots > 0 ? [] : wanted;
+  if ((autoSlots > 0 && (wanted.length || fresh)) || explicit.length) {
     const bank = await loadBildbankPhotos(pb, owner.tenant, {
       seed: next.title,
-      max: wanted.length,
+      max: autoSlots > 0 ? wanted.length || fresh : 0,
       preferIds: wanted,
       explicitIds: explicit
     });
-    if (wanted.length && bank.photos.length) {
+    if (autoSlots > 0 && bank.photos.length) {
       next.photos = bank.photos;
       photoIds = bank.ids;
     }
@@ -495,9 +532,11 @@ export async function exportDocument(
   delete spec.photos;
   delete spec.photoBank;
   // Samma foton som i dokumentet: alla i en presentation, omslagets i ett dokument.
+  // En rapport följer omslagets val: bortvalt foto ⇒ inget, valt foto ⇒ det.
   const ids = doc.photo_ids ?? [];
-  const wanted = plan.mode === 'deck-pdf' ? ids : ids.slice(0, 1);
-  const explicit = plan.mode === 'deck-pdf' ? explicitPhotoIds(spec) : [];
+  const cover = paperCoverSlot(spec);
+  const wanted = plan.mode === 'deck-pdf' ? ids : cover === 0 ? ids.slice(0, 1) : [];
+  const explicit = plan.mode === 'deck-pdf' ? explicitPhotoIds(spec) : typeof cover === 'string' ? [cover] : [];
   if ((wanted.length || explicit.length) && !spec.letter) {
     const bank = await loadBildbankPhotos(pb, owner.tenant, {
       seed: spec.title,

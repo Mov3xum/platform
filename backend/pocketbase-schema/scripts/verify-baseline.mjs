@@ -186,6 +186,8 @@ async function verifyCollectionsExist() {
     'email_media',
     // Önskemål & buggar (§ 49, migration 1700000176) — intern backlog.
     'feedback_items',
+    // Feedback i chatten (§ 9.10, migration 1700000234) — tumme upp/ned per svar.
+    'chat_feedback',
     // Kompetens-hashtags (§ 29.7, migration 1700000178) — tenantens vokabulär.
     'competence_tags',
     // Bedömning excellens (§ 51.6, migration 1700000191) — historik + begäran om komplettering.
@@ -1045,7 +1047,7 @@ const AI_DENYLIST = new Set([
   'export_documents', 'export_ai_jobs',
   'compass_lead_attachments',
   'register_entries', 'register_disclosures',
-  'user_activity'
+  'user_activity', 'chat_feedback'
 ]);
 
 // PII-stavningar som substring-maskern INTE redan fångar. Förankrade till `_`
@@ -1566,7 +1568,10 @@ const REQUIRED_APP_FIELDS = [
     collection: 'notifications',
     fields: ['category', 'priority', 'entity_type', 'entity_id', 'group_key', 'count', 'seen_at', 'latest_at', 'dedupe_key']
   },
-  { collection: 'notification_preferences', fields: ['user', 'tenant', 'settings'] }
+  { collection: 'notification_preferences', fields: ['user', 'tenant', 'settings'] },
+  // Feedback i chatten (§ 9.10, migration 1700000234): utan fälten kan ett
+  // betyg varken sparas eller hittas igen när tråden öppnas.
+  { collection: 'chat_feedback', fields: ['user', 'thread', 'message_at', 'rating', 'reason', 'model', 'agent'] }
 ];
 
 /**

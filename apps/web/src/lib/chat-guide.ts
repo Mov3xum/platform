@@ -90,6 +90,16 @@ const GUIDE: ChatGuideSection[] = [
         examples: ['Ta fram en kvartalsrapport som PowerPoint för ett av bolagen']
       },
       {
+        title: 'Kalkylblad som fungerar som Excel',
+        description:
+          'Be om en budget, kalkyl eller sammanställning som Excel. Bladet öppnas bredvid chatten som ett rutnät med formler (=SUMMA, =OM, =LETARAD …), format och flera blad — ändra själv i cellerna eller be chatten. Filen du laddar ned har samma formler.',
+        examples: [
+          'Gör en budget för 2027 som Excel med intäkter, kostnader och resultat per kvartal',
+          'Lägg till en kolumn med andel av totalen i procent',
+          'Sortera bladet på belopp, störst först'
+        ]
+      },
+      {
         title: 'Exportera i annat format',
         description:
           'En presentation kan laddas ned som PowerPoint, PDF (bild för bild) eller Word; en rapport eller ett brev som PDF eller Word. Välj format under "Ladda ned" i dokumentet, eller be chatten. Dokumenten bär logotyperna ni laddat upp i Kommunikationsportalen.',

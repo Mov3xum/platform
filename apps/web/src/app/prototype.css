@@ -3681,20 +3681,51 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 .mx-paper-block { margin-top: 1.4em; }
 .mx-paper-foot { margin-top: 3em; padding-top: 0.9em; border-top: 1px solid var(--doc-rule); font-size: 0.66em; color: var(--doc-muted); }
 
-/* ── Kalkylblad ────────────────────────────────────────────── */
-.mx-sheet-wrap { overflow: auto; border: 1px solid var(--color-border-default, #e4e4e7); border-radius: 10px; background: var(--doc-bg); }
-.mx-sheet { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; color: var(--doc-ink); }
-.mx-sheet th { position: sticky; top: 0; z-index: 2; background: var(--doc-accent); color: var(--doc-on-feature); font-family: var(--font-heading); font-weight: 600; text-align: left; padding: 0; white-space: nowrap; }
-.mx-sheet th > .mx-doc-edit { display: block; padding: 8px 10px; }
-.mx-sheet td { border-bottom: 1px solid var(--doc-rule); border-right: 1px solid var(--doc-rule); padding: 0; background: var(--doc-bg); }
-.mx-sheet tr:nth-child(even) td { background: #fafafa; }
-.mx-sheet td input { width: 100%; min-width: 90px; border: 0; background: transparent; padding: 6px 10px; font: inherit; color: inherit; outline: none; }
-.mx-sheet td input:focus { box-shadow: inset 0 0 0 2px var(--movexum-bla); }
-.mx-sheet td[data-num='true'] input { text-align: right; font-variant-numeric: tabular-nums; }
-.mx-sheet .mx-sheet-rowno { position: sticky; left: 0; z-index: 1; width: 44px; min-width: 44px; text-align: center; color: var(--doc-muted); font-size: 11px; background: var(--doc-panel) !important; }
-.mx-sheet th.mx-sheet-rowno { z-index: 3; background: var(--doc-accent) !important; }
-.mx-sheet tfoot td { font-family: var(--font-heading); font-weight: 600; padding: 7px 10px; background: var(--doc-panel) !important; border-top: 2px solid var(--doc-ink); }
-.mx-sheet tfoot td input { font-weight: 600; }
+/* ── Kalkylblad (§ 70) ─────────────────────────────────────── */
+/* Rutnätet är dokumentets yta (vit i båda teman, som filen); verktygsrad,
+   formelfält och flikar ligger på appens yta och följer temat. */
+.mx-xl { display: flex; flex-direction: column; min-height: 0; flex: 1; --mx-xl-sel: var(--movexum-bla); }
+.mx-xl-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--doc-bg); outline: none; overscroll-behavior: contain; }
+.mx-xl-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; color: var(--doc-ink); user-select: none; }
+.mx-xl-colhead, .mx-xl-rowhead, .mx-xl-corner {
+  background: var(--doc-panel); color: var(--doc-muted); font-weight: 400; font-size: 11px; text-align: center;
+  border-right: 1px solid var(--doc-rule); border-bottom: 1px solid var(--doc-rule); padding: 0; cursor: default;
+}
+.mx-xl-colhead { position: sticky; top: 0; z-index: 4; height: 24px; }
+.mx-xl-rowhead { position: sticky; left: 0; z-index: 3; height: 26px; font-variant-numeric: tabular-nums; }
+.mx-xl-corner { position: sticky; top: 0; left: 0; z-index: 8; cursor: pointer; }
+.mx-xl-colhead[data-on='true'], .mx-xl-rowhead[data-on='true'] { background: color-mix(in srgb, var(--mx-xl-sel) 14%, var(--doc-panel)); color: var(--doc-ink); }
+.mx-xl-colhead[data-on='true'][data-full='true'], .mx-xl-rowhead[data-on='true'][data-full='true'] { background: var(--doc-accent); color: var(--doc-on-feature); }
+.mx-xl-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 1; }
+.mx-xl-resize:hover { background: color-mix(in srgb, var(--mx-xl-sel) 45%, transparent); }
+.mx-xl-cell {
+  position: relative; height: 26px; padding: 0 6px; background: var(--doc-bg); cursor: cell;
+  border-right: 1px solid var(--doc-rule); border-bottom: 1px solid var(--doc-rule);
+  white-space: nowrap; overflow: hidden; text-overflow: clip; vertical-align: middle;
+}
+.mx-xl-cell[data-num='true'] { font-variant-numeric: tabular-nums; }
+.mx-xl-cell[data-err='true'] { color: var(--movexum-morkorange); }
+.mx-xl-cell[data-head='true'] { background: var(--doc-accent); color: var(--doc-on-feature); font-family: var(--font-heading); font-weight: 600; }
+/* Markeringens ton ligger som ett lager över cellens egen fyllning. */
+.mx-xl-cell[data-sel='true'] { background-image: linear-gradient(color-mix(in srgb, var(--mx-xl-sel) 13%, transparent), color-mix(in srgb, var(--mx-xl-sel) 13%, transparent)); }
+.mx-xl-cell[data-head='true'][data-sel='true'] { background-image: linear-gradient(color-mix(in srgb, #ffffff 22%, transparent), color-mix(in srgb, #ffffff 22%, transparent)); }
+.mx-xl-cell[data-ref='true'] { background-image: linear-gradient(color-mix(in srgb, var(--movexum-lila) 12%, transparent), color-mix(in srgb, var(--movexum-lila) 12%, transparent)); outline: 1px dashed var(--movexum-lila); outline-offset: -1px; }
+.mx-xl-cell[data-clip='true'] { outline: 1px dashed var(--mx-xl-sel); outline-offset: -1px; }
+.mx-xl-cell[data-fillto='true'] { outline: 1px dashed var(--doc-muted); outline-offset: -1px; }
+.mx-xl-cell[data-editing='true'] { overflow: visible; z-index: 6; padding: 0; }
+.mx-xl-frozen > .mx-xl-cell { position: sticky; top: 24px; z-index: 3; }
+.mx-xl-frozen > .mx-xl-rowhead { top: 24px; z-index: 6; }
+.mx-xl-input {
+  position: absolute; top: 0; left: 0; height: 100%; min-width: 100%; box-sizing: border-box; padding: 0 5px;
+  border: 2px solid var(--mx-xl-sel); background: #ffffff; color: #121212; font: inherit; font-weight: 400; font-style: normal; outline: none;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--movexum-svart) 18%, transparent);
+}
+.mx-xl-fill { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; background: var(--mx-xl-sel); border: 1px solid #ffffff; cursor: crosshair; z-index: 5; }
+.mx-xl-filter {
+  position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 4px; background: color-mix(in srgb, #ffffff 22%, transparent); color: inherit; cursor: pointer;
+}
+.mx-xl-filter[data-on='true'] { background: #ffffff; color: var(--doc-accent); }
 
 /* ───────────────────────────────────────────────────────────────────────────
    Kommunikationsportalen — avsnitt som hopfällda boxar (CLAUDE.md § 62.10).
@@ -3822,4 +3853,522 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
   .mx-deck-dot, .mx-deck-body, .mx-deck-row .mx-deck-num { transition: none; }
   .mx-deck-in, .mx-deck-panel:not([hidden]), .mx-deck-body[data-open='true'] .mx-deck-reveal { animation: none; }
   .mx-deck-lift[data-open='false']:hover { transform: none; }
+}
+
+/* ============================================================
+   Uppdragstorget — studentsidans annonser (/s/<tenant>, CLAUDE.md § 54.7)
+   Tre uppställningar på samma data: Kort (rutnät), Lista (rader med
+   filter i sidokolumn) och Delad vy (lista + vald annons). Byggt på
+   mx-compass-skalet; färger bara ur --mx-*-variablerna och de befintliga
+   chipklasserna. Mobil först: en kolumn, tryckytor ≥ 40 px, filterraden
+   scrollar i sidled och följer med när man scrollar.
+   ============================================================ */
+
+.mx-torg-page[data-wide='true'] { --mx-compass-max: 1360px; }
+.mx-torg-page .mx-compass-wrap { gap: 22px; }
+@media (min-width: 640px) { .mx-torg-page .mx-compass-wrap { gap: 30px; } }
+
+/* Sidhuvudets länkar — tryckvänliga (förut 11 px-knappar). */
+.mx-torg-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+.mx-torg-navlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--mx-r-pill);
+  border: 1px solid var(--mx-line-strong);
+  background: var(--mx-paper);
+  color: var(--mx-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background .12s ease, border-color .12s ease;
+}
+.mx-torg-navlink:hover { border-color: var(--mx-accent); }
+.mx-torg-navlink[aria-current='page'] {
+  background: var(--mx-accent);
+  border-color: var(--mx-accent);
+  color: #fff;
+}
+.mx-torg-navlink:focus-visible,
+.mx-torg-filter:focus-visible,
+.mx-torg-card:focus-visible,
+.mx-torg-row:focus-visible,
+.mx-torg-pick:focus-visible {
+  outline: 2px solid var(--mx-accent);
+  outline-offset: 2px;
+}
+
+/* Rubrik + "Så funkar det" — bredvid varandra på bred skärm. */
+.mx-torg-hero { display: grid; gap: 22px; min-width: 0; }
+.mx-torg-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+.mx-torg-cta { min-height: 44px; padding: 0 20px; font-size: 14.5px; border-radius: var(--mx-r-pill); }
+.mx-torg-hero-stat { font-size: 14px; color: var(--mx-muted); margin-left: 4px; }
+.mx-torg-hero-stat strong { color: var(--mx-ink); font-weight: 700; }
+
+.mx-torg-how { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.mx-torg-how-title {
+  margin: 0;
+  font-size: 12px !important;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mx-muted);
+}
+/* Mobil: stegen är en rad att svepa i (kant till kant), så annonserna börjar högt upp. */
+.mx-torg-steps {
+  list-style: none;
+  margin: 0 -18px;
+  padding: 2px 18px 6px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(76%, 280px);
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-left: 18px;
+  scrollbar-width: none;
+}
+.mx-torg-steps::-webkit-scrollbar { display: none; }
+.mx-torg-step {
+  scroll-snap-align: start;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--mx-paper);
+  border: 1px solid var(--mx-line-strong);
+}
+.mx-torg-step-n {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--mx-accent);
+  color: #fff;
+  font-family: var(--mx-display);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.mx-torg-step-text { display: grid; gap: 3px; min-width: 0; }
+.mx-torg-step-text strong { font-size: 14.5px; color: var(--mx-ink); font-weight: 700; }
+.mx-torg-step-text span { font-size: 13.5px; line-height: 1.45; color: var(--mx-muted); }
+
+/* ── Torget: gemensamt ─────────────────────────────────────────────── */
+.mx-torg { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 8px; }
+.mx-torg ul { list-style: none; margin: 0; padding: 0; }
+.mx-torg-grow { flex: 1 1 auto; }
+.mx-torg-dim { color: var(--mx-muted); font-size: 13.5px; }
+
+/* Sök + filter: följer med överst när man scrollar. På mobil skjuts sökfältet
+   ut ur bild (negativ top = sökfältets höjd + luft) så bara filterraden
+   ligger kvar och tar plats. */
+.mx-torg-bar {
+  position: sticky;
+  top: -66px;
+  z-index: 6;
+  display: grid;
+  gap: 10px;
+  margin: 0 -18px;
+  padding: 10px 18px;
+  background: color-mix(in srgb, var(--mx-canvas) 96%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--mx-line);
+}
+.mx-torg-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--mx-r-pill);
+  border: 1px solid var(--mx-line-strong);
+  background: var(--mx-paper);
+  color: var(--mx-muted);
+  min-width: 0;
+}
+.mx-torg-search:focus-within {
+  border-color: var(--mx-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mx-accent) 14%, transparent);
+}
+.mx-torg-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--mx-ink);
+  font-size: 16px; /* 16 px: iOS zoomar inte in vid fokus */
+  font-family: var(--mx-ui);
+}
+.mx-torg-search input::placeholder { color: var(--mx-muted); }
+.mx-torg-search-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--mx-r-pill);
+  border: none;
+  background: var(--mx-accent);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mx-torg-filters {
+  display: flex;
+  gap: 8px;
+  margin: 0 -18px;
+  padding: 2px 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.mx-torg-filters::-webkit-scrollbar { display: none; }
+.mx-torg-filter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--mx-r-pill);
+  border: 1px solid var(--mx-line-strong);
+  background: var(--mx-paper);
+  color: var(--mx-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.mx-torg-filter:hover { border-color: var(--mx-accent); }
+.mx-torg-filter-n {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--mx-muted);
+}
+.mx-torg-filter[aria-current='true'] { background: var(--mx-accent); border-color: var(--mx-accent); color: #fff; }
+.mx-torg-filter[aria-current='true'] .mx-torg-filter-n { color: rgba(255, 255, 255, 0.78); }
+
+.mx-torg-count { margin: 0; font-size: 14px; color: var(--mx-muted); }
+.mx-torg-count strong { color: var(--mx-ink); font-variant-numeric: tabular-nums; }
+.mx-torg-count a { color: var(--mx-accent); font-weight: 600; }
+
+.mx-torg-empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 28px 22px;
+  border-radius: 20px;
+  border: 1px dashed var(--mx-line-strong);
+  color: var(--mx-muted);
+  font-size: 15px;
+}
+.mx-torg-empty p { margin: 0; }
+
+/* Annonsens delar */
+.mx-torg-kind { font-size: 12px; padding: 3px 10px; }
+.mx-torg-new {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--mx-r-pill);
+  background: var(--mx-green-tint);
+  color: var(--mx-green-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.mx-torg-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mx-muted);
+  white-space: nowrap;
+}
+.mx-torg-deadline[data-urgent='true'] {
+  padding: 3px 9px;
+  border-radius: var(--mx-r-pill);
+  background: var(--mx-yellow-tint);
+  color: #4a3500;
+}
+.mx-torg-deadline-hint { font-weight: 700; }
+.mx-torg-mark {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-family: var(--mx-display);
+  font-size: 18px;
+  font-weight: 700;
+}
+.mx-torg-company { font-size: 13.5px; font-weight: 600; color: var(--mx-muted); }
+.mx-torg-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--mx-ink);
+  text-wrap: balance;
+}
+.mx-torg-desc {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--mx-ink-soft);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.mx-torg-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.mx-torg-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--mx-r-pill);
+  background: var(--mx-st-draft-bg);
+  color: var(--mx-ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mx-torg-tag[data-matched='true'] { background: var(--mx-green-tint); color: var(--mx-green-ink); }
+.mx-torg-tag-more { background: transparent; border: 1px solid var(--mx-line-strong); }
+.mx-torg-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13.5px; color: var(--mx-ink-soft); }
+.mx-torg-meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.mx-torg-meta svg, .mx-torg-cell svg { color: var(--mx-muted); flex: none; }
+.mx-torg-match {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mx-green-ink);
+}
+
+/* ── 1. Kort ───────────────────────────────────────────────────────── */
+.mx-torg-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.mx-torg-grid > li { display: flex; min-width: 0; }
+.mx-torg-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--mx-paper);
+  border: 1px solid var(--mx-line-strong);
+  box-shadow: var(--mx-sh-1);
+  color: var(--mx-ink);
+  text-decoration: none;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.mx-torg-card-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mx-torg-card-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.mx-torg-card-headtext { display: grid; gap: 3px; min-width: 0; }
+.mx-torg-card-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--mx-line); }
+
+/* ── 2. Lista ──────────────────────────────────────────────────────── */
+.mx-torg[data-design='lista'] { gap: 16px; }
+.mx-torg-side {
+  position: sticky;
+  top: -66px;
+  z-index: 6;
+  display: grid;
+  gap: 10px;
+  margin: 0 -18px;
+  padding: 10px 18px;
+  background: color-mix(in srgb, var(--mx-canvas) 96%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--mx-line);
+  min-width: 0;
+}
+.mx-torg-main { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.mx-torg-rows {
+  border-radius: 20px;
+  background: var(--mx-paper);
+  border: 1px solid var(--mx-line-strong);
+  box-shadow: var(--mx-sh-1);
+  overflow: hidden;
+}
+.mx-torg-rowhead { display: none; }
+.mx-torg-rows li + li { border-top: 1px solid var(--mx-line); }
+/* Mobil: rubriken överst, cellerna som EN metarad under, pilen till höger. */
+.mx-torg-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 16px 40px 16px 16px;
+  color: var(--mx-ink);
+  text-decoration: none;
+  transition: background .12s ease;
+}
+.mx-torg-row-main { flex: 1 1 100%; display: grid; gap: 6px; min-width: 0; }
+.mx-torg-row .mx-torg-tags { display: none; }
+.mx-torg-row-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mx-torg-row .mx-torg-title { font-size: 16.5px; }
+.mx-torg-cell { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--mx-ink-soft); min-width: 0; }
+/* Sista dag står redan överst i raden på mobil. */
+.mx-torg-row > .mx-torg-cell-deadline { display: none; }
+.mx-torg-chev { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--mx-muted); display: inline-flex; }
+
+/* ── 3. Delad vy ───────────────────────────────────────────────────── */
+.mx-torg-split { display: grid; gap: 14px; min-width: 0; }
+.mx-torg-picks { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.mx-torg-pick {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--mx-paper);
+  border: 1px solid var(--mx-line-strong);
+  box-shadow: var(--mx-sh-1);
+  color: var(--mx-ink);
+  text-decoration: none;
+  transition: border-color .12s ease, box-shadow .12s ease, background .12s ease;
+}
+.mx-torg-pick .mx-torg-title { font-size: 16.5px; }
+.mx-torg-pick-extra { display: grid; gap: 8px; }
+.mx-torg-detail { display: none; }
+
+/* ── Från 640 px: mer luft, två kolumner i kortvyn ─────────────────── */
+@media (min-width: 640px) {
+  .mx-torg-steps {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mx-torg-bar, .mx-torg-side { top: 0; margin: 0 -8px; padding: 12px 8px; border-radius: 0 0 18px 18px; }
+  .mx-torg-row .mx-torg-tags { display: flex; }
+  .mx-torg-bar { grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); align-items: center; gap: 14px; }
+  .mx-torg-filters { margin: 0; padding: 2px 0; flex-wrap: wrap; overflow: visible; }
+  .mx-torg-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px; }
+  .mx-torg-card { padding: 22px; }
+  .mx-torg-row { padding: 18px 20px; }
+}
+
+/* ── Från 1024 px: hela bredden används ────────────────────────────── */
+@media (min-width: 1024px) {
+  .mx-torg-hero { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: end; }
+  .mx-torg-page[data-wide='true'] .mx-compass-title { font-size: clamp(34px, 3.4vw, 50px); }
+
+  .mx-torg-card:hover { transform: translateY(-3px); box-shadow: var(--mx-sh-2); border-color: var(--mx-accent); }
+
+  /* Lista: filter i sidokolumn, annonserna som rader med kolumner. */
+  .mx-torg[data-design='lista'] { grid-template-columns: 232px minmax(0, 1fr); gap: 28px; align-items: start; }
+  .mx-torg-side {
+    top: 20px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-bottom: none;
+    border-radius: 0;
+    gap: 14px;
+  }
+  .mx-torg-side .mx-torg-filters { flex-direction: column; gap: 4px; }
+  .mx-torg-side .mx-torg-filter {
+    justify-content: space-between;
+    border-color: transparent;
+    background: transparent;
+    border-radius: 12px;
+    min-height: 42px;
+  }
+  .mx-torg-side .mx-torg-filter:hover { background: var(--mx-st-draft-bg); border-color: transparent; }
+  .mx-torg-side .mx-torg-filter[aria-current='true'] { background: var(--mx-accent); }
+  .mx-torg-rowhead,
+  .mx-torg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 132px 168px 132px 172px 18px;
+    gap: 0 18px;
+    align-items: center;
+  }
+  .mx-torg-rowhead {
+    padding: 12px 22px;
+    border-bottom: 1px solid var(--mx-line-strong);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mx-muted);
+  }
+  .mx-torg-row { padding: 18px 22px; }
+  .mx-torg-row:hover { background: var(--mx-st-draft-bg); }
+  .mx-torg-row-main { flex: none; }
+  /* En rad hashtags per annons — resten syns i annonsen. */
+  .mx-torg-row .mx-torg-tags { max-height: 27px; overflow: hidden; }
+  .mx-torg-row-deadline { display: none; }
+  .mx-torg-row > .mx-torg-cell-deadline { display: inline-flex; }
+  .mx-torg-chev { position: static; transform: none; }
+
+  /* Delad vy: listan till vänster, vald annons följer med till höger. */
+  .mx-torg-split { grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; }
+  .mx-torg-pick-extra { display: none; }
+  .mx-torg-pick { box-shadow: none; }
+  .mx-torg-pick:hover { border-color: var(--mx-accent); }
+  .mx-torg-pick[aria-current='true'] {
+    border-color: var(--mx-accent);
+    box-shadow: inset 4px 0 0 var(--mx-accent), var(--mx-sh-1);
+    background: color-mix(in srgb, var(--mx-accent) 4%, var(--mx-paper));
+  }
+  .mx-torg-detail {
+    position: sticky;
+    top: 92px;
+    display: grid;
+    gap: 20px;
+    align-content: start;
+    max-height: calc(100dvh - 112px);
+    overflow-y: auto;
+    padding: 30px;
+    border-radius: 24px;
+    background: var(--mx-paper);
+    border: 1px solid var(--mx-line-strong);
+    box-shadow: var(--mx-sh-2);
+    animation: mx-torg-in .18s ease;
+  }
+  .mx-torg-detail-head { display: flex; gap: 16px; align-items: flex-start; }
+  .mx-torg-detail-head .mx-torg-mark { width: 56px; height: 56px; border-radius: 18px; font-size: 22px; }
+  .mx-torg-detail-headtext { display: grid; gap: 8px; min-width: 0; }
+  .mx-torg-detail-title { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; color: var(--mx-ink); text-wrap: balance; }
+  .mx-torg-facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 14px 20px;
+    padding: 16px 0;
+    border-top: 1px solid var(--mx-line);
+    border-bottom: 1px solid var(--mx-line);
+  }
+  .mx-torg-facts dt { font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mx-muted); }
+  .mx-torg-facts dd { margin: 3px 0 0; font-size: 14.5px; font-weight: 600; color: var(--mx-ink); }
+  .mx-torg-detail-body { margin: 0; white-space: pre-wrap; font-size: 15.5px; line-height: 1.65; color: var(--mx-ink); }
+  .mx-torg-detail-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+}
+
+@keyframes mx-torg-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-torg-card, .mx-torg-detail { transition: none; animation: none; }
+  .mx-torg-card:hover { transform: none; }
 }
