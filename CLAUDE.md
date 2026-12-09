@@ -721,9 +721,11 @@ resonemang** (`WEB_SEARCH_GUIDANCE` i `guidance.ts`).
   statistik, nyheter, utlysningar, regler, publika uppgifter om bolag) och
   när inte (frågor som besvaras av databasen, kunskapsbasen, filer eller
   bilagor; skrivuppgifter; småprat; underlag som redan finns från en
-  tidigare sökning i samtalet). Chattrutan visar raden "Söker på webben vid
-  behov" med en förklaring av vad som lämnar plattformen, och steget "Söker
-  på internet" syns medan sökningen pågår. Autonoma körningar (toolbox,
+  tidigare sökning i samtalet). Chattrutan har ingen rad om sökningen
+  (borttagen på maintainerns begäran 2026-12-09): steget "Söker på internet"
+  syns medan sökningen pågår, källorna står i svaret, och vad som lämnar
+  plattformen förklaras i hjälp-guiden (§ 33.3, "Sök på internet").
+  Autonoma körningar (toolbox,
   scheman, triggers) har inte verktyget, och inte heller den oanvända
   `sendChatMessage` (`lib/actions/chat.ts`), som bara returnerar text och
   inte kan visa källor. Tak: 8 sökningar per tur

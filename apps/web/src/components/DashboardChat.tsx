@@ -1268,15 +1268,9 @@ export default function DashboardChat({
           >
             <Icon name="image" size={14} />
           </button>
-          {/* Webbsökningen är alltid på (§ 9.8) — ingen knapp att slå på.
-              Raden talar om att chatten kan söka och vad som då lämnar plattformen. */}
-          <span
-            className="inline-flex cursor-default items-center gap-1.5 rounded-full px-2 py-1 text-[12px] text-foreground-subtle"
-            title="Chatten söker själv på internet (Mistral Web Search, EU) när frågan kräver det — statistik, nyheter, utlysningar, regler och publika uppgifter om bolag. Källorna visas i svaret. Bara sökfrågan lämnar plattformen; intern data och personuppgifter skickas aldrig."
-          >
-            <Icon name="globe" size={12} />
-            <span className="hidden sm:inline">Söker på webben vid behov</span>
-          </span>
+          {/* Webbsökningen är alltid på (§ 9.8) — ingen knapp och ingen rad i
+              rutan. Steget "Söker på internet" och källorna i svaret visar
+              när en sökning gjorts. */}
           <ModelPicker
             models={models}
             value={selectedModel}
