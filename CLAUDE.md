@@ -7096,6 +7096,23 @@ till Mina möten, men skrivs **inte** i anteckningens text på bolagskortet
 (`body` når den kurerade AI-kontexten, § 9.3) — där finns de bara som
 talaretiketter i transkriptet. Protokollprompten får inga namn.
 
+**Deltagare bland plattformens användare (2026-12).** Deltagarfältet
+(`components/meeting/ParticipantPicker.tsx`, vid start och i granskningen)
+föreslår plattformens användare: den inloggade först, sedan medlemmarna i
+mötets bolag och Movexums personal; andra bolags medlemmar visas när man
+söker på namn. Någon utan konto skrivs som förut (Enter eller komma).
+`listMeetingPeopleAction` lämnar bara id, visningsnamn, krets och
+bolagskoppling — aldrig e-post — och en användare utan visningsnamn tas inte
+med (`buildMeetingPeople`, `suggestMeetingPeople` i `meeting.ts`, rena +
+enhetstestade). **Ett val lägger NAMNET i deltagarlistan; inget användar-id
+sparas på mötet**, så reglerna ovan gäller oförändrat (namnen når
+turindelningen och coachens fil, inte anteckningens text). Läses med
+användarens token (`users.listRule` är tenant-bred), med superuser-reserv
+bara när listan kommer tillbaka tom (§ 21.3) — rollen är då redan prövad och
+tenant-filtret satt i koden. Kan listan inte hämtas fungerar fältet som
+fritext. Inte byggt: koppling mellan mötet och användarkontona (t.ex. att
+mötet syns i deltagarnas Mina möten — kollektionen är ägaren-bara).
+
 **Transkriptet bakom en utfällning (migration 1700000226).**
 `notes.transcript` (text ≤ 150 000) bär mötesanteckningens transkript; `body`
 bär rubrik (titel, datum, längd), protokoll och AI-raden. Bolagskortet visar

@@ -589,6 +589,157 @@ export function normalizeMeetingParticipants(raw: unknown): string[] {
   return out;
 }
 
+// ─── Deltagare ur systemets användare ──────────────────────────────────────
+//
+// Deltagarlistan är fortfarande NAMN (ovan). Mötespanelen kan dessutom föreslå
+// plattformens användare så att coachen slipper skriva dem för hand: ett val
+// lägger användarens visningsnamn i listan. Inget användar-id sparas på mötet.
+
+/** Vilken krets en användare hör till i förslagslistan. */
+export type MeetingPersonGroup = 'staff' | 'startup' | 'other';
+
+/** En användare som kan väljas som deltagare. Bär aldrig e-post. */
+export interface MeetingPersonOption {
+  id: string;
+  name: string;
+  group: MeetingPersonGroup;
+  /** Bolag användaren är kopplad till (för rubriken och för att lyfta fram mötets bolag). */
+  startupIds: string[];
+}
+
+const MEETING_STAFF_ROLES = ['admin', 'incubator_lead', 'coach', 'mentor'];
+
+/** Högst så många användare skickas till mötespanelen. */
+export const MAX_MEETING_PEOPLE = 1000;
+
+function stringList(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
+}
+
+/**
+ * Gör användarrader till valbara deltagare. En användare utan visningsnamn
+ * (eller med ett namn som inte får stå i deltagarlistan — e-postadress,
+ * sifferkedja) tas inte med: e-post visas aldrig som namn. Personal först,
+ * därefter bolagens medlemmar, i namnordning.
+ */
+export function buildMeetingPeople(
+  rows: ReadonlyArray<{ id?: unknown; display_name?: unknown; roles?: unknown; linked_startups?: unknown }>
+): MeetingPersonOption[] {
+  const out: MeetingPersonOption[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = typeof row.id === 'string' ? row.id : '';
+    if (!id || seen.has(id)) continue;
+    const name = normalizeMeetingParticipants([row.display_name])[0];
+    if (!name) continue;
+    const roles = stringList(row.roles);
+    const group: MeetingPersonGroup = roles.some((r) => MEETING_STAFF_ROLES.includes(r))
+      ? 'staff'
+      : roles.includes('startup_member')
+        ? 'startup'
+        : 'other';
+    seen.add(id);
+    out.push({ id, name, group, startupIds: group === 'staff' ? [] : stringList(row.linked_startups) });
+  }
+  const order: Record<MeetingPersonGroup, number> = { staff: 0, startup: 1, other: 2 };
+  out.sort((a, b) => order[a.group] - order[b.group] || a.name.localeCompare(b.name, 'sv'));
+  return out.slice(0, MAX_MEETING_PEOPLE);
+}
+
+/** Jämförelsenyckel för namn: gemener utan accenter (Åsa = asa, José = jose). */
+function nameKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Lägger till ett eller flera namn i deltagarlistan (samma regler som
+ * `normalizeMeetingParticipants`: dubbletter och ogiltiga namn släpps, taket
+ * gäller). Returnerar samma lista när inget tillkom.
+ */
+export function addMeetingParticipants(current: readonly string[], names: unknown): string[] {
+  const extra = normalizeMeetingParticipants(names);
+  if (extra.length === 0) return current as string[];
+  const next = normalizeMeetingParticipants([...current, ...extra]);
+  return next.length === current.length ? (current as string[]) : next;
+}
+
+export function removeMeetingParticipant(current: readonly string[], name: string): string[] {
+  const key = name.toLowerCase();
+  return current.filter((n) => n.toLowerCase() !== key);
+}
+
+export interface MeetingPeopleQuery {
+  /** Det användaren skrivit i fältet. */
+  query?: string;
+  /** Namn som redan står i deltagarlistan — föreslås inte igen. */
+  selected?: readonly string[];
+  /** Mötets bolag: dess medlemmar lyfts fram. */
+  startupId?: string;
+  /** Den inloggade — föreslås först. */
+  meId?: string;
+  limit?: number;
+}
+
+/**
+ * Förslag i deltagarfältet. Utan söktext: den inloggade, mötets bolags
+ * medlemmar och Movexums personal — andra bolags medlemmar visas först när
+ * man söker, så listan inte fylls av personer som sällan är med. Med söktext:
+ * varje ord måste finnas i namnet (accenter spelar ingen roll), i alla kretsar.
+ */
+export function suggestMeetingPeople(
+  people: readonly MeetingPersonOption[],
+  options: MeetingPeopleQuery = {}
+): MeetingPersonOption[] {
+  const limit = Math.max(1, Math.min(options.limit ?? 8, 50));
+  const taken = new Set((options.selected ?? []).map((n) => n.toLowerCase()));
+  const words = nameKey(options.query ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 5);
+  const startupId = options.startupId || '';
+
+  const rank = (p: MeetingPersonOption): number => {
+    if (options.meId && p.id === options.meId) return 0;
+    if (startupId && p.startupIds.includes(startupId)) return 1;
+    if (p.group === 'staff') return 2;
+    return 3;
+  };
+
+  const out: Array<{ person: MeetingPersonOption; rank: number; starts: boolean }> = [];
+  for (const person of people) {
+    if (taken.has(person.name.toLowerCase())) continue;
+    const key = nameKey(person.name);
+    const r = rank(person);
+    if (words.length === 0) {
+      if (r === 3) continue;
+    } else if (!words.every((w) => key.includes(w))) {
+      continue;
+    }
+    out.push({ person, rank: r, starts: words.length > 0 && key.startsWith(words[0]!) });
+  }
+  out.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      Number(b.starts) - Number(a.starts) ||
+      a.person.name.localeCompare(b.person.name, 'sv')
+  );
+  // Två användare med samma visningsnamn ger samma deltagare — visa en.
+  const names = new Set<string>();
+  const unique: MeetingPersonOption[] = [];
+  for (const { person } of out) {
+    const key = person.name.toLowerCase();
+    if (names.has(key)) continue;
+    names.add(key);
+    unique.push(person);
+    if (unique.length >= limit) break;
+  }
+  return unique;
+}
+
 // ─── Protokollet: utdrag för korten i Mina möten ───────────────────────────
 
 const PROTOCOL_HEADINGS = /^(sammanfattning|beslut|åtgärdspunkter|åtgärder)\s*:?\s*$/i;
