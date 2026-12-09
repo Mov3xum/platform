@@ -16,8 +16,21 @@
  *   hårdkodade klasser/taggar genereras av oss.
  * - `chatMarkdownToHtml` → samma delmängd med chatt-anpassade klasser
  *   (används av chattbubblorna OCH anslagstavlan så att markdown renderas
- *   snyggt i stället för att visas som råa `**`/`-`-tecken).
+ *   snyggt i stället för att visas som råa `**`/`-`-tecken). Med `citations`
+ *   blir källnummer i hakparentes ([3]) länkar till källan — bara för nummer
+ *   som finns i listan och bara http(s)-adresser.
  */
+
+/** En källa som ett nummer i texten kan länka till (chattens webbkällor). */
+export interface CitationLink {
+  n: number;
+  url: string;
+  title?: string;
+}
+
+export interface MarkdownRenderOptions {
+  citations?: CitationLink[];
+}
 
 export function escapeHtml(s: string): string {
   return s
@@ -36,6 +49,14 @@ interface InlineClasses {
   a: string;
 }
 
+const CITE_CLASS =
+  'mx-cite ml-0.5 inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full ' +
+  'bg-canvas-muted px-1 align-[1px] text-[10.5px] font-semibold tabular-nums text-foreground-muted ' +
+  'no-underline transition hover:bg-brand hover:text-brand-foreground';
+
+// [3], [1, 2] — inte [text](länk).
+const CITE_RE = /\[(\d{1,3}(?:\s*[,;]\s*\d{1,3})*)\](?!\()/g;
+
 const DEFAULT_INLINE: InlineClasses = {
   strong: 'font-semibold text-foreground',
   em: 'italic',
@@ -49,7 +70,7 @@ const DEFAULT_INLINE: InlineClasses = {
  * (/… men inte //…) eller http(s)://. Inga blanksteg, inga vinkelparenteser.
  */
 export function isSafeHref(escaped: string): boolean {
-  if (!escaped || /\s|<|>/.test(escaped)) return false;
+  if (!escaped || /\s|<|>/.test(escaped) || escaped.includes(TOKEN)) return false;
   // `//host` OCH `/\host` är protokollrelativa externa adresser i webbläsare.
   if (escaped.startsWith('/')) return !escaped.startsWith('//') && !escaped.startsWith('/\\');
   return /^https?:\/\/[^\s]+$/i.test(escaped);
@@ -61,6 +82,10 @@ export function isSafeHref(escaped: string): boolean {
 const TOKEN = String.fromCharCode(1);
 const TOKEN_RE = new RegExp(`${TOKEN}(\\d+)${TOKEN}`, 'g');
 const TOKEN_STRIP = new RegExp(TOKEN, 'g');
+const AUTOLINK_RE = new RegExp(
+  `(^|[\\s(])(https?:\\/\\/[^\\s<${TOKEN}]+?)([.,;:!?)]*)(?=\\s|$|${TOKEN})`,
+  'g'
+);
 
 function anchor(href: string, text: string, cls: string): string {
   const external = !href.startsWith('/');
@@ -80,7 +105,14 @@ function emphasis(s: string, c: InlineClasses): string {
   );
 }
 
-function renderInline(raw: string, c: InlineClasses): string {
+function citationAnchor(n: number, cite: CitationLink): string | null {
+  const href = escapeHtml(cite.url.trim());
+  if (!/^https?:\/\//i.test(href) || !isSafeHref(href)) return null;
+  const title = escapeHtml(`Källa ${n}${cite.title ? `: ${cite.title}` : ''}`);
+  return `<a href="${href}" class="${CITE_CLASS}" target="_blank" rel="noopener noreferrer" title="${title}" aria-label="${title}">${n}</a>`;
+}
+
+function renderInline(raw: string, c: InlineClasses, opts?: MarkdownRenderOptions): string {
   const slots: string[] = [];
   const stash = (html: string) => {
     slots.push(html);
@@ -99,11 +131,29 @@ function renderInline(raw: string, c: InlineClasses): string {
     return isSafeHref(href) ? stash(anchor(href, inner, c.a)) : `[${inner}](${href})`;
   });
 
+  // 2b. Källnummer ([3], [1, 2]) → länk till källan. Bara nummer som finns i
+  //     listan; övriga hakparenteser lämnas som text.
+  const citations = opts?.citations;
+  if (citations && citations.length > 0) {
+    const byNumber = new Map(citations.map((cite) => [cite.n, cite]));
+    s = s.replace(CITE_RE, (whole: string, inner: string) => {
+      const numbers = inner.split(/[,;]/).map((part) => Number(part.trim()));
+      const anchors = numbers.map((n) => {
+        const cite = byNumber.get(n);
+        return cite ? citationAnchor(n, cite) : null;
+      });
+      if (anchors.some((a) => a === null)) return whole;
+      return stash(anchors.join(''));
+    });
+  }
+
   s = emphasis(s, c);
 
   // 3. Automatisk länkning av bara https-adresser (aldrig inuti redan
   //    stashade länkar — de är tokens nu). Avslutande skiljetecken lämnas utanför.
-  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<]+?)([.,;:!?)]*)(?=\s|$)/g, (_, pre: string, url: string, tail: string) =>
+  //    En platshållare (kod, länk, källnummer) direkt efter adressen hör inte
+  //    till den: "https://scb.se[2]" länkar adressen och behåller källnumret.
+  s = s.replace(AUTOLINK_RE, (_, pre: string, url: string, tail: string) =>
     {
       const entityStart = url.search(/&quot;|&#39;|&lt;|&gt;/);
       const safePart = entityStart === -1 ? url : url.slice(0, entityStart);
@@ -171,7 +221,7 @@ const CHAT_CLASSES: MarkdownClasses = {
 const ORDERED_ITEM = /^(\d{1,3})[.)]\s+(.*)$/;
 const CHECK_ITEM = /^[-*]\s+\[( |x|X)\]\s+(.*)$/;
 
-function renderMarkdown(md: string, c: MarkdownClasses): string {
+function renderMarkdown(md: string, c: MarkdownClasses, opts?: MarkdownRenderOptions): string {
   const lines = md.split('\n');
   const out: string[] = [];
   let list: 'ul' | 'ol' | null = null;
@@ -185,7 +235,7 @@ function renderMarkdown(md: string, c: MarkdownClasses): string {
   };
   const closeQuote = () => {
     if (quote.length) {
-      out.push(`<blockquote class="${c.blockquote}">${quote.map((q) => renderInline(q, c)).join('<br>')}</blockquote>`);
+      out.push(`<blockquote class="${c.blockquote}">${quote.map((q) => renderInline(q, c, opts)).join('<br>')}</blockquote>`);
       quote = [];
     }
   };
@@ -211,13 +261,13 @@ function renderMarkdown(md: string, c: MarkdownClasses): string {
       out.push(`<hr class="${c.hr}">`);
     } else if (l.startsWith('### ')) {
       closeList();
-      out.push(`<h3 class="${c.h3}">${renderInline(l.slice(4), c)}</h3>`);
+      out.push(`<h3 class="${c.h3}">${renderInline(l.slice(4), c, opts)}</h3>`);
     } else if (l.startsWith('## ')) {
       closeList();
-      out.push(`<h2 class="${c.h2}">${renderInline(l.slice(3), c)}</h2>`);
+      out.push(`<h2 class="${c.h2}">${renderInline(l.slice(3), c, opts)}</h2>`);
     } else if (l.startsWith('# ')) {
       closeList();
-      out.push(`<h1 class="${c.h1}">${renderInline(l.slice(2), c)}</h1>`);
+      out.push(`<h1 class="${c.h1}">${renderInline(l.slice(2), c, opts)}</h1>`);
     } else if (check) {
       if (list !== 'ul') {
         closeList();
@@ -226,7 +276,7 @@ function renderMarkdown(md: string, c: MarkdownClasses): string {
       }
       const done = check[1].toLowerCase() === 'x';
       out.push(
-        `<li class="${c.li}"><span class="${c.check}" aria-hidden="true">${done ? '☑' : '☐'}</span><span${done ? ' class="line-through opacity-60"' : ''}>${renderInline(check[2], c)}</span></li>`
+        `<li class="${c.li}"><span class="${c.check}" aria-hidden="true">${done ? '☑' : '☐'}</span><span${done ? ' class="line-through opacity-60"' : ''}>${renderInline(check[2], c, opts)}</span></li>`
       );
     } else if (l.startsWith('- ') || l.startsWith('* ') || l.startsWith('• ')) {
       if (list !== 'ul') {
@@ -234,17 +284,17 @@ function renderMarkdown(md: string, c: MarkdownClasses): string {
         out.push(`<ul class="${c.ul}">`);
         list = 'ul';
       }
-      out.push(`<li class="${c.li}"><span class="${c.dot}"></span><span>${renderInline(l.slice(2), c)}</span></li>`);
+      out.push(`<li class="${c.li}"><span class="${c.dot}"></span><span>${renderInline(l.slice(2), c, opts)}</span></li>`);
     } else if (ordered) {
       if (list !== 'ol') {
         closeList();
         out.push(`<ol class="${c.ol}">`);
         list = 'ol';
       }
-      out.push(`<li class="${c.li}"><span class="${c.num}">${ordered[1]}.</span><span>${renderInline(ordered[2], c)}</span></li>`);
+      out.push(`<li class="${c.li}"><span class="${c.num}">${ordered[1]}.</span><span>${renderInline(ordered[2], c, opts)}</span></li>`);
     } else {
       closeList();
-      out.push(`<p class="${c.p}">${renderInline(l, c)}</p>`);
+      out.push(`<p class="${c.p}">${renderInline(l, c, opts)}</p>`);
     }
   }
   closeList();
@@ -264,6 +314,6 @@ export function markdownToHtml(md: string): string {
 }
 
 /** Chatt-variant av `markdownToHtml` — samma säkerhet, chatt-anpassad stil. */
-export function chatMarkdownToHtml(md: string): string {
-  return renderMarkdown(md, CHAT_CLASSES);
+export function chatMarkdownToHtml(md: string, opts?: MarkdownRenderOptions): string {
+  return renderMarkdown(md, CHAT_CLASSES, opts);
 }
