@@ -5,11 +5,7 @@ import { requireUser, getServerPb } from '@/lib/auth.server';
 import { categorizeFile, type StartupOption } from '@/lib/ai/file-categorize';
 import { logAiUsage } from '@/lib/ai/usage';
 import { createUserFileRecord } from '@/lib/user-files.server';
-import {
-  EXTRACTABLE_USER_FILE_FILTER,
-  extractAndIndexUserFile,
-  extractUserFileText
-} from '@/lib/user-files-index.server';
+import { extractAndIndexUserFile, extractUserFileText } from '@/lib/user-files-index.server';
 import { describeUserFileCreateError, validateUserFileUpload } from '@/lib/user-file-upload';
 import {
   isFileTopic,
@@ -319,52 +315,6 @@ export async function categorizeAllFilesAction(): Promise<CategorizeResult> {
   }
   revalidatePath('/filer');
   return { categorized, needsReview };
-}
-
-export interface IndexFilesResult {
-  error?: string;
-  /** Antal filer som indexerades (fick minst en chunk). */
-  indexed?: number;
-  /** Antal filer som inte kunde indexeras (t.ex. PowerPoint/Word/bild — ingen text). */
-  skipped?: number;
-}
-
-/** Tak per indexerings-körning (kostnad/robusthet, EU AI Act art. 15). */
-const MAX_INDEX_PER_RUN = 40;
-
-/**
- * "Gör mina filer sökbara i chatten" (§ 27): extraherar + RAG-indexerar ägarens
- * ännu icke-indexerade filer (PDF/Excel/Word/PowerPoint/text/CSV/Markdown) så
- * `search_my_files`/`read_my_file` kan köra mot dem. Owner-scopad, capad per
- * körning. Bilder hoppas över (ingen OCR). Format-listan och PB-filtret bor i
- * den delade `user-files-index.server.ts` (samma som uppladdningsrouten).
- */
-export async function indexMyFilesAction(): Promise<IndexFilesResult> {
-  const user = await requireUser();
-  const pb = await getServerPb();
-  let pending: UserFile[];
-  try {
-    const res = await pb.collection('user_files').getList(1, MAX_INDEX_PER_RUN, {
-      filter: pb.filter(`owner = {:o} && tenant = {:t} && indexed != true && ${EXTRACTABLE_USER_FILE_FILTER}`, {
-        o: user.id,
-        t: user.tenant
-      }),
-      sort: '-created'
-    });
-    pending = res.items as unknown as UserFile[];
-  } catch {
-    return { error: 'Kunde inte läsa filer.' };
-  }
-
-  let indexed = 0;
-  let skipped = 0;
-  for (const rec of pending) {
-    const chunks = await extractAndIndexUserFile(pb, user.tenant, user.id, rec.id);
-    if (chunks > 0) indexed += 1;
-    else skipped += 1;
-  }
-  revalidatePath('/filer');
-  return { indexed, skipped };
 }
 
 /**

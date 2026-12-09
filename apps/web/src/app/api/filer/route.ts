@@ -3,11 +3,7 @@ import { requireUser, getServerPb } from '@/lib/auth.server';
 import { categorizeFile, type StartupOption } from '@/lib/ai/file-categorize';
 import { logAiUsage } from '@/lib/ai/usage';
 import { createUserFileRecord } from '@/lib/user-files.server';
-import {
-  EXTRACTABLE_USER_FILE_FILTER,
-  extractAndIndexUserFile,
-  extractUserFileText
-} from '@/lib/user-files-index.server';
+import { extractAndIndexUserFile, extractUserFileText } from '@/lib/user-files-index.server';
 import { describeUserFileCreateError, validateUserFileUpload } from '@/lib/user-file-upload';
 import {
   isFileTopic,
@@ -22,7 +18,6 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const MAX_FILENAME = 255;
-const MAX_INDEX_PER_RUN = 40;
 
 export interface FileListItem {
   id: string;
@@ -308,31 +303,6 @@ export async function POST(req: Request) {
     } catch (err) {
       return NextResponse.json({ error: err instanceof Error ? err.message : 'Kunde inte radera filen.' }, { status: 500 });
     }
-  }
-
-  if (action === 'index-my-files') {
-    let pending: UserFile[];
-    try {
-      const res = await pb.collection('user_files').getList(1, MAX_INDEX_PER_RUN, {
-        filter: pb.filter(
-          `owner = {:o} && tenant = {:t} && indexed != true && ${EXTRACTABLE_USER_FILE_FILTER}`,
-          { o: user.id, t: user.tenant }
-        ),
-        sort: '-created'
-      });
-      pending = res.items as unknown as UserFile[];
-    } catch {
-      return NextResponse.json({ error: 'Kunde inte läsa filer.' }, { status: 500 });
-    }
-
-    let indexed = 0;
-    let skipped = 0;
-    for (const rec of pending) {
-      const chunks = await extractAndIndexUserFile(pb, user.tenant, user.id, rec as unknown as UserFile);
-      if (chunks > 0) indexed += 1;
-      else skipped += 1;
-    }
-    return NextResponse.json({ ok: true, indexed, skipped });
   }
 
   return NextResponse.json({ error: 'Okänd åtgärd.' }, { status: 400 });

@@ -13,10 +13,14 @@ import { sanitizePersonnummer } from '@/lib/import/crm-excel';
  * Bakgrund (incident 2026-09): uppladdningsrouten `/api/filer` och
  * server-actionen i `lib/actions/files.ts` hade varsin kopia av extraktionen,
  * och routens kopia kunde bara PDF/Excel/text — PowerPoint/Word som laddades
- * upp via /filer fick `indexed:false` utan text, och "Gör sökbara i chatten"
- * hoppade dessutom över dem i sitt PB-filter. Chatten kunde då aldrig hitta en
- * fil som tydligt låg i Filer. Den här modulen är nu ENDA vägen: en
- * format-lista, ett PB-filter och en indexerare, delad av route och action.
+ * upp via /filer fick `indexed:false` utan text. Chatten kunde då aldrig hitta
+ * en fil som tydligt låg i Filer. Den här modulen är nu ENDA vägen: en
+ * format-lista och en indexerare, delad av alla vägar in i Filer.
+ *
+ * Indexeringen är AUTOMATISK (2026-12): varje väg som lägger en fil i Filer
+ * anropar `extractAndIndexUserFile` — det finns ingen manuell knapp. En fil
+ * som ändå saknar text (äldre fil, eller ett indexeringsfel) indexeras när
+ * chatten läser den (`read_my_file`).
  */
 
 /** Mime-typer vi läser som ren text (utdrag för kategorisering + RAG). */
@@ -25,18 +29,6 @@ export const USER_FILE_TEXT_MIMES: ReadonlySet<string> = new Set([
   'text/markdown',
   'text/csv'
 ]);
-
-/**
- * PB-filter som plockar ut filer vi kan extrahera text ur — MÅSTE spegla
- * `extractableUserFileKinds` nedan (samma format i frågan som i koden), annars
- * tystnar "Gör sökbara i chatten" för ett format som indexeraren egentligen
- * klarar.
- */
-export const EXTRACTABLE_USER_FILE_FILTER =
-  '(doc_kind = "pdf" || doc_kind = "xlsx" || doc_kind = "docx" || doc_kind = "pptx" || ' +
-  'mime = "application/pdf" || mime ~ "spreadsheetml" || mime = "application/vnd.ms-excel" || ' +
-  'mime ~ "wordprocessingml" || mime ~ "presentationml" || ' +
-  'mime = "text/plain" || mime = "text/markdown" || mime = "text/csv")';
 
 export interface ExtractableKinds {
   pdf: boolean;

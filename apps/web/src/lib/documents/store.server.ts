@@ -234,8 +234,14 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
     ownerUserId: p.ownerUserId,
     rendered,
     docKind: spec.kind,
-    chatThreadId: p.chatThreadId
+    chatThreadId: p.chatThreadId,
+    deferIndex: true
   });
+  // Sökbar i chatten (§ 27) först när strukturen nedan är skriven — annars
+  // tävlar indexeringens skrivningar med den om samma post.
+  const indexInBackground = () => {
+    void extractAndIndexUserFile(p.pb, p.tenant, p.ownerUserId, ref.user_file_id).catch(() => 0);
+  };
 
   // Strukturen sparas i ett eget steg (JSON-kropp). Går det inte — t.ex. för
   // att fälten saknas i schemat — finns filen ändå och kan laddas ned; den
@@ -247,6 +253,7 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
     )) as unknown as UserFile;
     if (parseStoredDocument(rec.spec)) {
       const cover = coverOf(stored, brand);
+      indexInBackground();
       return {
         ref: { ...ref, editable: true, rev: 1, title: spec.title, ...(cover ? { cover } : {}) },
         photosUsed: photoIds.length,
@@ -257,6 +264,7 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
   } catch (err) {
     console.warn('[documents] could not store spec', { status: pbStatus(err), fields: Object.keys(pbFieldCodes(err)) });
   }
+  indexInBackground();
   return { ref, photosUsed: photoIds.length, bankEmpty };
 }
 
@@ -455,10 +463,8 @@ async function saveRevisionLocked(
   const savedDoc = parseStoredDocument(saved.spec);
   if (!savedDoc) return { ok: false, status: 503, error: SCHEMA_HINT };
 
-  // Var filen sökbar i chatten (§ 27) ska den förbli det med det nya innehållet.
-  if (rec.indexed) {
-    void extractAndIndexUserFile(pb, owner.tenant, owner.id, rec.id).catch(() => 0);
-  }
+  // Sökbar i chatten (§ 27) med det nya innehållet.
+  void extractAndIndexUserFile(pb, owner.tenant, owner.id, rec.id).catch(() => 0);
   return { ok: true, ref: refOf(saved, savedDoc, nextRev, brand), state: stateOf(saved, brand) };
 }
 

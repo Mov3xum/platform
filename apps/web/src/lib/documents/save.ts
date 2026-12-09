@@ -3,6 +3,7 @@ import type PocketBase from 'pocketbase';
 import type { RenderedDocument } from './types';
 import type { GeneratedFileRef, UserFileDocKind } from '@platform/shared';
 import { createUserFileRecord } from '@/lib/user-files.server';
+import { extractAndIndexUserFile } from '@/lib/user-files-index.server';
 
 export interface SaveGeneratedFileParams {
   pb: PocketBase;
@@ -12,6 +13,12 @@ export interface SaveGeneratedFileParams {
   docKind: UserFileDocKind;
   chatThreadId?: string;
   toolRunId?: string;
+  /**
+   * Sätts av en anropare som skriver till samma post direkt efter sparandet
+   * och därför indexerar själv när den är klar, så att skrivningarna inte
+   * tävlar om samma post.
+   */
+  deferIndex?: boolean;
 }
 
 /**
@@ -19,6 +26,9 @@ export interface SaveGeneratedFileParams {
  * ägaren-bara) och returnerar en GeneratedFileRef för nedladdnings-chip.
  * pb är autentiserad som ägaren i den interaktiva chatten → OWNER_MATCH
  * uppfylls. För bakgrundskörningar (superuser) sätts owner explicit.
+ *
+ * Filen görs sökbar i ägarens chatt (§ 27) i bakgrunden — best-effort, ett
+ * indexeringsfel stoppar aldrig sparandet.
  */
 export async function saveGeneratedFile(
   p: SaveGeneratedFileParams
@@ -41,6 +51,9 @@ export async function saveGeneratedFile(
       extra: { chat_thread: p.chatThreadId, tool_run: p.toolRunId }
     }
   );
+  if (!p.deferIndex) {
+    void extractAndIndexUserFile(p.pb, p.tenant, p.ownerUserId, rec.id).catch(() => 0);
+  }
   return {
     user_file_id: rec.id,
     filename: rendered.filename,
