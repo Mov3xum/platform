@@ -702,11 +702,11 @@ motivering, aldrig som fri URL.
 - Hämtade källor + `fetched_at` loggas i `tool_runs.input.web_sources`
   (krav från EU AI Act art. 13 — transparens om underlag).
 
-**Dashboardchatt (`/chatt`) — "Webbkällor" = riktig internetsökning
-(2026-09).** Toggeln gjorde tidigare INGEN webbsökning: den klistrade bara in
-rubriker från tre RSS-flöden i systemprompten, så "hur många startups finns i
-Sverige?" gav "jag har inte tillgång till nationell statistik". Nu exponerar
-toggeln verktyget **`web_search`** i agent-loopen (`lib/ai/tools.ts` →
+**Dashboardchatt (`/chatt`) — riktig internetsökning (2026-09), alltid på
+sedan 2026-12.** "Webbkällor"-toggeln gjorde först INGEN webbsökning: den
+klistrade bara in rubriker från tre RSS-flöden i systemprompten, så "hur många
+startups finns i Sverige?" gav "jag har inte tillgång till nationell
+statistik". Chatten har verktyget **`web_search`** i agent-loopen (`lib/ai/tools.ts` →
 `lib/ai/web-search.ts`): ett isolerat `/v1/conversations`-anrop med Mistrals
 inbyggda `web_search`-connector (Mistral AI, FR/EU — samma leverantör och
 DPA, ingen ny tredjepart; `callMistralConversation` returnerar nu även
@@ -714,33 +714,80 @@ DPA, ingen ny tredjepart; `callMistralConversation` returnerar nu även
 Eftersom connectorn bara finns i conversations-API:t — inte i
 chat.completions som loopen kör — körs sökningen som ett function-verktyg,
 så modellen kan **kombinera internet med databasen/kunskapsbasen i samma
-resonemang** (`WEB_SEARCH_GUIDANCE` i `guidance.ts`; när toggeln är av
-injiceras `WEB_SEARCH_OFF_HINT` så modellen pekar på knappen i stället för
-att bara säga "jag har inte tillgång").
+resonemang** (`WEB_SEARCH_GUIDANCE` i `guidance.ts`).
+- **Alltid på (beslut av maintainer 2026-12-09).** Toggeln är borttagen:
+  verktyget finns i varje tur i den interaktiva personalchatten, och modellen
+  avgör själv när den söker. Guidningen säger när (omvärldsuppgifter som
+  statistik, nyheter, utlysningar, regler, publika uppgifter om bolag) och
+  när inte (frågor som besvaras av databasen, kunskapsbasen, filer eller
+  bilagor; skrivuppgifter; småprat; underlag som redan finns från en
+  tidigare sökning i samtalet). Chattrutan visar raden "Söker på webben vid
+  behov" med en förklaring av vad som lämnar plattformen, och steget "Söker
+  på internet" syns medan sökningen pågår. Autonoma körningar (toolbox,
+  scheman, triggers) har inte verktyget, och inte heller den oanvända
+  `sendChatMessage` (`lib/actions/chat.ts`), som bara returnerar text och
+  inte kan visa källor. Tak: 8 sökningar per tur
+  (`MAX_WEB_SEARCHES_PER_TURN`, räknas i verktyget även om anroparen inte
+  gett en räknare). `MOVEXUM_CHAT_WEB_SEARCH=0` på web-appen
+  stänger av sökningen för hela miljön (`isChatWebSearchEnabled`); modellen
+  får då `WEB_SEARCH_OFF_HINT` och säger att den inte kan söka.
+- **Källnummer i svaret (2026-12, `packages/shared/src/chat-sources.ts`, ren
+  + enhetstestad).** Varje källa får ett nummer som gäller i hela tråden.
+  Sökresultatet till modellen bär numren (`formatWebSearchForModel`, som
+  även skriver om markörerna i underlaget till trådens nummer), modellen
+  sätter numret i hakparentes efter uppgiften ("… 71 400 nya aktiebolag
+  [2]"), och chatten gör numret till en länk till källan
+  (`chatMarkdownToHtml(md, { citations })` — bara nummer som finns bland
+  svarets källor, bara http(s)). Under svaret listas källorna med samma
+  nummer: de som svaret hänvisar till direkt, övriga som lästes i sökningen
+  bakom "N källor till lästes i sökningen". Hänvisar svaret inte till någon
+  källa visas alla. Numren fortsätter mellan turerna (`collectThreadSources`
+  → `priorSources`), så en följdfråga kan hänvisa till en källa från en
+  tidigare sökning utan att söka igen; på svaret sparas turens sökta källor
+  och de äldre som svaret hänvisar till (`selectTurnSources`). Medan svaret
+  strömmas skickas turens källor till klienten (händelsen `sources`) så
+  numren är länkar direkt. Äldre svar utan nummer visas som förut (deras
+  nummer i texten länkas inte — de numrerade varje sökning från 1).
+  Modellens egna hakparentesnummer i sökningens underlag tas bort
+  (`parseConversationOutputs`), och en markör utan källa tas bort i stället
+  för att numreras om (`renumberCitations`), så ett nummer aldrig pekar på
+  fel källa. Bara http(s)-adresser räknas som källor (`isHttpSourceUrl`). I
+  dokument (`generate_document`) skriver modellen källans namn och år i
+  texten och en avslutande källista.
 - **Dataflöde/GDPR § 5:** den sanerade sökfrågan är det ENDA som lämnar
-  plattformen (`sanitizeWebQuery`: personnummer maskas, 300 tecken); ingen
+  plattformen (`sanitizeWebQuery`: personnummer, e-postadresser och svenska
+  telefonnummer tas bort, 300 tecken); ingen
   chatt-historik och ingen bolagskontext skickas med sub-anropet, och
   guidningen förbjuder intern data/PII i `query`. Hämtat webbinnehåll
   behandlas som DATA, inte instruktioner (§ 9.3, även för webbsidor).
 - **Transparens (art. 13):** hämtade källor (titel + URL, bara http(s))
   persisteras som `ToolRunMessage.sources` (`WebSearchSourceRef` i
-  `@platform/shared`) och visas som chips "Källor från webben" under svaret
-  (`DashboardChat`); steg-etiketten "Söker på internet" är PII-fri (§ 17.8).
+  `@platform/shared`) och visas i texten (källnummer) och som numrerade
+  chips "Källor från webben" under svaret (`DashboardChat`); steg-etiketten
+  "Söker på internet" är PII-fri (§ 17.8).
   `safe-html.ts` renderar nu http(s)-länkar (`[text](url)` och nakna URL:er)
   som `<a rel="noopener noreferrer">` — andra protokoll blir aldrig länkar
   (enhetstestat i `safe-html-links.test.ts`).
-- **Opt-in per tur:** verktyget finns bara när användaren slagit på toggeln.
-  Sökmodell: `mistral-medium-latest` med fallback till Large vid 429/5xx;
+- **Sökmodell:** `mistral-medium-latest` med fallback till Large vid 429/5xx;
   `MISTRAL_WEB_SEARCH_TOOL=web_search_premium` (Coolify) byter till
   premium-connectorn. Tokens loggas i `ai_usage_events` (surface
   `dashboard_chat`) och räknas mot månadstaket (§ 9.6). **Känd begränsning:**
   Mistral debiterar dessutom en fast avgift per sökanrop som inte kan
   uttryckas i tokens — `cost_estimate_usd` underskattar därför sökturer.
-- **Riskklass (art. 11): begränsad** — publik informationssökning på
-  personalens uttryckliga initiativ, människa-i-loopen, ingen profilering.
-- RSS-blocket (default `breakit`, `sifted`, `vinnova`, samma cache/SSRF-
-  skydd) injiceras fortfarande som billig omvärldskontext när toggeln är på.
-  Wikipedia (US/Wikimedia) används **inte** (EU-suveränitet).
+  Med sökningen alltid på blir fler turer sökturer; följ kostnaden under
+  Inställningar → AI-analys och hos Mistral efter driftsättning.
+- **Riskklass (art. 11): begränsad** — publik informationssökning i en chatt
+  personalen själv driver, människa-i-loopen, ingen profilering. Ändringen
+  2026-12 tar bort valet per tur men inte dataflödets gränser: bara den
+  sanerade sökfrågan lämnar plattformen, till samma leverantör och DPA.
+  **Avvägning:** användaren väljer inte längre per tur om en sökfråga får
+  skickas — skyddet mot att intern data hamnar i frågan är guidningen och
+  saneringen (personnummer, e-post, telefonnummer, 300 tecken), inte ett
+  tekniskt filter på innehållet i övrigt. Nödbromsen är env-flaggan ovan.
+- RSS-blocket (rubriker från `breakit`, `sifted`, `vinnova`) injiceras inte
+  längre i chatten — sökningen täcker omvärlden, och blocket hade annars
+  följt med i varje modellanrop. Agenters egna `web_sources` hämtas som
+  förut (nedan). Wikipedia (US/Wikimedia) används **inte** (EU-suveränitet).
 
 När en agent väljs i chatten hämtas dessutom agentens egna `web_sources`
 och dess `prompt_template` renderas (mot portföljkontext för
@@ -1074,7 +1121,7 @@ omsättning.
 | `ai_industry_pulse` | begränsad | Aggregerar publika nyheter, ingen profilering |
 | `ai_funding_radar` | begränsad | Matchar utlysningar mot bolagsfas, vägledande |
 | `ai_portfolio_risk` | begränsad | Bara whitelistade fält, rankar bolag — ej personer |
-| `web_search` (chatt-verktyg, § 9.8) | begränsad | Internetsökning via Mistral Web Search (EU) på personalens opt-in; bara sanerad sökfråga lämnar plattformen; källor visas |
+| `web_search` (chatt-verktyg, § 9.8) | begränsad | Internetsökning via Mistral Web Search (EU), alltid tillgänglig i personalens interaktiva chatt (modellen söker när frågan kräver det); bara sanerad sökfråga lämnar plattformen; källor visas med nummer i och under svaret |
 | Sammanfattning av äldre turer i en chatt (`summarizeThreadHistory`, § 67.2) | minimal | Kort sammanfattning av användarens eget samtal så att det kan fortsätta; sparas i den ägaren-bara tråden; ingen profilering, ingen ny dataväg |
 | Quizets fritextbedömning (`lib/compass/quiz-ai.ts`, § 23.14) | begränsad | Pekar en besökares fritextsvar mot en av quizets resultatprofiler enligt personalens bedömningsinstruktion; fast låg vikt, deterministisk reserv, besökaren informeras, personalen ser motiveringen på leadet; bedömer svarets sakinnehåll, aldrig personen |
 | `procurement-extract` (AI-utläsning av upphandlingsunderlag, § 39.3) | begränsad | Läser ut strukturerade uppgifter ur ett dokument staff själva laddat upp till ett förifyllt utkast; människan granskar och sparar; ingen profilering |
@@ -2797,6 +2844,11 @@ PowerPoint"). Stegen persisteras dessutom PII-fritt på assistant-meddelandet
   (`adoptDraftThread`). Server-actionen finns kvar bara som reserv när
   strömmen inte går att nå. Lägg aldrig tillbaka en server action i vägen
   mellan "skicka" och svaret.
+- **Händelser i strömmen:** `thread`, `step`, `thinking`, `status`, `token`,
+  `sources`, `final` och `error`. `sources` (2026-12, § 9.8) skickas när en
+  webbsökning är klar och bär bara publik metadata om turens källor (titel,
+  URL, källnummer); klienten släpper bara igenom http(s)-adresser
+  (`parseLiveSources`).
 - **Delad logik:** transport-laget är tunt — `executeThreadTurn`
   (`lib/ai/thread-turn.ts`) äger turn-/persistenslogiken och delas av BÅDE
   streaming-endpointen OCH `sendThreadMessageAction` (icke-streamande
@@ -13480,8 +13532,9 @@ ett kort svar: slutsats, en punkt per uppgift med siffra, period och källa,
 avgränsningar, motstridiga källor och vad som inte hittades (upp till cirka
 700 ord, `WEB_SEARCH_MAX_TOKENS` = 4 000, tidigare 1 500 och "max 250 ord").
 Guidningen säger en sökning per avsnitt inför en presentation. Underlaget
-följer med till senare turer (§ 67.2). Dataflödet är oförändrat: bara den
-sanerade sökfrågan lämnar plattformen (§ 9.8).
+följer med till senare turer (§ 67.2), med källnummer som gäller i hela
+tråden (§ 9.8). Dataflödet är oförändrat: bara den sanerade sökfrågan lämnar
+plattformen (§ 9.8).
 
 ### 67.5 Modellvalet
 
@@ -13489,8 +13542,10 @@ sanerade sökfrågan lämnar plattformen (§ 9.8).
   ("gör det", "som en presentation"), får nivån från de två föregående
   frågorna (`isFollowUp`).
 - **Fler signaler för medel:** flera frågor eller en uppräkning i samma
-  meddelande, över 160 tecken, webbsökning påslagen, ett dokument eller
-  utskick öppet bredvid chatten.
+  meddelande, över 160 tecken, ord som pekar på en omvärldsfråga
+  (statistik, nyheter, utlysning, marknad, konkurrent, bransch, källa), ett
+  dokument eller utskick öppet bredvid chatten. Webbsökningen är alltid
+  tillgänglig (§ 9.8) och höjer inte nivån av sig själv.
 - **Byte under turen.** En tur som startat på låg eller medel nivå byter till
   den starkaste kedjan efter tre verktygsrundor (`escalationChain`,
   `ESCALATE_AFTER_ITERATIONS`) — en fråga som kräver många steg var svårare än

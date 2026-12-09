@@ -5,9 +5,7 @@ import {
   runStaffChatTurn,
   summarizeThreadHistory,
   generateChatTitle,
-  buildWebBlock,
-  buildAgentBlock,
-  DEFAULT_CHAT_WEB_SOURCES
+  buildAgentBlock
 } from './staff-chat';
 import { normalizeAttachments, type ChatAttachment } from './chat-input';
 import type { AgentLoopStep } from './agent-runtime';
@@ -19,6 +17,7 @@ import {
   buildChatPromptMessages,
   chatMessagesForClient,
   CHAT_MAX_THREAD_TURNS,
+  collectThreadSources,
   parseThreadSummary,
   planHistory,
   readChatMessageAttachments,
@@ -33,6 +32,7 @@ import {
   type ChatHistoryEntry,
   type ChatThread,
   type ToolRunMessage,
+  type WebSearchSourceRef,
   chatWorkItemBlock,
   type ChatWorkItem
 } from '@platform/shared';
@@ -56,7 +56,6 @@ export interface ThreadTurnUser {
 }
 
 export interface ThreadTurnOptions {
-  includeWebContext?: boolean;
   attachments?: ChatAttachment[];
   /** Uttryckligt modellval från chatten (tomt = automatiskt, § 9.9). */
   model?: string;
@@ -69,6 +68,8 @@ export interface ThreadTurnOptions {
   openWorkItem?: ChatWorkItem;
   /** Live-callback för verktygssteg (forwardas av streaming-endpointen). */
   onStep?: (step: AgentLoopStep) => void;
+  /** Källorna som sökts fram hittills i turen (se `RunStaffChatTurnOptions`). */
+  onSources?: (sources: WebSearchSourceRef[]) => void;
   /** Live-callback för text-deltan (löpande utskrift, streaming-endpoint). */
   onToken?: (delta: string) => void;
   /** Modellens resonemang medan det strömmas (statusraden; sparas aldrig). */
@@ -296,11 +297,6 @@ export async function executeThreadTurn(
   const titleBasis =
     typed || att.attachments.map((a) => a.name).join(', ') || displayText;
 
-  // "Webbkällor" = riktig internetsökning (verktyget `web_search`, § 9.8) PLUS
-  // ett litet block med aktuella EU-RSS-rubriker som billig omvärldskontext.
-  const webBlock = options.includeWebContext
-    ? await buildWebBlock(pb, DEFAULT_CHAT_WEB_SOURCES)
-    : '';
   const agentBlock = thread.agent ? await buildAgentBlock(pb, user, thread.agent) : '';
 
   // Sätt en kort, beskrivande titel utifrån första prompten. Körs parallellt
@@ -330,8 +326,9 @@ export async function executeThreadTurn(
 
   const turn = await runStaffChatTurn(pb, user, {
     userMessages,
-    webBlock,
-    includeWebSearch: options.includeWebContext === true,
+    // Webbsökningen är alltid tillgänglig (§ 9.8). Källorna numreras per
+    // tråd, så tidigare svars källor följer med.
+    priorSources: collectThreadSources(existing),
     agentBlock,
     images: att.images,
     scopeMessages,
@@ -345,6 +342,7 @@ export async function executeThreadTurn(
     surface: 'dashboard_chat',
     model: options.model,
     onStep,
+    onSources: options.onSources,
     onToken: options.onToken,
     onThinking: options.onThinking,
     signal: options.signal

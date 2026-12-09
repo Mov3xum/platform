@@ -60,9 +60,9 @@ test('rubric räknas bara när granskaren gett ett utslag', () => {
 });
 
 test('parseChatEvalCase: kortform och flera turer', () => {
-  const single = parseChatEvalCase({ id: 'a', prompt: 'Hej', web: true });
+  const single = parseChatEvalCase({ id: 'a', prompt: 'Hej' });
   assert.equal(single.turns.length, 1);
-  assert.equal(single.turns[0].web, true);
+  assert.equal(single.turns[0].prompt, 'Hej');
   const multi = parseChatEvalCase({ id: 'b', turns: [{ prompt: 'ett' }, { prompt: 'två' }] });
   assert.equal(multi.turns.length, 2);
   assert.throws(() => parseChatEvalCase({ prompt: 'utan id' }));

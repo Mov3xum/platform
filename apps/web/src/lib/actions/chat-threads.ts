@@ -197,7 +197,6 @@ export async function deleteThreadAction(
 }
 
 export interface SendThreadOptions {
-  includeWebContext?: boolean;
   attachments?: ChatAttachment[];
   /** Uttryckligt modellval från chatten (tomt = automatiskt, § 9.9). */
   model?: string;
@@ -231,7 +230,6 @@ export async function sendThreadMessageAction(
   if (rawModel && !model) return { error: 'Okänd modell.' };
 
   return executeThreadTurn(pb, user, t, userText, {
-    includeWebContext: options.includeWebContext,
     attachments: options.attachments,
     model,
     openDocumentId:

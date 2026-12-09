@@ -18,11 +18,13 @@ import { CHAT_DOC_SPLIT, CHAT_DOC_SPLIT_DEFAULT_CSS, CHAT_DOC_SPLIT_KEY, parseSt
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import {
   chatWorkItemFromHref,
+  parseLiveSources,
   type AgentActivityStep,
   type ChatWorkItem,
   type GeneratedFileRef,
   type MeetingRequestRef,
-  type ToolRunMessage
+  type ToolRunMessage,
+  type WebSearchSourceRef
 } from '@platform/shared';
 import {
   listResumableMeetingsAction,
@@ -61,7 +63,7 @@ interface Props {
   initialPrompt?: string;
 }
 
-type SubmitOpts = { includeWebContext: boolean; attachments: ChatAttachment[]; model?: string };
+type SubmitOpts = { attachments: ChatAttachment[]; model?: string };
 
 // Modellvalet (§ 9.9) sparas per webbläsare — bekvämlighet, ingen datakälla
 // (servern validerar alltid mot modellkatalogen i lib/ai/models.ts).
@@ -105,6 +107,8 @@ interface ConvState {
   liveThought: string;
   /** Lägesrad från servern medan turen förbereds. */
   liveStatus: string;
+  /** Webbkällor som sökts fram hittills i den pågående turen. */
+  liveSources: WebSearchSourceRef[];
   queue: QueuedTurn[];
   error: string | null;
   /** En turn blev klar medan tråden inte var öppen → grön prick tills den öppnas. */
@@ -138,6 +142,7 @@ function emptyConv(): ConvState {
     liveText: '',
     liveThought: '',
     liveStatus: '',
+    liveSources: [],
     queue: [],
     error: null,
     unread: false
@@ -488,7 +493,7 @@ export default function ChattWorkspace({
   // "Föreslå uppgifter i chatten" efter ett sparat möte: skickas som en vanlig
   // user-tur (mänskligt klick — samma mönster som Godkänn-knappen, § 33).
   function sendMeetingPromptToChat(prompt: string) {
-    submit(prompt, { includeWebContext: false, attachments: [], model });
+    submit(prompt, { attachments: [], model });
   }
 
   useEffect(() => {
@@ -583,7 +588,6 @@ export default function ChattWorkspace({
   // Returnerar true när svaret faktiskt landade i tråden.
   async function fallbackTurn(threadId: string, text: string, opts: SubmitOpts): Promise<boolean> {
     const res = await sendThreadMessageAction(threadId, text, {
-      includeWebContext: opts.includeWebContext,
       attachments: opts.attachments,
       model: opts.model || undefined,
       openDocumentId: openDocRef.current?.user_file_id,
@@ -646,7 +650,8 @@ export default function ChattWorkspace({
       liveSteps: [],
       liveText: '',
       liveThought: '',
-      liveStatus: ''
+      liveStatus: '',
+      liveSources: []
     }));
     // true när assistentens svar landade (styr den gröna oläst-pricken).
     let landed = false;
@@ -666,7 +671,6 @@ export default function ChattWorkspace({
             threadId: realId() ?? undefined,
             agentId: activeAgent?.id,
             text,
-            includeWebContext: opts.includeWebContext,
             attachments: opts.attachments,
             model: opts.model || undefined,
             // Dokumentet i panelen (§ 64) — "ändra bild 3" gäller det.
@@ -739,6 +743,9 @@ export default function ChattWorkspace({
               const text = ev.text.slice(0, 160);
               updateConv(threadId, (c) => ({ ...c, liveStatus: text }));
             }
+          } else if (ev.type === 'sources') {
+            const sources = parseLiveSources(ev.sources);
+            updateConv(threadId, (c) => ({ ...c, liveSources: sources }));
           } else if (ev.type === 'token') {
             const delta = ev.delta;
             if (typeof delta === 'string' && delta) {
@@ -818,6 +825,7 @@ export default function ChattWorkspace({
         liveText: '',
         liveThought: '',
         liveStatus: '',
+        liveSources: [],
         // Blev klar i bakgrunden → grön prick tills tråden öppnas.
         unread: landed && inactive ? true : c.unread
       }));
@@ -919,7 +927,6 @@ export default function ChattWorkspace({
   // tråden — agenten utför (eller avstår) i nästa svar.
   function onApproval(approved: boolean) {
     submit(approved ? 'Godkänn' : 'Avbryt', {
-      includeWebContext: false,
       attachments: [],
       model
     });
@@ -1130,6 +1137,7 @@ export default function ChattWorkspace({
           liveText={activeConv?.liveText ?? ''}
           liveThought={activeConv?.liveThought ?? ''}
           liveStatus={activeConv?.liveStatus ?? ''}
+          liveSources={activeConv?.liveSources ?? []}
           onStop={streaming ? () => void stopTurn(activeThreadId ?? DRAFT_KEY) : undefined}
           queued={queuedItems}
           resetSignal={activeThreadId ?? 'new'}

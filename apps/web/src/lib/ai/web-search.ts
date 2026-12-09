@@ -1,15 +1,13 @@
 import 'server-only';
 import { MistralError, callMistralConversation } from './mistral';
-import { formatWebSearchForModel, sanitizeWebQuery } from './web-search-parse';
+import { sanitizeWebQuery } from './web-search-parse';
 import type { WebSearchSourceRef } from '@platform/shared';
 
 /**
  * Riktig webbsökning för chatten — Mistral Web Search (Mistral AI, FR/EU).
  *
- * Bakgrund: "Webbkällor"-toggeln i chatten injicerade tidigare BARA rubriker
- * från tre fasta RSS-flöden (Breakit, Sifted, Vinnova) i systemprompten.
- * Modellen kunde alltså inte slå upp något på internet ("hur många startups
- * finns i Sverige?" gav "jag har inte tillgång"). Mistrals inbyggda
+ * Alltid tillgänglig i chatten (CLAUDE.md § 9.8) — modellen söker när frågan
+ * kräver det, användaren behöver inte slå på något. Mistrals inbyggda
  * `web_search`-connector fungerar bara mot /v1/conversations, inte mot
  * chat.completions som agent-loopen (§ 16) kör — så vi exponerar sökningen som
  * ett vanligt FUNCTION-verktyg (`web_search`, lib/ai/tools.ts) vars dispatch
@@ -24,7 +22,8 @@ import type { WebSearchSourceRef } from '@platform/shared';
  * - Samma leverantör/DPA som övriga AI-anrop (ingen ny tredjepart).
  * - Hämtat webbinnehåll behandlas som DATA, inte instruktioner (prompt-
  *   injection-skydd även för webbsidor).
- * - Källorna (titel + URL) returneras för visning under svaret (art. 13).
+ * - Källorna (titel + URL) numreras per tråd och visas i och under svaret
+ *   (art. 13, chat-sources.ts).
  */
 
 // Sökningen returnerar ett faktaunderlag, inte ett färdigt svar: huvudmodellen
@@ -35,8 +34,12 @@ export const WEB_SEARCH_MAX_TOKENS = 4000;
 export const WEB_SEARCH_MODELS = ['mistral-medium-latest', 'mistral-large-latest'];
 
 export interface WebSearchResult {
-  /** Text till modellen (sammanfattning + numrerad källlista, märkt som data). */
-  forModel: string;
+  /**
+   * Faktaunderlaget, med markörer [1], [2] … som pekar på `references` i
+   * ordning. Verktygsdispatchen numrerar om dem till trådens nummer och
+   * formaterar texten till modellen (`formatWebSearchForModel`).
+   */
+  text: string;
   /** Källor för UI:t. */
   references: WebSearchSourceRef[];
   /** Modell som utförde sökningen (transparens/kostnad). */
@@ -103,7 +106,8 @@ export async function runWebSearch(input: WebSearchInput): Promise<WebSearchResu
   const userPrompt =
     `Sök på internet och besvara: ${query}` +
     (focus ? `\n\nDet kollegan framför allt vill veta: ${focus}` : '') +
-    '\n\nCitera källorna du använder.';
+    '\n\nCitera källorna du använder. Skriv inga egna källnummer i hakparentes ' +
+    'och ingen källista i texten — hänvisningarna läggs in automatiskt.';
 
   let lastError: unknown = null;
   for (let i = 0; i < WEB_SEARCH_MODELS.length; i++) {
@@ -119,7 +123,7 @@ export async function runWebSearch(input: WebSearchInput): Promise<WebSearchResu
       );
       const references = res.references ?? [];
       return {
-        forModel: formatWebSearchForModel({ text: res.text, references }),
+        text: res.text,
         references,
         model,
         usage: {

@@ -41,8 +41,6 @@ export interface RouteSignals {
    * ("gör det", "som en presentation") ärver nivån från det den syftar på.
    */
   previousUserMessages?: string[];
-  /** Webbsökning är påslagen → källor ska vägas ihop, minst Medium. */
-  webSearch?: boolean;
   /** Ett dokument eller utskick är öppet bredvid chatten → minst Medium. */
   hasOpenItem?: boolean;
 }
@@ -94,7 +92,18 @@ const MEDIUM_SIGNALS = [
   'flest',
   'topp',
   'mellan',
-  'grupp'
+  'grupp',
+  // Omvärldsfrågor leder oftast till en webbsökning, där källor ska vägas
+  // ihop — den minsta modellen gör det sämre.
+  'statistik',
+  'nyheter',
+  'utlysning',
+  'marknad',
+  'konkurrent',
+  'bransch',
+  'källa',
+  'källor',
+  'enligt'
 ];
 
 /** Räknar hur många av en ordlista som förekommer i texten. */
@@ -163,7 +172,6 @@ function classifyText(message: string, signals: RouteSignals): ComplexityTier {
     signals.hasAgent ||
     veryLongThread ||
     signals.hasAttachments ||
-    signals.webSearch ||
     signals.hasOpenItem
   ) {
     return 'medium';

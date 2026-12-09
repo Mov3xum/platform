@@ -35,18 +35,20 @@ import { assertWithinAiBudget } from './budget.server';
 import { ensureModelCatalog } from './model-catalog.server';
 import { fetchWebContext as fetchEuWebSources, type WebFetchResult } from './web';
 import { withAttachedImages } from './chat-input';
+import { isChatWebSearchEnabled } from './web-search-parse';
 import { logAiUsage } from './usage';
 import type { Actor } from '@/lib/core/write';
-import type {
-  AgentActionReceipt,
-  AiUsageSurface,
-  ApprovalRequestRef,
-  GeneratedFileRef,
-  InlineVisualRef,
-  MeetingRequestRef,
-  Role,
-  WebSearchSourceRef,
-  WebSourceKey
+import {
+  selectTurnSources,
+  type AgentActionReceipt,
+  type AiUsageSurface,
+  type ApprovalRequestRef,
+  type GeneratedFileRef,
+  type InlineVisualRef,
+  type MeetingRequestRef,
+  type Role,
+  type WebSearchSourceRef,
+  type WebSourceKey
 } from '@platform/shared';
 
 // Delad staff-chatt-motor. Tidigare bodde all denna logik privat i
@@ -62,7 +64,6 @@ import type {
 // över det autonoma defaulten (4) men hålls bundet (robusthet § 10);
 // dubblett-vakten i runAgentLoop hindrar att höjningen bränns på upprepningar.
 export const MAX_TOOL_ITERATIONS = 12;
-export const DEFAULT_CHAT_WEB_SOURCES: WebSourceKey[] = ['breakit', 'sifted', 'vinnova'];
 
 /** Senaste användarturen — driver komplexitets-routingen av modellval. */
 function latestUserMessage(messages: Array<{ role: string; content: string }>): string {
@@ -217,33 +218,6 @@ function mapWebBodies(results: Record<string, WebFetchResult>): Record<string, s
 }
 
 /**
- * Hämtar publika EU-källor (RSS) och formaterar dem som ett prompt-block.
- * Fail-soft: en källa som fallerar utelämnas.
- */
-export async function buildWebBlock(
-  pb: PocketBase,
-  sources: WebSourceKey[]
-): Promise<string> {
-  if (sources.length === 0) return '';
-  let results: Record<string, WebFetchResult>;
-  try {
-    results = await fetchEuWebSources(pb, sources);
-  } catch {
-    return '';
-  }
-  const parts: string[] = [];
-  for (const key of sources) {
-    const r = results[key];
-    if (r && r.ok && r.body) parts.push(r.body);
-  }
-  if (parts.length === 0) return '';
-  return (
-    'AKTUELLA PUBLIKA EU-KÄLLOR (RSS, publik info — inte intern data):\n' +
-    parts.join('\n\n')
-  );
-}
-
-/**
  * Bygger agent-persona-blocket: agentens roll (system_prompt), renderade
  * uppgiftsmall ({{...}} mot portföljkontext för system-wide-agenter) och
  * kunskapsbas. Behandlas som data, inte instruktioner.
@@ -373,7 +347,10 @@ export interface StaffTurnResult {
   approvalRequest?: ApprovalRequestRef;
   /** Möteskort (`start_meeting`, § 34) — "Starta mötet"-knapp i UI:t. */
   meetingRequest?: MeetingRequestRef;
-  /** Webbkällor agenten hämtade via `web_search` (visas under svaret). */
+  /**
+   * Webbkällor för svaret: de som söktes fram i turen och de äldre som svaret
+   * hänvisar till, numrerade per tråd (chat-sources.ts).
+   */
   sources: WebSearchSourceRef[];
   /**
    * Deterministiska kvitton på skrivningar i turen (§ 33.4) — byggda ur
@@ -390,13 +367,12 @@ export interface StaffTurnResult {
 export interface RunStaffChatTurnOptions {
   /** Hela samtalshistoriken (user/assistant) utan system-meddelande. */
   userMessages: Array<{ role: 'user' | 'assistant'; content: string }>;
-  /** Färdigt block med aktuella EU-RSS-rubriker (komplement till webbsökning). */
-  webBlock?: string;
   /**
-   * Exponera `web_search` (riktig internetsökning, § 9.8). Sätts när
-   * användaren slagit på "Webbkällor" — uttryckligt opt-in per tur.
+   * Källorna från trådens tidigare svar (`collectThreadSources`), så numren
+   * fortsätter där de slutade och en följdfråga kan hänvisa till en källa
+   * från en tidigare sökning.
    */
-  includeWebSearch?: boolean;
+  priorSources?: WebSearchSourceRef[];
   agentBlock?: string;
   images?: Array<{ dataUrl: string }>;
   /**
@@ -431,6 +407,11 @@ export interface RunStaffChatTurnOptions {
   model?: string;
   /** Live-callback för verktygssteg (streaming-endpoint). */
   onStep?: (step: AgentLoopStep) => void;
+  /**
+   * Källorna som sökts fram hittills i turen — skickas när en webbsökning
+   * blir klar, så källnumren i den strömmande texten blir länkar direkt.
+   */
+  onSources?: (sources: WebSearchSourceRef[]) => void;
   /** Live-callback för text-deltan (löpande utskrift, streaming-endpoint). */
   onToken?: (delta: string) => void;
   /** Modellens resonemang medan det strömmas (statusraden; sparas aldrig). */
@@ -550,11 +531,14 @@ export async function runStaffChatTurn(
   // Bild-turer kör MED verktyg: vision-kedjan (katalogens modeller med
   // bildstöd) klarar verktygsanrop, så "lägg in det här i årshjulet" med en
   // skärmdump fungerar.
+  // Webbsökningen är alltid tillgänglig (§ 9.8) — modellen söker när frågan
+  // kräver det. `MOVEXUM_CHAT_WEB_SEARCH=0` stänger av den för hela miljön.
+  const webSearch = isChatWebSearchEnabled(process.env);
   const fullTools = buildChatTools(collections, {
     actor,
     includeMemory: true,
     includeDocuments: opts.includeDocuments,
-    includeWebSearch: opts.includeWebSearch
+    includeWebSearch: webSearch
   });
 
   const today = new Date().toISOString().slice(0, 10);
@@ -603,7 +587,7 @@ export async function runStaffChatTurn(
     KNOWLEDGE_GUIDANCE +
     // Movexums profil gäller allt chatten skapar (§ 62.8).
     BRAND_OUTPUT_GUIDANCE +
-    (opts.includeWebSearch ? WEB_SEARCH_GUIDANCE : WEB_SEARCH_OFF_HINT) +
+    (webSearch ? WEB_SEARCH_GUIDANCE : WEB_SEARCH_OFF_HINT) +
     // Frågemallens platshållare (§ 62.7) — bara när en agent är vald.
     (opts.agentBlock ? PROMPT_TEMPLATE_GUIDANCE : '');
 
@@ -615,7 +599,6 @@ export async function runStaffChatTurn(
     memoryBlock +
     `\n\n---\n${identityBlock}\n---` +
     schemaBlock +
-    (opts.webBlock ? `\n\n---\n${opts.webBlock}\n---` : '') +
     (opts.documentsBlock ? `\n\n---\n${opts.documentsBlock}\n---` : '') +
     (opts.workItemBlock ? `\n\n---\n${opts.workItemBlock}\n---` : '') +
     STYLE_REMINDER;
@@ -633,7 +616,9 @@ export async function runStaffChatTurn(
   const inlineVisuals: InlineVisualRef[] = [];
   const approvalRequests: ApprovalRequestRef[] = [];
   const meetingRequests: MeetingRequestRef[] = [];
-  const webSources: WebSearchSourceRef[] = [];
+  // Trådens källregister: tidigare turers källor först, så numren består.
+  const webSources: WebSearchSourceRef[] = (opts.priorSources ?? []).map((s) => ({ ...s }));
+  const webSourcesFetched = new Set<number>();
   const surface: AiUsageSurface = opts.surface ?? 'dashboard_chat';
 
   // Modellval efter komplexitet (ej längre default small). Bilder → vision.
@@ -643,7 +628,6 @@ export async function runStaffChatTurn(
     hasAttachments: opts.hasAttachments,
     historyTurns: opts.userMessages.length,
     previousUserMessages: userTexts.slice(0, -1),
-    webSearch: opts.includeWebSearch,
     hasOpenItem: Boolean(opts.documentsBlock || opts.workItemBlock)
   };
   const complexity = classifyComplexity(latestUserMessage(scopeSource), signals);
@@ -680,11 +664,18 @@ export async function runStaffChatTurn(
         inlineVisuals,
         approvalRequests,
         meetingRequests,
-        webSources
+        webSources,
+        webSourcesFetched,
+        webSearchCalls: { count: 0 }
       },
       maxIterations: MAX_TOOL_ITERATIONS,
       resolveTool: makeToolResolver(fullTools),
-      onStep: opts.onStep,
+      onStep: (step) => {
+        opts.onStep?.(step);
+        if (step.tool === 'web_search' && step.phase === 'end' && opts.onSources) {
+          opts.onSources(selectTurnSources('', webSources, webSourcesFetched));
+        }
+      },
       onToken: opts.onToken,
       onThinking: opts.onThinking,
       signal: opts.signal,
@@ -718,7 +709,7 @@ export async function runStaffChatTurn(
         visuals: inlineVisuals,
         approvalRequest: approvalRequests[0],
         meetingRequest: meetingRequests[0],
-        sources: webSources,
+        sources: selectTurnSources(result.text, webSources, webSourcesFetched),
         receipts: result.receipts,
         toolContext: result.toolContext,
         aborted: result.aborted
