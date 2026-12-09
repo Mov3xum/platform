@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { addStodAction } from '@/lib/actions/de-minimis';
@@ -256,7 +257,7 @@ export function AddStodForm({
           />
         </div>
 
-        <div className="sm:col-span-2">
+        <FileDropZone className="rounded-xl sm:col-span-2">
           <label className={labelClass} htmlFor={`dokument-${uid}`}>
             Beslut (PDF/bild, valfritt)
           </label>
@@ -267,7 +268,7 @@ export function AddStodForm({
             accept=".pdf,.png,.jpg,.jpeg,.webp,.xls,.xlsx,.doc,.docx"
             className="w-full text-sm text-foreground-muted file:mr-3 file:rounded-lg file:border-0 file:bg-canvas-muted file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
           />
-        </div>
+        </FileDropZone>
       </div>
 
       <label className="flex items-center gap-2 text-sm text-foreground-muted">

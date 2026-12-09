@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { Navbar } from '@/components/Navbar';
 import { ThemeScript } from '@/components/ThemeProvider';
 import { ChunkReloadListener } from '@/components/ChunkReloadListener';
+import { FileDropGuard } from '@/components/FileDropGuard';
 import { AppShell } from '@/components/AppShell';
 import { PwaRegister } from '@/components/pwa/PwaRegister';
 import { getCurrentUser } from '@/lib/auth.server';
@@ -121,6 +122,7 @@ export default async function RootLayout({
       </head>
       <body className="min-h-screen bg-canvas text-foreground antialiased">
         <ChunkReloadListener />
+        <FileDropGuard />
         <PwaRegister />
         {content}
       </body>

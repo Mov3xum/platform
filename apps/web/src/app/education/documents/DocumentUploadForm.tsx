@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
@@ -76,6 +77,7 @@ export function DocumentUploadForm({ areas }: { areas: WorkshopArea[] }) {
   };
 
   return (
+    <FileDropZone inputRef={fileRef} className="rounded-2xl">
     <form onSubmit={onSubmit} className="space-y-3 rounded-2xl border border-default bg-surface p-4">
       <div>
         <h3 className="text-sm font-semibold text-foreground">Ladda upp dokument</h3>
@@ -166,5 +168,6 @@ export function DocumentUploadForm({ areas }: { areas: WorkshopArea[] }) {
         </p>
       ) : null}
     </form>
+    </FileDropZone>
   );
 }

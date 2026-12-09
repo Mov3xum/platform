@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useMemo, useRef, useState, useTransition } from 'react';
 import type { AnalyzeState, RunState, SheetOutcome } from '@/lib/actions/import-general';
 import type { ImportCollection } from '@/lib/import/importable';
@@ -176,6 +177,7 @@ export function ImportForm() {
         }}
         className="space-y-4 rounded-3xl border border-default bg-surface p-6"
       >
+        <FileDropZone className="space-y-4 rounded-xl">
         <div>
           <label htmlFor="file" className="block text-sm font-medium text-foreground">
             1. Välj Excel-fil (.xlsx)
@@ -199,6 +201,7 @@ export function ImportForm() {
           }}
           className={fileInputClass}
         />
+        </FileDropZone>
         <div className="flex items-center justify-between">
           <span className="text-xs text-foreground-subtle">
             {file ? `Vald fil: ${file.name}` : 'Ingen fil vald'}

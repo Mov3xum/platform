@@ -4,6 +4,7 @@
 // Ladda upp riktiga filer via route-handlern (slipper bodySizeLimit) och
 // lista/radera dem. Staff-only redigering; alla med åtkomst ser listan.
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, Icon } from '@/components/proto';
@@ -83,6 +84,7 @@ export function MissionDocuments({
 
   return (
     <Card style={{ padding: 16 }}>
+      <FileDropZone inputRef={fileRef} disabled={!canManage || uploading} className="rounded-xl">
       <div className="mx-flex mx-items-c mx-gap-2 mx-mb-3">
         <Icon name="doc" size={14} />
         <div className="mx-fw-6 mx-t-14">Dokumentation ({documents.length})</div>
@@ -178,6 +180,7 @@ export function MissionDocuments({
           </div>
         </div>
       )}
+      </FileDropZone>
     </Card>
   );
 }

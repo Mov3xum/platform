@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/proto/Icon';
@@ -106,14 +107,14 @@ export default function KnowledgeManager({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl border border-default bg-surface p-6">
+      <FileDropZone inputRef={fileRef} className="rounded-3xl border border-default bg-surface p-6">
         <h2 className="mb-1 font-heading text-lg font-semibold text-foreground">Lägg till material</h2>
         <p className="mb-4 text-xs text-foreground-subtle">
           PDF, Word, PowerPoint, Excel, text, Markdown, CSV eller bild
           (PNG/JPG/WebP, max 25 MB). Bilder läses av AI-bildigenkänning (Pixtral, EU)
           som transkriberar text och beskriver diagram/matriser.
           Ladda <strong>inte</strong> upp personuppgifter — innehållet blir sökbart för AI:n.
-          Personnummer saneras automatiskt.
+          Personnummer saneras automatiskt. Du kan också dra en fil från datorn och släppa den här.
         </p>
 
         <form onSubmit={handleUpload} className="space-y-3">
@@ -167,7 +168,7 @@ export default function KnowledgeManager({
             <span>{notice}</span>
           </div>
         ) : null}
-      </section>
+      </FileDropZone>
 
       <section className="rounded-3xl border border-default bg-surface p-6">
         <h2 className="mb-4 font-heading text-lg font-semibold text-foreground">

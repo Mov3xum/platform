@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { CONTACT_CATEGORY_LABELS, CONTACT_IMPORT_FIELD_LABELS, type ContactImportField } from '@platform/shared';
@@ -54,12 +55,12 @@ export function ContactImportForm({ owners, meId }: { owners: { id: string; name
   return (
     <div className="space-y-6">
       <form action={previewAction} className="space-y-4 rounded-3xl border border-default bg-surface p-5">
-        <div>
+        <FileDropZone className="rounded-xl">
           <label className={labelClass} htmlFor="file">
             Fil (.csv eller .xlsx)
           </label>
           <input id="file" name="file" type="file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required className={fileInputClass} />
-        </div>
+        </FileDropZone>
         <p className="text-xs text-foreground-subtle">
           Första raden ska vara rubriker. Kända kolumner: {Object.values(CONTACT_IMPORT_FIELD_LABELS).join(' · ')}. Även
           Outlook-/Google-exporter (First Name, Last Name, E-mail Address, Company, Job Title) känns igen. Okända kolumner

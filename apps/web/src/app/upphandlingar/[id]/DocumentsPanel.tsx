@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/proto';
@@ -66,7 +67,7 @@ export function DocumentsPanel({
   }
 
   return (
-    <div className="space-y-3">
+    <FileDropZone inputRef={fileRef} disabled={!canManage || uploading} className="space-y-3 rounded-xl">
       {error && <Notice kind="error">{error}</Notice>}
       {documents.length === 0 ? (
         <p className="text-sm text-foreground-subtle">Inget underlag uppladdat.</p>
@@ -118,6 +119,6 @@ export function DocumentsPanel({
         </div>
       )}
       <AiBanner />
-    </div>
+    </FileDropZone>
   );
 }

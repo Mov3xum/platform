@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -496,6 +497,7 @@ function UploadModal({
               </select>
             </label>
 
+            <FileDropZone inputRef={fileRef} className="rounded-lg">
             <label className="block">
               <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground-subtle">
                 Avtals-PDF
@@ -507,6 +509,7 @@ function UploadModal({
                 className="w-full rounded-lg border border-default bg-canvas-subtle px-3 py-2 text-[12.5px] outline-none file:mr-3 file:rounded-md file:border-0 file:bg-brand file:px-3 file:py-1 file:text-[12px] file:font-medium file:text-brand-foreground"
               />
             </label>
+            </FileDropZone>
 
             <div className="space-y-2">
               <span className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground-subtle">

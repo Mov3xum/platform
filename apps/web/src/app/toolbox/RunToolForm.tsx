@@ -1,5 +1,6 @@
 'use client';
 
+import { FileDropZone } from '@/components/FileDropZone';
 import { useTransition, useState, useRef, useMemo } from 'react';
 import { runToolAction } from '@/lib/actions/tools';
 import { useRouter } from 'next/navigation';
@@ -141,7 +142,7 @@ export function RunToolForm({
       )}
 
       {isAiTool && (
-        <div>
+        <FileDropZone inputRef={fileInputRef} multiple maxFiles={5} label="Släpp för att bifoga" className="rounded-xl">
           <label className="block text-sm font-medium text-foreground-muted">
             Bilagor (max 5 filer, 10 MB/fil)
           </label>
@@ -197,7 +198,7 @@ export function RunToolForm({
               Du har bifogat bilder. Välj Mistral Medium eller Pixtral Large.
             </p>
           )}
-        </div>
+        </FileDropZone>
       )}
 
       {error && (
