@@ -1,9 +1,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { TALENT_COMPENSATION_LABELS, TALENT_NEED_KIND_LABELS, TALENT_WORK_MODE_LABELS, isTalentNeedKind, rankNeedsForStudent } from '@platform/shared';
-import { listPublishedNeeds, tagLabel } from '@/lib/talent/public';
+import {
+  DEFAULT_TALENT_BOARD_DESIGN,
+  TALENT_COMPENSATION_LABELS,
+  TALENT_NEED_KIND_LABELS,
+  TALENT_WORK_MODE_LABELS,
+  cleanTalentSearch,
+  countNeedsByKind,
+  isNewTalentNeed,
+  isTalentNeedKind,
+  matchesTalentSearch,
+  needDeadlineInfo,
+  needPeriodShort,
+  parseTalentBoardDesign,
+  rankNeedsForStudent,
+  stockholmDateKey
+} from '@platform/shared';
+import { listPublishedNeeds, tagLabel, type PublicTalentNeed } from '@/lib/talent/public';
 import { loadTalentPublic } from './_data';
-import { HowItWorks, PublicCard, TagRow, TalentPublicShell } from './_shell';
+import { HowItWorks, PublicCard, TalentPublicShell } from './_shell';
+import { BoardCards, BoardCount, BoardEmpty, BoardFilters, BoardList, BoardSearch, type BoardItem, type BoardQuery } from './_board';
+import { BoardSplit } from './BoardSplit';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,26 +29,73 @@ export async function generateMetadata({ params }: { params: Promise<{ tenant: s
   return { title: `Studenter & talang · ${tenant}`, robots: { index: false } };
 }
 
-/** Publik tavla med publicerade behov (§ 54). Inloggad student får dem rankade mot sin profil. */
+/**
+ * Uppdragstorget — publik tavla med publicerade behov (§ 54, § 54.7).
+ * Inloggad student får dem sorterade mot sin profil. Tre uppställningar
+ * (`?design=kort|lista|delad`) delar sök, filter och annonsdata.
+ */
 export default async function TalentBoardPage({
   params,
   searchParams
 }: {
   params: Promise<{ tenant: string }>;
-  searchParams: Promise<{ typ?: string; borttagen?: string }>;
+  searchParams: Promise<{ typ?: string; q?: string; design?: string; borttagen?: string }>;
 }) {
   const { tenant } = await params;
-  const { typ, borttagen } = await searchParams;
+  const { typ, q: rawQ, design: rawDesign, borttagen } = await searchParams;
   const { resolved, branding, student, vocabulary } = await loadTalentPublic(tenant);
   const { items, error } = await listPublishedNeeds(resolved);
   const base = `/s/${encodeURIComponent(resolved.tenant.slug)}`;
-  const kindFilter = isTalentNeedKind(typ) ? typ : null;
-  const filtered = kindFilter ? items.filter((n) => n.kind === kindFilter) : items;
+  const labels = (slug: string) => tagLabel(vocabulary, slug);
+  const today = stockholmDateKey(new Date());
+
+  const query: BoardQuery = {
+    base,
+    kind: isTalentNeedKind(typ) ? typ : null,
+    q: cleanTalentSearch(rawQ),
+    design: parseTalentBoardDesign(rawDesign),
+    defaultDesign: DEFAULT_TALENT_BOARD_DESIGN
+  };
+
+  // Sökningen gäller alla typer, så filterknapparnas siffror visar vad som finns kvar per typ.
+  const searched = items.filter((n) => matchesTalentSearch(n, query.q, labels));
+  const counts = countNeedsByKind(searched);
+  const filtered = query.kind ? searched.filter((n) => n.kind === query.kind) : searched;
+
   const ranked = student
     ? rankNeedsForStudent(student, filtered.map((n) => ({ ...n, status: 'published' as const })), { limit: 500 })
     : null;
-  const ordered = ranked ? ranked.map((r) => ({ need: filtered.find((n) => n.id === r.item.id)!, matched: new Set(r.matchedTags), reasons: r.reasons })) : filtered.map((need) => ({ need, matched: new Set<string>(), reasons: [] as string[] }));
-  const labels = (slug: string) => tagLabel(vocabulary, slug);
+  const byId = new Map(filtered.map((n) => [n.id, n]));
+  const ordered: Array<{ need: PublicTalentNeed; matched: ReadonlySet<string>; reasons: string[] }> = ranked
+    ? ranked.flatMap((r) => {
+        const need = byId.get(r.item.id);
+        return need ? [{ need, matched: new Set(r.matchedTags), reasons: r.reasons }] : [];
+      })
+    : filtered.map((need) => ({ need, matched: new Set<string>(), reasons: [] }));
+
+  const boardItems: BoardItem[] = ordered.map(({ need, matched, reasons }) => ({
+    id: need.id,
+    href: `${base}/behov/${need.id}`,
+    kind: need.kind,
+    kindLabel: TALENT_NEED_KIND_LABELS[need.kind],
+    title: need.title,
+    company: need.company,
+    description: need.description,
+    tags: need.tags.map((slug) => ({ slug, label: labels(slug), matched: matched.has(slug) })),
+    period: needPeriodShort(need),
+    scope: need.scope,
+    place: [need.location, TALENT_WORK_MODE_LABELS[need.work_mode]].filter(Boolean).join(' · '),
+    compensation: TALENT_COMPENSATION_LABELS[need.compensation],
+    compensationNote: need.compensation_note,
+    supervisor: need.supervisor,
+    deadline: needDeadlineInfo(need.deadline, today),
+    isNew: isNewTalentNeed(need.published_at, today),
+    // Raden "passar dig" visas bara när minst en hashtag stämmer, och bara med det som talar för uppdraget.
+    reasons: matched.size > 0 ? reasons.filter((r) => !r.startsWith('söker inte')) : []
+  }));
+
+  const companies = new Set(items.map((n) => n.company)).size;
+  const hasResults = boardItems.length > 0;
 
   return (
     <TalentPublicShell
@@ -39,64 +103,72 @@ export default async function TalentBoardPage({
       branding={branding}
       student={student}
       active="behov"
-      title={student ? `Uppdrag som passar dig, ${student.first_name}` : 'Uppdragstorget — exjobb, praktik, Co-op och jobb hos bolagen i inkubatorn'}
+      wide
+      eyebrow={`UPPDRAGSTORGET · ${resolved.tenant.name.toUpperCase()}`}
+      title={student ? `Uppdrag som passar dig, ${student.first_name}` : 'Exjobb, praktik och jobb hos startups i inkubatorn'}
       body={
         student
-          ? 'Sorterat efter hur väl uppdragen matchar dina hashtags och vad du söker. Sök direkt — bolaget ser din profil först då.'
-          : 'Startups i inkubatorn söker studenter för examensarbeten, praktik, Co-op-perioder, deltidsjobb och anställning. Titta runt bland uppdragen, eller skapa en profil så matchas du mot dem och kan bli föreslagen av bolagen.'
+          ? 'Sorterat efter hur väl uppdragen matchar dina hashtags och vad du söker. Bolaget ser din profil först när du själv söker.'
+          : 'Bolagen i inkubatorn söker studenter för exjobb, praktik, Co-op, deltidsjobb och anställning. Titta runt, eller skapa en profil så sorteras uppdragen efter vad som passar dig.'
       }
+      actions={
+        student ? null : (
+          <>
+            <Link href={`${base}/registrera`} className="mx-btn mx-primary mx-torg-cta">
+              Skapa profil
+            </Link>
+            <Link href={`${base}/logga-in`} className="mx-btn mx-torg-cta">
+              Jag har redan en profil
+            </Link>
+            {items.length > 0 ? (
+              <span className="mx-torg-hero-stat">
+                <strong>{items.length}</strong> uppdrag hos <strong>{companies}</strong> bolag just nu
+              </span>
+            ) : null}
+          </>
+        )
+      }
+      aside={student ? undefined : <HowItWorks />}
     >
       {borttagen ? (
         <PublicCard>
           <p style={{ margin: 0 }}>Din profil är borttagen. Tack för den här gången — du är välkommen tillbaka när som helst.</p>
         </PublicCard>
       ) : null}
-      {!student ? <HowItWorks base={base} /> : null}
-      <div id="uppdrag" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', scrollMarginTop: 16 }}>
-        <Link href={base} className={`mx-btn mx-sm${!kindFilter ? ' mx-primary' : ''}`}>
-          Alla
-        </Link>
-        {(Object.keys(TALENT_NEED_KIND_LABELS) as Array<keyof typeof TALENT_NEED_KIND_LABELS>).map((k) => (
-          <Link key={k} href={`${base}?typ=${k}`} className={`mx-btn mx-sm${kindFilter === k ? ' mx-primary' : ''}`}>
-            {TALENT_NEED_KIND_LABELS[k]}
-          </Link>
-        ))}
-      </div>
-      {error ? (
-        <PublicCard>
-          <p style={{ margin: 0 }}>{error}</p>
-        </PublicCard>
-      ) : ordered.length === 0 ? (
-        <PublicCard>
-          <p style={{ margin: 0 }}>Inga publicerade uppdrag just nu. Skapa en profil så kan bolagen hitta dig när något dyker upp.</p>
-        </PublicCard>
-      ) : (
-        <div style={{ display: 'grid', gap: 12 }}>
-          {ordered.map(({ need, matched, reasons }) => (
-            <Link key={need.id} href={`${base}/behov/${need.id}`} className="mx-compass-card" style={{ display: 'grid', gap: 10, textDecoration: 'none' }}>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span className="mx-chip mx-purple">{TALENT_NEED_KIND_LABELS[need.kind]}</span>
-                <span className="mx-t-sm mx-muted">{need.company}</span>
-                {need.deadline ? <span className="mx-t-sm mx-muted">· sök senast {need.deadline}</span> : null}
-              </div>
-              <h2 className="mx-disp" style={{ fontSize: 20, fontWeight: 700, margin: 0, color: 'var(--mx-ink)' }}>
-                {need.title}
-              </h2>
-              <p className="mx-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-                {need.description.length > 220 ? `${need.description.slice(0, 220)}…` : need.description}
-              </p>
-              <TagRow tags={need.tags} labels={labels} highlight={matched} />
-              <div className="mx-t-sm mx-muted" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <span>{need.period}</span>
-                {need.location ? <span>{need.location}</span> : null}
-                <span>{TALENT_WORK_MODE_LABELS[need.work_mode]}</span>
-                <span>{TALENT_COMPENSATION_LABELS[need.compensation]}</span>
-                {reasons.length > 0 ? <span style={{ color: 'var(--mx-accent)' }}>{reasons.join(' · ')}</span> : null}
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+
+      <section id="uppdrag" className="mx-torg" data-design={query.design} aria-label="Uppdrag">
+        {error ? (
+          <div className="mx-torg-empty">
+            <p>{error}</p>
+          </div>
+        ) : query.design === 'lista' ? (
+          <>
+            <aside className="mx-torg-side">
+              <BoardSearch query={query} />
+              <BoardFilters query={query} counts={counts} total={searched.length} />
+            </aside>
+            <div className="mx-torg-main">
+              <BoardCount query={query} shown={boardItems.length} />
+              {hasResults ? <BoardList items={boardItems} /> : <BoardEmpty query={query} hasAny={items.length > 0} />}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mx-torg-bar">
+              <BoardSearch query={query} />
+              <BoardFilters query={query} counts={counts} total={searched.length} />
+            </div>
+            <BoardCount query={query} shown={boardItems.length} />
+            {!hasResults ? (
+              <BoardEmpty query={query} hasAny={items.length > 0} />
+            ) : query.design === 'delad' ? (
+              <BoardSplit items={boardItems} canApply={Boolean(student)} />
+            ) : (
+              <BoardCards items={boardItems} />
+            )}
+          </>
+        )}
+      </section>
     </TalentPublicShell>
   );
 }

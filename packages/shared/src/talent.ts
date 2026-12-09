@@ -466,10 +466,34 @@ export function canTransitionInterest(from: TalentInterestStatus, to: TalentInte
   }
 }
 
-/** Vilka statusbyten bolaget får göra på sitt behov (Movexum publicerar). */
+/**
+ * Behovets statusmaskin (§ 54.6). Varje part har en fast uppsättning steg —
+ * även Movexum (förut fick personalen gå mellan vilka lägen som helst, så
+ * "Skicka till Movexum" visades i nästan alla lägen).
+ *
+ * - Bolaget: utkast → granskning (och kan dra tillbaka), pausar/återupptar
+ *   ett publicerat behov, avslutar, öppnar ett avslutat igen som utkast.
+ *   Bolaget publicerar aldrig första gången.
+ * - Movexum: publicerar (ur utkast, granskning eller paus), skickar tillbaka
+ *   till bolaget som utkast, pausar ett publicerat, avslutar, öppnar igen.
+ *   Movexum skickar aldrig något "till granskning" — det är bolagets steg.
+ */
 export function canTransitionNeed(from: TalentNeedStatus, to: TalentNeedStatus, by: 'company' | 'staff'): boolean {
   if (from === to) return false;
-  if (by === 'staff') return true;
+  if (by === 'staff') {
+    switch (from) {
+      case 'draft':
+        return to === 'published' || to === 'closed';
+      case 'pending_review':
+        return to === 'published' || to === 'draft' || to === 'closed';
+      case 'published':
+        return to === 'paused' || to === 'draft' || to === 'closed';
+      case 'paused':
+        return to === 'published' || to === 'draft' || to === 'closed';
+      case 'closed':
+        return to === 'draft';
+    }
+  }
   switch (from) {
     case 'draft':
       return to === 'pending_review' || to === 'closed';
@@ -484,12 +508,67 @@ export function canTransitionNeed(from: TalentNeedStatus, to: TalentNeedStatus, 
   }
 }
 
+/** Stegen parten kan ta härifrån, i den ordning knapparna visas (huvudsteget först). */
+export function needTransitionsFor(from: TalentNeedStatus, by: 'company' | 'staff'): TalentNeedStatus[] {
+  const order: readonly TalentNeedStatus[] = ['published', 'pending_review', 'paused', 'draft', 'closed'];
+  return order.filter((to) => canTransitionNeed(from, to, by));
+}
+
+/** Knapptexten för ett statusbyte — säger vad som händer, sett från den som klickar. */
+export function needTransitionLabel(from: TalentNeedStatus, to: TalentNeedStatus, by: 'company' | 'staff'): string {
+  switch (to) {
+    case 'pending_review':
+      return 'Skicka till Movexum för granskning';
+    case 'published':
+      return from === 'paused' ? 'Publicera igen' : 'Publicera för studenter';
+    case 'paused':
+      return 'Pausa';
+    case 'closed':
+      return 'Avsluta';
+    case 'draft':
+      if (from === 'closed') return 'Öppna igen som utkast';
+      return by === 'staff' ? 'Skicka tillbaka till bolaget' : 'Dra tillbaka från granskning';
+  }
+}
+
+/** Huvudsteget (fylld knapp) i ett läge — det som för behovet framåt. */
+export function isPrimaryNeedTransition(from: TalentNeedStatus, to: TalentNeedStatus): boolean {
+  return to === 'published' || (to === 'pending_review' && from === 'draft');
+}
+
+/**
+ * Har något studenterna ser ändrats? Avgör om bolagets sparning av ett
+ * publicerat eller pausat behov ska granskas igen — en sparning utan
+ * ändringar ska inte ta ned annonsen.
+ */
+export function needContentChanged(before: Partial<TalentNeedInput>, after: TalentNeedInput): boolean {
+  const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
+  const tagsBefore = [...(before.tags ?? [])].sort().join(',');
+  const tagsAfter = [...after.tags].sort().join(',');
+  return !(
+    same(before.title, after.title) &&
+    same(before.kind, after.kind) &&
+    same(before.description, after.description) &&
+    tagsBefore === tagsAfter &&
+    same(before.scope, after.scope) &&
+    same(before.starts_at, after.starts_at) &&
+    same(before.ends_at, after.ends_at) &&
+    same(before.compensation, after.compensation) &&
+    same(before.compensation_note, after.compensation_note) &&
+    same(before.location, after.location) &&
+    same(before.work_mode, after.work_mode) &&
+    Boolean(before.supervisor) === after.supervisor &&
+    same(before.deadline, after.deadline) &&
+    Boolean(before.anonymous) === after.anonymous
+  );
+}
+
 /** Visar bolaget studentens namn och kontaktuppgifter i detta läge? */
 export function interestRevealsContact(status: TalentInterestStatus): boolean {
   return status === 'new' || status === 'dialogue' || status === 'matched';
 }
 
-/** Kan studenten redigera sin annons-text? (Publicerade behov går tillbaka till granskning.) */
+/** Kan bolaget redigera annonsen i det här läget? (Ändringar på ett publicerat eller pausat behov granskas igen.) */
 export function needEditableByCompany(status: TalentNeedStatus): boolean {
   return status === 'draft' || status === 'pending_review' || status === 'paused' || status === 'published';
 }
@@ -697,6 +776,126 @@ export function needPeriodLabel(need: { starts_at?: string | null; ends_at?: str
   if (need.starts_at) return `från ${need.starts_at}`;
   if (need.ends_at) return `till ${need.ends_at}`;
   return 'Period enligt överenskommelse';
+}
+
+// ── Uppdragstorget: datum, urval och sök (§ 54.7) ──────────────────────────
+
+const TALENT_MONTHS_SHORT = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'] as const;
+
+function parseDateKey(v: string | null | undefined): { y: number; m: number; d: number } | null {
+  const hit = /^(\d{4})-(\d{2})-(\d{2})/.exec(v ?? '');
+  if (!hit) return null;
+  const y = Number(hit[1]);
+  const m = Number(hit[2]);
+  const d = Number(hit[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return { y, m, d };
+}
+
+/** "20 dec" — med årtal när det inte är `yearOf` (dagens år). Ogiltigt datum ger tom sträng. */
+export function formatTalentDate(date: string | null | undefined, yearOf?: string): string {
+  const p = parseDateKey(date);
+  if (!p) return '';
+  const base = `${p.d} ${TALENT_MONTHS_SHORT[p.m - 1]}`;
+  const thisYear = parseDateKey(yearOf)?.y;
+  return thisYear === p.y ? base : `${base} ${p.y}`;
+}
+
+/** Perioden så som en student läser den: "jan–jun 2027", "nov 2026 – feb 2027", "från aug 2027". */
+export function needPeriodShort(need: { starts_at?: string | null; ends_at?: string | null }): string {
+  const a = parseDateKey(need.starts_at);
+  const b = parseDateKey(need.ends_at);
+  const my = (p: { y: number; m: number }) => `${TALENT_MONTHS_SHORT[p.m - 1]} ${p.y}`;
+  if (a && b) {
+    if (a.y === b.y) return a.m === b.m ? my(a) : `${TALENT_MONTHS_SHORT[a.m - 1]}–${my(b)}`;
+    return `${my(a)} – ${my(b)}`;
+  }
+  if (a) return `från ${my(a)}`;
+  if (b) return `till ${my(b)}`;
+  return 'Enligt överenskommelse';
+}
+
+/** Hela dagar mellan två datumnycklar (YYYY-MM-DD); null när något inte går att tolka. */
+export function talentDaysBetween(from: string | null | undefined, to: string | null | undefined): number | null {
+  const a = parseDateKey(from);
+  const b = parseDateKey(to);
+  if (!a || !b) return null;
+  return Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86_400_000);
+}
+
+export interface NeedDeadlineInfo {
+  /** "Sök senast 20 dec" */
+  label: string;
+  /** "sista dagen i dag" / "11 dagar kvar" — bara när det är nära. */
+  hint: string | null;
+  daysLeft: number;
+  /** Två veckor eller mindre kvar. */
+  urgent: boolean;
+}
+
+/** Sista ansökningsdag i klartext, med nedräkning de sista två veckorna. `today` = dagens datumnyckel. */
+export function needDeadlineInfo(deadline: string | null | undefined, today: string): NeedDeadlineInfo | null {
+  const daysLeft = talentDaysBetween(today, deadline);
+  if (daysLeft === null) return null;
+  const urgent = daysLeft <= 14;
+  const hint = !urgent ? null : daysLeft <= 0 ? 'sista dagen i dag' : daysLeft === 1 ? '1 dag kvar' : `${daysLeft} dagar kvar`;
+  return { label: `Sök senast ${formatTalentDate(deadline, today)}`, hint, daysLeft, urgent };
+}
+
+/** Publicerat de senaste `days` dagarna (märks "Nytt" på torget). */
+export function isNewTalentNeed(publishedAt: string | null | undefined, today: string, days = 7): boolean {
+  const age = talentDaysBetween((publishedAt ?? '').slice(0, 10), today);
+  return age !== null && age >= 0 && age <= days;
+}
+
+function foldForSearch(v: string): string {
+  return v
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/** Sökfrågan från adressfältet: en rad, kapad. */
+export function cleanTalentSearch(v: unknown): string {
+  return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+}
+
+/**
+ * Sök på torget: varje ord i frågan måste finnas i rubrik, beskrivning,
+ * bolag, ort eller en hashtag (slug eller etikett). Skiftläge och å/ä/ö
+ * spelar ingen roll. Tom fråga matchar allt.
+ */
+export function matchesTalentSearch(
+  need: { title: string; description: string; company: string; location: string; tags: readonly string[] },
+  query: string,
+  tagLabel: (slug: string) => string = (s) => s
+): boolean {
+  const words = foldForSearch(cleanTalentSearch(query)).split(' ').filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = foldForSearch(
+    [need.title, need.description, need.company, need.location, ...need.tags, ...need.tags.map(tagLabel)].join(' \n ')
+  );
+  return words.every((w) => hay.includes(w));
+}
+
+/** Antal uppdrag per typ (för filterknapparnas siffror). */
+export function countNeedsByKind(needs: readonly { kind: TalentNeedKind }[]): Record<TalentNeedKind, number> {
+  const out = Object.fromEntries(TALENT_NEED_KINDS.map((k) => [k, 0])) as Record<TalentNeedKind, number>;
+  for (const n of needs) out[n.kind]++;
+  return out;
+}
+
+/** Uppdragstorgets tre uppställningar (§ 54.7). */
+export const TALENT_BOARD_DESIGNS = ['kort', 'lista', 'delad'] as const;
+export type TalentBoardDesign = (typeof TALENT_BOARD_DESIGNS)[number];
+export const TALENT_BOARD_DESIGN_LABELS: Record<TalentBoardDesign, string> = {
+  kort: 'Kort',
+  lista: 'Lista',
+  delad: 'Delad vy'
+};
+export const DEFAULT_TALENT_BOARD_DESIGN: TalentBoardDesign = 'kort';
+export function parseTalentBoardDesign(v: unknown): TalentBoardDesign {
+  return typeof v === 'string' && (TALENT_BOARD_DESIGNS as readonly string[]).includes(v) ? (v as TalentBoardDesign) : DEFAULT_TALENT_BOARD_DESIGN;
 }
 
 export function countInterestsByStatus(items: readonly { status: TalentInterestStatus }[]): Record<TalentInterestStatus, number> {

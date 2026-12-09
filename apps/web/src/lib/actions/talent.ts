@@ -32,6 +32,8 @@ export interface TalentActionState {
   warning?: string;
   id?: string;
   path?: string;
+  /** Kvitto som visas på sidan formuläret leder till (`?kvitto=`). */
+  receipt?: 'skickat' | 'utkast' | 'sparat' | 'granskas';
 }
 
 const STAFF = ['admin', 'incubator_lead', 'coach', 'mentor'] as const;
@@ -98,6 +100,7 @@ export async function createTalentNeedAction(_prev: TalentActionState, fd: FormD
     ok: true,
     id: res.value.needId,
     path: res.value.path,
+    receipt: res.value.status === 'pending_review' ? 'skickat' : 'utkast',
     notice: res.value.status === 'pending_review' ? 'Behovet är skickat till Movexum för granskning.' : 'Utkastet är sparat.'
   };
 }
@@ -107,10 +110,13 @@ export async function updateTalentNeedAction(_prev: TalentActionState, fd: FormD
   if ('error' in ctx) return { error: ctx.error };
   const needId = str(fd, 'need');
   const pb = await getServerPb();
-  const res = await updateTalentNeed(pb, ctx.actor, ctx.access, needId, fieldsFrom(fd));
+  const submit = str(fd, 'intent') === 'submit';
+  const res = await updateTalentNeed(pb, ctx.actor, ctx.access, needId, fieldsFrom(fd), { submit });
   if (!res.ok) return { error: res.error };
   revalidate(needId);
-  return { ok: true, id: needId, path: res.value.path, notice: 'Behovet är sparat.', warning: res.value.warning };
+  // `granskas` = bolagets ändring av en publicerad/pausad annons tog ned den för ny granskning.
+  const receipt = res.value.warning ? 'granskas' : submit && res.value.status === 'pending_review' ? 'skickat' : 'sparat';
+  return { ok: true, id: needId, path: res.value.path, notice: 'Behovet är sparat.', warning: res.value.warning, receipt };
 }
 
 export async function setTalentNeedStatusAction(needId: string, to: string, note?: string): Promise<TalentActionState> {

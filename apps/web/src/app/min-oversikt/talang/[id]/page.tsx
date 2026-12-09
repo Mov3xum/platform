@@ -5,24 +5,28 @@ import { TALENT_COMPENSATION_LABELS, TALENT_NEED_KIND_LABELS, TALENT_WORK_MODE_L
 import { getNeedWithFallback, listInterestsForStartup } from '@/lib/talent/data';
 import { NeedStatusButtons } from '@/components/talent/NeedStatusButtons';
 import { InterestControls } from '@/components/talent/InterestControls';
-import { InterestStatusChip, KindChip, NeedStatusChip, Notice, Panel, TagChips, btnGhost, fmtDate } from '@/components/talent/ui';
+import { InterestStatusChip, KindChip, NeedReceipt, NeedStatusChip, Notice, Panel, TagChips, btnGhost, fmtDate } from '@/components/talent/ui';
 import { requireMemberStartup } from '../_shared';
 
 export const dynamic = 'force-dynamic';
 
 /** Bolagets behov: status, intressen (studenten synlig först efter ja), dialog/match. */
-export default async function MemberNeedPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MemberNeedPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ kvitto?: string }> }) {
   const { id } = await params;
-  const { user, pb, startupId } = await requireMemberStartup();
+  const { kvitto } = await searchParams;
+  const { user, pb, startupId, isStaff } = await requireMemberStartup();
+  // Servern behandlar Movexum-personal som granskare även i "Mitt bolag" —
+  // knapparna ska visa samma steg som servern tillåter.
+  const party = isStaff ? 'staff' : 'company';
   const need = await getNeedWithFallback(pb, user.tenant, id);
   if (!need || need.startup !== startupId) notFound();
   const interests = await listInterestsForStartup(user.tenant, startupId, { need: need.id });
   const STATUS_HELP: Record<string, string> = {
-    draft: 'Utkast — skicka till Movexum när texten är klar.',
-    pending_review: 'Movexum granskar texten och publicerar den för studenterna.',
-    published: 'Publicerat — studenter kan söka. Ändrar ni texten granskas den igen.',
-    paused: 'Pausat — syns inte för studenter. Publicera igen när ni vill.',
-    closed: 'Avslutat.'
+    draft: 'Utkast — syns bara för er. Skicka det till Movexum när texten är klar.',
+    pending_review: `Skickat till Movexum ${fmtDate(need.updated)}. Movexum granskar texten och publicerar den — ni får en notis och behöver inte skicka igen. Ni kan fortfarande redigera texten.`,
+    published: 'Publicerat — studenter kan söka. Ändrar ni annonsen granskas den igen innan ändringen syns.',
+    paused: 'Pausat — syns inte för studenter. Publicera igen när ni vill; ändrar ni annonsen granskas den först.',
+    closed: 'Avslutat — syns inte för studenter. Öppna det igen som utkast om behovet kommer tillbaka.'
   };
 
   return (
@@ -109,10 +113,13 @@ export default async function MemberNeedPage({ params }: { params: Promise<{ id:
           </Panel>
         </div>
         <div className="space-y-5">
-          <Panel title="Status">
+          <Panel title="Status" meta={<NeedStatusChip status={need.status} />}>
+            <div className="mb-3">
+              <NeedReceipt receipt={kvitto} party={party} />
+            </div>
             <p className="mb-3 text-sm text-foreground-muted">{STATUS_HELP[need.status]}</p>
             {need.review_note ? <p className="mb-3 rounded-xl bg-canvas-subtle p-3 text-sm text-foreground-muted">Meddelande från Movexum: {need.review_note}</p> : null}
-            <NeedStatusButtons needId={need.id} status={need.status} party="company" afterDelete="/min-oversikt/talang" />
+            <NeedStatusButtons needId={need.id} status={need.status} party={party} afterDelete="/min-oversikt/talang" />
           </Panel>
           <Panel title="Annonsen">
             <p className="whitespace-pre-wrap text-sm text-foreground">{need.description}</p>

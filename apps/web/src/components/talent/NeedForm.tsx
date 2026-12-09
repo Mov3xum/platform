@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useState, useTransition, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   TALENT_COMPENSATIONS,
@@ -44,8 +44,10 @@ interface Props {
   initial?: NeedFormValues;
   /** Staff väljer bolag; bolagsmedlemmen får sitt länkade bolag från sessionen. */
   startups?: Array<{ id: string; name: string }>;
-  /** Vart sidan går efter spara (annars resultatets `path`). */
+  /** Vart sidan går efter spara (annars resultatets `path` = behovets sida). */
   afterPath?: string;
+  /** Vem som fyller i: bolaget skickar till Movexum, Movexum lägger i sin egen granskningskö. */
+  party?: 'company' | 'staff';
 }
 
 const initialState: TalentActionState = {};
@@ -54,19 +56,52 @@ const initialState: TalentActionState = {};
  * Formulär för ett behov (§ 54) — samma komponent för bolaget (Mitt bolag)
  * och Movexum (/talang). Bolaget sparar utkast eller skickar till
  * granskning; publicering görs av Movexum på behovets sida.
+ *
+ * Inskicket går genom `onSubmit` (preventDefault + egen transition): React
+ * 19 nollställer annars formuläret när dess action är klar, även när den
+ * svarar med ett valideringsfel — då försvann allt man skrivit, och i
+ * redigeringsläget gick fälten tillbaka till de gamla värdena så att ett
+ * andra klick på Spara skrev över ändringen. `action` står kvar på
+ * formuläret för klick som sker innan sidan hunnit bli interaktiv: React
+ * fångar dem och spelar upp dem genom `onSubmit` i stället för att
+ * webbläsaren skickar formuläret som en GET med texten i adressfältet.
  */
-export function NeedForm({ vocabulary, initial, startups, afterPath }: Props) {
+export function NeedForm({ vocabulary, initial, startups, afterPath, party = 'company' }: Props) {
   const router = useRouter();
   const isEdit = Boolean(initial?.id);
-  const [state, action, pending] = useActionState(isEdit ? updateTalentNeedAction : createTalentNeedAction, initialState);
+  const [state, action, actionPending] = useActionState(isEdit ? updateTalentNeedAction : createTalentNeedAction, initialState);
+  const [transitioning, startTransition] = useTransition();
+  const [intent, setIntent] = useState<'submit' | 'draft' | 'save'>('save');
   const [tags, setTags] = useState<StudentTag[]>((initial?.tags ?? []).map((t) => ({ tag: t, level: 'contribute' })));
+  // Klart = sparat och på väg till nästa sida. Knapparna förblir låsta tills
+  // navigeringen är gjord, så ett andra klick aldrig skickar formuläret igen.
+  const done = Boolean(state.ok);
+  const pending = actionPending || transitioning;
+  const busy = pending || done;
 
   useEffect(() => {
-    if (state.ok) router.push(afterPath ?? state.path ?? '/talang');
+    if (!state.ok) return;
+    const target = afterPath ?? state.path ?? '/talang';
+    const receipt = state.receipt ? `${target.includes('?') ? '&' : '?'}kvitto=${state.receipt}` : '';
+    router.push(`${target}${receipt}`);
   }, [state, router, afterPath]);
 
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const fd = new FormData(e.currentTarget);
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const chosen = submitter?.value === 'submit' ? 'submit' : submitter?.value === 'draft' ? 'draft' : 'save';
+    fd.set('intent', chosen);
+    setIntent(chosen);
+    startTransition(() => action(fd));
+  }
+
+  const canSubmitDraft = isEdit && party === 'company' && initial?.status === 'draft';
+  const submitLabel = party === 'staff' ? 'Spara och lägg i granskningskön' : 'Skicka till Movexum för granskning';
+
   return (
-    <form action={action} className="space-y-5">
+    <form action={action} onSubmit={onSubmit} className="space-y-5" aria-busy={busy}>
       {isEdit ? <input type="hidden" name="need" value={initial!.id} /> : null}
       {startups && startups.length > 0 ? (
         <label className="block">
@@ -173,22 +208,32 @@ export function NeedForm({ vocabulary, initial, startups, afterPath }: Props) {
       {state.warning ? <Notice kind="warning">{state.warning}</Notice> : null}
       <div className="flex flex-wrap gap-3">
         {isEdit ? (
-          <button type="submit" className={btnPrimary} disabled={pending}>
-            {pending ? 'Sparar…' : 'Spara ändringar'}
-          </button>
+          <>
+            <button type="submit" name="intent" value="save" className={btnPrimary} disabled={busy}>
+              {done ? 'Sparat' : pending && intent === 'save' ? 'Sparar…' : 'Spara ändringar'}
+            </button>
+            {canSubmitDraft ? (
+              <button type="submit" name="intent" value="submit" className={btnGhost} disabled={busy}>
+                {pending && intent === 'submit' ? 'Skickar…' : 'Spara och skicka till Movexum'}
+              </button>
+            ) : null}
+          </>
         ) : (
           <>
-            <button type="submit" name="intent" value="submit" className={btnPrimary} disabled={pending}>
-              {pending ? 'Skickar…' : 'Skicka till Movexum för publicering'}
+            <button type="submit" name="intent" value="submit" className={btnPrimary} disabled={busy}>
+              {done && intent === 'submit' ? 'Skickat' : pending && intent === 'submit' ? 'Skickar…' : submitLabel}
             </button>
-            <button type="submit" name="intent" value="draft" className={btnGhost} disabled={pending}>
-              Spara som utkast
+            <button type="submit" name="intent" value="draft" className={btnGhost} disabled={busy}>
+              {done && intent === 'draft' ? 'Sparat' : pending && intent === 'draft' ? 'Sparar…' : 'Spara som utkast'}
             </button>
           </>
         )}
       </div>
+      <p className="sr-only" role="status" aria-live="polite">
+        {done ? 'Sparat. Öppnar behovet.' : ''}
+      </p>
       <p className="text-xs text-foreground-subtle">
-        Movexum granskar texten innan den syns för studenter. Studenter ser bolagsnamn, rubrik, beskrivning, hashtags, period, ort och ersättning — aldrig
+        {party === 'staff' ? 'Behovet syns för studenter först när det publicerats på behovets sida.' : 'Movexum granskar texten innan den syns för studenter.'} Studenter ser bolagsnamn, rubrik, beskrivning, hashtags, period, ort och ersättning — aldrig
         era kontaktuppgifter förrän ni själva tar kontakt.
       </p>
     </form>

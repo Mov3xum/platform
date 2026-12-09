@@ -1,6 +1,7 @@
 import { PageShell } from '@/components/PageShell';
 import { ShareModule } from '@/components/compass/ShareModule';
-import { Notice, Panel } from '@/components/talent/ui';
+import { DEFAULT_TALENT_BOARD_DESIGN, TALENT_BOARD_DESIGNS, TALENT_BOARD_DESIGN_LABELS, talentPublicPath } from '@platform/shared';
+import { Notice, Panel, btnGhost } from '@/components/talent/ui';
 import { requireTalentStaff, talentTabs } from '../_shared';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,23 @@ export default async function PublicTalentPage() {
             e-postlänk — inget konto, inget lösenord.
           </p>
           {slug ? <ShareModule slug={slug} name="Studentsidan" publicSlug={slug} basePath="/s" noun="studentsidan" /> : <Notice kind="warning">Organisationen saknar slug — länken kan inte byggas.</Notice>}
+          {slug ? (
+            <div className="mt-4 border-t border-default pt-4">
+              <p className="text-sm font-semibold text-foreground">Uppdragstorgets uppställning</p>
+              <p className="mt-1 text-sm text-foreground-muted">
+                Tre förslag på hur annonserna visas. Öppna dem och jämför på dator och mobil — studenterna ser {TALENT_BOARD_DESIGN_LABELS[DEFAULT_TALENT_BOARD_DESIGN]} tills ni
+                valt.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {TALENT_BOARD_DESIGNS.map((d) => (
+                  <a key={d} href={`${talentPublicPath(slug)}?design=${d}`} target="_blank" rel="noopener noreferrer" className={btnGhost}>
+                    {TALENT_BOARD_DESIGN_LABELS[d]}
+                    {d === DEFAULT_TALENT_BOARD_DESIGN ? ' (visas nu)' : ''}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </Panel>
         <Panel title="Så fungerar det">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-foreground-muted">
