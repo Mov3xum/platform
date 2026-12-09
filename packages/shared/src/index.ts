@@ -344,6 +344,20 @@ export interface GeneratedFileRef {
   rev?: number;
   // Dokumentets titel (kortets rubrik).
   title?: string;
+  // Presentationens omslag (§ 17.3): det kortet i chatten behöver för att rita
+  // framsidan som den ser ut i filen — foto, logotyp, etikett och undertitel.
+  // Bara verksamhetstext och id:n; bilderna hämtas av den inloggade via de
+  // tenant-scopade proxyerna.
+  cover?: DocumentCoverRef;
+}
+
+export interface DocumentCoverRef {
+  subtitle?: string;
+  eyebrow?: string;
+  // Omslagsfotot ur bildbanken (comm_resources-id), om presentationen har ett.
+  photo_id?: string;
+  // Logotypen för mörk yta — samma bild som filen bär (§ 66).
+  logo?: { url: string; width: number; height: number };
 }
 
 // Inline-visualisering (diagram och/eller nyckeltalskort) renderad

@@ -3554,6 +3554,8 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--movexum-svart) 12%, transparent), 0 8px 24px color-mix(in srgb, var(--movexum-svart) 10%, transparent);
 }
 .mx-slide-frame[data-thumb='true'] { border-radius: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--movexum-svart) 14%, transparent); pointer-events: none; }
+/* Omslaget på dokumentkortet i chatten: kortet bär ram och hörn. */
+.mx-slide-frame[data-card='true'] { border-radius: 0; box-shadow: none; pointer-events: none; }
 /* 1em = 1/80 av bildens bredd (13,33 tum à 6 em; 12 pt = 1 em). */
 .mx-slide {
   position: absolute;

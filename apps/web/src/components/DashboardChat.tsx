@@ -17,6 +17,7 @@ import { liveStatusLine } from '@/lib/live-status';
 import VoiceInputButton from '@/components/VoiceInputButton';
 import ChatHelpGuide from '@/components/ChatHelpGuide';
 import PromptTips from '@/components/PromptTips';
+import { DeckCoverCard } from '@/components/documents/DeckCoverCard';
 import BrandSvgImage from '@/components/BrandSvgImage';
 import { embedSvgFonts, loadBrandFontCss, svgToDataUrl } from '@/lib/svg-fonts';
 import {
@@ -1359,18 +1360,24 @@ export default function DashboardChat({
                   isOpen ? 'border-strong ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'border-default'
                 }`}
               >
-                {f.preview_svg ? (
+                {f.cover || f.preview_svg ? (
                   <button
                     type="button"
                     onClick={activate}
-                    className="block w-full bg-canvas-subtle"
+                    className="block w-full bg-canvas-subtle text-left"
                     title={canOpen ? `Öppna ${f.title || f.filename} här i chatten` : `Ladda ned ${f.filename}`}
+                    aria-label={canOpen ? `Öppna ${f.title || f.filename}` : `Ladda ned ${f.filename}`}
                   >
-                    <BrandSvgImage
-                      svg={f.preview_svg}
-                      alt={`Förhandsgranskning av ${f.filename}`}
-                      className="block w-full"
-                    />
+                    {f.cover ? (
+                      // Presentationens omslag som det ser ut i filen (foto, logotyp, titel).
+                      <DeckCoverCard file={f} />
+                    ) : (
+                      <BrandSvgImage
+                        svg={f.preview_svg!}
+                        alt={`Förhandsgranskning av ${f.filename}`}
+                        className="block w-full"
+                      />
+                    )}
                   </button>
                 ) : null}
                 <div className="flex items-center gap-2 px-3 py-2">

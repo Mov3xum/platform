@@ -129,26 +129,82 @@ function renderLetterPreview(spec: DocumentSpec): string {
   return svg.replace(/\n\s*/g, ' ').trim();
 }
 
+/**
+ * Presentationens omslag, i samma uppställning som filens första bild
+ * (render-pptx.ts `addCover`): helsvart yta i 16:9, stående etikett uppe till
+ * höger, titeln nedtill i Sora, undertitel och datum i en kontur-pill. Fotot
+ * och logotypen ryms inte i en SVG-bild — kortet i chatten ritar därför det
+ * riktiga omslaget (`DeckCoverCard`); den här bilden är reserven.
+ */
+function renderDeckCoverPreview(spec: DocumentSpec): string {
+  const H = 315;
+  const x0 = 8;
+  const y0 = 8;
+  const w = W - 16;
+  const h = H - 16;
+  // 1 enhet = 1/80 av bildens bredd, som i dokumentpanelen (12 pt = 1 enhet).
+  const u = w / 80;
+  const left = x0 + 4.8 * u;
+  const titlePt = spec.title.length > 70 ? 40 : spec.title.length > 40 ? 50 : 60;
+  const size = (titlePt / 12) * u;
+  const perLine = Math.max(10, Math.floor((61 * u) / (size * 0.55)));
+  const lines = wrapApprox(spec.title, perLine + 2, perLine, 4);
+  const pillY = y0 + h - 5.4 * u - 1.9 * u;
+  const subtitle = spec.subtitle ? (spec.subtitle.length > 80 ? spec.subtitle.slice(0, 80) + '…' : spec.subtitle) : '';
+  const subY = pillY - 2.6 * u;
+  const lastTitleY = (subtitle ? subY - 2.4 * u : pillY - 2.6 * u);
+  const titleSvg = lines
+    .map(
+      (l, i) =>
+        `<text x="${left.toFixed(1)}" y="${(lastTitleY - (lines.length - 1 - i) * size * 1.04).toFixed(1)}" font-family="Sora, sans-serif" font-size="${size.toFixed(1)}" letter-spacing="-0.2" fill="#ffffff">${svgEscape(l)}</text>`
+    )
+    .join('');
+  const date = new Date()
+    .toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' })
+    .toUpperCase();
+  const pillSize = 0.75 * u;
+  const pillW = date.length * pillSize * 0.95 + 3.2 * pillSize;
+  const pillH = 2.5 * pillSize;
+  const eyebrow = spec.eyebrow?.trim().toUpperCase().slice(0, 40) || '';
+  const ex = x0 + w - 4.8 * u - 0.6 * u;
+  const ey = y0 + 4.2 * u;
+  const eSize = 0.92 * u;
+  const eLen = eyebrow.length * eSize * 0.95;
+  const eyebrowSvg = eyebrow
+    ? // Stående etikett som läses nedifrån och upp, med en tunn linje under — som i filen.
+      `<g transform="translate(${ex.toFixed(1)} ${ey.toFixed(1)}) rotate(-90)"><text x="0" y="${(eSize * 0.35).toFixed(1)}" text-anchor="end" font-family="Nunito Sans, sans-serif" font-size="${eSize.toFixed(1)}" letter-spacing="${(eSize * 0.33).toFixed(1)}" fill="#ffffff">${svgEscape(eyebrow)}</text><line x1="${(-(eLen + 1.4 * u)).toFixed(1)}" y1="0" x2="${(-24 * u).toFixed(1)}" y2="0" stroke="#ffffff" stroke-width="0.7"/></g>`
+    : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${svgEscape(spec.title)}">
+  <rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="14" fill="${INK}"/>
+  ${eyebrowSvg}
+  ${titleSvg}
+  ${subtitle ? `<text x="${left.toFixed(1)}" y="${subY.toFixed(1)}" font-family="Nunito Sans, sans-serif" font-size="${(1.5 * u).toFixed(1)}" fill="#e4e4e7">${svgEscape(subtitle)}</text>` : ''}
+  <rect x="${left.toFixed(1)}" y="${pillY.toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="${(pillH / 2).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="0.7"/>
+  <text x="${(left + pillW / 2).toFixed(1)}" y="${(pillY + pillH / 2 + pillSize * 0.36).toFixed(1)}" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-size="${pillSize.toFixed(1)}" letter-spacing="${(pillSize * 0.33).toFixed(1)}" fill="#ffffff">${svgEscape(date)}</text>
+</svg>`;
+  return svg.replace(/\n\s*/g, ' ').trim();
+}
+
 export function renderPreviewSvg(spec: DocumentSpec): string {
   if (spec.letter) return renderLetterPreview(spec);
+  if (spec.kind === 'pptx') return renderDeckCoverPreview(spec);
   // Samma formspråk som dokumenten: svart omslag (foto i själva filen), vit
   // text, versal etikett, Sora i normal vikt; innehållet på vitt med EN accent.
   const dark = spec.theme === 'dark';
   const accent = dark ? '#00a8de' : accentTheme(spec.accent).base;
-  const isWide = spec.kind === 'pptx';
-  const H = isWide ? 315 : 340;
+  const H = 340;
   const pad = 28;
   const fg = dark ? '#f2f2f2' : INK;
 
-  const titleLines = wrapApprox(spec.title, 46, isWide ? 32 : 36, 2);
+  const titleLines = wrapApprox(spec.title, 46, 36, 2);
   // En titel på två rader får ett högre omslag och börjar högre upp, så den
   // varken krockar med undertiteln eller med wordmarken.
-  const extra = titleLines.length > 1 ? (isWide ? 0 : 24) : 0;
-  const bandH = (isWide ? 160 : 132) + extra;
-  const lineH = isWide ? 30 : 27;
+  const extra = titleLines.length > 1 ? 24 : 0;
+  const bandH = 132 + extra;
+  const lineH = 27;
   const titleY = bandH - 58 - (titleLines.length - 1) * lineH;
   const titleSvg = titleLines
-    .map((l, i) => `<text x="${pad}" y="${titleY + i * lineH}" font-family="Sora, sans-serif" font-size="${isWide ? 26 : 23}" fill="#ffffff">${svgEscape(l)}</text>`)
+    .map((l, i) => `<text x="${pad}" y="${titleY + i * lineH}" font-family="Sora, sans-serif" font-size="23" fill="#ffffff">${svgEscape(l)}</text>`)
     .join('');
   const subtitle = spec.subtitle
     ? `<text x="${pad}" y="${bandH - 14}" font-family="Nunito Sans, sans-serif" font-size="12" fill="#e4e4e7">${svgEscape(spec.subtitle.length > 70 ? spec.subtitle.slice(0, 70) + '…' : spec.subtitle)}</text>`
