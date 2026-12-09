@@ -59,6 +59,7 @@ import { renderInlineVisual } from './visuals';
 import { describeStepArgs } from './step-detail';
 import { getTemplate, listTemplateSummaries, TEMPLATE_IDS } from '@/lib/documents/templates';
 import { createGeneratedDocument, exportDocumentToFile, loadDocumentState, saveDocumentRevision } from '@/lib/documents/store.server';
+import { isCommAgentKey } from '@/lib/documents/photo-policy';
 import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { applyDocumentOps, documentForModel, sheetTooLargeForAgent } from '@/lib/documents/doc-edit';
 import {
@@ -2270,9 +2271,12 @@ export function buildChatTools(
           'deterministiskt i Movexums formspråk (samma som Movexums sociala kanaler: ' +
           'foton ur bildbanken med vit text på omslag/sektioner/citat, svart/vitt och EN ' +
           'accentfärg, Sora-rubriker, versala etiketter, tunna linjer, rundade staplar) ' +
-          'och sparar den i användarens privata Filer. Foton hämtas automatiskt ur ' +
-          'Kommunikationsportalens bildbank — skicka `photo_ids` bara om användaren valt ' +
-          'specifika bilder (id:n ur comm_resources med section = bildbank).\n' +
+          'och sparar den i användarens privata Filer. Foton ur Kommunikationsportalens ' +
+          'bildbank läggs automatiskt i PRESENTATIONER och i Kommunikationens mallar ' +
+          '(onepager, pressmeddelande, inbjudan, program, kommunikationsplan) — övriga ' +
+          'Word-/PDF-dokument (rapporter, PM, underlag) får INGET foto. Skicka `photo_ids` ' +
+          'bara om användaren uttryckligen bett om bilder eller valt specifika foton ' +
+          '(id:n ur comm_resources med section = bildbank).\n' +
           'BÖRJA med att välja en `template` som matchar uppgiften och följ dess ' +
           'struktur — det ger ett professionellt resultat. Tillgängliga mallar:\n' +
           listTemplateSummaries() +
@@ -2307,7 +2311,10 @@ export function buildChatTools(
             photo_ids: {
               type: 'array',
               items: { type: 'string' },
-              description: 'Valfritt: id:n på foton i bildbanken (comm_resources, section = bildbank) som ska användas, i ordning. Utelämna för automatiskt val.'
+              description:
+                'Valfritt: id:n på foton i bildbanken (comm_resources, section = bildbank) som ska användas, i ordning. ' +
+                'Bara när användaren bett om bilder — ett Word-/PDF-dokument utanför Kommunikation får annars inget foto. ' +
+                'Utelämna för automatiskt val i presentationer.'
             },
             subtitle: { type: 'string', description: 'Valfri undertitel' },
             letter: {
@@ -4177,6 +4184,22 @@ async function runMemoryWrite(
   }
 }
 
+/**
+ * Körs chatten med en av Kommunikationsportalens agenter (`tools.key` =
+ * `comm_*`, § 62.2)? Styr om ett Word-/PDF-dokument får omslagsfoto. Läser
+ * bara nyckeln, tenant-kontrollerad; kan den inte läsas gäller "nej".
+ */
+async function runsAsCommAgent(ctx: ToolDispatchContext): Promise<boolean> {
+  const agentId = ctx.actor?.agentId;
+  if (!agentId) return false;
+  try {
+    const rec = await ctx.pb.collection('tools').getOne(agentId, { fields: 'id,key,tenant' });
+    return rec.tenant === ctx.tenantId && isCommAgentKey(rec.key);
+  } catch {
+    return false;
+  }
+}
+
 async function runGenerateDocument(
   args: Record<string, unknown>,
   ctx: ToolDispatchContext
@@ -4199,7 +4222,8 @@ async function runGenerateDocument(
   }
   const v = validateDocumentSpec(args);
   if (!v.ok) return { ok: false, error: v.error };
-  // Foton ur bildbanken till omslag/sektioner/citat (inte Excel, inte brev) —
+  // Foton ur bildbanken: presentationer och det som hör till Kommunikation
+  // (portalens mallar eller agenter) — inte varje dokument (photo-policy.ts).
   // `photo_ids` bara när användaren valt bilder uttryckligen.
   const preferIds = Array.isArray(args.photo_ids)
     ? (args.photo_ids as unknown[]).filter((x): x is string => typeof x === 'string' && /^[a-z0-9]{15}$/.test(x)).slice(0, 8)
@@ -4211,6 +4235,10 @@ async function runGenerateDocument(
       ownerUserId: ctx.ownerUserId,
       spec: v.spec,
       preferPhotoIds: preferIds,
+      photoContext: {
+        template: tpl?.id,
+        commAgent: v.spec.kind === 'docx' || v.spec.kind === 'pdf' ? await runsAsCommAgent(ctx) : false
+      },
       chatThreadId: ctx.chatThreadId
     });
     const ref = created.ref;

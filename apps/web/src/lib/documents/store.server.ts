@@ -8,6 +8,7 @@ import { extractAndIndexUserFile } from '@/lib/user-files-index.server';
 import { renderDocument } from './index';
 import { saveGeneratedFile } from './save';
 import { loadBildbankPhotos } from './photos.server';
+import { documentPhotoCapacity, documentPhotoSlots, type DocumentPhotoContext } from './photo-policy';
 import { loadDocumentLogos, type LoadedDocumentLogos } from './logos.server';
 import { renderPreviewSvg } from './preview';
 import { MIME, safeFilename } from './brand';
@@ -55,11 +56,12 @@ export type DocumentSaveResult =
   | { ok: true; ref: GeneratedFileRef; state: DocumentState }
   | { ok: false; status: number; error: string };
 
-/** Omslag, sektioner, citat och avslut i en presentation; omslaget i PDF/Word. */
-function photoSlots(spec: DocumentSpec): number {
-  if (spec.kind === 'xlsx' || spec.letter) return 0;
-  return spec.kind === 'pptx' ? 4 : 1;
-}
+/**
+ * Platser för foton i dokumentets FORMAT: omslag, sektioner, citat och avslut
+ * i en presentation; omslaget i PDF/Word. Om ett NYTT dokument får foton
+ * avgörs av `documentPhotoSlots` (photo-policy.ts) — inte varje dokument.
+ */
+const photoSlots = documentPhotoCapacity;
 
 function previewOf(spec: DocumentSpec): string | undefined {
   try {
@@ -165,13 +167,18 @@ export interface CreateDocumentParams {
   spec: DocumentSpec;
   /** Foton användaren valt uttryckligen (bildbankens id:n). */
   preferPhotoIds?: string[];
+  /**
+   * Avgör om ett Word-/PDF-dokument får omslagsfoto (mall, portalens agent).
+   * Utelämnad = bara presentationer och uttryckligt valda foton.
+   */
+  photoContext?: Omit<DocumentPhotoContext, 'explicit'>;
   chatThreadId?: string;
 }
 
 export interface CreatedDocument {
   ref: GeneratedFileRef;
   photosUsed: number;
-  /** Bildbanken saknar foton helt (omslaget blev en svart yta). */
+  /** Dokumentet skulle ha foton men bildbanken saknar foton helt (omslaget blev en svart yta). */
   bankEmpty: boolean;
 }
 
@@ -180,12 +187,15 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
   const spec: DocumentSpec = { ...p.spec };
   let photoIds: string[] = [];
   let bankEmpty = false;
-  const slots = photoSlots(spec);
+  const preferIds = p.preferPhotoIds ?? [];
+  // Foton ur bildbanken: presentationer och det som hör till Kommunikation —
+  // inte varje dokument (photo-policy.ts).
+  const slots = documentPhotoSlots(spec, { ...p.photoContext, explicit: preferIds.length > 0 });
   if (slots > 0) {
     const bank = await loadBildbankPhotos(p.pb, p.tenant, {
       seed: spec.title,
       max: slots,
-      preferIds: p.preferPhotoIds ?? [],
+      preferIds,
       explicitIds: explicitPhotoIds(spec)
     });
     if (bank.photos.length) {

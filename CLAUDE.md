@@ -2675,6 +2675,8 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
   - **Foto bär feature-ytorna** (omslag, sektioner, citat, avslut): helbild ur
     bildbanken (§ 62.5) med en jämn mörk ton (svart, 45–55 % täckning — aldrig
     gradient) och vit text. Utan foton: helsvart yta med samma typografi.
+    Foton läggs bara i presentationer och i det som hör till Kommunikation —
+    inte i varje dokument (§ 62.5).
   - **Svart, vitt och EN accentfärg per dokument** (`accent`, i mörkt tema den
     ljusa varianten via `accentOnDark`). Aldrig hela paletten — diagramserier
     är accent + gråskala (`chart-design.ts`, `seriesColors`).
@@ -12406,6 +12408,20 @@ migration **1700000228**, union på select-värdet; speglat i
   sektioner, citat, avslut), PDF/Word ett på omslaget, Excel och brev inga.
   `DocumentSpec.photos` sätts bara av servern — modellen kan aldrig skicka
   bilddata. Verktygssvaret säger när bildbanken är tom.
+- **Inte ett foto på varje dokument (beslut 2026-12-09,
+  `lib/documents/photo-policy.ts`, ren + enhetstestad).** Presentationer får
+  alltid foton. Ett Word-/PDF-dokument får omslagsfoto bara när det hör till
+  Kommunikation: mallen är märkt `coverPhoto` (`program_onepager`,
+  `press_release`, `event_invitation`, `event_program`,
+  `communication_plan`), chatten körs med en av portalens agenter
+  (`tools.key` = `comm_*`, läst av `runsAsCommAgent`) eller användaren själv
+  bett om bilder (`photo_ids`). Övriga dokument — kvartalsrapport,
+  bolagsprofil, coach-briefing, status-PM, den generella rapporten utan
+  portalens agent — får omslaget som svart yta utan foto, och bildbanken
+  läses inte alls. Regeln gäller när dokumentet SKAPAS
+  (`documentPhotoSlots`); ett dokument som redan har foton behåller dem när
+  det sparas om (§ 64.1). Ny mall under Kommunikation som ska ha foto ⇒ sätt
+  `coverPhoto` (testet låser listan).
 - **GDPR:** foton på personer är personuppgifter. Ladda bara upp bilder ni har
   rätt att använda utåt (samtycke/avtal med den som syns, som för
   Instagram); märk `intern` om de inte får delas. Bildbanken når aldrig
