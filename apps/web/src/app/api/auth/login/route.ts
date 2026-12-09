@@ -8,7 +8,7 @@ import { checkRateLimit, clearFailures, recordFailure } from '@/lib/rate-limit';
 import { clientIpFromRequest } from '@/lib/client-ip';
 import { sanitizeAppPath } from '@/lib/relative-redirect';
 import { recordLogin } from '@/lib/user-activity/record.server';
-import { authCookieOptions, secureCookieForProto, serializeAuthCookie } from '@/lib/session-token';
+import { authCookieOptions, newSessionId, secureCookieForProto, serializeAuthCookie } from '@/lib/session-token';
 import { LOGIN_HINT_COOKIE, loginHintCookieOptions, serializeLoginHint } from '@/lib/login-hint';
 
 type PbError = {
@@ -134,7 +134,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // Inte ikryssad: sessionscookie + inaktivitetsgräns på servern.
   res.cookies.set(
     AUTH_COOKIE,
-    serializeAuthCookie({ token: pb.authStore.token, remember, issuedAt: nowSeconds, seenAt: nowSeconds }),
+    serializeAuthCookie({
+        token: pb.authStore.token,
+        remember,
+        issuedAt: nowSeconds,
+        seenAt: nowSeconds,
+        sessionId: newSessionId()
+      }),
     authCookieOptions({ remember, secure })
   );
   // Inför nästa inloggning: valet, och e-postadressen när rutan var ikryssad.

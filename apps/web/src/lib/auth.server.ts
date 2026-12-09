@@ -6,7 +6,13 @@ import { redirect } from 'next/navigation';
 import PocketBase from 'pocketbase';
 import { resolveUserModules, type Role } from '@platform/shared';
 import { getPublicPbUrl, getServerPbUrl } from '@/lib/pb-url';
-import { parseAuthCookie, USERS_COLLECTION_NAME, type ParsedAuthCookie } from '@/lib/session-token';
+import {
+  ENDED_SESSION_COOKIE,
+  isEndedSession,
+  parseAuthCookie,
+  USERS_COLLECTION_NAME,
+  type ParsedAuthCookie
+} from '@/lib/session-token';
 
 const SERVER_PB_URL = getServerPbUrl();
 const PUBLIC_PB_URL = getPublicPbUrl();
@@ -31,9 +37,11 @@ export interface SessionUser {
 /**
  * Sessionsmodell (härdad 2026-09-30, CLAUDE.md § 10.3 "Sessionsvalidering").
  *
- * Cookien `pb_auth` bär `{ token, model }`. `model` är en OSIGNERAD kopia av
- * användarposten och kan redigeras av den som har webbläsaren (DevTools) —
- * httpOnly hindrar bara JS. Tidigare: (1) identiteten togs ur `model.id`, och
+ * Cookien `pb_auth` bar `{ token, model }`, där `model` var en OSIGNERAD
+ * kopia av användarposten som kunde redigeras av den som har webbläsaren
+ * (DevTools) — httpOnly hindrar bara JS. Sedan § 68 skrivs ingen `model`;
+ * cookien bär tokenen och sessionens inställningar, lika osignerade.
+ * Tidigare: (1) identiteten togs ur `model.id`, och
  * eftersom `users.viewRule` låter alla i tenanten läsa varandra kunde ett
  * redigerat `model.id` + egen giltig token ge en ANNAN användares roller i
  * sessionen; (2) när PB-uppslaget misslyckades föll koden tillbaka på
@@ -51,7 +59,11 @@ export interface SessionUser {
 
 const readAuthCookie = cache(async (): Promise<ParsedAuthCookie | null> => {
   const store = await cookies();
-  return parseAuthCookie(store.get(AUTH_COOKIE)?.value);
+  const session = parseAuthCookie(store.get(AUTH_COOKIE)?.value);
+  // En session som loggats ut gäller inte, även om ett sent förnyelsesvar
+  // hunnit skriva tillbaka cookien (§ 68.2).
+  if (session && isEndedSession(session, store.get(ENDED_SESSION_COOKIE)?.value)) return null;
+  return session;
 });
 
 export async function getServerPb(): Promise<PocketBase> {

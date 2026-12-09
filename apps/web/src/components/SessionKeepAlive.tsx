@@ -17,13 +17,15 @@ const INTERVAL_MS = 5 * 60_000;
  *
  * Komponenten loggar aldrig ut någon och navigerar aldrig. Ett misslyckat
  * anrop ignoreras och nästa försöker igen. Svarar servern att sessionen inte
- * gäller (401) slutar fliken fråga; nästa sidladdning leder till
- * inloggningen. En dold flik frågar inte, så en icke ihågkommen session i en
+ * gäller (401) frågar fliken mer sällan, men slutar inte: loggar användaren
+ * in igen i en annan flik ska den här fliken fortsätta hålla sessionen vid
+ * liv. En dold flik frågar inte, så en icke ihågkommen session i en
  * bortglömd flik hålls inte vid liv.
  */
 export function SessionKeepAlive() {
   useEffect(() => {
     let lastPing = 0;
+    let minGap = MIN_GAP_MS;
     let stopped = false;
     let inFlight = false;
 
@@ -31,7 +33,7 @@ export function SessionKeepAlive() {
       if (stopped || inFlight) return;
       if (document.visibilityState !== 'visible') return;
       const now = Date.now();
-      if (now - lastPing < MIN_GAP_MS) return;
+      if (now - lastPing < minGap) return;
       lastPing = now;
       inFlight = true;
       try {
@@ -40,7 +42,8 @@ export function SessionKeepAlive() {
           credentials: 'same-origin',
           cache: 'no-store'
         });
-        if (res.status === 401) stopped = true;
+        // Ingen giltig session just nu: fråga igen, men bara var femte minut.
+        minGap = res.status === 401 ? INTERVAL_MS : MIN_GAP_MS;
       } catch {
         // Offline eller avbrutet — försök igen vid nästa tillfälle.
         lastPing = 0;

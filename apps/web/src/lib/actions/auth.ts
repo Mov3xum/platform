@@ -13,7 +13,7 @@ import { getServerPbUrl } from '@/lib/pb-url';
 import { describeLoginInfraError, probePocketBase, probeSummary } from '@/lib/pb-health';
 import { parseVerificationToken } from '@/lib/verification-token';
 import { checkRateLimit, recordFailure, clearFailures } from '@/lib/rate-limit';
-import { authCookieOptions, secureCookieForProto, serializeAuthCookie } from '@/lib/session-token';
+import { authCookieOptions, newSessionId, secureCookieForProto, serializeAuthCookie } from '@/lib/session-token';
 import { LOGIN_HINT_COOKIE, loginHintCookieOptions, serializeLoginHint } from '@/lib/login-hint';
 
 // Brute-force-skydd: per IP+e-post (riktad gissning) och per IP (spraying).
@@ -139,7 +139,13 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     const store = await cookies();
     store.set(
       AUTH_COOKIE,
-      serializeAuthCookie({ token: pb.authStore.token, remember, issuedAt: nowSeconds, seenAt: nowSeconds }),
+      serializeAuthCookie({
+        token: pb.authStore.token,
+        remember,
+        issuedAt: nowSeconds,
+        seenAt: nowSeconds,
+        sessionId: newSessionId()
+      }),
       authCookieOptions({ remember, secure })
     );
     store.set(LOGIN_HINT_COOKIE, serializeLoginHint({ remember, email }), loginHintCookieOptions(secure));

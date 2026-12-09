@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { getTokenPayload, isTokenExpired } from 'pocketbase';
 
 /**
@@ -36,6 +37,11 @@ export interface ParsedAuthCookie {
   expiresAt: number;
   /** Cookie i formatet före "Kom ihåg mig" (saknar `v`). */
   legacy: boolean;
+  /**
+   * Sessionens id — slumpat vid inloggningen och oförändrat genom alla
+   * förnyelser. Utloggningen spärrar det (`ENDED_SESSION_COOKIE`).
+   */
+  sessionId: string;
 }
 
 export const USERS_COLLECTION_NAME = 'users';
@@ -59,6 +65,50 @@ export const SESSION_IDLE_MAX_S = 60 * 60 * 12;
 export const TOKEN_REFRESH_AFTER_S = 60 * 60 * 12;
 /** Så ofta en icke ihågkommen session stämplar ny aktivitet i cookien. */
 export const SESSION_TOUCH_AFTER_S = 60 * 5;
+
+/**
+ * Spärr för en avslutad session (§ 68.2). Utloggningen skriver den
+ * utloggade sessionens id hit. Ett förnyelsesvar som kommer fram EFTER
+ * utloggningen kan skriva tillbaka `pb_auth` — HTTP-cookies kan inte skrivas
+ * villkorat — men cookien bär då ett spärrat id och avvisas överallt där
+ * sessionen läses. Lever längre än en sparad cookie kan göra.
+ */
+export const ENDED_SESSION_COOKIE = 'mx_session_ended';
+export const ENDED_SESSION_MAX_AGE_S = REMEMBER_MAX_AGE_S + 60 * 60 * 24 * 5;
+
+const SESSION_ID_RE = /^[a-f0-9]{32}$/;
+
+export function newSessionId(): string {
+  return randomBytes(16).toString('hex');
+}
+
+/**
+ * Äldre cookies saknar id. De får ett som räknas ur tokenen, så att
+ * utloggningen och ett samtidigt förnyelseanrop kommer fram till samma id.
+ */
+function legacySessionId(token: string): string {
+  return createHash('sha256').update(token).digest('hex').slice(0, 32);
+}
+
+/** `true` när sessionen är den som senast loggades ut i webbläsaren. */
+export function isEndedSession(
+  session: Pick<ParsedAuthCookie, 'sessionId'>,
+  endedRaw: string | undefined | null
+): boolean {
+  return typeof endedRaw === 'string' && SESSION_ID_RE.test(endedRaw) && endedRaw === session.sessionId;
+}
+
+export interface EndedSessionCookieOptions {
+  httpOnly: true;
+  secure: boolean;
+  sameSite: 'lax';
+  path: '/';
+  maxAge: number;
+}
+
+export function endedSessionCookieOptions(secure: boolean): EndedSessionCookieOptions {
+  return { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: ENDED_SESSION_MAX_AGE_S };
+}
 
 function epochSeconds(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
@@ -85,6 +135,7 @@ export function parseAuthCookie(
       remember?: unknown;
       iat?: unknown;
       seen?: unknown;
+      sid?: unknown;
     };
     if (!parsed || typeof parsed.token !== 'string' || !parsed.token) return null;
     const token = parsed.token;
@@ -101,8 +152,20 @@ export function parseAuthCookie(
     // cookies (14 dagar) och behandlas därför som ihågkomna; `issuedAt: 0`
     // gör att tokenen förnyas och cookien skrivs om vid första tillfälle.
     if (parsed.v !== 2) {
-      return { ...base, remember: true, issuedAt: 0, seenAt: nowSeconds, legacy: true };
+      return {
+        ...base,
+        remember: true,
+        issuedAt: 0,
+        seenAt: nowSeconds,
+        legacy: true,
+        sessionId: legacySessionId(token)
+      };
     }
+
+    // Ett id som saknas eller har fel form ersätts av ett som räknas ur
+    // tokenen — sessionen ska alltid gå att spärra vid utloggning.
+    const sessionId =
+      typeof parsed.sid === 'string' && SESSION_ID_RE.test(parsed.sid) ? parsed.sid : legacySessionId(token);
 
     const remember = parsed.remember === true;
     const issuedAt = epochSeconds(parsed.iat) ?? 0;
@@ -112,7 +175,7 @@ export function parseAuthCookie(
       if (seen === null) return null;
       if (nowSeconds - seen > SESSION_IDLE_MAX_S) return null;
     }
-    return { ...base, remember, issuedAt, seenAt: seen ?? nowSeconds, legacy: false };
+    return { ...base, remember, issuedAt, seenAt: seen ?? nowSeconds, legacy: false, sessionId };
   } catch {
     return null;
   }
@@ -128,11 +191,13 @@ export function serializeAuthCookie(input: {
   remember: boolean;
   issuedAt: number;
   seenAt: number;
+  sessionId: string;
 }): string {
   return encodeURIComponent(
     JSON.stringify({
       v: 2,
       token: input.token,
+      sid: input.sessionId,
       remember: input.remember,
       iat: Math.floor(input.issuedAt),
       seen: Math.floor(input.seenAt)

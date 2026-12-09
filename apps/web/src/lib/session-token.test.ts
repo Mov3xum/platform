@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   authCookieOptions,
+  ENDED_SESSION_MAX_AGE_S,
+  endedSessionCookieOptions,
+  isEndedSession,
+  newSessionId,
   parseAuthCookie,
   planSessionRenewal,
   REMEMBER_MAX_AGE_S,
@@ -55,6 +59,7 @@ test('utgången token, fel typ, saknat id eller trasig cookie → null', () => {
 // ── "Kom ihåg mig" (§ 68) ────────────────────────────────────────────
 
 const NOW = Math.floor(Date.now() / 1000);
+const SID = 'a'.repeat(32);
 
 function v2(fields: { remember: unknown; iat?: unknown; seen?: unknown }, exp = future): string {
   return cookie({ v: 2, token: jwt({ id: 'user_a', type: 'auth', exp }), ...fields });
@@ -71,7 +76,7 @@ test('äldre cookie (utan v) räknas som ihågkommen och ska förnyas direkt', (
 test('serializeAuthCookie → parseAuthCookie bevarar valet och stämplarna, utan model', () => {
   const token = jwt({ id: 'user_a', type: 'auth', exp: future });
   for (const remember of [true, false]) {
-    const raw = serializeAuthCookie({ token, remember, issuedAt: NOW - 10, seenAt: NOW - 5 });
+    const raw = serializeAuthCookie({ token, remember, issuedAt: NOW - 10, seenAt: NOW - 5, sessionId: SID });
     const parsed = parseAuthCookie(raw, NOW);
     assert.ok(parsed);
     assert.equal(parsed.remember, remember);
@@ -79,6 +84,7 @@ test('serializeAuthCookie → parseAuthCookie bevarar valet och stämplarna, uta
     assert.equal(parsed.seenAt, NOW - 5);
     assert.equal(parsed.legacy, false);
     assert.equal(parsed.expiresAt, future);
+    assert.equal(parsed.sessionId, SID);
     assert.equal(decodeURIComponent(raw).includes('model'), false);
   }
 });
@@ -164,4 +170,74 @@ test('secureCookieForProto: https → Secure, första värdet i en kedja gäller
     if (before === undefined) delete process.env.MOVEXUM_ALLOW_INSECURE_COOKIES;
     else process.env.MOVEXUM_ALLOW_INSECURE_COOKIES = before;
   }
+});
+
+// ── Utloggning spärrar sessionens id (§ 68.2) ────────────────────────
+
+test('sessions-id: slumpat per inloggning, oförändrat genom en förnyelse', () => {
+  const a = newSessionId();
+  const b = newSessionId();
+  assert.match(a, /^[a-f0-9]{32}$/);
+  assert.notEqual(a, b);
+  const token = jwt({ id: 'user_a', type: 'auth', exp: future });
+  const first = parseAuthCookie(serializeAuthCookie({ token, remember: true, issuedAt: 1, seenAt: 1, sessionId: a }), NOW);
+  // Förnyelsen byter token men behåller id:t.
+  const newer = jwt({ id: 'user_a', type: 'auth', exp: future + 10 });
+  const second = parseAuthCookie(
+    serializeAuthCookie({ token: newer, remember: true, issuedAt: NOW, seenAt: NOW, sessionId: first!.sessionId }),
+    NOW
+  );
+  assert.equal(second?.sessionId, a);
+});
+
+test('äldre cookie och cookie med trasigt id får ett id som räknas ur tokenen', () => {
+  const token = jwt({ id: 'user_a', type: 'auth', exp: future });
+  const legacy = parseAuthCookie(cookie({ token, model: {} }), NOW);
+  const again = parseAuthCookie(cookie({ token }), NOW);
+  assert.match(legacy!.sessionId, /^[a-f0-9]{32}$/);
+  assert.equal(legacy!.sessionId, again!.sessionId);
+  // Tokenen själv hamnar aldrig i id:t.
+  assert.equal(token.includes(legacy!.sessionId), false);
+  for (const sid of [undefined, '', 'kort', 'A'.repeat(32), 42, '../x']) {
+    const parsed = parseAuthCookie(cookie({ v: 2, token, sid, remember: true, iat: NOW, seen: NOW }), NOW);
+    assert.equal(parsed?.sessionId, legacy!.sessionId, String(sid));
+  }
+  const other = parseAuthCookie(cookie({ token: jwt({ id: 'user_b', type: 'auth', exp: future }) }), NOW);
+  assert.notEqual(other!.sessionId, legacy!.sessionId);
+});
+
+test('en utloggad session är spärrad — även efter att ett sent förnyelsesvar skrivit tillbaka cookien', () => {
+  const token = jwt({ id: 'user_a', type: 'auth', exp: future });
+  const session = parseAuthCookie(
+    serializeAuthCookie({ token, remember: true, issuedAt: NOW, seenAt: NOW, sessionId: SID }),
+    NOW
+  )!;
+  assert.equal(isEndedSession(session, SID), true);
+  // Det sena svaret bär en NY token men SAMMA id.
+  const resurrected = parseAuthCookie(
+    serializeAuthCookie({
+      token: jwt({ id: 'user_a', type: 'auth', exp: future + 99 }),
+      remember: true,
+      issuedAt: NOW,
+      seenAt: NOW,
+      sessionId: session.sessionId
+    }),
+    NOW
+  )!;
+  assert.equal(isEndedSession(resurrected, SID), true);
+  // En ny inloggning har ett nytt id och berörs inte av spärren.
+  assert.equal(isEndedSession({ sessionId: newSessionId() }, SID), false);
+  // Ingen spärr, tom spärr eller skräp spärrar ingenting.
+  for (const ended of [undefined, null, '', 'skräp', SID.toUpperCase(), SID + 'a']) {
+    assert.equal(isEndedSession(session, ended), false, String(ended));
+  }
+});
+
+test('spärren lever längre än en sparad cookie', () => {
+  assert.ok(ENDED_SESSION_MAX_AGE_S > REMEMBER_MAX_AGE_S);
+  const o = endedSessionCookieOptions(true);
+  assert.equal(o.httpOnly, true);
+  assert.equal(o.path, '/');
+  assert.equal(o.sameSite, 'lax');
+  assert.equal(o.maxAge, ENDED_SESSION_MAX_AGE_S);
 });
