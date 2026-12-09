@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { PageShell } from '@/components/PageShell';
 import { Icon } from '@/components/proto';
-import { TALENT_NEED_STATUS_LABELS, needPeriodLabel } from '@platform/shared';
+import { needPeriodLabel } from '@platform/shared';
 import { listInterestsForStartup, listNeeds } from '@/lib/talent/data';
 import { KindChip, NeedStatusChip, Notice, TagChips, btnGhost, btnPrimary, fmtDate } from '@/components/talent/ui';
 import { requireMemberStartup } from './_shared';
@@ -68,7 +68,7 @@ export default async function MemberTalentPage() {
                   {n.review_note && (n.status === 'draft' || n.status === 'published') ? <p className="text-xs text-foreground-muted">Movexum: {n.review_note}</p> : null}
                 </div>
                 <Link href={`/min-oversikt/talang/${n.id}`} className={btnGhost}>
-                  {TALENT_NEED_STATUS_LABELS[n.status] === 'Utkast' ? 'Fortsätt' : 'Öppna'}
+                  {n.status === 'draft' ? 'Fortsätt' : 'Öppna'}
                 </Link>
               </li>
             ))}

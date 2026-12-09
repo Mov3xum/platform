@@ -2,6 +2,7 @@ import type { DocumentSpec, DocumentKind, SlideSpec, SectionSpec, SheetSpec } fr
 import { validateDocumentSpec } from './validate';
 import { SheetCalc } from '../sheets/calc';
 import { MODEL_SHEET_ROW_CAP as SHEET_ROW_CAP, applySheetOp, isSheetOp, sheetForModel } from './sheet-edit';
+import { PHOTO_NONE, parsePhotoChoice } from './doc-layout';
 
 // Dokument i chatten (§ 64): ett genererat dokument sparas inte bara som fil
 // utan också som sin STRUKTUR (specen renderaren byggde filen av). Då kan det
@@ -223,6 +224,8 @@ export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
 export const MAX_DOCUMENT_OPS = 40;
 
 const META_KEYS = ['title', 'subtitle', 'eyebrow', 'accent', 'theme', 'letter'] as const;
+/** Fotovalen på dokumentet: omslaget (presentation, Word, PDF) och avslutningsbilden (presentation). */
+const PHOTO_META_KEYS = ['cover_photo', 'closing_photo'] as const;
 
 export type ApplyOpsResult =
   | { ok: true; spec: DocumentSpec; summary: string[] }
@@ -279,8 +282,40 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
         else draft[k] = op[k];
         touched += 1;
       }
-      if (!touched) return { ok: false, error: `${where}: ange minst ett av ${META_KEYS.join(', ')}.` };
-      summary.push('ändrade dokumentets uppgifter');
+      // Fotona på omslag och avslut. Tomt/null betyder här "ta bort bilden"
+      // (`none`), inte "plattformen väljer" — annars står bilden kvar.
+      for (const k of PHOTO_META_KEYS) {
+        if (op[k] === undefined) continue;
+        const place = k === 'cover_photo' ? 'omslaget' : 'avslutningsbilden';
+        if (current.kind === 'xlsx') return { ok: false, error: `${where}: ett kalkylblad har inga foton.` };
+        if (k === 'closing_photo' && current.kind !== 'pptx') {
+          return { ok: false, error: `${where}: closing_photo finns bara i presentationer. I Word och PDF är omslagets foto (cover_photo) dokumentets enda foto.` };
+        }
+        if (k === 'cover_photo' && draft.letter) {
+          return { ok: false, error: `${where}: ett brev har inget omslag och därför inget foto.` };
+        }
+        const choice = parsePhotoChoice(op[k]);
+        if (!choice.ok) {
+          return {
+            ok: false,
+            error: `${where}: ${k} måste vara "none" (ingen bild), "auto" (plattformen väljer) eller id för ett foto i bildbanken (15 tecken).`
+          };
+        }
+        if (choice.value === undefined) delete draft[k];
+        else draft[k] = choice.value;
+        summary.push(
+          choice.value === PHOTO_NONE
+            ? `tog bort fotot på ${place}`
+            : choice.value
+              ? `bytte foto på ${place}`
+              : `lät plattformen välja foto på ${place}`
+        );
+        touched += 1;
+      }
+      if (!touched) {
+        return { ok: false, error: `${where}: ange minst ett av ${[...META_KEYS, ...PHOTO_META_KEYS].join(', ')}.` };
+      }
+      if (META_KEYS.some((k) => op[k] !== undefined)) summary.push('ändrade dokumentets uppgifter');
       continue;
     }
     if (name === 'replace_all') {
@@ -363,6 +398,13 @@ export interface DocumentForModel {
   accent?: string;
   theme?: string;
   letter?: unknown;
+  /**
+   * Fotot på omslaget: `auto` (plattformen har valt ett ur bildbanken),
+   * `none` (ingen bild) eller fotots id. Saknas för kalkylblad och brev.
+   */
+  cover_photo?: string;
+  /** Presentation: fotot på avslutningsbilden (samma värden). */
+  closing_photo?: string;
   /** Antal poster totalt (även när bara en del visas). */
   total: number;
   items: Array<Record<string, unknown>>;
@@ -404,6 +446,10 @@ export function documentForModel(spec: DocumentSpec, positions?: number[], opts:
     ...(spec.accent ? { accent: spec.accent } : {}),
     ...(spec.theme ? { theme: spec.theme } : {}),
     ...(spec.letter ? { letter: spec.letter } : {}),
+    // Fotona syns inte i texten — utan de här raderna vet modellen inte att
+    // omslaget bär en bild som går att ta bort eller byta.
+    ...(spec.kind !== 'xlsx' && !spec.letter ? { cover_photo: spec.cover_photo ?? 'auto' } : {}),
+    ...(spec.kind === 'pptx' ? { closing_photo: spec.closing_photo ?? 'auto' } : {}),
     total: all.length
   };
   // Ett kalkylblad läses med formlerna som text och det de ger bredvid (§ 70.5).

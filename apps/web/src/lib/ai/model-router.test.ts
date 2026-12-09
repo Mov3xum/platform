@@ -173,9 +173,11 @@ test('en kort följdfråga ärver nivån från frågan den bygger på', () => {
   assert.equal(isFollowUp(standalone), false);
 });
 
-test('flera frågor, webbsökning och öppet dokument ger minst medel', () => {
+test('flera frågor, omvärldsfrågor och öppet dokument ger minst medel', () => {
   assert.equal(classifyComplexity('Vem är coach? När var mötet?'), 'medium');
-  assert.equal(classifyComplexity('hej', { webSearch: true }), 'medium');
+  // Webbsökningen är alltid tillgänglig och höjer inte nivån av sig själv.
+  assert.equal(classifyComplexity('hej'), 'low');
+  assert.equal(classifyComplexity('Finns det statistik om nya aktiebolag?'), 'medium');
   assert.equal(classifyComplexity('byt titel', { hasOpenItem: true }), 'medium');
 });
 

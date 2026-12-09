@@ -40,7 +40,7 @@ import { AI_DISCLAIMER } from '@/lib/documents/brand';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
 import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock, Tool } from './DocBlocks';
-import { FillPhoto, PhotoPicker, LogoPattern, type PickerPhoto } from './SlidePhoto';
+import { FillPhoto, PhotoPicker, LogoPattern, bankPhotoUrl, usePhotoBank } from './SlidePhoto';
 import { Grip, placeFromPointer, useDocDnd, useSortable, type DropPlace } from './DocDnd';
 import { DocLogo } from './DocLogo';
 
@@ -746,8 +746,6 @@ function TemplateGallery({
   );
 }
 
-const photoUrl = (id: string) => `/api/kommunikation/resources/${id}/file?thumb=1`;
-
 export function DeckView({
   spec,
   photos,
@@ -766,8 +764,7 @@ export function DeckView({
   const [editChart, setEditChart] = useState(false);
   // Fotoväljaren (§ 68): bildbankens foton hämtas första gången den öppnas.
   const [photoOpen, setPhotoOpen] = useState(false);
-  const [bank, setBank] = useState<PickerPhoto[] | null>(null);
-  const [bankError, setBankError] = useState<string | null>(null);
+  const { photos: bank, error: bankError, retry: retryBank } = usePhotoBank(photoOpen);
   const total = slides.length + 2;
   const cur = Math.min(current, total - 1);
   const slideIdx = cur - 1;
@@ -787,28 +784,11 @@ export function DeckView({
     () =>
       photoPlan(spec).map((slot) => {
         if (slot === null) return undefined;
-        if (typeof slot === 'string') return photoUrl(slot);
+        if (typeof slot === 'string') return bankPhotoUrl(slot);
         return photos.length ? photos[slot % photos.length].url : undefined;
       }),
     [photos, spec]
   );
-
-  useEffect(() => {
-    if (!photoOpen || bank !== null || bankError) return;
-    let alive = true;
-    fetch('/api/documents/photos', { cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { photos?: PickerPhoto[] };
-        if (alive) setBank(Array.isArray(body.photos) ? body.photos : []);
-      })
-      .catch(() => {
-        if (alive) setBankError('Bildbanken kunde inte hämtas. Stäng väljaren och försök igen.');
-      });
-    return () => {
-      alive = false;
-    };
-  }, [photoOpen, bank, bankError]);
 
   useEffect(() => {
     if (!dragItem) setThumbOver(null);
@@ -819,9 +799,9 @@ export function DeckView({
     setEditChart(false);
     setAddOpen(false);
     setDropNote(null);
-    setBankError(null);
+    retryBank();
     railRef.current?.querySelector<HTMLElement>(`[data-thumb-index="${cur}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [cur]);
+  }, [cur, retryBank]);
 
   const setSlides = (next: SlideSpec[]) => onChange?.({ ...spec, slides: next });
   const setSlide = (next: SlideSpec) => setSlides(slides.map((s, i) => (i === slideIdx ? next : s)));

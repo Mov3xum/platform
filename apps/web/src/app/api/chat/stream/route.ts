@@ -68,7 +68,6 @@ export async function POST(req: Request): Promise<Response> {
     threadId?: unknown;
     agentId?: unknown;
     text?: unknown;
-    includeWebContext?: unknown;
     attachments?: unknown;
     model?: unknown;
     openDocumentId?: unknown;
@@ -104,7 +103,6 @@ export async function POST(req: Request): Promise<Response> {
   // rätt form; tenant och behörighet prövas av verktygen när de läser posten.
   const openWorkItem = parseChatWorkItem(body.openWorkItem) ?? undefined;
 
-  const includeWebContext = body.includeWebContext === true;
   const attachments = Array.isArray(body.attachments)
     ? (body.attachments as ChatAttachment[])
     : undefined;
@@ -150,13 +148,14 @@ export async function POST(req: Request): Promise<Response> {
         // den skapades ovan) även om själva turen skulle fela.
         send({ type: 'thread', threadId: thread.id });
         const result = await executeThreadTurn(pb, user, thread, text, {
-          includeWebContext,
           attachments,
           model,
           openDocumentId,
           openWorkItem,
           signal: abort?.signal,
           onStep: (step) => send({ type: 'step', ...step }),
+          // Publik metadata (titel + URL) för källorna som sökts fram hittills.
+          onSources: (sources) => send({ type: 'sources', sources }),
           onToken: (delta) => send({ type: 'token', delta }),
           // Resonemanget och statusraderna visas bara medan turen körs —
           // de sparas inte.

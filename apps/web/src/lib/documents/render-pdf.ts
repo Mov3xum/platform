@@ -16,6 +16,7 @@ import {
 } from './brand';
 import { loadPdfFonts, resolveLogos } from './assets';
 import { splitKpiValue, formatChartValue, fitLogo } from './deck-layout';
+import { paperCoverPhoto } from './doc-layout';
 import { seriesColors, shareRows, chartDecimals } from './chart-design';
 
 // PDF-renderare (pdf-lib, ren JS — ingen headless browser). Egen layout-motor
@@ -713,7 +714,7 @@ export async function renderPdf(spec: DocumentSpec): Promise<Buffer> {
   // eller helsvart, vit wordmark, spärrad etikett, rubrik i Sora, datum i
   // en tunn kontur-pill. Inga gradienter, ingen färgpalett.
   cover.drawRectangle({ x: 0, y: 0, width: A4[0], height: A4[1], color: col(rgb01('#121212')) });
-  const photo = spec.photos?.[0];
+  const photo = paperCoverPhoto(spec);
   if (photo) {
     try {
       const img = photo.type === 'png' ? await pdf.embedPng(photo.data) : await pdf.embedJpg(photo.data);

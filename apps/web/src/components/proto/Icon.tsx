@@ -101,7 +101,12 @@ export const ICON_PATHS: Record<string, string> = {
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   code: 'M8 8l-4 4 4 4 M16 8l4 4-4 4 M14 5l-4 14',
   'file-text': 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M14 3v5h5 M9 13h7 M9 17h7',
-  expand: 'M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7'
+  expand: 'M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7',
+  // Feedback på svar i chatten (§ 9.10)
+  'thumb-up':
+    'M7 10v11 M7 10H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3 M7 10l4-7a2.5 2.5 0 0 1 2.5 2.5V9h5.2a2 2 0 0 1 2 2.4l-1.4 8a2 2 0 0 1-2 1.6H7',
+  'thumb-down':
+    'M17 14V3 M17 14h3a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-3 M17 14l-4 7a2.5 2.5 0 0 1-2.5-2.5V15H5.3a2 2 0 0 1-2-2.4l1.4-8a2 2 0 0 1 2-1.6H17'
 };
 
 export type IconName = keyof typeof ICON_PATHS | string;

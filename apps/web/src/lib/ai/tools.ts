@@ -15,6 +15,7 @@ import { dispatchMarketingTool, marketingToolDefinitions, marketingToolLabel } f
 import { searchOrgKnowledge, searchUserFiles, renderKnowledgeHits } from './rag';
 import { logAiUsage } from './usage';
 import { runWebSearch } from './web-search';
+import { formatWebSearchForModel, MAX_WEB_SEARCHES_PER_TURN } from './web-search-parse';
 import { escFilter } from '@/lib/pb-filter';
 import { sanitizePersonnummer } from '@/lib/import/crm-excel';
 import {
@@ -23,6 +24,7 @@ import {
   type InlineVisualRef,
   type MeetingRequestRef,
   type WebSearchSourceRef,
+  registerSources,
   MAX_MEETING_TITLE,
   MEETING_KIND_LABELS,
   normalizeMeetingCounterpart,
@@ -59,6 +61,7 @@ import { renderInlineVisual } from './visuals';
 import { describeStepArgs } from './step-detail';
 import { getTemplate, listTemplateSummaries, TEMPLATE_IDS } from '@/lib/documents/templates';
 import { createGeneratedDocument, exportDocumentToFile, loadDocumentState, saveDocumentRevision } from '@/lib/documents/store.server';
+import { isCommAgentKey } from '@/lib/documents/photo-policy';
 import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { applyDocumentOps, documentForModel, sheetTooLargeForAgent } from '@/lib/documents/doc-edit';
 import { sheetFormulaErrors } from '@/lib/documents/sheet-edit';
@@ -412,9 +415,10 @@ export interface BuildToolsOptions {
   includeWrites?: boolean;
   /**
    * Exponera `web_search` (Mistral Web Search, FR/EU): riktig internetsökning
-   * som ett function-verktyg i agent-loopen. Sätts BARA när användaren slagit
-   * på "Webbkällor" i chatten (uttryckligt opt-in, transparens art. 13).
-   * Sökfrågan är det enda som lämnar plattformen (saneras i web-search.ts).
+   * som ett function-verktyg i agent-loopen. Alltid på i den interaktiva
+   * chatten (§ 9.8) — modellen söker när frågan kräver det. Autonoma
+   * körningar sätter den inte. Sökfrågan är det enda som lämnar plattformen
+   * (saneras i web-search.ts).
    */
   includeWebSearch?: boolean;
 }
@@ -786,26 +790,26 @@ export function buildChatTools(
     });
   }
 
-  // Webbsökning (opt-in via "Webbkällor"-toggeln). Read-only mot externa,
-  // publika källor; ingen intern data får läggas i frågan (guidance +
-  // sanering). Källorna pushas till ctx.webSources för visning under svaret.
+  // Webbsökning (alltid på i den interaktiva chatten, § 9.8). Read-only mot
+  // externa, publika källor; ingen intern data får läggas i frågan (guidance
+  // + sanering). Källorna numreras i ctx.webSources och visas i svaret.
   if (options.includeWebSearch) {
     tools.push({
       type: 'function',
       function: {
         name: 'web_search',
         description:
-          'SÖKER PÅ INTERNET (Mistral Web Search, EU) och returnerar en kort ' +
-          'faktasammanställning med numrerade källor (titel + URL). Använd för ' +
-          'allt som INTE finns i plattformens databas eller kunskapsbas: ' +
+          'SÖKER PÅ INTERNET (Mistral Web Search, EU) och returnerar ett ' +
+          'faktaunderlag med numrerade källor (titel + URL). Använd för ' +
+          'det som INTE finns i plattformens databas eller kunskapsbas: ' +
           'nationell/branschstatistik, aktuella nyheter, utlysningar och ' +
           'deadlines, regler och lagar, omvärldsbevakning, publik information om ' +
           'bolag/investerare/konkurrenter, definitioner. Ställ EN tydlig, ' +
           'självständig fråga per anrop (som en sökning), på svenska eller ' +
           'engelska. Kör flera anrop parallellt om frågan har flera delar. ' +
           'VIKTIGT: lägg ALDRIG intern data, anteckningar, siffror ur databasen ' +
-          'eller personuppgifter i `query` — bara publika namn/ämnen. Ange ' +
-          'källorna i svaret.',
+          'eller personuppgifter i `query` — bara publika namn/ämnen. Sätt ' +
+          'källans nummer i hakparentes efter varje uppgift du använder ("[3]").',
         parameters: {
           type: 'object',
           properties: {
@@ -2309,9 +2313,12 @@ export function buildChatTools(
           'deterministiskt i Movexums formspråk (samma som Movexums sociala kanaler: ' +
           'foton ur bildbanken med vit text på omslag/sektioner/citat, svart/vitt och EN ' +
           'accentfärg, Sora-rubriker, versala etiketter, tunna linjer, rundade staplar) ' +
-          'och sparar den i användarens privata Filer. Foton hämtas automatiskt ur ' +
-          'Kommunikationsportalens bildbank — skicka `photo_ids` bara om användaren valt ' +
-          'specifika bilder (id:n ur comm_resources med section = bildbank).\n' +
+          'och sparar den i användarens privata Filer. Foton ur Kommunikationsportalens ' +
+          'bildbank läggs automatiskt i PRESENTATIONER och i Kommunikationens mallar ' +
+          '(onepager, pressmeddelande, inbjudan, program, kommunikationsplan) — övriga ' +
+          'Word-/PDF-dokument (rapporter, PM, underlag) får INGET foto. Skicka `photo_ids` ' +
+          'bara om användaren uttryckligen bett om bilder eller valt specifika foton ' +
+          '(id:n ur comm_resources med section = bildbank).\n' +
           'BÖRJA med att välja en `template` som matchar uppgiften och följ dess ' +
           'struktur — det ger ett professionellt resultat. Tillgängliga mallar:\n' +
           listTemplateSummaries() +
@@ -2349,7 +2356,16 @@ export function buildChatTools(
             photo_ids: {
               type: 'array',
               items: { type: 'string' },
-              description: 'Valfritt: id:n på foton i bildbanken (comm_resources, section = bildbank) som ska användas, i ordning. Utelämna för automatiskt val.'
+              description:
+                'Valfritt: id:n på foton i bildbanken (comm_resources, section = bildbank) som ska användas, i ordning. ' +
+                'Bara när användaren bett om bilder — ett Word-/PDF-dokument utanför Kommunikation får annars inget foto. ' +
+                'Utelämna för automatiskt val i presentationer.'
+            },
+            cover_photo: {
+              type: 'string',
+              description:
+                'Omslagets foto (presentation, Word, PDF): "none" = inget foto på omslaget (svart yta), eller id för ett foto i bildbanken. ' +
+                'Utelämna för att låta plattformen välja.'
             },
             subtitle: { type: 'string', description: 'Valfri undertitel' },
             letter: {
@@ -2432,7 +2448,11 @@ export function buildChatTools(
           'allt annat lämnas orört. Filen byggs om och den nya versionen visas direkt för användaren, ' +
           'som kan återställa den föregående. `position` är postens plats enligt `read_document` ' +
           '(1 = första posten). I en presentation är omslaget bild 1 och styrs av title/subtitle/eyebrow ' +
-          '(set_meta); position 1 visas alltså som bild 2. I ett KALKYLBLAD ändras celler med ' +
+          '(set_meta); position 1 visas alltså som bild 2. BILDER: omslagets foto tas bort med ' +
+          'set_meta + cover_photo:"none" (presentation, Word och PDF — i Word/PDF är det dokumentets ' +
+          'enda foto), byts med ett id ur bildbanken och återställs med "auto". En presentation har ' +
+          'dessutom closing_photo (avslutningsbilden) och `photo` per bild. Ett diagram tas bort genom ' +
+          'att ersätta posten utan `chart`. I ett KALKYLBLAD ändras celler med ' +
           'set_cells (värden och formler), fill (dra en formel nedåt), format_cells, insert_rows/append_rows, ' +
           'delete_rows, insert_columns, delete_columns, sort_rows och rename_sheet — `position` är då bladets plats ' +
           '(kan utelämnas när dokumentet har ett blad). Ersätt aldrig ett helt blad för att ändra några celler. ' +
@@ -2471,7 +2491,7 @@ export function buildChatTools(
                       'rename_sheet'
                     ],
                     description:
-                      'set_meta = titel/undertitel/etikett/accent/tema/brevuppgifter. replace = ersätt posten på `position`. ' +
+                      'set_meta = titel/undertitel/etikett/accent/tema/brevuppgifter/omslagets foto. replace = ersätt posten på `position`. ' +
                       'insert = ny post på `position`. append = ny post sist. remove = ta bort posten på `position`. ' +
                       'move = flytta `from` till `to`. replace_all = ersätt hela listan med `items`. ' +
                       'KALKYLBLAD: set_cells = skriv celler med `cells` ({"D1":"Marginal","D2":"=C2/B2"}) eller `range` (övre vänstra cellen) + `values` (rader). ' +
@@ -2507,7 +2527,17 @@ export function buildChatTools(
                   eyebrow: { type: 'string' },
                   accent: { type: 'string', enum: ['blue', 'purple', 'teal', 'green'] },
                   theme: { type: 'string', enum: ['light', 'dark'] },
-                  letter: { type: 'object', description: 'Brevuppgifter (samma fält som i generate_document).' }
+                  letter: { type: 'object', description: 'Brevuppgifter (samma fält som i generate_document).' },
+                  cover_photo: {
+                    type: 'string',
+                    description:
+                      'set_meta: fotot på omslaget (presentation, Word, PDF). "none" = ta bort bilden, "auto" = plattformen väljer, ' +
+                      'eller id för ett foto i bildbanken (comm_resources med section = bildbank). Nuvarande värde står i read_document.'
+                  },
+                  closing_photo: {
+                    type: 'string',
+                    description: 'set_meta, bara presentation: fotot på avslutningsbilden. Samma värden som cover_photo.'
+                  }
                 },
                 required: ['op']
               }
@@ -2813,11 +2843,17 @@ export interface ToolDispatchContext {
    */
   meetingRequests?: MeetingRequestRef[];
   /**
-   * Mutabel sink: `web_search` pushar hämtade webbkällor (titel + URL) hit så
-   * chatt-lagret kan visa "Källor" under assistant-svaret och persistera dem
-   * på meddelandet (transparens om underlag, EU AI Act art. 13).
+   * Trådens källregister (chat-sources.ts): `web_search` lägger hämtade
+   * webbkällor (titel + URL) här och ger dem ett nummer som gäller i hela
+   * tråden. Chatt-lagret fyller det med tidigare turers källor, visar
+   * källorna i och under svaret och sparar dem på meddelandet (transparens
+   * om underlag, EU AI Act art. 13).
    */
   webSources?: WebSearchSourceRef[];
+  /** Numren på källorna som söktes fram i den här turen (sätts av `web_search`). */
+  webSourcesFetched?: Set<number>;
+  /** Räknare för turens webbsökningar (tak: MAX_WEB_SEARCHES_PER_TURN). */
+  webSearchCalls?: { count: number };
 }
 
 export interface ToolResult {
@@ -3347,6 +3383,22 @@ async function runWebSearchTool(
   if (!query) return { ok: false, error: 'query saknas.' };
   const focus = typeof args.focus === 'string' ? args.focus : undefined;
 
+  // Varje sökning debiteras och ger ett långt underlag — taket hindrar en
+  // tur från att skena (art. 15). Räknas innan anropet, så parallella
+  // sökningar i samma steg också omfattas.
+  // Kontexten skapas per tur; saknar den en räknare får den en här, så
+  // taket gäller oavsett vilken yta som exponerar verktyget.
+  const calls = (ctx.webSearchCalls ??= { count: 0 });
+  if (calls.count >= MAX_WEB_SEARCHES_PER_TURN) {
+    return {
+      ok: false,
+      error:
+        `Taket på ${MAX_WEB_SEARCHES_PER_TURN} webbsökningar i en tur är nått. ` +
+        'Svara utifrån underlaget du redan har och säg vad som återstår att söka.'
+    };
+  }
+  calls.count += 1;
+
   let result;
   try {
     result = await runWebSearch({ query, focus });
@@ -3375,17 +3427,22 @@ async function runWebSearchTool(
     });
   }
 
-  if (ctx.webSources) {
-    for (const ref of result.references) {
-      if (!ctx.webSources.some((r) => r.url === ref.url)) ctx.webSources.push(ref);
-    }
-  }
+  // Källorna får sina nummer i tråden (samma sida = samma nummer i varje
+  // tur), och markörerna i underlaget skrivs om till dem.
+  const numbers = ctx.webSources
+    ? registerSources(ctx.webSources, result.references)
+    : result.references.map((_, i) => i + 1);
+  if (ctx.webSourcesFetched) for (const n of numbers) ctx.webSourcesFetched.add(n);
 
   return {
     ok: true,
     data: {
-      result: result.forModel,
-      sources: result.references
+      result: formatWebSearchForModel({
+        text: result.text,
+        references: result.references,
+        numbers
+      }),
+      sources: result.references.map((r, i) => ({ ...r, n: numbers[i] }))
     }
   };
 }
@@ -4265,6 +4322,22 @@ async function runMemoryWrite(
   }
 }
 
+/**
+ * Körs chatten med en av Kommunikationsportalens agenter (`tools.key` =
+ * `comm_*`, § 62.2)? Styr om ett Word-/PDF-dokument får omslagsfoto. Läser
+ * bara nyckeln, tenant-kontrollerad; kan den inte läsas gäller "nej".
+ */
+async function runsAsCommAgent(ctx: ToolDispatchContext): Promise<boolean> {
+  const agentId = ctx.actor?.agentId;
+  if (!agentId) return false;
+  try {
+    const rec = await ctx.pb.collection('tools').getOne(agentId, { fields: 'id,key,tenant' });
+    return rec.tenant === ctx.tenantId && isCommAgentKey(rec.key);
+  } catch {
+    return false;
+  }
+}
+
 async function runGenerateDocument(
   args: Record<string, unknown>,
   ctx: ToolDispatchContext
@@ -4287,7 +4360,8 @@ async function runGenerateDocument(
   }
   const v = validateDocumentSpec(args);
   if (!v.ok) return { ok: false, error: v.error };
-  // Foton ur bildbanken till omslag/sektioner/citat (inte Excel, inte brev) —
+  // Foton ur bildbanken: presentationer och det som hör till Kommunikation
+  // (portalens mallar eller agenter) — inte varje dokument (photo-policy.ts).
   // `photo_ids` bara när användaren valt bilder uttryckligen.
   const preferIds = Array.isArray(args.photo_ids)
     ? (args.photo_ids as unknown[]).filter((x): x is string => typeof x === 'string' && /^[a-z0-9]{15}$/.test(x)).slice(0, 8)
@@ -4299,6 +4373,10 @@ async function runGenerateDocument(
       ownerUserId: ctx.ownerUserId,
       spec: v.spec,
       preferPhotoIds: preferIds,
+      photoContext: {
+        template: tpl?.id,
+        commAgent: v.spec.kind === 'docx' || v.spec.kind === 'pdf' ? await runsAsCommAgent(ctx) : false
+      },
       chatThreadId: ctx.chatThreadId
     });
     const ref = created.ref;

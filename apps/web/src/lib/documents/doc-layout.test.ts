@@ -9,6 +9,9 @@ import {
   explicitPhotoIds,
   joinStep,
   normalizePhotoRef,
+  paperCoverPhoto,
+  paperCoverSlot,
+  parsePhotoChoice,
   photoPlan,
   slideAccepts,
   isSymbolLogo,
@@ -310,4 +313,42 @@ test('moveToSlide nekar block som målbildens mall inte visar', () => {
   assert.equal(ok.slides[1].bullets?.length, 4);
   // Bolagsbilden är nu full (4 punkter) — nästa flytt nekas.
   assert.ok(moveToSlide(ok.slides.map((s, i) => (i === 0 ? { ...s, bullets: ['y'] } : s)), 0, 1, { type: 'bullet', index: 0 }).error);
+});
+
+test('rapportens omslag: bortvalt foto ger ingen bild, valt foto går före plattformens', () => {
+  const id = 'abcdefghijklmno';
+  const auto = { data: Buffer.from('a'), type: 'jpeg' as const, width: 4, height: 3 };
+  const chosen = { data: Buffer.from('b'), type: 'png' as const, width: 4, height: 3 };
+  assert.equal(paperCoverSlot({}), 0);
+  assert.equal(paperCoverSlot({ cover_photo: 'none' }), null);
+  assert.equal(paperCoverSlot({ cover_photo: id }), id);
+  assert.equal(paperCoverSlot({ cover_photo: id, letter: {} }), null);
+
+  assert.equal(paperCoverPhoto({ photos: [auto] }), auto);
+  assert.equal(paperCoverPhoto({ photos: [auto], cover_photo: 'none' }), null);
+  assert.equal(paperCoverPhoto({ photos: [auto], photoBank: { [id]: chosen }, cover_photo: id }), chosen);
+  // Ett valt foto som inte kunde läsas ersätts aldrig av ett annat.
+  assert.equal(paperCoverPhoto({ photos: [auto], cover_photo: id }), null);
+  assert.equal(paperCoverPhoto({}), null);
+
+  // Validatorn behåller valet för Word och PDF (och släpper allt som inte är ett id eller none).
+  for (const kind of ['docx', 'pdf'] as const) {
+    const v = validateDocumentSpec({ kind, title: 'Rapport', cover_photo: 'none', sections: [{ heading: 'A', paragraphs: ['x'] }] });
+    assert.ok(v.ok);
+    assert.equal(v.spec.cover_photo, 'none');
+    const bad = validateDocumentSpec({ kind, title: 'Rapport', cover_photo: 'https://ond.example/x.jpg', sections: [{ heading: 'A', paragraphs: ['x'] }] });
+    assert.ok(bad.ok);
+    assert.equal(bad.spec.cover_photo, undefined);
+  }
+});
+
+test('parsePhotoChoice: none/tomt = ingen bild, auto = plattformen väljer, annars bara ett id', () => {
+  assert.deepEqual(parsePhotoChoice('none'), { ok: true, value: 'none' });
+  assert.deepEqual(parsePhotoChoice(' NONE '), { ok: true, value: 'none' });
+  assert.deepEqual(parsePhotoChoice(null), { ok: true, value: 'none' });
+  assert.deepEqual(parsePhotoChoice(''), { ok: true, value: 'none' });
+  assert.deepEqual(parsePhotoChoice('auto'), { ok: true, value: undefined });
+  assert.deepEqual(parsePhotoChoice('abcdefghijklmno'), { ok: true, value: 'abcdefghijklmno' });
+  assert.deepEqual(parsePhotoChoice('../etc/passwd'), { ok: false });
+  assert.deepEqual(parsePhotoChoice(7), { ok: false });
 });

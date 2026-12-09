@@ -15,6 +15,7 @@ import {
   isTalentId,
   isTalentInterestStatus,
   isTalentOutcome,
+  needContentChanged,
   needEditableByCompany,
   validateTalentNeedInput,
   type StudentProfileStatus,
@@ -23,6 +24,7 @@ import {
   type TalentParty
 } from '@platform/shared';
 import { getSuperuserPb } from '@/lib/integrations/credentials';
+import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { notify, notifyStartupMembers } from '@/lib/notifications-server';
 import { recordActivity } from '@/lib/actions/record-activity';
 import { sendStudentEmail, isEmailConfigured } from '@/lib/email';
@@ -144,6 +146,46 @@ export interface TalentNeedResult {
   warning?: string;
 }
 
+/** Två inskick av samma annons inom den här tiden räknas som ett dubbelklick, inte som två behov. */
+const DUPLICATE_WINDOW_MS = 2 * 60 * 1000;
+
+/** Ett behov som samma person nyss skapade för samma bolag med samma rubrik (dubbelklick, omladdad flik). */
+async function recentDuplicate(pb: PocketBase, actor: Actor, startupId: string, title: string): Promise<TalentNeedRow | null> {
+  const find = async (client: PocketBase) => {
+    const res = await client.collection(TALENT_NEEDS).getList<Record<string, unknown>>(1, 5, {
+      filter: client.filter('tenant = {:t} && startup = {:s} && created_by = {:u} && title = {:title}', {
+        t: actor.tenant,
+        s: startupId,
+        u: actor.id,
+        title
+      })
+    });
+    return res.items.map(normalizeNeed);
+  };
+  let rows: TalentNeedRow[] = [];
+  try {
+    rows = await find(pb);
+  } catch {
+    return null;
+  }
+  const now = Date.now();
+  return (
+    rows.find((n) => {
+      const at = Date.parse(n.created.replace(' ', 'T'));
+      return (n.status === 'draft' || n.status === 'pending_review') && Number.isFinite(at) && now - at < DUPLICATE_WINDOW_MS;
+    }) ?? null
+  );
+}
+
+async function locked<T>(key: string, fn: () => Promise<WriteResult<T>>): Promise<WriteResult<T>> {
+  try {
+    return await withDistributedLock(key, fn, { ttlMs: 20_000, waitMs: 8_000 });
+  } catch (err) {
+    if (err instanceof LockTimeoutError) return fail('DB_ERROR', 'En annan ändring av behovet pågår — försök igen om en stund.');
+    throw err;
+  }
+}
+
 export async function createTalentNeed(
   pb: PocketBase,
   actor: Actor,
@@ -161,25 +203,31 @@ export async function createTalentNeed(
   const v = validateTalentNeedInput(input);
   if (!v.ok) return fail('INVALID_VALUE', v.error);
   const status: TalentNeedStatus = opts.submit ? 'pending_review' : 'draft';
-  let created: Record<string, unknown>;
-  try {
-    created = await writeWithFallback(pb, (client) =>
-      client.collection(TALENT_NEEDS).create<Record<string, unknown>>({
-        tenant: actor.tenant,
-        startup: startup.id,
-        ...v.value,
-        contact_user: actor.id,
-        status,
-        created_by: actor.id
-      })
-    );
-  } catch (err) {
-    return dbFail(err, 'skapa behovet');
-  }
-  const need = normalizeNeed({ ...created, expand: { startup: { name: startup.name } } });
-  await logAgentAction(pb, { actor, action_type: 'create', collection: TALENT_NEEDS, record_id: need.id, after_value: auditNeed(need) });
-  if (opts.submit) await notifyReviewers(pb, actor, need, startup.coaches ?? []);
-  return ok({ needId: need.id, status, path: talentNeedPath(need, party) });
+  // Lås per bolag + person: två samtidiga inskick (dubbelklick) blir ETT behov
+  // och EN notis till Movexum.
+  return locked(`talent_need_create:${startup.id}:${actor.id}`, async () => {
+    const dup = await recentDuplicate(pb, actor, startup.id, v.value.title);
+    if (dup) return ok({ needId: dup.id, status: dup.status, path: talentNeedPath(dup, party) });
+    let created: Record<string, unknown>;
+    try {
+      created = await writeWithFallback(pb, (client) =>
+        client.collection(TALENT_NEEDS).create<Record<string, unknown>>({
+          tenant: actor.tenant,
+          startup: startup.id,
+          ...v.value,
+          contact_user: actor.id,
+          status,
+          created_by: actor.id
+        })
+      );
+    } catch (err) {
+      return dbFail(err, 'skapa behovet');
+    }
+    const need = normalizeNeed({ ...created, expand: { startup: { name: startup.name } } });
+    await logAgentAction(pb, { actor, action_type: 'create', collection: TALENT_NEEDS, record_id: need.id, after_value: auditNeed(need) });
+    if (opts.submit) await notifyReviewers(pb, actor, need, startup.coaches ?? []);
+    return ok({ needId: need.id, status, path: talentNeedPath(need, party) });
+  });
 }
 
 async function notifyReviewers(pb: PocketBase, actor: Actor, need: TalentNeedRow, coaches: readonly string[]) {
@@ -189,8 +237,9 @@ async function notifyReviewers(pb: PocketBase, actor: Actor, need: TalentNeedRow
     recipients,
     kind: 'talent_need_review',
     actorId: actor.id,
+    // Typen är `groupable`: så länge granskaren inte öppnat notisen slås
+    // upprepade inskick av samma behov ihop till EN notis (§ 50.3).
     entity: { type: 'talent_need', id: need.id },
-    dedupeKey: `talent_need_review:${need.id}:${need.updated}`,
     payload: {
       title: `Behov att granska: ${need.title}`,
       snippet: `${need.startupName ?? 'Ett bolag'} · ${TALENT_NEED_KIND_LABELS[need.kind]}`,
@@ -217,53 +266,72 @@ function isFail<T>(v: WriteResult<T> | { need: TalentNeedRow }): v is WriteResul
   return 'ok' in v;
 }
 
-/** Redigerar annonsens innehåll. Bolagets ändring på ett publicerat behov går tillbaka till granskning. */
+/**
+ * Redigerar annonsens innehåll. Ändrar BOLAGET något studenterna ser i ett
+ * publicerat eller pausat behov går det tillbaka till granskning (annars
+ * kunde en pausad annons skrivas om och publiceras igen utan att Movexum sett
+ * den); en sparning utan ändringar rör inte statusen. `submit` skickar ett
+ * utkast till granskning i samma steg.
+ */
 export async function updateTalentNeed(
   pb: PocketBase,
   actor: Actor,
   access: TalentAccess,
   needId: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  opts: { submit?: boolean } = {}
 ): Promise<WriteResult<TalentNeedResult>> {
-  const loaded = await loadNeedForActor(pb, actor, access, needId);
-  if (isFail(loaded)) return loaded;
-  const { need, party } = loaded;
-  for (const f of ['title', 'kind', 'description', 'tags']) {
-    const p = canWriteField(actor, TALENT_NEEDS, f);
-    if (!p.ok) return fail(actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN', p.reason ?? 'Nekat.');
-  }
-  if (party === 'company' && !needEditableByCompany(need.status)) {
-    return fail('STATE_TRANSITION', 'Ett avslutat behov kan inte redigeras — öppna det igen först.');
-  }
-  const v = validateTalentNeedInput(input);
-  if (!v.ok) return fail('INVALID_VALUE', v.error);
-  const nextStatus: TalentNeedStatus = party === 'company' && need.status === 'published' ? 'pending_review' : need.status;
-  try {
-    await writeWithFallback(
-      pb,
-      (client) => client.collection(TALENT_NEEDS).update(need.id, { ...v.value, status: nextStatus }),
-      { fallbackOn404: true }
-    );
-  } catch (err) {
-    return dbFail(err, 'spara behovet');
-  }
-  await logAgentAction(pb, {
-    actor,
-    action_type: 'update',
-    collection: TALENT_NEEDS,
-    record_id: need.id,
-    field: 'content',
-    after_value: auditNeed({ ...need, ...v.value, status: nextStatus })
-  });
-  if (nextStatus === 'pending_review' && need.status === 'published') {
-    const startup = await loadStartup(pb, actor, need.startup);
-    await notifyReviewers(pb, actor, { ...need, ...v.value, status: nextStatus }, startup?.coaches ?? []);
-  }
-  return ok({
-    needId: need.id,
-    status: nextStatus,
-    path: talentNeedPath(need, party),
-    warning: nextStatus !== need.status ? 'Behovet är ändrat och granskas av Movexum igen innan det syns för studenter.' : undefined
+  if (!isTalentId(needId)) return fail('NOT_FOUND', 'Ogiltigt behov.');
+  return locked(`talent_need:${needId}`, async () => {
+    const loaded = await loadNeedForActor(pb, actor, access, needId);
+    if (isFail(loaded)) return loaded;
+    const { need, party } = loaded;
+    for (const f of ['title', 'kind', 'description', 'tags']) {
+      const p = canWriteField(actor, TALENT_NEEDS, f);
+      if (!p.ok) return fail(actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN', p.reason ?? 'Nekat.');
+    }
+    if (party === 'company' && !needEditableByCompany(need.status)) {
+      return fail('STATE_TRANSITION', 'Ett avslutat behov kan inte redigeras — öppna det igen först.');
+    }
+    const v = validateTalentNeedInput(input);
+    if (!v.ok) return fail('INVALID_VALUE', v.error);
+    const changed = needContentChanged(need, v.value);
+    let nextStatus: TalentNeedStatus = need.status;
+    if (party === 'company' && changed && (need.status === 'published' || need.status === 'paused')) nextStatus = 'pending_review';
+    if (party === 'company' && opts.submit && need.status === 'draft') nextStatus = 'pending_review';
+    if (!changed && nextStatus === need.status) {
+      return ok({ needId: need.id, status: need.status, path: talentNeedPath(need, party) });
+    }
+    try {
+      await writeWithFallback(
+        pb,
+        (client) => client.collection(TALENT_NEEDS).update(need.id, { ...v.value, status: nextStatus }),
+        { fallbackOn404: true }
+      );
+    } catch (err) {
+      return dbFail(err, 'spara behovet');
+    }
+    await logAgentAction(pb, {
+      actor,
+      action_type: 'update',
+      collection: TALENT_NEEDS,
+      record_id: need.id,
+      field: 'content',
+      after_value: auditNeed({ ...need, ...v.value, status: nextStatus })
+    });
+    if (nextStatus === 'pending_review' && need.status !== 'pending_review') {
+      const startup = await loadStartup(pb, actor, need.startup);
+      await notifyReviewers(pb, actor, { ...need, ...v.value, status: nextStatus }, startup?.coaches ?? []);
+    }
+    return ok({
+      needId: need.id,
+      status: nextStatus,
+      path: talentNeedPath(need, party),
+      warning:
+        nextStatus === 'pending_review' && (need.status === 'published' || need.status === 'paused')
+          ? 'Behovet är ändrat och granskas av Movexum igen innan det syns för studenter.'
+          : undefined
+    });
   });
 }
 
@@ -276,9 +344,25 @@ export async function setTalentNeedStatus(
   to: TalentNeedStatus,
   opts: { note?: string } = {}
 ): Promise<WriteResult<TalentNeedResult>> {
+  if (!isTalentId(needId)) return fail('NOT_FOUND', 'Ogiltigt behov.');
+  // Lås per behov: två samtidiga klick läser inte samma gamla status och
+  // skickar inte två notiser.
+  return locked(`talent_need:${needId}`, () => setTalentNeedStatusLocked(pb, actor, access, needId, to, opts));
+}
+
+async function setTalentNeedStatusLocked(
+  pb: PocketBase,
+  actor: Actor,
+  access: TalentAccess,
+  needId: string,
+  to: TalentNeedStatus,
+  opts: { note?: string }
+): Promise<WriteResult<TalentNeedResult>> {
   const loaded = await loadNeedForActor(pb, actor, access, needId);
   if (isFail(loaded)) return loaded;
   const { need, party } = loaded;
+  // Redan i målläget (dubbelklick, två flikar): inget skrivs och ingen notis går.
+  if (need.status === to) return ok({ needId: need.id, status: to, path: talentNeedPath(need, party) });
   const p = canWriteField(actor, TALENT_NEEDS, 'status');
   if (!p.ok) return fail(actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN', p.reason ?? 'Nekat.');
   const by = party === 'staff' ? 'staff' : 'company';

@@ -61,7 +61,6 @@ export interface ChatAttachment {
 }
 
 export interface ChatOptions {
-  includeWebContext?: boolean;
   agentId?: string;
   attachments?: ChatAttachment[];
 }
@@ -78,12 +77,6 @@ interface AgentRecord {
   roles_allowed?: string[];
   web_sources?: unknown;
 }
-
-// Standarduppsättning EU-källor för den generella "Webbkällor"-toggeln i
-// dashboardchatten. Hämtas via samma whitelist + cache + SSRF-skydd som
-// toolbox-agenterna (CLAUDE.md § 9.8). Wikipedia (US/Wikimedia) används
-// INTE längre — bryter mot EU-suveränitetspolicyn.
-const DEFAULT_CHAT_WEB_SOURCES: WebSourceKey[] = ['breakit', 'sifted', 'vinnova'];
 
 const CHAT_FALLBACK_MODELS = [
   'mistral-small-latest',
@@ -296,34 +289,6 @@ function mapWebBodies(results: Record<string, WebFetchResult>): Record<string, s
 }
 
 /**
- * Hämtar publika EU-källor (RSS) via samma whitelist/cache/SSRF-skydd som
- * toolbox-agenterna och formaterar dem som ett prompt-block. Fail-soft:
- * en källa som fallerar utelämnas, övriga inkluderas.
- */
-async function fetchWebContext(
-  pb: import('pocketbase').default,
-  sources: WebSourceKey[]
-): Promise<string> {
-  if (sources.length === 0) return '';
-  let results: Record<string, WebFetchResult>;
-  try {
-    results = await fetchEuWebSources(pb, sources);
-  } catch {
-    return '';
-  }
-  const parts: string[] = [];
-  for (const key of sources) {
-    const r = results[key];
-    if (r && r.ok && r.body) parts.push(r.body);
-  }
-  if (parts.length === 0) return '';
-  return (
-    'AKTUELLA PUBLIKA EU-KÄLLOR (RSS, publik info — inte intern data):\n' +
-    parts.join('\n\n')
-  );
-}
-
-/**
  * Sends a chat message to Mistral. Staff users get tool calling against
  * PocketBase (auto-discovers schema). Startup members get a static context
  * for their own startup. Other roles get a chat with no data context.
@@ -357,10 +322,8 @@ export async function sendChatMessage(
   const att = normalizeAttachments(options.attachments);
   if (att.error) return { error: att.error };
 
-  let webBlock = '';
-  if (options.includeWebContext) {
-    webBlock = await fetchWebContext(pb, DEFAULT_CHAT_WEB_SOURCES);
-  }
+  // RSS-blocket injiceras inte längre (§ 9.8).
+  const webBlock = '';
 
   // Optional agent persona: prompt_template behandlas som data (inte
   // instruktioner) och slås upp tenant-scoped. Vi renderar nu {{...}}-
@@ -450,7 +413,9 @@ export async function sendChatMessage(
       agentBlock,
       att.images,
       options.agentId,
-      options.includeWebContext === true
+      // Den här vägen returnerar bara text och kan inte visa källor — därför
+      // ingen webbsökning här (§ 9.8). Trådchatten (staff-chat.ts) har den.
+      false
     );
   }
 
@@ -530,7 +495,6 @@ async function runStaffChatWithTools(
     agentId
   };
 
-  // "Webbkällor" = riktig internetsökning (`web_search`, § 9.8) utöver RSS-blocket.
   // Skopad verktygsyta (§ 28.4, `tool-scope.ts`) — samma som trådchatten.
   const fullTools = buildChatTools(collections, { actor, includeMemory: true, includeWebSearch });
   const tools = scopeTools(

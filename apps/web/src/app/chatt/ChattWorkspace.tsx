@@ -18,11 +18,15 @@ import { CHAT_DOC_SPLIT, CHAT_DOC_SPLIT_DEFAULT_CSS, CHAT_DOC_SPLIT_KEY, parseSt
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import {
   chatWorkItemFromHref,
+  parseLiveSources,
   type AgentActivityStep,
+  type ChatFeedbackRating,
+  type ChatFeedbackState,
   type ChatWorkItem,
   type GeneratedFileRef,
   type MeetingRequestRef,
-  type ToolRunMessage
+  type ToolRunMessage,
+  type WebSearchSourceRef
 } from '@platform/shared';
 import {
   listResumableMeetingsAction,
@@ -61,7 +65,7 @@ interface Props {
   initialPrompt?: string;
 }
 
-type SubmitOpts = { includeWebContext: boolean; attachments: ChatAttachment[]; model?: string };
+type SubmitOpts = { attachments: ChatAttachment[]; model?: string };
 
 // Modellvalet (§ 9.9) sparas per webbläsare — bekvämlighet, ingen datakälla
 // (servern validerar alltid mot modellkatalogen i lib/ai/models.ts).
@@ -105,10 +109,14 @@ interface ConvState {
   liveThought: string;
   /** Lägesrad från servern medan turen förbereds. */
   liveStatus: string;
+  /** Webbkällor som sökts fram hittills i den pågående turen. */
+  liveSources: WebSearchSourceRef[];
   queue: QueuedTurn[];
   error: string | null;
   /** En turn blev klar medan tråden inte var öppen → grön prick tills den öppnas. */
   unread: boolean;
+  /** Den inloggades tumme upp/ned per svar (nyckel = svarets `at`, § 9.10). */
+  feedback: Record<string, ChatFeedbackState>;
 }
 
 // En pågående tur som går att stoppa.
@@ -138,10 +146,24 @@ function emptyConv(): ConvState {
     liveText: '',
     liveThought: '',
     liveStatus: '',
+    liveSources: [],
     queue: [],
     error: null,
-    unread: false
+    unread: false,
+    feedback: {}
   };
+}
+
+/** Sätter (eller, med null, tar bort) betyget för ett svar. */
+function withFeedback(
+  map: Record<string, ChatFeedbackState>,
+  messageAt: string,
+  state: ChatFeedbackState | null
+): Record<string, ChatFeedbackState> {
+  const next = { ...map };
+  if (state) next[messageAt] = state;
+  else delete next[messageAt];
+  return next;
 }
 
 /** Tråden kör (eller har köat) något — nya meddelanden i den köas. */
@@ -218,7 +240,8 @@ function toUiMessages(messages: ToolRunMessage[]): UiMessage[] {
       meeting_request: m.meeting_request,
       sources: m.sources,
       stopped: m.stopped,
-      model: m.role === 'assistant' ? m.model : undefined
+      model: m.role === 'assistant' ? m.model : undefined,
+      at: m.at
     }));
 }
 
@@ -488,7 +511,7 @@ export default function ChattWorkspace({
   // "Föreslå uppgifter i chatten" efter ett sparat möte: skickas som en vanlig
   // user-tur (mänskligt klick — samma mönster som Godkänn-knappen, § 33).
   function sendMeetingPromptToChat(prompt: string) {
-    submit(prompt, { includeWebContext: false, attachments: [], model });
+    submit(prompt, { attachments: [], model });
   }
 
   useEffect(() => {
@@ -537,7 +560,8 @@ export default function ChattWorkspace({
         messages: loadedMessages,
         loaded: true,
         agentId: res.agent || null,
-        unread: false
+        unread: false,
+        feedback: res.feedback ?? {}
       }));
       void refreshFileRefs(loadedMessages);
       setActiveAgent(res.agent ? agents.find((a) => a.id === res.agent) || null : null);
@@ -583,7 +607,6 @@ export default function ChattWorkspace({
   // Returnerar true när svaret faktiskt landade i tråden.
   async function fallbackTurn(threadId: string, text: string, opts: SubmitOpts): Promise<boolean> {
     const res = await sendThreadMessageAction(threadId, text, {
-      includeWebContext: opts.includeWebContext,
       attachments: opts.attachments,
       model: opts.model || undefined,
       openDocumentId: openDocRef.current?.user_file_id,
@@ -646,7 +669,8 @@ export default function ChattWorkspace({
       liveSteps: [],
       liveText: '',
       liveThought: '',
-      liveStatus: ''
+      liveStatus: '',
+      liveSources: []
     }));
     // true när assistentens svar landade (styr den gröna oläst-pricken).
     let landed = false;
@@ -666,7 +690,6 @@ export default function ChattWorkspace({
             threadId: realId() ?? undefined,
             agentId: activeAgent?.id,
             text,
-            includeWebContext: opts.includeWebContext,
             attachments: opts.attachments,
             model: opts.model || undefined,
             // Dokumentet i panelen (§ 64) — "ändra bild 3" gäller det.
@@ -739,6 +762,9 @@ export default function ChattWorkspace({
               const text = ev.text.slice(0, 160);
               updateConv(threadId, (c) => ({ ...c, liveStatus: text }));
             }
+          } else if (ev.type === 'sources') {
+            const sources = parseLiveSources(ev.sources);
+            updateConv(threadId, (c) => ({ ...c, liveSources: sources }));
           } else if (ev.type === 'token') {
             const delta = ev.delta;
             if (typeof delta === 'string' && delta) {
@@ -818,6 +844,7 @@ export default function ChattWorkspace({
         liveText: '',
         liveThought: '',
         liveStatus: '',
+        liveSources: [],
         // Blev klar i bakgrunden → grön prick tills tråden öppnas.
         unread: landed && inactive ? true : c.unread
       }));
@@ -914,12 +941,53 @@ export default function ChattWorkspace({
     void dispatchSubmit(item);
   }
 
+  // Tumme upp/ned på ett svar (§ 9.10). Vanlig fetch mot en route handler —
+  // fungerar även i en flik som laddades före en deploy (§ 17.8). Betyget
+  // visas direkt och tas tillbaka om servern säger nej.
+  async function rateMessage(
+    messageAt: string,
+    rating: ChatFeedbackRating | 'clear',
+    reason?: string
+  ): Promise<string | null> {
+    const threadId = activeThreadIdRef.current;
+    if (!threadId) return 'Chatten är inte sparad än — försök igen om en stund.';
+    const previous = convsRef.current[threadId]?.feedback?.[messageAt] ?? null;
+    const optimistic = rating === 'clear' ? null : { rating, reason: reason || undefined };
+    updateConv(threadId, (c) => ({ ...c, feedback: withFeedback(c.feedback, messageAt, optimistic) }));
+    const revert = (message: string) => {
+      updateConv(threadId, (c) => ({ ...c, feedback: withFeedback(c.feedback, messageAt, previous) }));
+      return message;
+    };
+    let res: Response;
+    try {
+      res = await fetch('/api/chat/feedback', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ threadId, messageAt, rating, reason })
+      });
+    } catch {
+      return revert('Kunde inte spara feedbacken — kontrollera anslutningen och försök igen.');
+    }
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+      feedback?: ChatFeedbackState | null;
+    } | null;
+    if (!res.ok || !data?.ok) {
+      return revert(data?.error || 'Kunde inte spara feedbacken. Försök igen.');
+    }
+    updateConv(threadId, (c) => ({
+      ...c,
+      feedback: withFeedback(c.feedback, messageAt, data.feedback ?? null)
+    }));
+    return null;
+  }
+
   // Svar på agentens godkännandefråga (§ 33): skickas som en vanlig user-tur
   // ("Godkänn"/"Avbryt") så beslutet syns i transkriptet och persisteras i
   // tråden — agenten utför (eller avstår) i nästa svar.
   function onApproval(approved: boolean) {
     submit(approved ? 'Godkänn' : 'Avbryt', {
-      includeWebContext: false,
       attachments: [],
       model
     });
@@ -1130,6 +1198,7 @@ export default function ChattWorkspace({
           liveText={activeConv?.liveText ?? ''}
           liveThought={activeConv?.liveThought ?? ''}
           liveStatus={activeConv?.liveStatus ?? ''}
+          liveSources={activeConv?.liveSources ?? []}
           onStop={streaming ? () => void stopTurn(activeThreadId ?? DRAFT_KEY) : undefined}
           queued={queuedItems}
           resetSignal={activeThreadId ?? 'new'}
@@ -1144,6 +1213,8 @@ export default function ChattWorkspace({
           openWorkItem={openItem}
           onCancelQueued={cancelQueued}
           onApproval={onApproval}
+          feedback={activeThreadId ? activeConv?.feedback : undefined}
+          onFeedback={activeThreadId ? rateMessage : undefined}
           onOpenMeeting={() => setMeetingPanel({})}
           onStartMeeting={(req: MeetingRequestRef) =>
             setMeetingPanel({

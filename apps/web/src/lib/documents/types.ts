@@ -259,7 +259,7 @@ export interface DocumentSpec {
   sheets?: SheetSpec[];
   /** docx + pdf */
   sections?: SectionSpec[];
-  /** pptx: omslagets foto (bildbankens id, eller `none`). Utelämnat = plattformen väljer. */
+  /** pptx + docx + pdf: omslagets foto (bildbankens id, eller `none`). Utelämnat = plattformen väljer. */
   cover_photo?: string;
   /** pptx: avslutningsbildens foto (bildbankens id, eller `none`). */
   closing_photo?: string;

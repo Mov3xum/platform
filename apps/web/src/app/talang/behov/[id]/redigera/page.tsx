@@ -18,7 +18,7 @@ export default async function EditNeedPage({ params }: { params: Promise<{ id: s
   return (
     <PageShell title={`Redigera: ${need.title}`} tabs={talentTabs()}>
       <Panel title="Annonsen">
-        <NeedForm vocabulary={vocabulary} initial={need} afterPath={`/talang/behov/${need.id}`} />
+        <NeedForm vocabulary={vocabulary} initial={need} afterPath={`/talang/behov/${need.id}`} party="staff" />
       </Panel>
     </PageShell>
   );

@@ -41,8 +41,6 @@ export interface ChatEvalExpect {
 
 export interface ChatEvalTurn {
   prompt: string;
-  /** Slå på webbsökning för turen. */
-  web?: boolean;
   expect?: ChatEvalExpect;
   /** Kriterier i klartext som en granskarmodell bedömer (valfritt). */
   rubric?: string;
@@ -94,7 +92,7 @@ export function parseChatEvalCase(raw: unknown): ChatEvalCase {
   const turnsRaw: unknown[] = Array.isArray(r.turns)
     ? r.turns
     : typeof r.prompt === 'string'
-      ? [{ prompt: r.prompt, web: r.web, expect: r.expect, rubric: r.rubric }]
+      ? [{ prompt: r.prompt, expect: r.expect, rubric: r.rubric }]
       : [];
   const turns: ChatEvalTurn[] = [];
   for (const t of turnsRaw) {
@@ -103,7 +101,6 @@ export function parseChatEvalCase(raw: unknown): ChatEvalCase {
     if (typeof o.prompt !== 'string' || !o.prompt.trim()) throw new Error(`${id}: en tur saknar prompt.`);
     turns.push({
       prompt: o.prompt,
-      web: o.web === true,
       expect: o.expect && typeof o.expect === 'object' ? (o.expect as ChatEvalExpect) : undefined,
       rubric: typeof o.rubric === 'string' && o.rubric.trim() ? o.rubric : undefined
     });

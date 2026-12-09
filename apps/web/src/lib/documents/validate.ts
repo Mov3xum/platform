@@ -345,6 +345,9 @@ export function validateDocumentSpec(raw: unknown): ValidateResult {
   if (kind === 'docx' || kind === 'pdf') {
     const letter = validateLetter(o.letter);
     if (letter) spec.letter = letter;
+    // Omslagets foto: ett id ur bildbanken eller `none` (ingen bild).
+    const cover = normalizePhotoRef(o.cover_photo);
+    if (cover) spec.cover_photo = cover;
   }
 
   if (kind === 'pptx') {

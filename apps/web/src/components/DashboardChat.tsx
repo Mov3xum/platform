@@ -6,6 +6,7 @@ import type {
   AgentActionReceipt,
   AgentActivityStep,
   ApprovalRequestRef,
+  ChatFeedbackState,
   ChatMessageAttachment,
   GeneratedFileRef,
   InlineVisualRef,
@@ -17,6 +18,7 @@ import { liveStatusLine } from '@/lib/live-status';
 import VoiceInputButton from '@/components/VoiceInputButton';
 import ChatHelpGuide from '@/components/ChatHelpGuide';
 import PromptTips from '@/components/PromptTips';
+import MessageFeedback, { type RateMessage } from '@/components/chat/MessageFeedback';
 import { DeckCoverCard } from '@/components/documents/DeckCoverCard';
 import BrandSvgImage from '@/components/BrandSvgImage';
 import { embedSvgFonts, loadBrandFontCss, svgToDataUrl } from '@/lib/svg-fonts';
@@ -27,7 +29,7 @@ import {
 } from '@/lib/communication/prompt-guide';
 import { modelCostTier, modelLabel, type ModelMeta } from '@/lib/ai/models';
 import type { Role } from '@platform/shared';
-import { chatMarkdownToHtml } from '@/lib/safe-html';
+import { chatMarkdownToHtml, type CitationLink } from '@/lib/safe-html';
 import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { formatStepDuration, groupTrailSteps, type TrailStep } from '@/lib/ai/step-detail';
 import {
@@ -36,7 +38,11 @@ import {
   CHAT_IMAGE_ATTACHMENT_MIMES,
   chatAttachmentTypeLabel,
   chatWorkItemFromHref,
-  type ChatWorkItem
+  collectThreadSources,
+  hasSourceNumber,
+  splitSourcesForDisplay,
+  type ChatWorkItem,
+  type SourceView
 } from '@platform/shared';
 
 // Markör som visas i slutet av den streamande texten. Injiceras i den redan
@@ -48,6 +54,15 @@ function withStreamCursor(html: string): string {
   return html.endsWith('</p>')
     ? `${html.slice(0, -4)}${STREAM_CURSOR}</p>`
     : html + STREAM_CURSOR;
+}
+
+// Källorna som ett svars källnummer ([3]) länkar till. Bara källor med ett
+// sparat nummer: äldre svar numrerade varje sökning från 1, så ett nummer i
+// deras text pekar inte säkert på rätt källa i listan.
+function citationsFor(sources?: WebSearchSourceRef[]): CitationLink[] {
+  return (sources ?? [])
+    .filter((s) => hasSourceNumber(s))
+    .map((s) => ({ n: s.n as number, url: s.url, title: s.title }));
 }
 
 const MAX_ATTACHMENTS = CHAT_ATTACHMENT_MAX_FILES;
@@ -92,10 +107,15 @@ export interface UiMessage {
   approval_request?: ApprovalRequestRef;
   /** Agenten har förberett mötesläget (§ 34) — "Starta mötet"-kort. */
   meeting_request?: MeetingRequestRef;
-  /** Webbkällor agenten hämtade via `web_search` (§ 9.8) — visas som chips under svaret. */
+  /**
+   * Webbkällor för svaret (§ 9.8), numrerade per tråd: numret står i
+   * hakparentes i texten (länk till källan) och källorna listas under svaret.
+   */
   sources?: WebSearchSourceRef[];
   /** Turen stoppades av användaren — texten är det som hann skrivas. */
   stopped?: boolean;
+  /** Serverns tidsstämpel för meddelandet — nyckeln för tumme upp/ned (§ 9.10). */
+  at?: string;
 }
 
 // Ett pågående verktygssteg under en streamande turn.
@@ -754,6 +774,8 @@ interface Props {
   liveThought?: string;
   // Lägesrad från servern medan turen förbereds.
   liveStatus?: string;
+  // Webbkällor som sökts fram hittills i den pågående turen.
+  liveSources?: WebSearchSourceRef[];
   // Stoppar den pågående turen. Utan den visas ingen stoppknapp.
   onStop?: () => void;
   // Meddelanden som köats medan en turn körs (körs när den blir klar).
@@ -764,7 +786,7 @@ interface Props {
   onReset: () => void;
   onSubmit: (
     text: string,
-    opts: { includeWebContext: boolean; attachments: ChatAttachment[] }
+    opts: { attachments: ChatAttachment[] }
   ) => void;
   onDownload: (file: GeneratedFileRef) => void;
   // Dokument i chatten (§ 64): öppna dokumentet i panelen bredvid chatten.
@@ -789,6 +811,10 @@ interface Props {
   onOpenMeeting?: () => void;
   // Starta mötesläget från agentens möteskort (`start_meeting`, § 34).
   onStartMeeting?: (req: MeetingRequestRef) => void;
+  /** Den inloggades tumme upp/ned per svar (nyckel = svarets `at`, § 9.10). */
+  feedback?: Record<string, ChatFeedbackState>;
+  /** Sparar tumme upp/ned på ett svar. Utan den visas inga tummar. */
+  onFeedback?: (messageAt: string, ...args: Parameters<RateMessage>) => ReturnType<RateMessage>;
 }
 
 const AGENT_TONES = [
@@ -824,6 +850,7 @@ export default function DashboardChat({
   liveText = '',
   liveThought = '',
   liveStatus = '',
+  liveSources = [],
   onStop,
   queued = [],
   resetSignal,
@@ -839,7 +866,9 @@ export default function DashboardChat({
   onCancelQueued,
   onApproval,
   onOpenMeeting,
-  onStartMeeting
+  onStartMeeting,
+  feedback,
+  onFeedback
 }: Props) {
   const [input, setInput] = useState(initialInput);
   // Hjälp-guiden ("Vad kan chatten göra?") — rollspecifik, § 33.3.
@@ -847,7 +876,6 @@ export default function DashboardChat({
   // Skrivtips för den valda agenten (§ 62.7): hopfällda tills användaren
   // fäller ut dem i chattrutan.
   const [tipsOpen, setTipsOpen] = useState(false);
-  const [includeWebContext, setIncludeWebContext] = useState(false);
   const [showAssistants, setShowAssistants] = useState(false);
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -912,6 +940,10 @@ export default function DashboardChat({
   useEffect(() => {
     autoGrow();
   }, [input]);
+
+  // Källnummer i den strömmande texten: trådens tidigare källor (en
+  // följdfråga kan hänvisa till dem) plus de som sökts fram i turen.
+  const liveCitations = citationsFor([...collectThreadSources(messages), ...liveSources]);
 
   // Auto-scroll bara om användaren är "fäst" vid botten. Streamande text
   // använder instant scroll (smooth slåss med token-flödet och rycker).
@@ -1073,7 +1105,7 @@ export default function DashboardChat({
     setAttachments([]);
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (imageInputRef.current) imageInputRef.current.value = '';
-    onSubmit(text, { includeWebContext, attachments: sentAttachments });
+    onSubmit(text, { attachments: sentAttachments });
   }
 
   function handleKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -1246,24 +1278,15 @@ export default function DashboardChat({
           >
             <Icon name="image" size={14} />
           </button>
-          <button
-            type="button"
-            onClick={() => setIncludeWebContext((v) => !v)}
-            aria-pressed={includeWebContext}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] transition ${
-              includeWebContext
-                ? 'bg-movexum-pastell-bla text-movexum-djupbla'
-                : 'border border-default text-foreground-subtle hover:text-foreground'
-            }`}
-            title={
-              includeWebContext
-                ? 'Webbkällor PÅ: chatten söker på internet (Mistral Web Search, EU) när frågan kräver det och visar källorna under svaret. Dessutom hämtas aktuella rubriker från Breakit, Sifted och Vinnova.'
-                : 'Slå på för att låta chatten söka på internet (Mistral Web Search, EU) — statistik, nyheter, utlysningar, regler och publika uppgifter om bolag. Bara sökfrågan lämnar plattformen; intern data och personuppgifter skickas aldrig.'
-            }
+          {/* Webbsökningen är alltid på (§ 9.8) — ingen knapp att slå på.
+              Raden talar om att chatten kan söka och vad som då lämnar plattformen. */}
+          <span
+            className="inline-flex cursor-default items-center gap-1.5 rounded-full px-2 py-1 text-[12px] text-foreground-subtle"
+            title="Chatten söker själv på internet (Mistral Web Search, EU) när frågan kräver det — statistik, nyheter, utlysningar, regler och publika uppgifter om bolag. Källorna visas i svaret. Bara sökfrågan lämnar plattformen; intern data och personuppgifter skickas aldrig."
           >
             <Icon name="globe" size={12} />
-            Webbkällor
-          </button>
+            <span className="hidden sm:inline">Söker på webben vid behov</span>
+          </span>
           <ModelPicker
             models={models}
             value={selectedModel}
@@ -1453,34 +1476,52 @@ export default function DashboardChat({
     );
   }
 
-  // Webbkällor (§ 9.8): chips med titel + domän under svaret, öppnas hos
-  // källan i ny flik. Bara http(s)-URL:er persisteras (dedupeReferences).
-  function renderSources(sources?: WebSearchSourceRef[]) {
-    if (!sources || sources.length === 0) return null;
+  // Webbkällor (§ 9.8): numrerade källor under svaret. Numret är detsamma
+  // som står i hakparentes i texten och gäller i hela tråden. Källor som
+  // svaret hänvisar till visas direkt; övriga som lästes i turen ligger
+  // bakom en utfällning. Bara http(s)-URL:er sparas (dedupeReferences).
+  function sourceChip({ n, source }: SourceView) {
     return (
-      <div className="mt-3">
-        <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-foreground-subtle">
+      <li key={`${n}-${source.url}`}>
+        <a
+          href={source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex max-w-[300px] items-center gap-1.5 rounded-full border border-default bg-canvas-subtle py-1 pl-1 pr-2.5 text-[12px] text-foreground transition hover:border-strong hover:bg-canvas-muted"
+          title={source.url}
+        >
+          <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-canvas-muted px-1 text-[10.5px] font-semibold tabular-nums text-foreground-muted">
+            {n}
+          </span>
+          <span className="truncate">{source.title}</span>
+          {source.source && (
+            <span className="shrink-0 text-foreground-subtle">· {source.source}</span>
+          )}
+        </a>
+      </li>
+    );
+  }
+
+  function renderSources(text: string, sources?: WebSearchSourceRef[]) {
+    const { cited, other } = splitSourcesForDisplay(text, sources);
+    if (cited.length === 0) return null;
+    return (
+      <div className="mt-3 max-w-[640px]">
+        <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-foreground-subtle">
+          <Icon name="globe" size={11} />
           Källor från webben
         </p>
-        <ul className="flex flex-wrap gap-2">
-          {sources.map((src) => (
-            <li key={src.url}>
-              <a
-                href={src.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex max-w-[280px] items-center gap-1.5 rounded-full border border-default bg-canvas-subtle px-2.5 py-1 text-[12px] text-foreground transition hover:border-strong hover:bg-canvas-muted"
-                title={src.url}
-              >
-                <Icon name="globe" size={11} />
-                <span className="truncate">{src.title}</span>
-                {src.source && (
-                  <span className="shrink-0 text-foreground-subtle">· {src.source}</span>
-                )}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <ul className="flex flex-wrap gap-2">{cited.map(sourceChip)}</ul>
+        {other.length > 0 && (
+          <details className="mt-2">
+            <summary className="cursor-pointer text-[12px] text-foreground-subtle hover:text-foreground">
+              {other.length === 1
+                ? '1 källa till lästes i sökningen'
+                : `${other.length} källor till lästes i sökningen`}
+            </summary>
+            <ul className="mt-2 flex flex-wrap gap-2">{other.map(sourceChip)}</ul>
+          </details>
+        )}
       </div>
     );
   }
@@ -1495,8 +1536,21 @@ export default function DashboardChat({
    * redovisas per period under Inställningar → AI-analys (§ 28.2).
    */
   function renderTurnUsage(msg: UiMessage) {
-    if (!msg.model) return null;
-    return <p className="mt-1.5 text-[11px] text-foreground-subtle">{modelLabel(msg.model, models)}</p>;
+    const label = msg.model ? modelLabel(msg.model, models) : null;
+    // Tumme upp/ned (§ 9.10): bara på svar som finns sparade i tråden.
+    const messageAt = msg.at;
+    if (onFeedback && messageAt) {
+      return (
+        <MessageFeedback
+          key={messageAt}
+          state={feedback?.[messageAt]}
+          onRate={(rating, reason) => onFeedback(messageAt, rating, reason)}
+          trailing={label ? <span className="text-[11px] text-foreground-subtle">{label}</span> : null}
+        />
+      );
+    }
+    if (!label) return null;
+    return <p className="mt-1.5 text-[11px] text-foreground-subtle">{label}</p>;
   }
 
   function renderActions(actions?: AgentActionReceipt[]) {
@@ -2120,7 +2174,9 @@ export default function DashboardChat({
                       )}
                       <div
                         className="max-w-[640px] text-[14.5px] leading-relaxed text-foreground"
-                        dangerouslySetInnerHTML={{ __html: chatMarkdownToHtml(msg.content) }}
+                        dangerouslySetInnerHTML={{
+                          __html: chatMarkdownToHtml(msg.content, { citations: citationsFor(msg.sources) })
+                        }}
                       />
                       {msg.stopped && (
                         <p className="mt-1.5 text-[12px] text-foreground-subtle">Stoppat av dig — svaret är inte komplett.</p>
@@ -2128,7 +2184,7 @@ export default function DashboardChat({
                       {renderActions(msg.actions)}
                       {renderVisuals(msg.visuals)}
                       {renderGeneratedFiles(msg.generated_files)}
-                      {renderSources(msg.sources)}
+                      {renderSources(msg.content, msg.sources)}
                       {renderApprovalRequest(msg, i === messages.length - 1)}
                       {renderMeetingRequest(msg, i === messages.length - 1)}
                       {renderTurnUsage(msg)}
@@ -2145,7 +2201,9 @@ export default function DashboardChat({
                       <div
                         className="text-[14.5px] leading-relaxed text-foreground"
                         dangerouslySetInnerHTML={{
-                          __html: withStreamCursor(chatMarkdownToHtml(liveText))
+                          __html: withStreamCursor(
+                            chatMarkdownToHtml(liveText, { citations: liveCitations })
+                          )
                         }}
                       />
                     ) : (
