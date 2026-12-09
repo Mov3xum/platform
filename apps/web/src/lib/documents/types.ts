@@ -68,7 +68,13 @@ export interface QuoteSpec {
 export type SlideBlockKey = 'kpis' | 'bullets' | 'callout' | 'quote' | 'chart' | 'table';
 
 export interface SlideSpec {
-  layout: 'title' | 'content' | 'section' | 'table' | 'chart' | 'kpi' | 'quote';
+  /**
+   * `company` (bolagspresentation med bild), `photo` (bild och text),
+   * `statement` (budskap på färgad yta) och `timeline` (tidslinje) är egna
+   * mallar med fast uppställning (§ 68) — övriga är innehållsbilder där
+   * uppställningen följer av innehållet.
+   */
+  layout: 'title' | 'content' | 'section' | 'table' | 'chart' | 'kpi' | 'quote' | 'company' | 'photo' | 'statement' | 'timeline';
   heading?: string;
   subheading?: string;
   bullets?: string[];
@@ -78,6 +84,11 @@ export interface SlideSpec {
   table?: TableSpec;
   chart?: ChartSpec;
   notes?: string;
+  /**
+   * Bildens foto: id för ett foto i bildbanken, eller `none` för ingen bild.
+   * Utelämnat = plattformen väljer (fotona delas ut i tur och ordning).
+   */
+  photo?: string;
   /**
    * Blockens ordning på bilden när den avviker från standard (nyckeltal,
    * punkter, insikt, citat, diagram, tabell). Sätts när användaren drar ett
@@ -176,6 +187,13 @@ export interface DocumentLogo {
 export interface DocumentLogos {
   light?: DocumentLogo;
   dark?: DocumentLogo;
+  /**
+   * Organisationens SYMBOL (ungefär kvadratisk, uppladdad i portalen) för
+   * ljus respektive mörk yta — bara den får ligga som mönster i bakgrunden
+   * (§ 68). En ordbild används aldrig så.
+   */
+  symbolLight?: DocumentLogo;
+  symbolDark?: DocumentLogo;
 }
 
 export interface DocumentSpec {
@@ -197,8 +215,14 @@ export interface DocumentSpec {
   sheets?: SheetSpec[];
   /** docx + pdf */
   sections?: SectionSpec[];
+  /** pptx: omslagets foto (bildbankens id, eller `none`). Utelämnat = plattformen väljer. */
+  cover_photo?: string;
+  /** pptx: avslutningsbildens foto (bildbankens id, eller `none`). */
+  closing_photo?: string;
   /** Foton ur bildbanken (server-satta, se DocumentPhoto). */
   photos?: DocumentPhoto[];
+  /** Foton som valts uttryckligen per bild, per id (server-satta — aldrig av modellen). */
+  photoBank?: Record<string, DocumentPhoto>;
   /** Logotyper (server-satta, se DocumentLogo). Saknas de används plattformens inbyggda bild. */
   logos?: DocumentLogos;
 }
