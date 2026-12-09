@@ -11,6 +11,7 @@ import { loadBildbankPhotos } from './photos.server';
 import { loadDocumentLogos, type LoadedDocumentLogos } from './logos.server';
 import { renderPreviewSvg } from './preview';
 import { MIME, safeFilename } from './brand';
+import { explicitPhotoIds } from './doc-layout';
 import { EXPORT_FORMAT_NAME, planExport, type ExportFormat } from './export';
 import { renderDeckPdf } from './render-deck-pdf';
 import type { DocumentSpec } from './types';
@@ -181,11 +182,17 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
   let bankEmpty = false;
   const slots = photoSlots(spec);
   if (slots > 0) {
-    const bank = await loadBildbankPhotos(p.pb, p.tenant, { seed: spec.title, max: slots, preferIds: p.preferPhotoIds ?? [] });
+    const bank = await loadBildbankPhotos(p.pb, p.tenant, {
+      seed: spec.title,
+      max: slots,
+      preferIds: p.preferPhotoIds ?? [],
+      explicitIds: explicitPhotoIds(spec)
+    });
     if (bank.photos.length) {
       spec.photos = bank.photos;
       photoIds = bank.ids;
     } else if (bank.available === 0) bankEmpty = true;
+    if (Object.keys(bank.byId).length) spec.photoBank = bank.byId;
   }
   const brand = await loadDocumentLogos(p.pb, p.tenant);
   spec.logos = brand.logos;
@@ -333,16 +340,25 @@ async function saveRevisionLocked(
   // Samma foton som förut, så en textändring aldrig byter bild på omslaget.
   const next: DocumentSpec = { ...spec };
   delete next.photos;
+  delete next.photoBank;
   const wanted = opts.photoIds ?? current.photo_ids ?? [];
+  // Foton användaren valt för enskilda bilder (§ 68) — läses ur tenantens bildbank.
+  const explicit = explicitPhotoIds(next);
   // Ett brev har inga foton — men valet av foton behålls, så de kommer
   // tillbaka om brevlayouten tas bort igen.
   let photoIds: string[] = photoSlots(next) > 0 ? [] : wanted;
-  if (wanted.length && photoSlots(next) > 0) {
-    const bank = await loadBildbankPhotos(pb, owner.tenant, { seed: next.title, max: wanted.length, preferIds: wanted });
-    if (bank.photos.length) {
+  if ((wanted.length || explicit.length) && photoSlots(next) > 0) {
+    const bank = await loadBildbankPhotos(pb, owner.tenant, {
+      seed: next.title,
+      max: wanted.length,
+      preferIds: wanted,
+      explicitIds: explicit
+    });
+    if (wanted.length && bank.photos.length) {
       next.photos = bank.photos;
       photoIds = bank.ids;
     }
+    if (Object.keys(bank.byId).length) next.photoBank = bank.byId;
   }
 
   // Logotyperna hämtas på nytt vid varje ombyggnad, så ett byte i
@@ -477,12 +493,20 @@ export async function exportDocument(
 
   const spec: DocumentSpec = { ...plan.spec };
   delete spec.photos;
+  delete spec.photoBank;
   // Samma foton som i dokumentet: alla i en presentation, omslagets i ett dokument.
   const ids = doc.photo_ids ?? [];
   const wanted = plan.mode === 'deck-pdf' ? ids : ids.slice(0, 1);
-  if (wanted.length && !spec.letter) {
-    const bank = await loadBildbankPhotos(pb, owner.tenant, { seed: spec.title, max: wanted.length, preferIds: wanted });
-    if (bank.photos.length) spec.photos = bank.photos;
+  const explicit = plan.mode === 'deck-pdf' ? explicitPhotoIds(spec) : [];
+  if ((wanted.length || explicit.length) && !spec.letter) {
+    const bank = await loadBildbankPhotos(pb, owner.tenant, {
+      seed: spec.title,
+      max: wanted.length,
+      preferIds: wanted,
+      explicitIds: explicit
+    });
+    if (wanted.length && bank.photos.length) spec.photos = bank.photos;
+    if (Object.keys(bank.byId).length) spec.photoBank = bank.byId;
   }
   spec.logos = (await loadDocumentLogos(pb, owner.tenant)).logos;
 
