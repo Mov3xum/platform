@@ -1,5 +1,7 @@
 import type { DocumentSpec, DocumentKind, SlideSpec, SectionSpec, SheetSpec } from './types';
 import { validateDocumentSpec } from './validate';
+import { SheetCalc } from '../sheets/calc';
+import { MODEL_SHEET_ROW_CAP as SHEET_ROW_CAP, applySheetOp, isSheetOp, sheetForModel } from './sheet-edit';
 
 // Dokument i chatten (§ 64): ett genererat dokument sparas inte bara som fil
 // utan också som sin STRUKTUR (specen renderaren byggde filen av). Då kan det
@@ -259,6 +261,15 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
     const where = `Ändring ${i + 1} (${name || 'okänd'})`;
     const inRange = (p: number | null): p is number => p !== null && p >= 1 && p <= items.length;
 
+    // Kalkylblad (§ 70.5): ändringar på cellnivå.
+    if (isSheetOp(name)) {
+      if (current.kind !== 'xlsx') return { ok: false, error: `${where}: gäller bara kalkylblad.` };
+      const res = applySheetOp(items, op);
+      if (!res.ok) return { ok: false, error: `${where}: ${res.error}` };
+      items = res.sheets;
+      summary.push(res.summary);
+      continue;
+    }
     if (name === 'set_meta') {
       let touched = 0;
       for (const k of META_KEYS) {
@@ -325,7 +336,9 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
     }
     return {
       ok: false,
-      error: `${where}: okänd operation. Giltiga: set_meta, replace, insert, append, remove, move, replace_all.`
+      error:
+        `${where}: okänd operation. Giltiga: set_meta, replace, insert, append, remove, move, replace_all` +
+        (current.kind === 'xlsx' ? ', set_cells, fill, format_cells, insert_rows, append_rows, delete_rows, insert_columns, delete_columns, sort_rows, rename_sheet.' : '.')
     };
   }
 
@@ -339,7 +352,7 @@ export function applyDocumentOps(current: DocumentSpec, rawOps: unknown): ApplyO
 
 // ── Dokumentet som chatten läser det ──────────────────────────────────────
 
-export const MODEL_SHEET_ROW_CAP = 40;
+export const MODEL_SHEET_ROW_CAP = SHEET_ROW_CAP;
 export const MODEL_DOCUMENT_CHAR_CAP = 60_000;
 
 export interface DocumentForModel {
@@ -360,17 +373,6 @@ function forModelItem(kind: DocumentKind, item: DocumentItem, position: number):
   const base: Record<string, unknown> = { position };
   // Omslaget är bild 1 i en presentation, så listans första post visas som bild 2.
   if (kind === 'pptx') base.shown_as = `bild ${position + 1}`;
-  if (kind === 'xlsx') {
-    const sheet = item as SheetSpec;
-    const rows = sheet.rows.slice(0, MODEL_SHEET_ROW_CAP);
-    return {
-      ...base,
-      ...sheet,
-      rows,
-      rows_total: sheet.rows.length,
-      ...(sheet.rows.length > rows.length ? { rows_truncated: true } : {})
-    };
-  }
   return { ...base, ...(item as unknown as Record<string, unknown>) };
 }
 
@@ -391,7 +393,7 @@ function headline(kind: DocumentKind, item: DocumentItem, position: number): Rec
  * högst MODEL_SHEET_ROW_CAP rader, och passerar helheten teckentaket ges bara
  * rubrikerna (modellen ber då om enskilda positioner).
  */
-export function documentForModel(spec: DocumentSpec, positions?: number[]): DocumentForModel {
+export function documentForModel(spec: DocumentSpec, positions?: number[], opts: { rowStart?: number } = {}): DocumentForModel {
   const all = documentItems(spec);
   const wanted = positions && positions.length ? new Set(positions) : null;
   const meta = {
@@ -404,11 +406,23 @@ export function documentForModel(spec: DocumentSpec, positions?: number[]): Docu
     ...(spec.letter ? { letter: spec.letter } : {}),
     total: all.length
   };
+  // Ett kalkylblad läses med formlerna som text och det de ger bredvid (§ 70.5).
+  const calc = spec.kind === 'xlsx' ? new SheetCalc(spec.sheets ?? []) : null;
   const full = all
     .map((item, i) => ({ item, position: i + 1 }))
     .filter((x) => !wanted || wanted.has(x.position))
-    .map((x) => forModelItem(spec.kind, x.item, x.position));
-  const out: DocumentForModel = { ...meta, items: full };
+    .map((x) => (calc ? sheetForModel(calc, x.position - 1, x.position, opts.rowStart) : forModelItem(spec.kind, x.item, x.position)));
+  const out: DocumentForModel = {
+    ...meta,
+    items: full,
+    ...(calc
+      ? {
+          note:
+            'Rad 1 är rubrikraden (columns[].label); rows[0] är rad `first_row`. Formler står som text ("=SUM(B2:B10)") och det de ger ' +
+            'står i formula_results. Ändra enskilda celler med set_cells — ersätt inte hela bladet.'
+        }
+      : {})
+  };
   if (JSON.stringify(out).length <= MODEL_DOCUMENT_CHAR_CAP) return out;
   return {
     ...meta,

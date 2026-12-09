@@ -1,5 +1,8 @@
 import type { DocumentSpec, KpiSpec, ChartSpec } from './types';
 import { BRAND, accentTheme, svgEscape } from './brand';
+import { SheetCalc } from '../sheets/calc';
+import { colName } from '../sheets/a1';
+import { gridColCount, gridRowCount, hasHeader, normalizeSheets } from '../sheets/model';
 
 // Kompakt, deterministisk SVG-förhandsgranskning av ett dokuments första sida.
 // Visas inline i chatten (som <img src=data:image/svg+xml…>) så användaren ser
@@ -185,9 +188,94 @@ function renderDeckCoverPreview(spec: DocumentSpec): string {
   return svg.replace(/\n\s*/g, ' ').trim();
 }
 
+/**
+ * Kalkylbladets förhandsbild: första bladet som ett litet rutnät med
+ * kolumnbokstäver, radnummer och de UTRÄKNADE värdena (§ 70) — samma tal som
+ * panelen och filen visar. Högst sex kolumner och åtta rader.
+ */
+function renderSheetPreview(spec: DocumentSpec): string {
+  const H = 340;
+  const pad = 22;
+  const sheets = normalizeSheets(spec.sheets ?? [], 12);
+  const sheet = sheets[0];
+  const accent = accentTheme(spec.accent).base;
+  const title = spec.title.length > 58 ? spec.title.slice(0, 58) + '…' : spec.title;
+  const gridX = pad;
+  const gridY = 66;
+  const gridW = W - pad * 2;
+  const rowHeadW = 26;
+  const rowH = 24;
+  let grid = '';
+  if (sheet) {
+    const calc = new SheetCalc(sheets);
+    const cols = Math.max(1, Math.min(6, gridColCount(sheet)));
+    const rows = Math.max(1, Math.min(8, gridRowCount(sheet)));
+    const cw = (gridW - rowHeadW) / cols;
+    const maxChars = Math.max(4, Math.floor(cw / 6.2));
+    const head = hasHeader(sheet);
+    // Kolumnbokstäver.
+    grid += `<rect x="${gridX}" y="${gridY}" width="${gridW}" height="${rowH - 6}" fill="#f4f4f5"/>`;
+    for (let c = 0; c < cols; c++) {
+      grid += `<text x="${(gridX + rowHeadW + c * cw + cw / 2).toFixed(1)}" y="${gridY + 13}" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-size="9" fill="${MUTED}">${colName(c)}</text>`;
+    }
+    const y0 = gridY + rowH - 6;
+    for (let r = 0; r < rows; r++) {
+      const y = y0 + r * rowH;
+      const isHead = head && r === 0;
+      if (isHead) grid += `<rect x="${gridX + rowHeadW}" y="${y}" width="${gridW - rowHeadW}" height="${rowH}" fill="${accent}"/>`;
+      grid += `<rect x="${gridX}" y="${y}" width="${rowHeadW}" height="${rowH}" fill="#f4f4f5"/>`;
+      grid += `<text x="${gridX + rowHeadW / 2}" y="${y + 16}" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-size="9" fill="${MUTED}">${r + 1}</text>`;
+      for (let c = 0; c < cols; c++) {
+        const raw = calc.display(0, r, c);
+        if (!raw) continue;
+        const text = raw.length > maxChars ? raw.slice(0, maxChars - 1) + '…' : raw;
+        const right = !isHead && calc.kind(0, r, c) === 'number';
+        const style = calc.style(0, r, c);
+        const x = right ? gridX + rowHeadW + (c + 1) * cw - 7 : gridX + rowHeadW + c * cw + 7;
+        const weight = isHead || style?.bold ? ' font-weight="700"' : '';
+        const family = isHead ? 'Sora, sans-serif' : 'Nunito Sans, sans-serif';
+        grid += `<text x="${x.toFixed(1)}" y="${y + 16}" text-anchor="${right ? 'end' : 'start'}" font-family="${family}" font-size="10.5"${weight} fill="${isHead ? '#ffffff' : INK}">${svgEscape(text)}</text>`;
+      }
+      grid += `<line x1="${gridX}" y1="${y + rowH}" x2="${gridX + gridW}" y2="${y + rowH}" stroke="${RULE}"/>`;
+    }
+    for (let c = 0; c <= cols; c++) {
+      const x = gridX + rowHeadW + c * cw;
+      grid += `<line x1="${x.toFixed(1)}" y1="${gridY}" x2="${x.toFixed(1)}" y2="${y0 + rows * rowH}" stroke="${RULE}"/>`;
+    }
+    grid += `<rect x="${gridX}" y="${gridY}" width="${gridW}" height="${rowH - 6 + rows * rowH}" fill="none" stroke="${RULE}"/>`;
+  }
+  // Bladflikar nedtill.
+  let tabs = '';
+  let tx = pad;
+  for (const [i, s] of sheets.slice(0, 4).entries()) {
+    const name = s.name.length > 16 ? s.name.slice(0, 15) + '…' : s.name;
+    const tw = name.length * 6 + 18;
+    if (tx + tw > W - pad) break;
+    tabs += `<rect x="${tx}" y="${H - 40}" width="${tw}" height="18" rx="4" fill="${i === 0 ? '#ffffff' : '#f4f4f5'}" stroke="${RULE}"/>`;
+    tabs += `<text x="${tx + tw / 2}" y="${H - 27.5}" text-anchor="middle" font-family="Nunito Sans, sans-serif" font-size="9.5" fill="${i === 0 ? INK : MUTED}">${svgEscape(name)}</text>`;
+    tx += tw + 6;
+  }
+  const more = sheets.length > 4 ? `<text x="${tx + 2}" y="${H - 27.5}" font-family="Nunito Sans, sans-serif" font-size="9.5" fill="${MUTED}">+${sheets.length - 4}</text>` : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${svgEscape(spec.title)}">
+  <clipPath id="clip"><rect x="8" y="8" width="${W - 16}" height="${H - 16}" rx="14"/></clipPath>
+  <g clip-path="url(#clip)">
+    <rect x="8" y="8" width="${W - 16}" height="${H - 16}" fill="#ffffff"/>
+    ${spaced('Kalkylblad', pad, 30, 8, MUTED)}
+    <text x="${pad}" y="52" font-family="Sora, sans-serif" font-size="16" fill="${INK}">${svgEscape(title)}</text>
+    ${grid}
+    <rect x="8" y="${H - 50}" width="${W - 16}" height="42" fill="#ffffff"/>
+    <line x1="8" y1="${H - 50}" x2="${W - 8}" y2="${H - 50}" stroke="${RULE}"/>
+    ${tabs}${more}
+  </g>
+  <rect x="8.5" y="8.5" width="${W - 17}" height="${H - 17}" rx="14" fill="none" stroke="${RULE}"/>
+</svg>`;
+  return svg.replace(/\n\s*/g, ' ').trim();
+}
+
 export function renderPreviewSvg(spec: DocumentSpec): string {
   if (spec.letter) return renderLetterPreview(spec);
   if (spec.kind === 'pptx') return renderDeckCoverPreview(spec);
+  if (spec.kind === 'xlsx') return renderSheetPreview(spec);
   // Samma formspråk som dokumenten: svart omslag (foto i själva filen), vit
   // text, versal etikett, Sora i normal vikt; innehållet på vitt med EN accent.
   const dark = spec.theme === 'dark';

@@ -61,6 +61,8 @@ import { getTemplate, listTemplateSummaries, TEMPLATE_IDS } from '@/lib/document
 import { createGeneratedDocument, exportDocumentToFile, loadDocumentState, saveDocumentRevision } from '@/lib/documents/store.server';
 import { EXPORT_FORMAT_NAME, exportFormatsFor, isExportFormat } from '@/lib/documents/export';
 import { applyDocumentOps, documentForModel, sheetTooLargeForAgent } from '@/lib/documents/doc-edit';
+import { sheetFormulaErrors } from '@/lib/documents/sheet-edit';
+import type { DocumentSpec } from '@/lib/documents/types';
 import {
   agentWritableFields,
   agentCreatableCollections,
@@ -299,25 +301,62 @@ const SLIDE_ITEM_SCHEMA = {
   },
   required: ['layout']
 } as const;
-const SHEET_ITEM_SCHEMA = {
+// Stilen på celler i ett kalkylblad (§ 70). Färger: bara hex ur Movexums palett.
+const CELL_STYLE_SCHEMA = {
   type: 'object',
   properties: {
-    name: { type: 'string' },
+    bold: { type: 'boolean' },
+    italic: { type: 'boolean' },
+    underline: { type: 'boolean' },
+    color: { type: 'string', description: 'Textfärg, hex ur Movexums palett (t.ex. "#002c40", "#4a7d4a", "#d67e47").' },
+    fill: { type: 'string', description: 'Fyllning, hex ur paletten (t.ex. "#ebfafc", "#d9eddd", "#f8f1da", "#f4f4f5").' },
+    align: { type: 'string', enum: ['left', 'center', 'right'] },
+    wrap: { type: 'boolean' },
+    format: { type: 'string', enum: ['general', 'number', 'currency', 'percent', 'date', 'text'] },
+    decimals: { type: 'integer', description: 'Antal decimaler 0–6.' },
+    border: { type: 'string', description: 'Kantlinjer: bokstäver ur "tblr" (top, bottom, left, right).' }
+  }
+} as const;
+const SHEET_ITEM_SCHEMA = {
+  type: 'object',
+  description:
+    'Ett blad är ett rutnät som i Excel. RAD 1 är rubrikraden (kolumnernas `label`); `rows[0]` är RAD 2, `rows[1]` rad 3 osv. ' +
+    'Kolumnerna heter A, B, C … i ordning. En cell är ett tal, en text eller en FORMEL: en sträng som börjar med "=" med engelska ' +
+    'funktionsnamn och komma mellan argument, t.ex. "=SUM(B2:B10)", "=B2/C2", "=IF(C2>0,B2/C2,0)", "=VLOOKUP(A2,Priser!A:C,3,FALSE)". ' +
+    'RÄKNA ALDRIG SJÄLV summor, andelar, medelvärden eller skillnader — skriv en formel, så stämmer bladet även när användaren ändrar ett tal. ' +
+    'Procent lagras som andel (0.25 = 25 %) i en kolumn med type "percent". Datum skrivs "ÅÅÅÅ-MM-DD". ' +
+    'En summarad läggs som en vanlig sista rad med formler (formatera den med `formats`).',
+  properties: {
+    name: { type: 'string', description: 'Bladets namn (högst 31 tecken). Andra blad pekar på det i formler: Budget!B2.' },
     kpis: KPIS_SCHEMA,
     columns: {
       type: 'array',
       items: {
         type: 'object',
         properties: {
-          key: { type: 'string' },
-          label: { type: 'string' },
-          type: { type: 'string', enum: ['text', 'number', 'currency', 'percent', 'date'] }
+          label: { type: 'string', description: 'Rubriken i rad 1.' },
+          type: {
+            type: 'string',
+            enum: ['text', 'number', 'currency', 'percent', 'date'],
+            description: 'Kolumnens talformat: number = tusentalsavgränsat, currency = kr, percent = andel som procent.'
+          },
+          width: { type: 'integer', description: 'Bredd i bildpunkter (valfritt, 40–600).' }
         },
-        required: ['key', 'label']
+        required: ['label']
       }
     },
-    rows: { type: 'array', items: { type: 'array', items: {} } },
-    totals: { type: 'array', items: {} }
+    rows: { type: 'array', items: { type: 'array', items: {} }, description: 'Rader med värden i kolumnordning (tal som tal, inte som text).' },
+    formats: {
+      type: 'array',
+      description: 'Cellformat per område, t.ex. [{"range":"A6:D6","bold":true,"border":"t"},{"range":"D2:D5","format":"percent","decimals":1}].',
+      items: {
+        type: 'object',
+        properties: { range: { type: 'string', description: 'T.ex. "A1:D1", "B2" eller "C:C".' }, ...CELL_STYLE_SCHEMA.properties },
+        required: ['range']
+      }
+    },
+    header: { type: 'boolean', description: 'false = rad 1 är en vanlig rad (fri uppställning utan rubrikrad). Default true.' },
+    freeze_columns: { type: 'integer', description: 'Antal låsta kolumner från vänster (0–3).' }
   },
   required: ['name', 'columns', 'rows']
 } as const;
@@ -2277,6 +2316,9 @@ export function buildChatTools(
           'struktur — det ger ett professionellt resultat. Tillgängliga mallar:\n' +
           listTemplateSummaries() +
           '\nAnvänd `slides` för pptx, `sheets` för xlsx, `sections` för docx/pdf. ' +
+          'KALKYLBLAD (xlsx) är riktiga Excel-blad: skriv FORMLER för allt som räknas fram ' +
+          '("=SUM(B2:B10)", "=B2/C2") i stället för färdiga tal — användaren kan ändra cellerna ' +
+          'i chatten och i Excel, och svaret talar om ifall någon formel ger fel. ' +
           'Använd RIKA element där det passar: `kpis` (nyckeltal som stat-kort), ' +
           '`callout` (färgkodad insikt), `quote`, och `chart` (för att visualisera ' +
           'trender — föredra diagram framför långa siffertabeller).',
@@ -2339,7 +2381,7 @@ export function buildChatTools(
             slides: { type: 'array', description: 'PPTX: en post per slide.', items: SLIDE_ITEM_SCHEMA },
             sheets: {
               type: 'array',
-              description: 'XLSX: ett blad per post. rows[] är rader med värden i kolumnordning.',
+              description: 'XLSX: ett blad per post — rad 1 = rubriker, rows[0] = rad 2. Formler som "=SUM(B2:B10)".',
               items: SHEET_ITEM_SCHEMA
             },
             sections: { type: 'array', description: 'DOCX/PDF: en post per sektion.', items: SECTION_ITEM_SCHEMA }
@@ -2370,6 +2412,10 @@ export function buildChatTools(
               type: 'array',
               items: { type: 'integer' },
               description: 'Valfritt: bara dessa positioner (för stora dokument).'
+            },
+            row_start: {
+              type: 'integer',
+              description: 'Kalkylblad: första raden (Excel-radnummer, minst 2) i fönstret om 40 rader som visas. Default 2.'
             }
           }
         }
@@ -2386,7 +2432,11 @@ export function buildChatTools(
           'allt annat lämnas orört. Filen byggs om och den nya versionen visas direkt för användaren, ' +
           'som kan återställa den föregående. `position` är postens plats enligt `read_document` ' +
           '(1 = första posten). I en presentation är omslaget bild 1 och styrs av title/subtitle/eyebrow ' +
-          '(set_meta); position 1 visas alltså som bild 2. Samma regler som för generate_document: ' +
+          '(set_meta); position 1 visas alltså som bild 2. I ett KALKYLBLAD ändras celler med ' +
+          'set_cells (värden och formler), fill (dra en formel nedåt), format_cells, insert_rows/append_rows, ' +
+          'delete_rows, insert_columns, delete_columns, sort_rows och rename_sheet — `position` är då bladets plats ' +
+          '(kan utelämnas när dokumentet har ett blad). Ersätt aldrig ett helt blad för att ändra några celler. ' +
+          'Samma regler som för generate_document: ' +
           'hitta aldrig på siffror. Skapa ett NYTT dokument med generate_document bara när användaren ' +
           'ber om ett annat dokument eller ett annat format.',
         parameters: {
@@ -2401,19 +2451,57 @@ export function buildChatTools(
                 properties: {
                   op: {
                     type: 'string',
-                    enum: ['set_meta', 'replace', 'insert', 'append', 'remove', 'move', 'replace_all'],
+                    enum: [
+                      'set_meta',
+                      'replace',
+                      'insert',
+                      'append',
+                      'remove',
+                      'move',
+                      'replace_all',
+                      'set_cells',
+                      'fill',
+                      'format_cells',
+                      'insert_rows',
+                      'append_rows',
+                      'delete_rows',
+                      'insert_columns',
+                      'delete_columns',
+                      'sort_rows',
+                      'rename_sheet'
+                    ],
                     description:
                       'set_meta = titel/undertitel/etikett/accent/tema/brevuppgifter. replace = ersätt posten på `position`. ' +
                       'insert = ny post på `position`. append = ny post sist. remove = ta bort posten på `position`. ' +
-                      'move = flytta `from` till `to`. replace_all = ersätt hela listan med `items`.'
+                      'move = flytta `from` till `to`. replace_all = ersätt hela listan med `items`. ' +
+                      'KALKYLBLAD: set_cells = skriv celler med `cells` ({"D1":"Marginal","D2":"=C2/B2"}) eller `range` (övre vänstra cellen) + `values` (rader). ' +
+                      'fill = fyll `target` ("D2:D40") utifrån `source` ("D2") — formler får relativa referenser flyttade, talserier fortsätter. ' +
+                      'format_cells = `range` + `style` och/eller `borders`. insert_rows = `count` tomma rader före rad `at` (ev. med `values`). ' +
+                      'append_rows = `values` efter sista dataraden (före en summarad, som då räknar med de nya). delete_rows = `count` rader från rad `at`. ' +
+                      'insert_columns = före kolumn `at` ("C"), ev. med `labels`. delete_columns = från kolumn `at`. ' +
+                      'sort_rows = sortera dataraderna på `column` ("B"), `descending` för fallande. rename_sheet = `name` (formler som pekar på bladet följer med).'
                   },
-                  position: { type: 'integer', description: '1-baserad plats (replace, insert, remove).' },
+                  position: { type: 'integer', description: '1-baserad plats (replace, insert, remove). Kalkylblad: bladets plats för celländringar.' },
                   from: { type: 'integer' },
                   to: { type: 'integer' },
                   slide: SLIDE_ITEM_SCHEMA,
                   section: SECTION_ITEM_SCHEMA,
                   sheet: SHEET_ITEM_SCHEMA,
                   items: { type: 'array', items: {}, description: 'replace_all: alla poster (slides, sections eller sheets).' },
+                  sheet_name: { type: 'string', description: 'Kalkylblad: bladets namn i stället för `position`.' },
+                  cells: { type: 'object', description: 'set_cells: cell → värde, t.ex. {"B2": 1200, "C2": "=B2*0.25", "A7": "Summa"}. null tömmer cellen.' },
+                  range: { type: 'string', description: 'set_cells med values: övre vänstra cellen ("A2"). format_cells: området ("A1:D1", "C:C").' },
+                  values: { type: 'array', items: { type: 'array', items: {} }, description: 'Rader med cellvärden (set_cells, insert_rows, append_rows).' },
+                  source: { type: 'string', description: 'fill: cellen eller området som mönstret tas från ("D2").' },
+                  target: { type: 'string', description: 'fill: området som fylls, inklusive källan ("D2:D40").' },
+                  style: CELL_STYLE_SCHEMA,
+                  borders: { type: 'string', enum: ['all', 'outer', 'top', 'bottom', 'none'], description: 'format_cells: kantlinjer på området.' },
+                  at: { type: 'string', description: 'Radnummer som text ("7": insert_rows, delete_rows) eller kolumnbokstav ("C": insert_columns, delete_columns).' },
+                  count: { type: 'integer' },
+                  labels: { type: 'array', items: { type: 'string' }, description: 'insert_columns: rubriker för de nya kolumnerna.' },
+                  column: { type: 'string', description: 'sort_rows: kolumnbokstav.' },
+                  descending: { type: 'boolean' },
+                  name: { type: 'string', description: 'rename_sheet: nytt bladnamn.' },
                   title: { type: 'string' },
                   subtitle: { type: 'string' },
                   eyebrow: { type: 'string' },
@@ -4222,6 +4310,7 @@ async function runGenerateDocument(
         filename: ref.filename,
         kind: v.spec.kind,
         photos_used: created.photosUsed,
+        ...formulaErrorsNote(v.spec),
         note:
           (ref.editable
             ? 'Dokumentet är skapat och visas i chatten: användaren kan öppna det, läsa och redigera det direkt, och ladda ned filen. Säg kort att det är klart och vad det innehåller. Vill användaren ändra något: använd edit_document med detta user_file_id (skapa inte ett nytt dokument).'
@@ -4238,6 +4327,21 @@ async function runGenerateDocument(
       error: err instanceof Error ? err.message : 'Kunde inte generera dokumentet.'
     };
   }
+}
+
+/**
+ * Kalkylblad (§ 70.5): formler som ger fel följer med verktygssvaret, så att
+ * modellen rättar dem i stället för att lämna ett blad med #DIVISION/0!.
+ */
+function formulaErrorsNote(spec: DocumentSpec): Record<string, unknown> {
+  if (spec.kind !== 'xlsx') return {};
+  const errors = sheetFormulaErrors(spec.sheets);
+  if (!errors.length) return {};
+  return {
+    formula_errors: errors,
+    formula_errors_note:
+      'Formlerna ovan ger fel. Rätta dem med edit_document (set_cells) innan du säger att bladet är klart — eller säg rakt ut vilka celler som inte går att räkna.'
+  };
 }
 
 /** Dokumenten som skapats i den här chatten (ägarens egna), nyast först. */
@@ -4313,7 +4417,9 @@ async function runReadDocument(args: Record<string, unknown>, ctx: ToolDispatchC
       user_file_id: state.file.id,
       filename: state.file.filename,
       version: state.rev,
-      document: documentForModel(state.doc.spec, positions)
+      document: documentForModel(state.doc.spec, positions, {
+        rowStart: Number.isInteger(Number(args.row_start)) && Number(args.row_start) > 2 ? Number(args.row_start) : undefined
+      })
     }
   };
 }
@@ -4368,6 +4474,7 @@ async function runEditDocument(args: Record<string, unknown>, ctx: ToolDispatchC
       filename: saved.ref.filename,
       version: saved.state.rev,
       changes: applied.summary,
+      ...formulaErrorsNote(applied.spec),
       note: 'Ändringen är sparad som en ny version och visas direkt i dokumentet i chatten. Beskriv kort vad du ändrade. Användaren kan återställa föregående version i dokumentpanelen.'
     }
   };

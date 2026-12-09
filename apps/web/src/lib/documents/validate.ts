@@ -11,8 +11,7 @@ import type {
   ChartSpec,
   KpiSpec,
   CalloutSpec,
-  QuoteSpec,
-  CellType
+  QuoteSpec
 } from './types';
 import {
   SLIDE_BLOCK_ORDER,
@@ -25,6 +24,7 @@ import {
   slideKpiCap,
   withSlideOrder
 } from './doc-layout';
+import { normalizeSheets } from '../sheets/model';
 
 // Hårda tak — robusthet (EU AI Act art. 15 / CLAUDE.md § 10). Skyddar mot
 // token-/minnesexplosion och avvisar korrupt input (SOC 2 processing
@@ -193,38 +193,19 @@ function validateSlides(raw: unknown): SlideSpec[] {
   });
 }
 
-function validateColumnType(v: unknown): CellType {
-  return ['text', 'number', 'currency', 'percent', 'date'].includes(String(v))
-    ? (v as CellType)
-    : 'text';
-}
-
+/**
+ * Kalkylblad (§ 70): varje blad tvättas av bladmodellen (rutnät, formler i
+ * kanonisk form, format ur paletten, unika bladnamn). En äldre summarad
+ * (`totals`) läggs sist bland raderna med SUM-formler.
+ */
 function validateSheets(raw: unknown): SheetSpec[] {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, MAX_SHEETS).map((s, i) => {
-    const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
-    const columns = Array.isArray(o.columns)
-      ? o.columns.slice(0, MAX_COLS).map((c) => {
-          const co = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
-          return {
-            key: str(co.key, 100) || 'col',
-            label: str(co.label, 100) || str(co.key, 100) || 'Kolumn',
-            type: validateColumnType(co.type)
-          };
-        })
-      : [];
-    const rows = Array.isArray(o.rows)
-      ? o.rows.slice(0, MAX_ROWS_PER_SHEET).map((r) => (Array.isArray(r) ? r.slice(0, MAX_COLS).map(cell) : []))
-      : [];
-    const totals = Array.isArray(o.totals) ? o.totals.slice(0, MAX_COLS).map(cell) : undefined;
+  return normalizeSheets(raw, MAX_SHEETS).map((sheet, i) => {
+    const o = (raw[i] && typeof raw[i] === 'object' ? raw[i] : {}) as Record<string, unknown>;
     const kpis = validateKpis(o.kpis);
-    return {
-      name: str(o.name, 80) || `Blad ${i + 1}`,
-      columns,
-      rows,
-      ...(totals ? { totals } : {}),
-      ...(kpis ? { kpis } : {})
-    };
+    const { kpis: _raw, ...rest } = sheet;
+    void _raw;
+    return kpis ? { ...rest, kpis } : rest;
   });
 }
 

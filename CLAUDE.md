@@ -12718,7 +12718,7 @@ textändring byter aldrig bild på omslaget).
   och aldrig över osparade ändringar). Samma panel öppnas från **Filer**.
 - **Vyer:** presentation = bildlist + bild i samma uppställning som
   PowerPoint-filen (omslag, sektioner, citat, innehållsbilder, avslut);
-  rapport/PDF = omslag + löpande sida; brev = brevmallen; kalkylblad = flikar
+  rapport/PDF = omslag + löpande sida; brev = brevmallen; kalkylblad = rutnät med flikar (§ 70)
   och celler. Vyerna är HTML i dokumentets egna färger (`.mx-doc`-blocket i
   `prototype.css`: speglar `brand.ts`/`render-pptx.ts`, accenten är
   `--movexum-*`). **Dokumentets yta följer inte appens tema** — ett dokument
@@ -12737,9 +12737,7 @@ textändring byter aldrig bild på omslaget).
 - **Validatorn gäller även här:** en bild utan innehåll släpps vid sparning
   (§ 17.3) och panelen säger hur många som togs bort. Nya bilder och avsnitt
   får därför alltid platshållartext — aldrig påhittade siffror.
-- **Kalkylblad:** tal känns igen på svenska ("1 240,5"); en summa i
-  summaraden räknas om bara när den VAR kolumnens summa (`withRows`) — ett
-  medelvärde eller eget tal lämnas orört.
+- **Kalkylblad** är ett rutnät med formler, format och flera blad — se § 70.
 
 ### 64.3 Chatten ändrar dokumentet
 
@@ -12750,10 +12748,11 @@ textändring byter aldrig bild på omslaget).
   formatet kan aldrig bytas (ett annat format är en EXPORT, § 66 —
   `export_document`). I en presentation är omslaget bild 1, så
   `position` 1 visas som bild 2 — verktyget säger det (`shown_as`).
-- **Stora dokument:** blad visas för modellen med högst 40 rader, och ett blad
-  den bara sett en del av får den inte ersätta (raderna den aldrig såg skulle
-  försvinna). Passerar dokumentet 60 000 tecken ges bara rubrikerna och
-  modellen ber om enskilda positioner.
+- **Stora dokument:** blad visas för modellen 40 rader i taget (`row_start`
+  hämtar nästa fönster, § 70.5), och ett blad den bara sett en del av får den
+  inte ersätta (raderna den aldrig såg skulle försvinna) — det ändras med
+  celloperationerna. Passerar dokumentet 60 000 tecken ges bara rubrikerna
+  och modellen ber om enskilda positioner.
 - **Vilket dokument:** systemprompten får blocket DOKUMENT I CHATTEN (trådens
   redigerbara dokument och vilket som är öppet i panelen). Klienten skickar
   `openDocumentId`; det godtas bara om dokumentet hör till tråden.
@@ -13658,3 +13657,199 @@ och öppna filen.
 - **Inte byggt:** släpp av mappar, flera filer åt gången i Kunskapsbasen och
   dokumentpanelerna (en fil per uppladdning som förut), och dra-och-släpp på
   pekskärm (webbläsarna stöder inte fildragning där).
+
+---
+
+## 70. Kalkylblad — rutnät, formler och Excel-fil från chatten (2026-12)
+
+**Behov.** Excel-dokument från chatten ska fungera som Excel: formler som
+räknas om, format, flera blad, och en fil som går att räkna vidare i. Före
+ändringen var ett kalkylblad en tabell med fasta tal (summaraden var ett
+utskrivet värde) och panelen en enkel inmatningstabell.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/sheets/a1.ts` | REN: cellreferenser (`colName`, `parseRangeKey`), gränser, bladnamn enligt Excels regler |
+| `apps/web/src/lib/sheets/function-names.ts` | Funktionskatalogen: 112 funktioner med engelskt och svenskt namn, argument och beskrivning. **Katalogen är vitlistan** (§ 70.6) |
+| `apps/web/src/lib/sheets/formula.ts` (+ test) | REN: tolkning (Pratt-parser → AST), svensk ↔ kanonisk form, flytt av referenser (`shiftFormula`, `adjustFormula`), `isSafeFormula`/`excelFileFormula` |
+| `apps/web/src/lib/sheets/functions.ts` | Funktionernas beräkning (matematik, statistik, logik, sök, text, datum, finans) |
+| `apps/web/src/lib/sheets/calc.ts` (+ test) | `SheetCalc`: uträkning med minne, cirkelskydd, visning, statusradens summor, fel-lista |
+| `apps/web/src/lib/sheets/model.ts` | Bladets modell: `normalizeSheet(s)` (validatorn), cellformat som områden, talformat, datum |
+| `apps/web/src/lib/sheets/ops.ts` (+ test) | REN: skriva celler, format, infoga/ta bort rader och kolumner, sortera, fyll, klistra in, blad |
+| `apps/web/src/lib/sheets/grid-ui.ts` (+ test) | REN: rutnätets tangentlogik (hopp till kant, pekläge, funktionsförslag) |
+| `apps/web/src/lib/documents/sheet-edit.ts` (+ test) | Chattens celloperationer (`applySheetOp`) och bladet som modellen läser det (`sheetForModel`) |
+| `apps/web/src/lib/documents/render-xlsx.ts` | Excel-filen |
+| `apps/web/src/components/documents/SheetView.tsx`, `sheet/SheetToolbar.tsx`, `sheet/SheetTabs.tsx` | Rutnätet i dokumentpanelen |
+
+Ingen ny dependency: formelmotorn är egen. `exceljs` användes redan (§ 17.3).
+
+### 70.1 Modellen — cell A1 i panelen är A1 i filen
+
+`SheetSpec` är oförändrat `columns` + `rows`, men läses som ett rutnät:
+**rad 1 är kolumnernas `label`, rad r ≥ 2 är `rows[r-2]`**. Det gör att
+äldre dokument öppnas utan migration, och att en referens betyder samma sak
+i chatten, panelen och filen. `header: false` gör rad 1 till en vanlig rad.
+
+- **Formler** är strängar som börjar med `=` och lagras i kanonisk form:
+  engelska namn, komma mellan argument, punkt som decimaltecken
+  (`=SUM(B2:B10)`). I panelen visas och skrivs de på svenska
+  (`=SUMMA(B2:B10)`, semikolon, decimalkomma) — `localizeFormula` /
+  `parseUserFormula`. Båda formerna godtas vid inmatning. Referenser:
+  `A1`, `$A$1`, `A1:B5`, `B:D`, `2:4`, `Blad!A1`, `'Blad två'!A1`.
+- **Format** (`formats: [{ range, style }]`, `columns[].style`): fet,
+  kursiv, understruken, genomstruken, textfärg, fyllning, justering,
+  radbrytning, talformat (`general | number | currency | percent | date |
+  text`), decimaler och kantlinjer. Lagras som områden, inte per cell.
+  **Färger väljs ur en fast lista** (`SHEET_COLORS`): Movexums palett samt
+  dokumentens gråskala (svart, vitt och de två grå som `brand.ts` redan
+  använder) — ett annat värde släpps av validatorn (§ 2.2, § 5).
+- **Validatorn** (`normalizeSheets`, anropad av `validateDocumentSpec`) är
+  enda vägen in: okända fält släpps, text kapas (2 000 tecken per cell),
+  bladnamn rättas till Excels regler (≤ 31 tecken, unika), tal som skrivits
+  som text i en talkolumn blir tal ("800 000" → 800000). Den äldre
+  `totals`-raden görs om till en vanlig sista rad med `=SUM(…)` i fetstil —
+  summan räknas alltså om när raderna ändras.
+- **Gränser:** 20 blad, 60 kolumner, 5 000 rader, 2 000 formatområden per
+  blad. Dokumentets sparade struktur har dessutom taket i § 64.1 (1,5 MB).
+
+### 70.2 Formelmotorn
+
+- 112 funktioner med svenska namn, bl.a. SUMMA, MEDEL, ANTAL.OM, SUMMA.OMF,
+  OM, IFS, OMFEL, LETARAD, XLETAUPP, INDEX/PASSA, AVRUNDA, TEXT, DATUM,
+  EDATUM, ISOVECKONR, BETALNING, NETNUVÄRDE och IR.
+- Fel är värden som i Excel (`#DIVISION/0!`, `#REFERENS!`, `#NAMN?`,
+  `#VÄRDEFEL!`, `#SAKNAS!`, `#OGILTIGT!`) och går att fånga med OMFEL.
+  En cirkelreferens ger `#CIRKEL!` i stället för att hänga.
+- Ett ISO-datum (`2026-12-09`) räknas som datum; `=IDAG()` är dagens datum
+  i svensk tid (§ 38). En formel vars resultat är ett datum visas som datum.
+- Uträkningen sker i webbläsaren (panelen) och på servern (filen,
+  förhandsbilden, chattens läsning) med **samma kod**, så talen kan inte
+  skilja sig åt.
+- **Inte en kopia av Excel:** matrisformler som spiller över flera celler,
+  namngivna områden, tabellreferenser (`Tabell1[Kolumn]`) och funktioner
+  utanför katalogen finns inte. En okänd funktion ger `#NAMN?`.
+
+### 70.3 Rutnätet i dokumentpanelen
+
+Samma panel som övriga dokument (§ 64.2): öppnas bredvid chatten, sparas med
+Spara/Ctrl+S, versioner och återställning som förut.
+
+- **Markera och skriv:** klick, dra, Skift+klick, piltangenter,
+  Ctrl+pil (hopp till kant), Ctrl+A, klick på kolumn-/radhuvud. Skriv direkt
+  i cellen eller i formelfältet; F2 eller dubbelklick redigerar. Enter/Tab
+  går vidare, Esc avbryter. Namnrutan visar cellen och tar en adress.
+- **Formler:** förslag på funktioner medan man skriver (Tab väljer), en rad
+  som visar funktionens argument, och **pekläge** — klicka på en cell eller
+  dra över ett område medan en formel skrivs så infogas referensen.
+- **Fyllhandtag:** dra i markeringens hörn; formler följer med och
+  referenserna flyttas. Ctrl+D fyller nedåt.
+- **Klipp ut, kopiera, klistra in** (Ctrl+X/C/V): inom bladet följer formler
+  och format med; till och från Excel och andra program går värdena som
+  tabbseparerad text.
+- **Verktygsrad:** talformat, fler/färre decimaler, fet/kursiv/understruken,
+  textfärg och fyllning ur paletten, kantlinjer, justering, radbrytning,
+  autosumma, sortera stigande/fallande, filter, infoga och ta bort rader och
+  kolumner, rubrikrad av/på, lås första kolumnen, accentfärg.
+- **Sortering och filter** gäller tabellen markören står i — området
+  avgränsas av tomma rader och av en summarad, som aldrig sorteras in.
+  Filtret döljer rader i panelen och sparas inte i dokumentet.
+- **Blad** som flikar nedtill: lägg till, byt namn (dubbelklick), duplicera,
+  flytta, ta bort. Ett namnbyte uppdaterar formler som pekar på bladet.
+- **Statusraden** visar summa, medel och antal för markeringen.
+- **Ångra/gör om** (Ctrl+Z, Ctrl+Y): varje cell- eller formatändring är ett
+  eget steg. Gör om finns nu för alla dokumenttyper i panelen.
+- **Infoga och ta bort** rader och kolumner flyttar formlernas referenser i
+  ALLA blad (`adjustFormula`); en summa direkt under en infogad rad växer så
+  att den nya raden räknas med. En referens till något som tagits bort blir
+  `#REFERENS!`.
+- Blad med fler än 160 rader ritar bara raderna som syns.
+- Rutnätet har dokumentets egna färger (`.mx-xl*` i `prototype.css`, vit yta
+  i både ljust och mörkt läge, § 64.2); verktygsrad, flikar och menyer bär
+  appens tokens.
+
+### 70.4 Excel-filen
+
+`renderXlsx` skriver bladet som det ser ut i panelen: rubrikraden på rad 1
+(accentfärg, Sora, låst), data från rad 2, **formlerna som formler** med det
+uträknade värdet som cachat resultat, talformat som Excel-format
+(`excelNumFmt` speglar visningen), datum som datum, kolumnbredder, låsta
+rutor och autofilter över tabellen. Arbetsboken räknas om när den öppnas.
+
+- Titel, undertitel, nyckeltal (`kpis`) och AI-raden (§ 9.7) ligger på ett
+  eget sista blad, **Om dokumentet** — de stod förut överst på varje blad och
+  hade förskjutit alla cellreferenser. AI-raden står även i utskriftens
+  sidfot. Zebraränder ritas inte längre.
+- Funktioner som kom efter Excel 2010 (IFS, XLOOKUP, TEXTJOIN, MAXIFS m.fl.)
+  skrivs med prefixet `_xlfn.`, som Excel kräver.
+- Nedladdning och export är oförändrade (§ 64, § 66): ett kalkylblad laddas
+  ned som Excel.
+- Kortet i chatten visar första bladet som ett litet rutnät med de uträknade
+  värdena (`renderSheetPreview` i `preview.ts`).
+
+### 70.5 Chatten
+
+- `generate_document` med `kind: xlsx` tar `sheets` enligt modellen ovan;
+  verktygsbeskrivningen och `staff-chat.ts` säger att summor, andelar och
+  jämförelser ska skrivas som formler, inte som uträknade tal. Mallarna
+  `financial_summary` och `budget` är skrivna för formler.
+- `edit_document` har celloperationer för kalkylblad: `set_cells` (karta
+  cell → värde, eller område + värden), `fill`, `format_cells`,
+  `insert_rows`, `append_rows` (läggs före en summarad), `delete_rows`,
+  `insert_columns`, `delete_columns`, `sort_rows`, `rename_sheet`. Bladet
+  väljs med `position` eller `sheet_name`. Operationerna går genom samma
+  rena funktioner som panelen (`ops.ts`) och samma validator.
+- `read_document` ger bladet med formlerna som text, resultaten bredvid
+  (`formula_results`) och en lista över formler som ger fel
+  (`formula_errors`), 40 rader i taget (`row_start`).
+- Efter `generate_document` och `edit_document` får modellen
+  `formula_errors` tillbaka, så att en trasig formel rättas i samma tur
+  i stället för att lämnas till användaren.
+- Siffrorna ska som förut komma ur verktygssvar i samma konversation
+  (§ 17.3). Formlerna räknar på dem — de ersätter inte källan.
+
+### 70.6 Säkerhet och regelefterlevnad
+
+- **Formler i filen är vitlistade.** Bara en formel som går att tolka och
+  som enbart använder funktioner ur katalogen skrivs som formel
+  (`isSafeFormula`). Allt annat — `WEBSERVICE`, `HYPERLINK`, `DDE`, `CALL`,
+  länkar till andra arbetsböcker (`[fil.xlsx]Blad!A1`) — skrivs som text.
+  Formeln som skrivs är den som byggts om ur syntaxträdet, aldrig
+  användarens eller modellens råa sträng. Det hindrar att en fil som delas
+  vidare hämtar data utifrån eller startar program när den öppnas
+  (formelinjektion). Enhetstestat mot den renderade filen.
+- **Ingen ny dataväg.** Bladet sparas i `user_files.spec` (ägaren-bara,
+  denylistad för `query_collection`, § 64.4); inga nya kollektioner, fält,
+  routes eller migrationer. Klienten är inte gränsen — panelens sparning går
+  genom samma validator som vid skapandet.
+- **XSS (§ 10.3):** celler ritas som React-text; inget `dangerouslySetInnerHTML`.
+- **Robusthet (art. 15):** formellängd 2 000 tecken, cirkelskydd, gränserna
+  i § 70.1 och en arbetsbudget i uträkningen: högst 30 miljoner cellläsningar
+  via områden per arbetsbok (`MAX_CALC_CELL_READS`), därefter ger formlerna
+  `#OGILTIGT!` i stället för att låsa servern eller webbläsaren.
+- **GDPR § 5:** ett kalkylblad innehåller det användaren eller chatten lagt
+  i det — samma data som dokumentet redan fick innehålla. Loggar bär status,
+  aldrig cellinnehåll.
+- **EU AI Act:** riskklassen för `generate_document`/`edit_document` är
+  oförändrad (begränsad, § 10.1). Uträkningen är deterministisk; AI-raden
+  finns i filen och i panelens sidfot.
+
+### 70.7 Verifierat och inte byggt
+
+Verifierat: enhetstester för tolkning, uträkning, operationer och filen
+(`lib/sheets/*.test.ts`, `lib/documents/sheet-edit.test.ts`); den renderade
+filen öppnad i LibreOffice, där alla formler räknas om till samma värden
+(även `_xlfn.`-funktionerna, referenser mellan blad och datum); rutnätet i
+Chromium mot en testsida med panelens komponenter och servern ersatt av en
+attrapp — inmatning, formler på svenska, pekläge, fyllhandtag, kopiera och
+klistra in, format, sortering, filter, infoga, flera blad, ett blad med 600
+rader, ångra/gör om, spara, mörkt läge och mobilbredd utan sidscroll.
+
+**Inte verifierat:** Microsoft Excel (bara LibreOffice), hur väl Mistral
+använder formler och celloperationerna (ingen nyckel i byggmiljön), hela
+flödet mot en riktig PocketBase (skapa → redigera → spara → ladda ned), och
+redigering på pekskärm (rutnätet är byggt för mus och tangentbord).
+
+**Inte byggt:** sammanfogade celler, diagram i bladet, villkorsstyrd
+formatering, datavalidering (listrutor), sök och ersätt, kommentarer,
+pivottabeller, import av en uppladdad .xlsx till rutnätet, export som CSV
+eller PDF, en knapp för "nytt kalkylblad" utanför chatten, och radhöjder.

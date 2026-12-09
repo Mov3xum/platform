@@ -1,33 +1,152 @@
 import ExcelJS from 'exceljs';
-import type { DocumentSpec, SheetSpec, CellType, KpiSpec } from './types';
+import type { DocumentSpec, KpiSpec, SheetSpec } from './types';
+import { BRAND, FONT_HEADING, FONT_BODY, argb, generatedFooter, accentTheme, tint, type AccentTheme } from './brand';
+import { SheetCalc } from '../sheets/calc';
+import { excelFileFormula, isFormula } from '../sheets/formula';
 import {
-  BRAND,
-  FONT_HEADING,
-  FONT_BODY,
-  argb,
-  generatedFooter,
-  accentTheme,
-  tint,
-  type AccentTheme
-} from './brand';
+  DEFAULT_COL_WIDTH,
+  excelNumFmt,
+  gridRowCount,
+  hasHeader,
+  isCellError,
+  isoDateToSerial,
+  normalizeSheets,
+  rawAt,
+  serialToDate
+} from '../sheets/model';
+import { uniqueSheetNames } from '../sheets/a1';
+import { sortableRows } from '../sheets/ops';
 
-// Excel-renderare (exceljs, ren JS) med 2026-designspråk: titel-banner i
-// accentfärg med wordmark + AI-disclaimer, valfritt KPI-band (sammanfattnings-
-// kort), frusen rubrikrad, zebra-randade datarader, typad cellformatering och
-// valfri summeringsrad. Deterministisk.
+// Excel-renderare (exceljs, ren JS). Kalkylblad (§ 70): bladet skrivs som det
+// rutnät användaren ser i dokumentpanelen — rad 1 är rubrikraden, cell A1 i
+// panelen är cell A1 i filen. Formler skrivs som RIKTIGA formler (med vårt
+// beräknade resultat sparat, och Excel räknar om när filen öppnas), cellformat
+// som Excels egna format. Titel, nyckeltal och AI-raden står på ett eget blad
+// sist, "Om dokumentet". Deterministisk.
 
-function numFmtFor(type?: CellType): string | undefined {
-  switch (type) {
-    case 'currency':
-      return '#,##0 "kr"';
-    case 'number':
-      return '#,##0';
-    case 'percent':
-      return '0.0 %';
-    case 'date':
-      return 'yyyy-mm-dd';
-    default:
-      return undefined;
+const MAX_SHEETS = 20;
+const INFO_SHEET = 'Om dokumentet';
+/** Ungefär så många bildpunkter är ett tecken brett i Excels standardtypsnitt. */
+const PX_PER_CHAR = 7;
+const INK = argb('#121212');
+
+function escapeHeaderFooter(text: string): string {
+  return text.replace(/&/g, '&&').slice(0, 200);
+}
+
+/** Kolumnbredd i Excels enhet: vald bredd, annars efter innehållet (rubriken + de första raderna). */
+function columnWidth(sheet: SheetSpec, calc: SheetCalc, si: number, c: number): number {
+  const px = sheet.columns[c]?.width;
+  if (px) return Math.max(4, Math.round((px / PX_PER_CHAR) * 10) / 10);
+  let longest = 0;
+  const rows = Math.min(gridRowCount(sheet), 200);
+  for (let r = 0; r < rows; r++) {
+    const len = calc.display(si, r, c).length;
+    if (len > longest) longest = len;
+  }
+  return Math.max(DEFAULT_COL_WIDTH / PX_PER_CHAR - 4, Math.min(50, longest + 3));
+}
+
+function formulaResult(v: ReturnType<SheetCalc['value']>): ExcelJS.CellFormulaValue['result'] | undefined {
+  if (v === null) return undefined;
+  if (isCellError(v)) {
+    // #CIRC! är vårt eget felvärde — Excel räknar själv ut vad cellen ska visa.
+    return v.err === '#CIRC!' ? undefined : ({ error: v.err } as ExcelJS.CellErrorValue);
+  }
+  return v;
+}
+
+function border(edges: string): Partial<ExcelJS.Borders> {
+  const line: ExcelJS.Border = { style: 'thin', color: { argb: INK } };
+  return {
+    ...(edges.includes('t') ? { top: line } : {}),
+    ...(edges.includes('b') ? { bottom: line } : {}),
+    ...(edges.includes('l') ? { left: line } : {}),
+    ...(edges.includes('r') ? { right: line } : {})
+  };
+}
+
+function addSheet(wb: ExcelJS.Workbook, spec: DocumentSpec, sheets: SheetSpec[], si: number, calc: SheetCalc, accent: AccentTheme) {
+  const sheet = sheets[si];
+  const header = hasHeader(sheet);
+  const rows = gridRowCount(sheet);
+  const cols = sheet.columns.length;
+  const freeze = sheet.freeze_columns ?? 0;
+  const ws = wb.addWorksheet(sheet.name, {
+    views: header || freeze ? [{ state: 'frozen', ySplit: header ? 1 : 0, xSplit: freeze }] : [{ state: 'normal' }],
+    pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    headerFooter: {
+      oddHeader: `&L&B${escapeHeaderFooter(spec.title)}&B&R${escapeHeaderFooter(sheet.name)}`,
+      oddFooter: `&L${escapeHeaderFooter(generatedFooter())}&RSida &P av &N`
+    }
+  });
+
+  for (let c = 0; c < cols; c++) ws.getColumn(c + 1).width = columnWidth(sheet, calc, si, c);
+  if (header) ws.getRow(1).height = 22;
+
+  for (let r = 0; r < rows; r++) {
+    const isHead = header && r === 0;
+    for (let c = 0; c < cols; c++) {
+      const raw = rawAt(sheet, r, c);
+      const style = calc.style(si, r, c);
+      if (raw === '' && !style && !isHead) continue;
+      const cell = ws.getCell(r + 1, c + 1);
+      const fmt = calc.format(si, r, c);
+      let numeric: number | null = null;
+
+      if (isFormula(raw)) {
+        const formula = excelFileFormula(raw);
+        if (formula) {
+          const v = calc.value(si, r, c);
+          if (typeof v === 'number') numeric = v;
+          const result = formulaResult(v);
+          cell.value = result === undefined ? { formula } : { formula, result };
+        } else {
+          // Formeln går inte att tolka eller använder en funktion utanför
+          // katalogen — då skrivs den som TEXT, aldrig som formel (§ 70.6).
+          cell.value = raw;
+        }
+      } else if (typeof raw === 'number') {
+        numeric = raw;
+        cell.value = raw;
+      } else if (raw !== '') {
+        const serial = !isHead && fmt.format !== 'text' ? isoDateToSerial(raw) : null;
+        if (serial !== null) {
+          cell.value = serialToDate(serial);
+          cell.numFmt = 'yyyy-mm-dd';
+        } else {
+          cell.value = raw;
+        }
+      }
+
+      const numFmt = isHead ? undefined : excelNumFmt(fmt, numeric);
+      if (numFmt && !cell.numFmt) cell.numFmt = numFmt;
+
+      const color = style?.color ?? (isHead ? '#ffffff' : BRAND.ink);
+      cell.font = {
+        name: isHead ? FONT_HEADING : FONT_BODY,
+        size: 10,
+        bold: isHead || style?.bold || undefined,
+        italic: style?.italic || undefined,
+        underline: style?.underline || undefined,
+        strike: style?.strike || undefined,
+        color: { argb: argb(color) }
+      };
+      const fill = style?.fill ?? (isHead ? accent.base : undefined);
+      if (fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(fill) } };
+      cell.alignment = {
+        vertical: style?.wrap ? 'top' : 'middle',
+        ...(style?.align ? { horizontal: style.align } : {}),
+        ...(style?.wrap ? { wrapText: true } : {})
+      };
+      if (style?.border) cell.border = border(style.border);
+    }
+  }
+
+  // Filterknappar på rubrikraden — över dataraderna, inte över en summarad sist.
+  if (header && sheet.rows.length > 0 && cols > 0) {
+    const span = sortableRows(sheet);
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: (span?.r2 ?? rows - 1) + 1, column: cols } };
   }
 }
 
@@ -50,98 +169,60 @@ function addKpiBand(ws: ExcelJS.Worksheet, kpis: KpiSpec[], ncols: number, accen
     lab.alignment = { vertical: 'middle', indent: 1 };
     const val = ws.getCell(valueRow, c1);
     val.value = k.delta ? `${k.value}   ${k.trend === 'up' ? '▲' : k.trend === 'down' ? '▼' : ''} ${k.delta}` : k.value;
-    val.font = { name: FONT_HEADING, size: 16, bold: true, color: { argb: argb(BRAND.primary) } };
+    val.font = { name: FONT_HEADING, size: 16, color: { argb: argb(BRAND.primary) } };
     val.alignment = { vertical: 'middle', indent: 1 };
     for (const r of [labelRow, valueRow]) {
       for (let c = c1; c <= c2; c++) {
-        const cell = ws.getCell(r, c);
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(tint(accent.base, 0.12)) } };
-        cell.border = {
-          top: r === labelRow ? { style: 'medium', color: { argb: argb(accent.base) } } : undefined,
+        ws.getCell(r, c).border = {
+          top: r === labelRow ? { style: 'thin', color: { argb: argb(accent.base) } } : undefined,
           bottom: r === valueRow ? { style: 'thin', color: { argb: argb(BRAND.border) } } : undefined
         };
       }
     }
   });
-  return valueRow + 2; // en tomrad efter bandet
+  return valueRow + 2;
 }
 
-function addSheet(wb: ExcelJS.Workbook, spec: DocumentSpec, sheet: SheetSpec, accent: AccentTheme, isFirst: boolean) {
-  const ncols = Math.max(1, sheet.columns.length);
-  const ws = wb.addWorksheet(sheet.name.slice(0, 31) || 'Blad');
+/** Bladet "Om dokumentet": titel, när filen skapades, AI-raden (§ 9.7) och bladens nyckeltal. */
+function addInfoSheet(wb: ExcelJS.Workbook, spec: DocumentSpec, sheets: SheetSpec[], accent: AccentTheme) {
+  const taken = sheets.map((s) => s.name);
+  const name = uniqueSheetNames([...taken, INFO_SHEET])[taken.length];
+  const ws = wb.addWorksheet(name, { views: [{ showGridLines: false }] });
+  const ncols = 4;
+  for (let c = 1; c <= ncols; c++) ws.getColumn(c).width = 24;
 
-  ws.columns = sheet.columns.map((c) => ({ key: c.key, width: Math.max(14, Math.min(48, c.label.length + 6)) }));
-
-  // ── Titel-banner (rad 1–3) ─────────────────────────────────────────────
   ws.mergeCells(1, 1, 1, ncols);
-  const titleCell = ws.getCell(1, 1);
-  titleCell.value = isFirst ? spec.title : `${spec.title} — ${sheet.name}`;
-  titleCell.font = { name: FONT_HEADING, size: 18, bold: true, color: { argb: 'FFFFFFFF' } };
-  titleCell.alignment = { vertical: 'middle', indent: 1 };
-  ws.getRow(1).height = 30;
-
+  const title = ws.getCell(1, 1);
+  title.value = spec.title;
+  title.font = { name: FONT_HEADING, size: 16, color: { argb: 'FFFFFFFF' } };
+  title.alignment = { vertical: 'middle', indent: 1 };
+  ws.getRow(1).height = 34;
   ws.mergeCells(2, 1, 2, ncols);
-  const subCell = ws.getCell(2, 1);
-  subCell.value = spec.subtitle || '';
-  subCell.font = { name: FONT_BODY, size: 11, color: { argb: argb(tint(accent.base, 0.25)) } };
-  subCell.alignment = { vertical: 'middle', indent: 1 };
-  ws.getRow(2).height = 18;
-
-  ws.mergeCells(3, 1, 3, ncols);
-  const discCell = ws.getCell(3, 1);
-  discCell.value = generatedFooter();
-  discCell.font = { name: FONT_BODY, size: 9, italic: true, color: { argb: argb(tint(accent.base, 0.25)) } };
-  discCell.alignment = { vertical: 'middle', indent: 1 };
-  ws.getRow(3).height = 15;
-
-  for (let r = 1; r <= 3; r++) {
+  const sub = ws.getCell(2, 1);
+  sub.value = spec.subtitle || '';
+  sub.font = { name: FONT_BODY, size: 11, color: { argb: argb(tint(accent.base, 0.25)) } };
+  sub.alignment = { vertical: 'middle', indent: 1 };
+  ws.getRow(2).height = 20;
+  for (let r = 1; r <= 2; r++) {
     for (let c = 1; c <= ncols; c++) {
       ws.getCell(r, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(accent.base) } };
     }
   }
 
-  // ── Valfritt KPI-band ───────────────────────────────────────────────────
-  let headerRowIdx = 4;
-  if (sheet.kpis && sheet.kpis.length) {
-    headerRowIdx = addKpiBand(ws, sheet.kpis, ncols, accent, 4);
-  }
+  ws.mergeCells(4, 1, 4, ncols);
+  const disc = ws.getCell(4, 1);
+  disc.value = generatedFooter();
+  disc.font = { name: FONT_BODY, size: 10, italic: true, color: { argb: argb(BRAND.muted) } };
+  disc.alignment = { vertical: 'middle', indent: 1 };
 
-  // ── Rubrikrad ───────────────────────────────────────────────────────────
-  const headerRow = ws.getRow(headerRowIdx);
-  sheet.columns.forEach((c, i) => {
-    const cell = headerRow.getCell(i + 1);
-    cell.value = c.label;
-    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, name: FONT_HEADING, size: 11 };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(BRAND.deep) } };
-    cell.alignment = { vertical: 'middle' };
-  });
-  headerRow.height = 22;
-  ws.views = [{ state: 'frozen', ySplit: headerRowIdx }];
-
-  // ── Datarader (zebra) ─────────────────────────────────────────────────
-  sheet.rows.forEach((r, ri) => {
-    const row = ws.addRow(r);
-    const zebra = ri % 2 === 1;
-    row.eachCell({ includeEmpty: true }, (cell, colNo) => {
-      cell.font = { name: FONT_BODY, size: 10, color: { argb: argb(BRAND.ink) } };
-      cell.alignment = { vertical: 'middle' };
-      if (zebra) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(BRAND.surface) } };
-      const fmt = numFmtFor(sheet.columns[colNo - 1]?.type);
-      if (fmt) cell.numFmt = fmt;
-      cell.border = { bottom: { style: 'thin', color: { argb: argb(BRAND.hairline) } } };
-    });
-  });
-
-  // ── Summeringsrad ─────────────────────────────────────────────────────
-  if (sheet.totals && sheet.totals.length > 0) {
-    const totalRow = ws.addRow(sheet.totals);
-    totalRow.eachCell({ includeEmpty: true }, (cell, colNo) => {
-      cell.font = { bold: true, name: FONT_HEADING, size: 10, color: { argb: argb(BRAND.primary) } };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(tint(accent.base, 0.12)) } };
-      const fmt = numFmtFor(sheet.columns[colNo - 1]?.type);
-      if (fmt) cell.numFmt = fmt;
-      cell.border = { top: { style: 'medium', color: { argb: argb(accent.base) } } };
-    });
+  let row = 6;
+  for (const sheet of sheets) {
+    if (!sheet.kpis?.length) continue;
+    const head = ws.getCell(row, 1);
+    head.value = sheet.name.toUpperCase();
+    head.font = { name: FONT_BODY, size: 9, bold: true, color: { argb: argb(accent.base) } };
+    head.alignment = { indent: 1 };
+    row = addKpiBand(ws, sheet.kpis, ncols, accent, row + 1);
   }
 }
 
@@ -151,11 +232,21 @@ export async function renderXlsx(spec: DocumentSpec): Promise<Buffer> {
   wb.created = new Date();
   wb.title = spec.title;
   wb.description = generatedFooter();
+  // Excel räknar om alla formler när filen öppnas — våra sparade resultat är
+  // till för program som bara visar filen.
+  wb.calcProperties.fullCalcOnLoad = true;
 
   const accent = accentTheme(spec.accent);
-  const sheets = spec.sheets || [];
-  sheets.forEach((sheet, i) => addSheet(wb, spec, sheet, accent, i === 0));
-  if (sheets.length === 0) wb.addWorksheet('Tomt');
+  // Rapportexporterna (Vinnova, eAir) bygger specen själva utan validatorn —
+  // därför tvättas bladen här också (idempotent för redan tvättade blad).
+  const sheets = normalizeSheets(spec.sheets || [], MAX_SHEETS);
+  if (sheets.length === 0) {
+    wb.addWorksheet('Tomt');
+  } else {
+    const calc = new SheetCalc(sheets);
+    sheets.forEach((_sheet, si) => addSheet(wb, spec, sheets, si, calc, accent));
+    addInfoSheet(wb, spec, sheets, accent);
+  }
 
   const out = await wb.xlsx.writeBuffer();
   return Buffer.isBuffer(out) ? out : Buffer.from(out as ArrayBuffer);

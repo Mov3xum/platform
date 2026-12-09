@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { DocumentSpec, SheetSpec, SlideSpec } from './types';
+import type { DocumentSpec, SlideSpec } from './types';
 import { validateDocumentSpec } from './validate';
 import {
   COMPANY_MAX_BULLETS,
@@ -25,7 +25,6 @@ import {
   parseNumberInput,
   slideContexts,
   slideVariant,
-  withRows,
   NEW_SLIDE_LABEL,
   type NewSlideKind
 } from './doc-layout';
@@ -91,31 +90,6 @@ test('celler: tal känns igen med svenskt format, text förblir text', () => {
   assert.equal(parseCellInput('okänt', 3), 'okänt');
   assert.equal(parseNumberInput('1 000,25'), 1000.25);
   assert.equal(parseNumberInput('abc'), 0);
-});
-
-test('summaraden räknas om bara där den var en summa', () => {
-  const sheet: SheetSpec = {
-    name: 'B',
-    columns: [
-      { key: 'n', label: 'Namn' },
-      { key: 'a', label: 'Belopp', type: 'number' },
-      { key: 'm', label: 'Snitt', type: 'number' }
-    ],
-    rows: [
-      ['A', 100, 10],
-      ['B', 200, 20]
-    ],
-    totals: ['Summa', 300, 15]
-  };
-  const next = withRows(sheet, [
-    ['A', 150, 10],
-    ['B', 200, 20],
-    ['C', 50, 30]
-  ]);
-  assert.deepEqual(next.totals, ['Summa', 400, 15]);
-  assert.deepEqual(sheet.totals, ['Summa', 300, 15]);
-  const none = withRows({ ...sheet, totals: undefined }, [['A', 1, 1]]);
-  assert.equal(none.totals, undefined);
 });
 
 test('flytt i lista: giltiga index flyttar, ogiltiga lämnar listan orörd', () => {
