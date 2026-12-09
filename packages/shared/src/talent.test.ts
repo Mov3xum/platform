@@ -4,6 +4,17 @@ import {
   anonymizeStudent,
   canTransitionInterest,
   canTransitionNeed,
+  countNeedsByKind,
+  formatTalentDate,
+  isNewTalentNeed,
+  matchesTalentSearch,
+  needDeadlineInfo,
+  needPeriodShort,
+  parseTalentBoardDesign,
+  isPrimaryNeedTransition,
+  needContentChanged,
+  needTransitionLabel,
+  needTransitionsFor,
   cleanTalentText,
   interestRevealsContact,
   isStudentProfileExpired,
@@ -169,6 +180,53 @@ test('behovets statusbyten: bolaget kan aldrig publicera själv', () => {
   assert.equal(canTransitionNeed('paused', 'published', 'company'), true);
 });
 
+test('behovets statusbyten: Movexum skickar aldrig "till granskning" och har fasta steg', () => {
+  for (const from of ['draft', 'published', 'paused', 'closed'] as const) {
+    assert.equal(canTransitionNeed(from, 'pending_review', 'staff'), false, `staff ${from} → granskning`);
+  }
+  assert.deepEqual(needTransitionsFor('draft', 'staff'), ['published', 'closed']);
+  assert.deepEqual(needTransitionsFor('pending_review', 'staff'), ['published', 'draft', 'closed']);
+  assert.deepEqual(needTransitionsFor('published', 'staff'), ['paused', 'draft', 'closed']);
+  assert.deepEqual(needTransitionsFor('paused', 'staff'), ['published', 'draft', 'closed']);
+  assert.deepEqual(needTransitionsFor('closed', 'staff'), ['draft']);
+  // Ett utkast kan inte pausas, och inget läge leder till sig självt.
+  assert.equal(canTransitionNeed('draft', 'paused', 'staff'), false);
+  assert.equal(canTransitionNeed('published', 'published', 'staff'), false);
+});
+
+test('behovets statusbyten: bolagets steg och knapptexter', () => {
+  assert.deepEqual(needTransitionsFor('draft', 'company'), ['pending_review', 'closed']);
+  assert.deepEqual(needTransitionsFor('pending_review', 'company'), ['draft', 'closed']);
+  assert.deepEqual(needTransitionsFor('published', 'company'), ['paused', 'closed']);
+  assert.deepEqual(needTransitionsFor('closed', 'company'), ['draft']);
+  assert.equal(needTransitionLabel('draft', 'pending_review', 'company'), 'Skicka till Movexum för granskning');
+  assert.equal(needTransitionLabel('pending_review', 'draft', 'company'), 'Dra tillbaka från granskning');
+  assert.equal(needTransitionLabel('pending_review', 'draft', 'staff'), 'Skicka tillbaka till bolaget');
+  assert.equal(needTransitionLabel('closed', 'draft', 'company'), 'Öppna igen som utkast');
+  assert.equal(needTransitionLabel('paused', 'published', 'company'), 'Publicera igen');
+  assert.equal(isPrimaryNeedTransition('draft', 'pending_review'), true);
+  assert.equal(isPrimaryNeedTransition('pending_review', 'draft'), false);
+});
+
+test('needContentChanged: oförändrad sparning är ingen ändring; taggordning spelar ingen roll', () => {
+  const v = validateTalentNeedInput({
+    title: 'Exjobb: energimodell',
+    kind: 'exjobb',
+    description: 'Bygg en modell för energiförbrukning.',
+    tags: ['python', 'ml'],
+    location: 'Gävle',
+    work_mode: 'hybrid',
+    compensation: 'paid',
+    supervisor: true
+  });
+  assert.ok(v.ok);
+  if (!v.ok) return;
+  assert.equal(needContentChanged({ ...v.value, tags: ['ml', 'python'] }, v.value), false);
+  assert.equal(needContentChanged({ ...v.value, title: 'Annat' }, v.value), true);
+  assert.equal(needContentChanged({ ...v.value, deadline: '2027-01-01' }, v.value), true);
+  assert.equal(needContentChanged({ ...v.value, anonymous: true }, v.value), true);
+});
+
 test('gallring: samtycket gäller ett år', () => {
   const consent = new Date('2026-10-19T10:00:00Z');
   const exp = studentProfileExpiresAt(consent);
@@ -221,4 +279,40 @@ test('studentProfileChecklist: visar vad som är ifyllt och vad som krävs — a
 
 test('mostUsedTags: vanligast först, en tagg räknas en gång per lista', () => {
   assert.deepEqual(mostUsedTags([['python', 'python', 'cad'], ['python'], ['cad'], ['ekonomi']], 2), ['cad', 'python']);
+});
+
+test('uppdragstorget: datum och period i klartext', () => {
+  assert.equal(formatTalentDate('2026-12-20', '2026-12-09'), '20 dec');
+  assert.equal(formatTalentDate('2027-01-10', '2026-12-09'), '10 jan 2027');
+  assert.equal(formatTalentDate('skräp'), '');
+  assert.equal(needPeriodShort({ starts_at: '2027-01-18', ends_at: '2027-06-04' }), 'jan–jun 2027');
+  assert.equal(needPeriodShort({ starts_at: '2026-11-01', ends_at: '2027-02-28' }), 'nov 2026 – feb 2027');
+  assert.equal(needPeriodShort({ starts_at: '2027-03-01 00:00:00.000Z', ends_at: '2027-03-19' }), 'mar 2027');
+  assert.equal(needPeriodShort({ starts_at: '2027-08-16', ends_at: null }), 'från aug 2027');
+  assert.equal(needPeriodShort({}), 'Enligt överenskommelse');
+});
+
+test('uppdragstorget: sista ansökningsdag räknar ned de sista två veckorna', () => {
+  const far = needDeadlineInfo('2027-02-15', '2026-12-09');
+  assert.deepEqual(far && [far.label, far.hint, far.urgent], ['Sök senast 15 feb 2027', null, false]);
+  const near = needDeadlineInfo('2026-12-20', '2026-12-09');
+  assert.deepEqual(near && [near.label, near.hint, near.urgent], ['Sök senast 20 dec', '11 dagar kvar', true]);
+  assert.equal(needDeadlineInfo('2026-12-09', '2026-12-09')?.hint, 'sista dagen i dag');
+  assert.equal(needDeadlineInfo('2026-12-10', '2026-12-09')?.hint, '1 dag kvar');
+  assert.equal(needDeadlineInfo(null, '2026-12-09'), null);
+  assert.equal(isNewTalentNeed('2026-12-05 10:00:00.000Z', '2026-12-09'), true);
+  assert.equal(isNewTalentNeed('2026-11-20 10:00:00.000Z', '2026-12-09'), false);
+  assert.equal(isNewTalentNeed(null, '2026-12-09'), false);
+});
+
+test('uppdragstorget: sök matchar varje ord, utan hänsyn till skiftläge och å/ä/ö', () => {
+  const n = { title: 'Exjobb: energimodell', description: 'Bygg en modell.', company: 'Nordvind Energi', location: 'Gävle', tags: ['maskininlarning', 'python'] };
+  const label = (s: string) => (s === 'maskininlarning' ? 'Maskininlärning' : s);
+  assert.equal(matchesTalentSearch(n, '', label), true);
+  assert.equal(matchesTalentSearch(n, 'GAVLE exjobb', label), true);
+  assert.equal(matchesTalentSearch(n, 'maskininlärning', label), true);
+  assert.equal(matchesTalentSearch(n, 'python stockholm', label), false);
+  assert.deepEqual(countNeedsByKind([{ kind: 'exjobb' }, { kind: 'exjobb' }, { kind: 'coop' }]).exjobb, 2);
+  assert.equal(parseTalentBoardDesign('lista'), 'lista');
+  assert.equal(parseTalentBoardDesign('<script>'), 'kort');
 });

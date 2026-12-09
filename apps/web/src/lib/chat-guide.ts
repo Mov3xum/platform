@@ -68,9 +68,9 @@ const GUIDE: ChatGuideSection[] = [
         ]
       },
       {
-        title: 'Sök på internet (Webbkällor)',
+        title: 'Sök på internet',
         description:
-          'Slå på Webbkällor (jordglobsknappen under chattrutan) så söker chatten på internet via Mistral Web Search (EU) — statistik, nyheter, utlysningar, regler och publika uppgifter om bolag — och visar källorna under svaret. Kombinera gärna med intern data i samma fråga.',
+          'Chatten söker själv på internet (Mistral Web Search, EU) när frågan kräver det — statistik, nyheter, utlysningar, regler och publika uppgifter om bolag. Du behöver inte slå på något. Varje uppgift från webben får ett källnummer i texten som leder till källan, och källorna listas under svaret. Kombinera gärna med intern data i samma fråga.',
         examples: [
           'Hur många startups finns i Sverige, och hur många har vi i portföljen?',
           'Vilka Vinnova-utlysningar är öppna just nu som passar våra deeptech-bolag?'

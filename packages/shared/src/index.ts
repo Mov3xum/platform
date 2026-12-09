@@ -2,6 +2,7 @@ import type { EducationDocumentKind } from './education-documents';
 import type { FileTopic, FileTopicStatus } from './file-topics';
 import type { MeetingRequestRef } from './meeting';
 import type { ChatMessageAttachment } from './chat-attachments';
+import type { WebSearchSourceRef } from './chat-sources';
 
 export type Role =
   | 'admin'
@@ -420,17 +421,6 @@ export interface ApprovalRequestRef {
   summary: string;
 }
 
-// En webbkälla som chattens `web_search`-verktyg (Mistral Web Search, EU)
-// hämtade under en tur. Persisteras på assistant-meddelandet så att källorna
-// visas under svaret även när tråden öppnas igen (EU AI Act art. 13 —
-// transparens om underlag). Innehåller bara publik metadata (titel + URL).
-export interface WebSearchSourceRef {
-  title: string;
-  url: string;
-  /** Leverantörens källetikett (t.ex. domän) — valfri. */
-  source?: string;
-}
-
 export interface ToolRunMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
@@ -439,7 +429,8 @@ export interface ToolRunMessage {
   // Extraherad text sparas (sanerad, inom tråd-budget) så senare turer kan
   // läsa filen igen — se `chat-attachments.ts`.
   chat_attachments?: ChatMessageAttachment[];
-  // Webbkällor som agenten hämtade via `web_search` för detta (assistant-)turn.
+  // Webbkällor för detta (assistant-)turn: de som söktes fram i turen och de
+  // äldre som svaret hänvisar till. Numrerade per tråd (chat-sources.ts).
   sources?: WebSearchSourceRef[];
   // Agent-genererade dokument knutna till detta (assistant-)turn.
   generated_files?: GeneratedFileRef[];
@@ -1886,6 +1877,7 @@ export { movexumPalette, typography as brandTypography } from './design/tokens';
 
 // ─── Workshop/utbildning-hjälpare (ren logik, enhetstestad) ──────────────────
 export * from './chat-memory';
+export * from './chat-sources';
 export * from './workshop';
 export * from './onboarding';
 export * from './education-documents';
@@ -1999,6 +1991,7 @@ export * from './procurement';
 export * from './contacts';
 export * from './contact-groups';
 export * from './feedback';
+export * from './chat-feedback';
 export * from './impact-navigator';
 export * from './impact-prompts';
 export * from './impact-inputs';

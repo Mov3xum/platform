@@ -1,6 +1,7 @@
 import type {
   CalloutSpec,
   ChartSpec,
+  DocumentPhoto,
   DocumentSpec,
   KpiSpec,
   QuoteSpec,
@@ -150,6 +151,48 @@ export function explicitPhotoIds(spec: Pick<DocumentSpec, 'slides' | 'cover_phot
     if (typeof slot === 'string' && !out.includes(slot)) out.push(slot);
   }
   return out.slice(0, MAX_EXPLICIT_PHOTOS);
+}
+
+/**
+ * Omslagets foto i en rapport (Word/PDF): ett id (uttryckligt valt), 0
+ * (plattformens foto) eller null (ingen bild — bortvald, eller ett brev som
+ * saknar omslag). Renderarna, dokumentpanelen och lagringen läser samma regel.
+ */
+export function paperCoverSlot(spec: Pick<DocumentSpec, 'cover_photo' | 'letter'>): PhotoSlot {
+  if (spec.letter || spec.cover_photo === PHOTO_NONE) return null;
+  return spec.cover_photo && PHOTO_ID.test(spec.cover_photo) ? spec.cover_photo : 0;
+}
+
+/**
+ * Fotot renderaren ritar på rapportens omslag. Ett valt foto som inte kunde
+ * läsas ger ingen bild — aldrig ett annat foto än det som valts.
+ */
+export function paperCoverPhoto(
+  spec: Pick<DocumentSpec, 'cover_photo' | 'letter' | 'photos' | 'photoBank'>
+): DocumentPhoto | null {
+  const slot = paperCoverSlot(spec);
+  if (slot === null) return null;
+  if (typeof slot === 'string') return spec.photoBank?.[slot] ?? null;
+  return spec.photos?.[0] ?? null;
+}
+
+/** Tolkningen av ett fotoval som chatten skickar (`cover_photo` / `closing_photo` i set_meta). */
+export type PhotoChoice = { ok: true; value: string | undefined } | { ok: false };
+
+/**
+ * `none` (eller tomt/null — "ta bort") = ingen bild, `auto` = plattformen
+ * väljer, annars ett id ur bildbanken. Allt annat avvisas: en ogiltig
+ * referens får aldrig tyst tolkas som "plattformen väljer", för då står
+ * bilden kvar fast chatten bad om något annat.
+ */
+export function parsePhotoChoice(raw: unknown): PhotoChoice {
+  if (raw === null || raw === false) return { ok: true, value: PHOTO_NONE };
+  if (typeof raw !== 'string') return { ok: false };
+  const v = raw.trim();
+  const low = v.toLowerCase();
+  if (low === '' || low === PHOTO_NONE || low === 'ingen') return { ok: true, value: PHOTO_NONE };
+  if (low === 'auto') return { ok: true, value: undefined };
+  return PHOTO_ID.test(v) ? { ok: true, value: v } : { ok: false };
 }
 
 export function isAgendaSlide(s: SlideSpec): boolean {

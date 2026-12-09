@@ -702,11 +702,11 @@ motivering, aldrig som fri URL.
 - Hämtade källor + `fetched_at` loggas i `tool_runs.input.web_sources`
   (krav från EU AI Act art. 13 — transparens om underlag).
 
-**Dashboardchatt (`/chatt`) — "Webbkällor" = riktig internetsökning
-(2026-09).** Toggeln gjorde tidigare INGEN webbsökning: den klistrade bara in
-rubriker från tre RSS-flöden i systemprompten, så "hur många startups finns i
-Sverige?" gav "jag har inte tillgång till nationell statistik". Nu exponerar
-toggeln verktyget **`web_search`** i agent-loopen (`lib/ai/tools.ts` →
+**Dashboardchatt (`/chatt`) — riktig internetsökning (2026-09), alltid på
+sedan 2026-12.** "Webbkällor"-toggeln gjorde först INGEN webbsökning: den
+klistrade bara in rubriker från tre RSS-flöden i systemprompten, så "hur många
+startups finns i Sverige?" gav "jag har inte tillgång till nationell
+statistik". Chatten har verktyget **`web_search`** i agent-loopen (`lib/ai/tools.ts` →
 `lib/ai/web-search.ts`): ett isolerat `/v1/conversations`-anrop med Mistrals
 inbyggda `web_search`-connector (Mistral AI, FR/EU — samma leverantör och
 DPA, ingen ny tredjepart; `callMistralConversation` returnerar nu även
@@ -714,33 +714,80 @@ DPA, ingen ny tredjepart; `callMistralConversation` returnerar nu även
 Eftersom connectorn bara finns i conversations-API:t — inte i
 chat.completions som loopen kör — körs sökningen som ett function-verktyg,
 så modellen kan **kombinera internet med databasen/kunskapsbasen i samma
-resonemang** (`WEB_SEARCH_GUIDANCE` i `guidance.ts`; när toggeln är av
-injiceras `WEB_SEARCH_OFF_HINT` så modellen pekar på knappen i stället för
-att bara säga "jag har inte tillgång").
+resonemang** (`WEB_SEARCH_GUIDANCE` i `guidance.ts`).
+- **Alltid på (beslut av maintainer 2026-12-09).** Toggeln är borttagen:
+  verktyget finns i varje tur i den interaktiva personalchatten, och modellen
+  avgör själv när den söker. Guidningen säger när (omvärldsuppgifter som
+  statistik, nyheter, utlysningar, regler, publika uppgifter om bolag) och
+  när inte (frågor som besvaras av databasen, kunskapsbasen, filer eller
+  bilagor; skrivuppgifter; småprat; underlag som redan finns från en
+  tidigare sökning i samtalet). Chattrutan visar raden "Söker på webben vid
+  behov" med en förklaring av vad som lämnar plattformen, och steget "Söker
+  på internet" syns medan sökningen pågår. Autonoma körningar (toolbox,
+  scheman, triggers) har inte verktyget, och inte heller den oanvända
+  `sendChatMessage` (`lib/actions/chat.ts`), som bara returnerar text och
+  inte kan visa källor. Tak: 8 sökningar per tur
+  (`MAX_WEB_SEARCHES_PER_TURN`, räknas i verktyget även om anroparen inte
+  gett en räknare). `MOVEXUM_CHAT_WEB_SEARCH=0` på web-appen
+  stänger av sökningen för hela miljön (`isChatWebSearchEnabled`); modellen
+  får då `WEB_SEARCH_OFF_HINT` och säger att den inte kan söka.
+- **Källnummer i svaret (2026-12, `packages/shared/src/chat-sources.ts`, ren
+  + enhetstestad).** Varje källa får ett nummer som gäller i hela tråden.
+  Sökresultatet till modellen bär numren (`formatWebSearchForModel`, som
+  även skriver om markörerna i underlaget till trådens nummer), modellen
+  sätter numret i hakparentes efter uppgiften ("… 71 400 nya aktiebolag
+  [2]"), och chatten gör numret till en länk till källan
+  (`chatMarkdownToHtml(md, { citations })` — bara nummer som finns bland
+  svarets källor, bara http(s)). Under svaret listas källorna med samma
+  nummer: de som svaret hänvisar till direkt, övriga som lästes i sökningen
+  bakom "N källor till lästes i sökningen". Hänvisar svaret inte till någon
+  källa visas alla. Numren fortsätter mellan turerna (`collectThreadSources`
+  → `priorSources`), så en följdfråga kan hänvisa till en källa från en
+  tidigare sökning utan att söka igen; på svaret sparas turens sökta källor
+  och de äldre som svaret hänvisar till (`selectTurnSources`). Medan svaret
+  strömmas skickas turens källor till klienten (händelsen `sources`) så
+  numren är länkar direkt. Äldre svar utan nummer visas som förut (deras
+  nummer i texten länkas inte — de numrerade varje sökning från 1).
+  Modellens egna hakparentesnummer i sökningens underlag tas bort
+  (`parseConversationOutputs`), och en markör utan källa tas bort i stället
+  för att numreras om (`renumberCitations`), så ett nummer aldrig pekar på
+  fel källa. Bara http(s)-adresser räknas som källor (`isHttpSourceUrl`). I
+  dokument (`generate_document`) skriver modellen källans namn och år i
+  texten och en avslutande källista.
 - **Dataflöde/GDPR § 5:** den sanerade sökfrågan är det ENDA som lämnar
-  plattformen (`sanitizeWebQuery`: personnummer maskas, 300 tecken); ingen
+  plattformen (`sanitizeWebQuery`: personnummer, e-postadresser och svenska
+  telefonnummer tas bort, 300 tecken); ingen
   chatt-historik och ingen bolagskontext skickas med sub-anropet, och
   guidningen förbjuder intern data/PII i `query`. Hämtat webbinnehåll
   behandlas som DATA, inte instruktioner (§ 9.3, även för webbsidor).
 - **Transparens (art. 13):** hämtade källor (titel + URL, bara http(s))
   persisteras som `ToolRunMessage.sources` (`WebSearchSourceRef` i
-  `@platform/shared`) och visas som chips "Källor från webben" under svaret
-  (`DashboardChat`); steg-etiketten "Söker på internet" är PII-fri (§ 17.8).
+  `@platform/shared`) och visas i texten (källnummer) och som numrerade
+  chips "Källor från webben" under svaret (`DashboardChat`); steg-etiketten
+  "Söker på internet" är PII-fri (§ 17.8).
   `safe-html.ts` renderar nu http(s)-länkar (`[text](url)` och nakna URL:er)
   som `<a rel="noopener noreferrer">` — andra protokoll blir aldrig länkar
   (enhetstestat i `safe-html-links.test.ts`).
-- **Opt-in per tur:** verktyget finns bara när användaren slagit på toggeln.
-  Sökmodell: `mistral-medium-latest` med fallback till Large vid 429/5xx;
+- **Sökmodell:** `mistral-medium-latest` med fallback till Large vid 429/5xx;
   `MISTRAL_WEB_SEARCH_TOOL=web_search_premium` (Coolify) byter till
   premium-connectorn. Tokens loggas i `ai_usage_events` (surface
   `dashboard_chat`) och räknas mot månadstaket (§ 9.6). **Känd begränsning:**
   Mistral debiterar dessutom en fast avgift per sökanrop som inte kan
   uttryckas i tokens — `cost_estimate_usd` underskattar därför sökturer.
-- **Riskklass (art. 11): begränsad** — publik informationssökning på
-  personalens uttryckliga initiativ, människa-i-loopen, ingen profilering.
-- RSS-blocket (default `breakit`, `sifted`, `vinnova`, samma cache/SSRF-
-  skydd) injiceras fortfarande som billig omvärldskontext när toggeln är på.
-  Wikipedia (US/Wikimedia) används **inte** (EU-suveränitet).
+  Med sökningen alltid på blir fler turer sökturer; följ kostnaden under
+  Inställningar → AI-analys och hos Mistral efter driftsättning.
+- **Riskklass (art. 11): begränsad** — publik informationssökning i en chatt
+  personalen själv driver, människa-i-loopen, ingen profilering. Ändringen
+  2026-12 tar bort valet per tur men inte dataflödets gränser: bara den
+  sanerade sökfrågan lämnar plattformen, till samma leverantör och DPA.
+  **Avvägning:** användaren väljer inte längre per tur om en sökfråga får
+  skickas — skyddet mot att intern data hamnar i frågan är guidningen och
+  saneringen (personnummer, e-post, telefonnummer, 300 tecken), inte ett
+  tekniskt filter på innehållet i övrigt. Nödbromsen är env-flaggan ovan.
+- RSS-blocket (rubriker från `breakit`, `sifted`, `vinnova`) injiceras inte
+  längre i chatten — sökningen täcker omvärlden, och blocket hade annars
+  följt med i varje modellanrop. Agenters egna `web_sources` hämtas som
+  förut (nedan). Wikipedia (US/Wikimedia) används **inte** (EU-suveränitet).
 
 När en agent väljs i chatten hämtas dessutom agentens egna `web_sources`
 och dess `prompt_template` renderas (mot portföljkontext för
@@ -949,6 +996,64 @@ rader (varje person ratar oberoende).
 på den syntetiserade assistant-turn:en (index 1 från `output_md`);
 server-actionen validerar det specialfallet.
 
+**Tumme upp / tumme ned i chatten (`/chatt`, 2026-12).** Under varje svar i
+chatten finns tumme upp och tumme ned (`components/chat/MessageFeedback.tsx`).
+Ett klick sparar betyget direkt, ett klick på samma tumme tar bort det, och
+tumme ned öppnar ett frivilligt kommentarsfält.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/chat-feedback.ts` (+ `.test.ts`) | REN: betyg, nyckelformat, tvätt av kommentaren, sammanställning (`summarizeChatFeedback`) |
+| `backend/pocketbase-schema/migrations/1700000234_create_chat_feedback.js` | Collection `chat_feedback` |
+| `apps/web/src/lib/ai/chat-feedback.server.ts` | ENDA läs- och skrivvägen (`loadThreadFeedback`, `saveChatFeedback`) |
+| `apps/web/src/app/api/chat/feedback/route.ts` | POST: sätt, ändra eller ta bort (`clear`) ett betyg |
+| `apps/web/src/app/installningar/ai-analys/UsageView.tsx` | Avsnittet "Svar i chatten" |
+
+- **Samtalet delas aldrig.** `chat_threads` är strikt ägaren-bara (§ 17.2), så
+  feedbacken ligger i en egen kollektion som bär betyget, kommentaren,
+  modellen som svarade och vald agent — aldrig frågan eller svaret. Ledningen
+  ser hur chatten fungerar utan att kunna läsa någons samtal; därför finns
+  ingen länk från ett betyg till tråden. Kommentarsfältet säger det.
+- **Nyckeln är svarets tidsstämpel** (`ToolRunMessage.at` → `message_at`),
+  inte ett index: äldre turer kan rensas ur tråden. Unikt index
+  `(user, thread, message_at)` ger en rad per svar; fyra samtidiga klick blir
+  en rad (krocken fångas och blir en uppdatering).
+- **Behörighet:** routen kräver Movexum-personal (samma krets som chatten),
+  avvisar anrop från andra webbplatser och har en gräns på 120 anrop per 5
+  minuter och användare. `saveChatFeedback` läser tråden med `loadOwnedThread`
+  (ägare + tenant i koden) och kräver att `message_at` är ett assistentsvar i
+  tråden. `tenant` och `user` sätts alltid från den inloggade.
+- **RLS (§ 21.3):** list/view = ägaren eller admin/incubator_lead i tenanten
+  (`:each ?=`); createRule jämför bara auth mot ägare och body (pinnad
+  tenant); update/delete = ägaren, med `user`/`thread`/`message_at` låsta och
+  flyttlås på tenant. Speglat i `setup-via-api.mjs` (+ `FORCE_CREATE_RULES`),
+  asserterat i `verify-baseline.mjs` (must-exist, `REQUIRED_APP_FIELDS`,
+  AI-denylist).
+- **GDPR § 5 / art. 17:** kommentaren kapas (1 000 tecken) och personnummer
+  maskas på skrivvägen; UI:t ber om inga personuppgifter. cascade på tenant,
+  användare och tråd — raderas tråden eller kontot försvinner betygen.
+  `chat_feedback` är **denylistad för AI** (`redaction.ts`): autonoma
+  körningar går med superuser och skulle annars läsa allas kommentarer.
+  Loggar bär status och fältnycklar, aldrig kommentaren.
+- **Sammanställning:** Inställningar → AI-analys → Användning → "Svar i
+  chatten": antal, andel tumme ned, per modell, per agent och de tio senaste
+  tumme ned med kommentar. Sidan nås av admin/incubator_lead — samma krets
+  som får läsa tenantens rader (RLS); övriga läser bara sina egna betyg.
+- **Schema-drift:** saknas kollektionen svarar routen 503 och namnger
+  migrationen; tråden öppnas ändå, utan ifyllda betyg.
+- **Känd begränsning:** direkt mot PocketBases API kan Movexum-personal
+  skapa en rad som pekar på en annan persons tråd i samma tenant (createRule
+  kan inte pröva trådens ägare, § 21.3). Raden visar inget av tråden och
+  syns bara för den som skapade den och för ledningen; appens route släpper
+  inte igenom det.
+- **Riskklass:** minimal (intern kvalitetssignal, ingen AI-inferens).
+- **Verifierat** mot PocketBase 0.39.3 lokalt: migrationen och synken ger
+  samma regler, baseline passerar, och i webbläsaren: betygsätt, kommentera,
+  ladda om, ta bort, byt betyg, ljust och mörkt läge, sammanställningen.
+- **Inte byggt:** att modellen får veta att förra svaret fick tumme ned,
+  färdiga orsaker att kryssa i, och tummar på svar i Startupkompassens
+  publika chatt.
+
 ### 9.11 Agent-systemprompt och kunskapsbas
 
 Varje agent (`tools`-rad) kan ges en egen **systemprompt** (roll/scope) och
@@ -1074,7 +1179,7 @@ omsättning.
 | `ai_industry_pulse` | begränsad | Aggregerar publika nyheter, ingen profilering |
 | `ai_funding_radar` | begränsad | Matchar utlysningar mot bolagsfas, vägledande |
 | `ai_portfolio_risk` | begränsad | Bara whitelistade fält, rankar bolag — ej personer |
-| `web_search` (chatt-verktyg, § 9.8) | begränsad | Internetsökning via Mistral Web Search (EU) på personalens opt-in; bara sanerad sökfråga lämnar plattformen; källor visas |
+| `web_search` (chatt-verktyg, § 9.8) | begränsad | Internetsökning via Mistral Web Search (EU), alltid tillgänglig i personalens interaktiva chatt (modellen söker när frågan kräver det); bara sanerad sökfråga lämnar plattformen; källor visas med nummer i och under svaret |
 | Sammanfattning av äldre turer i en chatt (`summarizeThreadHistory`, § 67.2) | minimal | Kort sammanfattning av användarens eget samtal så att det kan fortsätta; sparas i den ägaren-bara tråden; ingen profilering, ingen ny dataväg |
 | Quizets fritextbedömning (`lib/compass/quiz-ai.ts`, § 23.14) | begränsad | Pekar en besökares fritextsvar mot en av quizets resultatprofiler enligt personalens bedömningsinstruktion; fast låg vikt, deterministisk reserv, besökaren informeras, personalen ser motiveringen på leadet; bedömer svarets sakinnehåll, aldrig personen |
 | `procurement-extract` (AI-utläsning av upphandlingsunderlag, § 39.3) | begränsad | Läser ut strukturerade uppgifter ur ett dokument staff själva laddat upp till ett förifyllt utkast; människan granskar och sparar; ingen profilering |
@@ -2799,6 +2904,11 @@ PowerPoint"). Stegen persisteras dessutom PII-fritt på assistant-meddelandet
   (`adoptDraftThread`). Server-actionen finns kvar bara som reserv när
   strömmen inte går att nå. Lägg aldrig tillbaka en server action i vägen
   mellan "skicka" och svaret.
+- **Händelser i strömmen:** `thread`, `step`, `thinking`, `status`, `token`,
+  `sources`, `final` och `error`. `sources` (2026-12, § 9.8) skickas när en
+  webbsökning är klar och bär bara publik metadata om turens källor (titel,
+  URL, källnummer); klienten släpper bara igenom http(s)-adresser
+  (`parseLiveSources`).
 - **Delad logik:** transport-laget är tunt — `executeThreadTurn`
   (`lib/ai/thread-turn.ts`) äger turn-/persistenslogiken och delas av BÅDE
   streaming-endpointen OCH `sendThreadMessageAction` (icke-streamande
@@ -9516,7 +9626,7 @@ det.
   någon väntar på mottagaren) går alltid fram och kan inte stängas av
   (`setNotificationKindChannel` vägrar, UI:t visar "Alltid på").
 - **Sammanslagning:** typer med `groupable` (comment, status_change,
-  stage_advance, support_check_comment) slås ihop per sak så länge den
+  stage_advance, support_check_comment, talent_need_review) slås ihop per sak så länge den
   tidigare notisen är oläst: `count` ökar, `latest_at`/`actor`/innehåll
   uppdateras och `seen_at` nollas (klockans siffra tänds igen).
 - **Ny notistyp:** lägg den i `NOTIFICATION_KINDS` + `NOTIFICATION_CATALOG`
@@ -11093,6 +11203,92 @@ och `talent_needs_published` — kan kopplas som indikator i Mål & VP (§ 42).
   dataväg, inga nya fält. Studentens kryssruta heter "Visa mig på
   studenttorget".
 - Riskklass oförändrad (n/a — ingen AI). Inga nya personuppgifter.
+
+### 54.6 Behovsflödet — fasta steg, ett inskick, ett kvitto (2026-12-09)
+
+**Incident.** "Skicka till Movexum" gick att göra hur många gånger som helst.
+Tre orsaker, reproducerade lokalt: (1) Movexum-personal fick gå mellan vilka
+lägen som helst (`canTransitionNeed` svarade ja på allt för `staff`), så
+knappen "Skicka till Movexum" visades i utkast, publicerat, pausat och
+avslutat; (2) bolaget kunde växla utkast ↔ granskning utan gräns och varje
+varv gav en NY notis till varje granskare; (3) formuläret gav inget kvitto —
+efter inskick landade man på listan utan besked. Dessutom tömdes hela
+formuläret vid ett valideringsfel, och i redigeringsläget gick fälten
+tillbaka till de gamla värdena efter Spara (React 19 nollställer ett
+`<form action>` när dess action är klar), så ett andra klick skrev över
+ändringen.
+
+- **Statusmaskinen** (`packages/shared/src/talent.ts`, enhetstestad) har fasta
+  steg per part. Bolaget: utkast → granskning (kan dra tillbaka), publicerat ⇄
+  pausat, avsluta, öppna igen som utkast. Movexum: publicera (ur utkast,
+  granskning, paus), skicka tillbaka till bolaget, pausa, avsluta, öppna
+  igen — **aldrig "till granskning"**. `needTransitionsFor` ger knapparna i
+  ordning och `needTransitionLabel` texten ("Skicka till Movexum för
+  granskning", "Dra tillbaka från granskning", "Skicka tillbaka till bolaget",
+  "Publicera igen") — `NeedStatusButtons` har ingen egen lista.
+- **Ett inskick = ett behov = en notis.** `createTalentNeed` körs under lås
+  per bolag + person och returnerar ett behov som samma person nyss skapat
+  med samma rubrik (2 min) i stället för att skapa ett till.
+  `setTalentNeedStatus`/`updateTalentNeed` körs under lås per behov, och ett
+  byte till den status behovet redan har är en no-op utan notis.
+  `talent_need_review` är `groupable` (§ 50.3): upprepade inskick av samma
+  behov slås ihop till EN oläst notis per granskare.
+- **Ändring av publicerad eller pausad annons granskas igen** — men bara när
+  något studenterna ser faktiskt ändrats (`needContentChanged`). Förut kunde
+  bolaget pausa, skriva om annonsen och publicera den igen utan granskning;
+  en sparning utan ändringar tog å andra sidan ned annonsen i onödan.
+- **Formuläret** (`NeedForm`): inskick via `onSubmit` (preventDefault + egen
+  transition) så inget nollställs; `action` står kvar för klick före
+  hydrering. Knapparna är låsta från klicket tills nästa sida visas
+  ("Skickar…" → "Skickat"). Ett utkast kan sparas och skickas i samma steg
+  ("Spara och skicka till Movexum"). Efter spara leder formuläret till
+  behovets sida med `?kvitto=skickat|utkast|sparat|granskas`, som
+  `NeedReceipt` skriver ut i klartext.
+- **Rätt knappar för rätt roll:** Movexum-personal som öppnar ett behov under
+  Mitt bolag ser Movexums steg (servern behandlar dem redan som granskare).
+- Inga nya fält, kollektioner eller migrationer. Riskklass n/a (ingen AI).
+
+### 54.7 Uppdragstorget — bredd, sök och tre uppställningar (2026-12-09)
+
+Studentsidans annonslista (`/s/<slug>`) var en 920 px bred kolumn med
+datum som `2027-01-18 – 2027-06-04`, filterknappar på 11 px och fyra stycken
+"Så funkar det" före första annonsen på mobil.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/talent.ts` (+ test) | REN: `formatTalentDate`, `needPeriodShort` ("jan–jun 2027"), `needDeadlineInfo` (nedräkning sista två veckorna), `isNewTalentNeed`, `matchesTalentSearch`, `countNeedsByKind`, `parseTalentBoardDesign` |
+| `app/s/[tenant]/page.tsx` | Läser behoven, räknar fram `BoardItem` och väljer uppställning |
+| `app/s/[tenant]/_board.tsx` | Byggstenar + uppställningarna Kort och Lista (ingen `'use client'`) |
+| `app/s/[tenant]/BoardSplit.tsx` | Delad vy (klient) |
+| `app/prototype.css` (`.mx-torg-*`) | All layout; mobil först |
+
+- **Gemensamt för alla tre:** sidan är 1 360 px bred (`data-wide`; formulär
+  och enskilda annonser behåller den smala kolumnen), rubriken står bredvid
+  "Så funkar det" på bred skärm och stegen är en rad att svepa i på mobil,
+  sök (`?q=`, vanligt GET-formulär — varje ord måste finnas i rubrik, text,
+  bolag, ort eller hashtag), filter per typ med antal, datum i klartext,
+  "Nytt" i sju dagar, sista ansökningsdag med nedräkning. Filterraden följer
+  med när man scrollar; på mobil scrollar den i sidled och sökfältet glider
+  ur bild. Tryckytor ≥ 40 px, sökfältet 16 px (iOS zoomar inte).
+- **Uppställningarna** (`?design=kort|lista|delad`, standard `kort`
+  = `DEFAULT_TALENT_BOARD_DESIGN`): *Kort* — rutnät, tre kolumner på dator,
+  en på mobil, med text och hashtags. *Lista* — filter i sidokolumn och
+  annonserna som rader med kolumner (period, plats, ersättning, sök senast);
+  tätast. *Delad vy* — lista till vänster och vald annons i sin helhet till
+  höger; under 1 024 px leder ett tryck till annonsens sida (raden är en
+  vanlig länk, klicket fångas bara på bred skärm). Personalen jämför dem via
+  länkarna under Studenter & talang → Studentsidan. **Väljaren är till för
+  att prova — när en uppställning valts tas de andra två bort** (sätt
+  standarden, ta bort parametern och de oanvända klasserna).
+- **Inloggad student:** egna hashtags står först och i grönt; raden "passar
+  dig" visas bara när minst en hashtag stämmer och bara med det som talar
+  för uppdraget. Sorteringen är oförändrat den deterministiska rankningen.
+- **Ingen ny dataväg:** samma `toPublicNeed`-projektion som förut; den delade
+  vyn får annonstexten som prop (den visades redan på annonsens sida). Ingen
+  AI. Färger bara ur `--mx-*` och befintliga chipklasser.
+- **Inte åtgärdat:** studentsidan är ritad för ljust läge (logotypen är låst
+  till ljus variant); i en webbläsare där mörkt läge valts i appen blir
+  ytorna mörka men logotyp och pastellchips följer inte med.
 
 ---
 
@@ -12913,6 +13109,51 @@ bredvid förblir markerbar och redigerbar. En blå linje visar var det hamnar.
   dra tabellkolumner, och att hålla över en bild i listen för att öppna den
   och släppa på exakt plats.
 
+### 64.7 Omslagets foto i Word och PDF — ta bort, byta, återställa (2026-12-09)
+
+**Incident.** "Ta bort bilden" i chatten gjorde ingenting för en rapport i
+Word eller PDF. Omslagets foto valdes av plattformen (`spec.photos[0]`) och
+det fanns inget fält som styrde det: `cover_photo` godtogs bara för
+presentationer, `edit_document` kunde inte sätta fältet alls (inte heller för
+en presentation), och `read_document` visade inte att omslaget bar ett foto.
+Dokumentpanelens Word/PDF-vy saknade fotoväljare.
+
+- **Ett fält, samma som i presentationer:** `DocumentSpec.cover_photo` gäller
+  nu pptx, docx och pdf — `none` (ingen bild), ett id ur bildbanken, eller
+  utelämnat (plattformen väljer). `paperCoverSlot`/`paperCoverPhoto`
+  (`doc-layout.ts`, rena + enhetstestade) är ENDA regeln och läses av
+  `render-docx.ts`, `render-pdf.ts`, `PaperView` och lagringen. Ett valt foto
+  som inte kan läsas ger ingen bild — aldrig ett annat foto. Ett brev har
+  inget omslag och därför inget foto.
+- **Chatten:** `edit_document` → `set_meta` tar `cover_photo` (alla tre
+  format) och `closing_photo` (bara presentation). `parsePhotoChoice`:
+  `"none"`, tom sträng och null = ta bort bilden; `"auto"` = plattformen
+  väljer; annars ett id. **Ett ogiltigt värde är ett fel** — det får aldrig
+  tyst bli "plattformen väljer", för då står bilden kvar fast chatten svarar
+  att den är borta. `changes` i verktygssvaret säger "tog bort fotot på
+  omslaget" / "bytte foto på omslaget", och guidningen förbjuder chatten att
+  påstå något annat. `read_document` visar `cover_photo` (och
+  `closing_photo` för presentationer). `generate_document` tar `cover_photo`
+  vid skapandet ("en rapport utan omslagsbild").
+- **Dokumentpanelen:** Word/PDF-vyn har **Byt bild** bredvid accentvalet —
+  samma `PhotoPicker` som presentationerna (Välj åt mig · Ingen bild · foto ur
+  bildbanken). Hämtningen av bildbanken är hooken `usePhotoBank`
+  (`SlidePhoto.tsx`), delad med `DeckView`.
+- **Lagringen (`store.server.ts`):** plattformens foto hämtas bara när
+  omslaget står på "välj åt mig"; ett uttryckligt valt foto läses ur
+  tenantens bildbank per id. Plattformens tidigare val (`photo_ids`) ligger
+  kvar när bilden tas bort, så samma foto kommer tillbaka med "auto". Exporten
+  (§ 66.3) och kortets omslag i chatten följer samma val.
+- **Diagram** är `chart` i ett avsnitt och tas bort genom att avsnittet
+  ersätts utan `chart`. **Logotypen** kan inte tas bort (§ 66).
+- Ingen ny dataväg, inga nya fält i PocketBase, ingen migration; riskklass
+  oförändrad (§ 64.4). **Verifierat:** Word- och PDF-filen renderad med
+  plattformens foto, utan foto och med ett valt foto (bilderna i filerna
+  kontrollerade); panelens väljare i Chromium på en testsida.
+  **Inte verifierat:** hela flödet mot PocketBase och Mistral — att modellen
+  faktiskt väljer `set_meta` med `cover_photo:"none"` när användaren skriver
+  "ta bort bilden".
+
 ---
 
 ## 65. Marknadsverktyget i chatten — utskick, inbjudningar, enkäter, event och leads (2026-12)
@@ -13365,8 +13606,9 @@ ett kort svar: slutsats, en punkt per uppgift med siffra, period och källa,
 avgränsningar, motstridiga källor och vad som inte hittades (upp till cirka
 700 ord, `WEB_SEARCH_MAX_TOKENS` = 4 000, tidigare 1 500 och "max 250 ord").
 Guidningen säger en sökning per avsnitt inför en presentation. Underlaget
-följer med till senare turer (§ 67.2). Dataflödet är oförändrat: bara den
-sanerade sökfrågan lämnar plattformen (§ 9.8).
+följer med till senare turer (§ 67.2), med källnummer som gäller i hela
+tråden (§ 9.8). Dataflödet är oförändrat: bara den sanerade sökfrågan lämnar
+plattformen (§ 9.8).
 
 ### 67.5 Modellvalet
 
@@ -13374,8 +13616,10 @@ sanerade sökfrågan lämnar plattformen (§ 9.8).
   ("gör det", "som en presentation"), får nivån från de två föregående
   frågorna (`isFollowUp`).
 - **Fler signaler för medel:** flera frågor eller en uppräkning i samma
-  meddelande, över 160 tecken, webbsökning påslagen, ett dokument eller
-  utskick öppet bredvid chatten.
+  meddelande, över 160 tecken, ord som pekar på en omvärldsfråga
+  (statistik, nyheter, utlysning, marknad, konkurrent, bransch, källa), ett
+  dokument eller utskick öppet bredvid chatten. Webbsökningen är alltid
+  tillgänglig (§ 9.8) och höjer inte nivån av sig själv.
 - **Byte under turen.** En tur som startat på låg eller medel nivå byter till
   den starkaste kedjan efter tre verktygsrundor (`escalationChain`,
   `ESCALATE_AFTER_ITERATIONS`) — en fråga som kräver många steg var svårare än

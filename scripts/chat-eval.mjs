@@ -71,7 +71,6 @@ async function runTurn(threadId, turn) {
       body: JSON.stringify({
         threadId: threadId || undefined,
         text: turn.prompt,
-        includeWebContext: turn.web === true,
         model: model || undefined
       })
     });

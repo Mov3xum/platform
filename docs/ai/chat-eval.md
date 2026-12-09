@@ -47,8 +47,11 @@ Råd:
 - Ta frågor personalen faktiskt ställt. Trettio fall räcker långt.
 - Sätt tal bara där svaret är stabilt i miljön ni mäter mot. Ändras datat
   ändras facit.
-- Ha fall där chatten INTE ska göra något: inte söka på webben när den är
-  avstängd, inte skriva när frågan bara är en fråga.
+- Ha fall där chatten INTE ska göra något: inte söka på webben när frågan
+  gäller plattformens egna data, inte skriva när frågan bara är en fråga.
+- Webbsökningen är alltid tillgänglig. Ha fall åt båda håll: en omvärldsfråga
+  ska ge `web_search`, källor under svaret och källans nummer i hakparentes
+  i texten; en fråga om egna data ska inte söka.
 - Skriv inga personuppgifter i facit. Filen ligger i repot.
 
 ## Kör
