@@ -1,6 +1,6 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
-import type { GeneratedFileRef, UserFile, UserFileDocKind } from '@platform/shared';
+import type { DocumentCoverRef, GeneratedFileRef, UserFile, UserFileDocKind } from '@platform/shared';
 import { writeWithFallback } from '@/lib/core/write/helpers';
 import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { pbFieldCodes, pbStatus } from '@/lib/pb-error';
@@ -74,8 +74,32 @@ function photoRefs(ids: string[] | undefined): DocumentPhotoRef[] {
   return (ids ?? []).map((id) => ({ id, url: `/api/kommunikation/resources/${id}/file?thumb=1` }));
 }
 
-function refOf(rec: UserFile, doc: StoredDocument | null, rev: number): GeneratedFileRef {
+function logoRef(brand: LoadedDocumentLogos, surface: 'light' | 'dark') {
+  const logo = brand.logos[surface];
+  return logo
+    ? { url: `/api/documents/logo?yta=${surface}&v=${encodeURIComponent(brand.version)}`, width: logo.width, height: logo.height }
+    : null;
+}
+
+/**
+ * Omslaget som kortet i chatten ritar (samma uppställning som filens första
+ * bild). Bara presentationer — övriga dokument visar förhandsbilden.
+ */
+function coverOf(doc: StoredDocument, brand?: LoadedDocumentLogos): DocumentCoverRef | undefined {
+  if (doc.spec.kind !== 'pptx') return undefined;
+  const photoId = doc.photo_ids?.[0];
+  const logo = brand ? logoRef(brand, 'dark') : null;
+  return {
+    ...(doc.spec.subtitle ? { subtitle: doc.spec.subtitle } : {}),
+    ...(doc.spec.eyebrow?.trim() ? { eyebrow: doc.spec.eyebrow.trim() } : {}),
+    ...(photoId ? { photo_id: photoId } : {}),
+    ...(logo ? { logo } : {})
+  };
+}
+
+function refOf(rec: UserFile, doc: StoredDocument | null, rev: number, brand?: LoadedDocumentLogos): GeneratedFileRef {
   const preview = doc ? previewOf(doc.spec) : undefined;
+  const cover = doc ? coverOf(doc, brand) : undefined;
   return {
     user_file_id: rec.id,
     filename: rec.filename,
@@ -83,26 +107,14 @@ function refOf(rec: UserFile, doc: StoredDocument | null, rev: number): Generate
     doc_kind: (rec.doc_kind || 'other') as UserFileDocKind,
     size_bytes: rec.size_bytes || 0,
     ...(preview ? { preview_svg: preview } : {}),
-    ...(doc ? { editable: true, rev, title: doc.spec.title } : {})
+    ...(doc ? { editable: true, rev, title: doc.spec.title } : {}),
+    ...(cover ? { cover } : {})
   };
 }
 
 /** Logotyperna som panelen visar — serveras av /api/documents/logo (samma bild som i filen). */
 function logoRefs(brand: LoadedDocumentLogos): DocumentLogoRefs {
-  const ref = (surface: 'light' | 'dark') => {
-    const logo = brand.logos[surface];
-    return logo
-      ? { url: `/api/documents/logo?yta=${surface}&v=${encodeURIComponent(brand.version)}`, width: logo.width, height: logo.height }
-      : null;
-  };
-  const symbol = brand.logos.symbolDark;
-  return {
-    light: ref('light'),
-    dark: ref('dark'),
-    symbolDark: symbol
-      ? { url: `/api/documents/logo?yta=dark&slag=symbol&v=${encodeURIComponent(brand.version)}`, width: symbol.width, height: symbol.height }
-      : null
-  };
+  return { light: logoRef(brand, 'light'), dark: logoRef(brand, 'dark') };
 }
 
 function stateOf(rec: UserFile, brand: LoadedDocumentLogos): DocumentState {
@@ -182,7 +194,8 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
     } else if (bank.available === 0) bankEmpty = true;
     if (Object.keys(bank.byId).length) spec.photoBank = bank.byId;
   }
-  spec.logos = (await loadDocumentLogos(p.pb, p.tenant)).logos;
+  const brand = await loadDocumentLogos(p.pb, p.tenant);
+  spec.logos = brand.logos;
   const rendered = await renderDocument(spec);
   const ref = await saveGeneratedFile({
     pb: p.pb,
@@ -202,8 +215,9 @@ export async function createGeneratedDocument(p: CreateDocumentParams): Promise<
       client.collection('user_files').update(ref.user_file_id, { spec: stored, spec_rev: 1, spec_history: [] })
     )) as unknown as UserFile;
     if (parseStoredDocument(rec.spec)) {
+      const cover = coverOf(stored, brand);
       return {
-        ref: { ...ref, editable: true, rev: 1, title: spec.title },
+        ref: { ...ref, editable: true, rev: 1, title: spec.title, ...(cover ? { cover } : {}) },
         photosUsed: photoIds.length,
         bankEmpty
       };
@@ -244,6 +258,7 @@ export async function loadDocumentRefs(
     return `id = {:id${i}}`;
   });
   try {
+    const brand = await loadDocumentLogos(pb, owner.tenant);
     const res = await pb.collection('user_files').getList(1, ids.length, {
       filter: pb.filter(`owner = {:owner} && tenant = {:tenant} && (${clauses.join(' || ')})`, params),
       fields: 'id,owner,tenant,filename,mime,doc_kind,size_bytes,spec,spec_rev,updated'
@@ -252,7 +267,7 @@ export async function loadDocumentRefs(
       .filter((r) => r.owner === owner.id && r.tenant === owner.tenant)
       .map((r) => {
         const doc = parseStoredDocument(r.spec);
-        return refOf(r, doc, doc ? Math.max(1, Number(r.spec_rev) || 1) : 0);
+        return refOf(r, doc, doc ? Math.max(1, Number(r.spec_rev) || 1) : 0, brand);
       });
   } catch {
     return [];
@@ -407,7 +422,7 @@ async function saveRevisionLocked(
   if (rec.indexed) {
     void extractAndIndexUserFile(pb, owner.tenant, owner.id, rec.id).catch(() => 0);
   }
-  return { ok: true, ref: refOf(saved, savedDoc, nextRev), state: stateOf(saved, brand) };
+  return { ok: true, ref: refOf(saved, savedDoc, nextRev, brand), state: stateOf(saved, brand) };
 }
 
 /** Återställer en tidigare version — som en NY version, så inget skrivs över. */

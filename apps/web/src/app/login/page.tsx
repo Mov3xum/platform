@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth.server';
 import { chromeLogoUrls } from '@/lib/documents/logos.server';
@@ -5,6 +6,7 @@ import { getPublicPbUrl } from '@/lib/pb-url';
 import { loadPublicLoginBranding, resolveLoginBrandingTenant } from '@/lib/login-branding.server';
 import { LoginLanding } from '@/components/login/LoginLanding';
 import { sanitizeAppPath } from '@/lib/relative-redirect';
+import { LOGIN_HINT_COOKIE, parseLoginHint } from '@/lib/login-hint';
 
 export const metadata = {
   title: 'Logga in — Movexum'
@@ -52,9 +54,14 @@ export default async function LoginPage({
   // upp i Kommunikationsportalen (§ 66) — aldrig texten när en bild finns.
   const logos = await chromeLogoUrls(tenantRow?.id ?? '', { light: logoLightUrl, dark: logoDarkUrl });
 
+  // "Kom ihåg mig" (§ 68): valet och e-postadressen från förra inloggningen
+  // på den här enheten fylls i på servern, så de står där från start.
+  const hint = parseLoginHint((await cookies()).get(LOGIN_HINT_COOKIE)?.value);
+
   return (
     <LoginLanding
       view={branding.view}
+      hint={hint}
       next={next}
       logoLightUrl={logos.light}
       logoDarkUrl={logos.dark}

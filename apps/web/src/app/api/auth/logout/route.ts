@@ -1,6 +1,12 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { AUTH_COOKIE } from '@/lib/auth.server';
 import { relativeRedirectInit } from '@/lib/relative-redirect';
+import {
+  ENDED_SESSION_COOKIE,
+  endedSessionCookieOptions,
+  parseAuthCookie,
+  secureCookieForProto
+} from '@/lib/session-token';
 
 /**
  * Utloggning — route handler, inte server action.
@@ -26,7 +32,7 @@ import { relativeRedirectInit } from '@/lib/relative-redirect';
  * klicket på "Logga ut" gjorde ingenting (incident 2026-09-30). Se
  * `lib/relative-redirect.ts`.
  */
-export async function POST(req: Request): Promise<NextResponse> {
+export async function POST(req: NextRequest): Promise<NextResponse> {
   // Logout-CSRF: en auto-postande form på en annan sajt kunde logga ut
   // användaren (cookien behövs inte för att RENSA den, så SameSite skyddar
   // inte). Webbläsare skickar Sec-Fetch-Site; avvisa uttryckligen cross-site.
@@ -43,5 +49,16 @@ export async function POST(req: Request): Promise<NextResponse> {
     maxAge: 0,
     expires: new Date(0)
   });
+  // Spärra den utloggade sessionens id (§ 68.2). Ett förnyelseanrop som var
+  // på väg när användaren loggade ut kan svara EFTER den här routen och
+  // skriva tillbaka cookien; med spärren avvisas den ändå.
+  const session = parseAuthCookie(req.cookies.get(AUTH_COOKIE)?.value);
+  if (session) {
+    res.cookies.set(
+      ENDED_SESSION_COOKIE,
+      session.sessionId,
+      endedSessionCookieOptions(secureCookieForProto(req.headers.get('x-forwarded-proto') || req.nextUrl.protocol.replace(':', '')))
+    );
+  }
   return res;
 }

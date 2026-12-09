@@ -1,6 +1,7 @@
 'use server';
 
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
+import { revalidatePath } from 'next/cache';
 import { pbAuthGateHeaders } from '@/lib/pb-auth-gate';
 import { checkRateLimit, clearFailures, recordFailure } from '@/lib/rate-limit';
 import { redirect } from 'next/navigation';
@@ -16,12 +17,6 @@ type PbError = {
   message?: string;
   data?: { data?: Record<string, { message?: string }>; message?: string };
 };
-
-async function isHttpsRequest(): Promise<boolean> {
-  const h = await headers();
-  const proto = h.get('x-forwarded-proto') || h.get('x-forwarded-protocol');
-  return proto === 'https';
-}
 
 export type UpdateProfileState = {
   error?: string;
@@ -55,44 +50,11 @@ export async function updateProfileAction(
   }
 
   try {
-    const updated = await pb.collection('users').update(user.id, updateData);
-
-    // Refresh the auth cookie with updated model data
-    const m = updated as Record<string, unknown>;
-    const expandTenant =
-      (m?.expand as { tenant?: { id: string; name: string; slug: string } } | undefined)?.tenant;
-
-    // Build the same compact model format as loginAction
-    const compactModel = {
-      id: m.id,
-      email: m.email,
-      collectionId: m.collectionId,
-      collectionName: m.collectionName,
-      verified: m.verified,
-      tenant: m.tenant,
-      roles: m.roles,
-      display_name: m.display_name,
-      avatar: m.avatar,
-      linked_startups: m.linked_startups,
-      disabled_modules: m.disabled_modules,
-      enabled_modules: m.enabled_modules,
-      expand: expandTenant
-        ? { tenant: { id: expandTenant.id, name: expandTenant.name, slug: expandTenant.slug } }
-        : undefined
-    };
-
-    const payload = encodeURIComponent(
-      JSON.stringify({ token: pb.authStore.token, model: compactModel })
-    );
-
-    const store = await cookies();
-    store.set(AUTH_COOKIE, payload, {
-      httpOnly: true,
-      secure: await isHttpsRequest(),
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 14
-    });
+    // Auth-cookien bär bara tokenen (§ 68) — profilen läses färskt från
+    // PocketBase vid varje request, så cookien behöver inte skrivas om.
+    await pb.collection('users').update(user.id, updateData);
+    // Namn och profilbild visas i skalet (root-layouten) — rendera om det.
+    revalidatePath('/', 'layout');
   } catch (err: unknown) {
     const e = err as PbError;
     const fieldErrors = e.data?.data;

@@ -1196,7 +1196,8 @@ kontrollkatalogen i 27002 (2022, ~93 kontroller).
   och `/api/health` + `/api/internal/` är explicit undantagna.
   `MOVEXUM_ALLOW_INSECURE_COOKIES=true` vinner alltid över flaggan
   (samma escape-hatch som ovan).
-- **Auth-cookie:** `httpOnly` + `SameSite=Lax`. `Secure` följer det
+- **Auth-cookie:** `httpOnly` + `SameSite=Lax`; livslängd och förnyelse
+  styrs av "Kom ihåg mig" (§ 68). `Secure` följer det
   faktiska request-protokollet via `x-forwarded-proto`
   (`shouldUseSecureCookie` i `lib/actions/auth.ts`): https → `Secure`,
   http → inte `Secure`. Att tvinga `Secure` på en ren http-anslutning ger
@@ -1205,9 +1206,10 @@ kontrollkatalogen i 27002 (2022, ~93 kontroller).
   `MOVEXUM_ALLOW_INSECURE_COOKIES=true` tvingar av `Secure` helt
   (explicit escape-hatch).
 - **Sessionsvalidering & users-fältlås (A.5.15–A.5.18, 2026-09-30):**
-  auth-cookien `pb_auth` bär `{ token, model }` där `model` är en OSIGNERAD
+  auth-cookien `pb_auth` bar `{ token, model }` där `model` var en OSIGNERAD
   kopia av användarposten — redigerbar av kontoinnehavaren (DevTools) och
-  därför aldrig en sanningskälla. `getCurrentUser` (`lib/auth.server.ts`)
+  därför aldrig en sanningskälla. (Sedan § 68 skrivs ingen `model` alls;
+  cookien bär tokenen och sessionens inställningar, lika osignerade.) `getCurrentUser` (`lib/auth.server.ts`)
   tar identiteten ur TOKENENS payload (`lib/session-token.ts`, ren +
   enhetstestad: `type: "auth"`, ej utgången, giltigt id), läser posten
   färskt från PocketBase med samma token (PB verifierar signaturen) och
@@ -2711,13 +2713,21 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
   strukturen så varje dokument får ett enhetligt, professionellt uttryck. Detta
   är "rattarna" i förbättrings-loopen (§9.10): justera blueprinten → alla
   framtida dokument blir bättre.
-- **Inline-preview (`documents/preview.ts`):** vid generering produceras en
-  kompakt, deterministisk **SVG av första sidan** (brandat omslag + glimt av
-  KPI:er/diagram/punkter) som returneras på `GeneratedFileRef.preview_svg` och
-  visas inline i chatten (`DashboardChat.renderGeneratedFiles`, via
-  `<img src=data:image/svg+xml>` — ingen `dangerouslySetInnerHTML`, escapad,
-  cappad till 24 KB). Persisteras i `ToolRunMessage.generated_files` så
-  återöppnade trådar visar previewen. PDF kan dessutom öppnas i full fidelity.
+- **Kortet i chatten (`documents/preview.ts`, `components/documents/DeckCoverCard.tsx`):**
+  en **presentation** visas med sitt riktiga omslag — kortet ritar första
+  bilden med samma komponent som dokumentpanelen (`SlideCanvas`, § 64.2), så
+  foto, logotyp, stående etikett, titel och datum-pill står som i filen.
+  Underlaget är `GeneratedFileRef.cover` (`DocumentCoverRef`: undertitel,
+  etikett, omslagsfotots id i bildbanken, logotypen för mörk yta), satt av
+  `store.server.ts` (`coverOf`) när dokumentet skapas, sparas och när trådens
+  kort hämtas på nytt (`/api/files/documents`) — äldre kort får alltså omslaget
+  när tråden öppnas. Fotot hämtas av den inloggade via portalens tenant-scopade
+  proxy (miniatyr); går det inte att läsa blir ytan svart. Ingen ny dataväg:
+  bara text och id:n som dokumentet redan bär. Övriga dokument (rapport, brev,
+  kalkylblad) visar som förut en deterministisk **SVG av första sidan**
+  (`preview_svg`, escapad, cappad till 24 KB, visad via `BrandSvgImage`).
+  Presentationens SVG är samma omslag utan foto och logotyp (reserv). Rita
+  aldrig en egen förenklad framsida på kortet — ändra `SlideCanvas`.
 - **Typsnitt:** PPTX/DOCX/XLSX refererar Sora/Nunito **by-name**; **PDF bäddar
   in** Sora/Nunito via `@pdf-lib/fontkit` när TTF/OTF finns i `public/fonts`
   (`Sora-SemiBold.ttf`, `NunitoSans-Regular.ttf`, `NunitoSans-Bold.ttf`),
@@ -13402,107 +13412,171 @@ tur i en annan container, källornas hela text i webbsökningen (verktyget
 lämnar inte ut den), en modell som avgör svårighet i stället för regler, och
 samma minne i den efemära chatten på `/idag`.
 
-## 68. Bildmallar, foto per bild och snabbt accentbyte i presentationer (2026-12)
+---
 
-**Behov.** Fler mallar när en presentation redigeras i chatten — bland annat
-en för att presentera ett bolag med bild — med mer uttryck i bild och mönster
-och ett enkelt sätt att byta bakgrundsbild och accent. (Former över fotot och
-logotypen som form provades och togs bort 2026-12-07 — se § 68.2.)
+## 68. "Kom ihåg mig" — sparad inloggning, förnyelse och ifylld e-post (2026-12)
+
+**Läget före.** Kryssrutan "Kom ihåg mig" fanns i inloggningsformuläret men
+lästes aldrig. Varje inloggning gav en cookie på 14 dagar, och
+PocketBase-tokenen i den förnyades aldrig: den gällde i PocketBase-standard
+(5 dagar i 0.39.3, uppmätt lokalt) och sedan var man utloggad, hur aktiv man
+än varit. Inget fylldes i vid nästa inloggning.
+
+**Nu.** Ikryssad ruta betyder två saker, och båda gäller "inför nästa
+inloggning":
+
+| | Ikryssad | Inte ikryssad |
+|---|---|---|
+| Sessionen | Sparad cookie, 30 dagar, förlängs medan plattformen används | Sessionscookie; servern avslutar den efter 12 timmar utan aktivitet |
+| Nästa inloggning | E-posten ifylld, rutan ikryssad, markören i lösenordsfältet | Inget ifyllt, rutan urkryssad |
+
+Rutan är urkryssad första gången på en enhet (dataskydd som standard,
+§ 10.2); därefter gäller användarens senaste val.
 
 | Fil | Syfte |
 |-----|-------|
-| `apps/web/src/lib/documents/doc-layout.ts` (+ test) | Mallarnas regler (`TEMPLATE_LAYOUTS`, `slideAccepts`, tak), `splitStep`/`joinStep`, fotoplanen (`photoPlan`, `explicitPhotoIds`), `newSlide` + `NEW_SLIDE_HINT`, `isSymbolLogo`, `statementPatternBox` |
-| `apps/web/src/lib/documents/render-pptx.ts` | `addCompanySlide`, `addPhotoSlide`, `addStatementSlide`, `addTimelineSlide`, `addSidePhoto`, `currentPhoto` |
-| `apps/web/src/lib/documents/logos.server.ts` | Symbolen per yta (`logos.symbolLight`/`symbolDark`) — första uppladdade logotypen som är ungefär kvadratisk |
-| `apps/web/src/lib/documents/photos.server.ts` | `explicitIds` → `byId`; `listBildbankPhotoRefs` |
-| `apps/web/src/app/api/documents/photos/route.ts` | Bildbankens foton till fotoväljaren |
-| `apps/web/src/components/documents/SlidePhoto.tsx` | `FillPhoto`, `LogoPattern`, `PhotoPicker` |
-| `apps/web/src/components/documents/DeckView.tsx` | Mallarna i panelen, `TemplateGallery`, `TimelineSteps`, raden med accent/tema/Byt bild |
+| `apps/web/src/lib/session-token.ts` (+ test) | REN: cookiens format (`serializeAuthCookie`, `parseAuthCookie`), livslängd (`authCookieOptions`), inaktivitetsgräns, förnyelseplan (`planSessionRenewal`), `secureCookieForProto` |
+| `apps/web/src/lib/login-hint.ts` (+ test) | REN: cookien `mx_login_hint` (valet + e-post) |
+| `apps/web/src/app/api/auth/login/route.ts` | Sätter båda cookies efter lyckad inloggning |
+| `apps/web/src/app/api/auth/refresh/route.ts` | Förnyar token och aktivitetsstämpel |
+| `apps/web/src/app/api/auth/logout/route.ts` | Rensar cookien och spärrar sessionens id |
+| `apps/web/src/components/SessionKeepAlive.tsx` | Anropar förnyelsen (root-layouten, alla inloggade ytor) |
+| `apps/web/src/app/login/{page,LoginForm}.tsx` | Läser valet på servern och fyller i formuläret |
+| `backend/pocketbase-schema/migrations/1700000233_users_auth_token_duration.js` | `users.authToken.duration` = 30 dagar |
 
-### 68.1 Mallarna
+### 68.1 Auth-cookien
 
-"Ny bild" öppnar en **mallväljare** där varje mall visas som den bild den ger,
-i dokumentets egna färger (tolv mallar). Fyra är nya layouter med **fast
-uppställning** (`SlideSpec.layout`):
+`pb_auth` bär `{ v: 2, token, sid, remember, iat, seen }` — tokenen,
+sessionens id, valet, när tokenen utfärdades och senaste aktivitet. **Ingen kopia av användarposten**
+(`model`) skrivs längre: den lästes aldrig (§ 10.3), och e-post och roller
+hör inte hemma i en cookie. Profiländringen på `/konto` skriver därför inte
+om cookien.
 
-| Mall | Layout | Innehåll |
-|---|---|---|
-| Bolag | `company` | Bolagets namn (`heading`), en mening (`subheading`), högst 6 fakta (`kpis` som etikett + värde), högst 4 punkter — och bolagets bild rak till höger |
-| Bild och text | `photo` | Foto till vänster, rakt ut i kanten, rubrik + högst 6 punkter + insikt till höger |
-| Budskap | `statement` | En mening på accentfärgad yta, med symbolen svagt i bakgrunden när en sådan laddats upp (§ 68.2); `subheading` = avsändare. Foto bara om ett valts |
-| Tidslinje | `timeline` | Högst 6 steg längs en tunn linje; varje punkt skrivs "Rubrik: beskrivning" |
+- **Ikryssad:** `Max-Age` 30 dagar (`REMEMBER_MAX_AGE_S`).
+- **Inte ikryssad:** ingen `Max-Age` (försvinner när webbläsaren stängs).
+  Webbläsare som återställer flikar behåller sessionscookies, så
+  `parseAuthCookie` avvisar dessutom en sådan session när `seen` är äldre än
+  12 timmar (`SESSION_IDLE_MAX_S`). Gränsen gäller överallt där sessionen
+  läses (`getCurrentUser`, `getServerPb`).
+- **Äldre cookies** (utan `v`) räknas som ihågkomna och skrivs om vid första
+  förnyelsen, då som sparade i 30 dagar. Ingen loggas ut av ändringen. De
+  var redan sparade cookies (14 dagar), så ingen som valt bort "Kom ihåg mig"
+  berörs — valet fanns inte.
+- Fälten är osignerade, som cookien alltid varit. Den som kan ändra dem har
+  redan tokenen; de styr bekvämlighet, aldrig behörighet. Inaktivitetsgränsen
+  skyddar alltså den som glömt en flik öppen, inte mot någon som kopierat
+  cookien (den kan sätta `seen` själv). Identiteten kommer ur tokenen och
+  rollerna ur PocketBase, som förut.
+- **Alla tre ställen som skriver cookien** (inloggningsrouten, den oanvända
+  `loginAction`, förnyelsen) går genom `serializeAuthCookie` +
+  `authCookieOptions`. Skriv aldrig `pb_auth` med egna attribut — en
+  `maxAge` på fel ställe gör en sessionscookie till en sparad.
 
-Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
-(avsnittsbild med punkter) och **Resultat** (nyckeltal + diagram + insikt).
+### 68.2 Förnyelsen (`POST /api/auth/refresh`)
 
-- **Mallarna visar bara sina block** (`slideAccepts`). Validatorn tar bort
-  övriga block och poster över taket, så det som sparas är det som syns;
-  panelens blockval och flytt mellan bilder (`moveToSlide`) följer samma
-  regel. Tabell och diagram hör hemma på en vanlig bild.
-- **Samma kod ritar PowerPoint och PDF** (`buildDeck`, § 66.3); Word-exporten
-  får mallarnas rubrik, fakta och punkter som avsnitt.
-- **Chatten** kan använda layouterna (`SLIDE_ITEM_SCHEMA`): en `company`-bild
-  per bolag när flera bolag presenteras.
+`SessionKeepAlive` anropar routen när appen öppnas, när fliken blir synlig
+eller får fokus, när nätet kommer tillbaka och var femte minut medan fliken
+syns (högst ett anrop per minut och flik). Routen avgör vad som ska göras:
 
-### 68.2 Symbolen i bakgrunden — inga former över bilden
+- Tokenen äldre än 12 timmar (eller äldre cookieformat) → ny token från
+  PocketBase (`authRefresh`), cookien skrivs om. För en ihågkommen session
+  flyttas cookiens utgång därmed 30 dagar fram.
+- Icke ihågkommen session, senaste stämpel äldre än 5 minuter → `seen`
+  skrivs om (samma token).
+- Annars ingenting. De flesta anrop gör inget PocketBase-anrop.
 
-- **Foton visas raka.** Bildformerna (rundad, cirkel, båge, sned, kryss) och
-  logotypen som form över ett foto togs bort 2026-12-07 efter användarens
-  besked. `SlideSpec.mask` finns inte längre; validatorn släpper fältet ur
-  dokument som sparats med det, och bilden visas rak. Lägg inte tillbaka
-  former över foton.
-- **Bara symbolen får ligga i bakgrunden — aldrig en ordbild.** Mönstret på
-  budskapsbilden är organisationens SYMBOL: den första uppladdade logotypen
-  under Kommunikation → Logotyp för ytan (ljus/mörk, inte märkt "Intern", de
-  åtta första i portalens ordning prövas) som är ungefär kvadratisk
-  (`isSymbolLogo`: bredd/höjd mellan 0,6 och 1,6). Budskapsbilden är mörk och
-  använder den vita symbolen (`symbolDark`), stor och svag, delvis utanför
-  högerkanten (`statementPatternBox`). En ordbild, logotypen under
-  Inställningar → Utseende och plattformens inbyggda bild används aldrig så;
-  finns ingen symbol ritas inget mönster.
-- **Utan foto** ritas fotots ruta i accentfärgen — en bild får aldrig en tom
-  ruta.
-- Panelen hämtar symbolen från `/api/documents/logo?yta=dark&slag=symbol`
-  (samma bild som filen bär).
+**Två regler (bindande):**
 
-### 68.3 Foto per bild
+1. **Routen tar aldrig bort en cookie.** En session som inte gäller får 401
+   och lämnas orörd; `getCurrentUser` avvisar den vid nästa sidladdning. Ett
+   sent svar kan därför inte logga ut någon som just loggat in i en annan
+   flik.
+2. **Ett fel hos PocketBase är inte ett besked om sessionen.** Bara 401 från
+   PocketBase (lösenordet bytt, kontot raderat, förfalskad token) betyder
+   ogiltig. Nätverksfel, tidsgräns (6 s), 5xx, 429 och oväntade svar lämnar
+   cookien som den är; nästa anrop försöker igen.
 
-- **Byt bild** (ovanför bilden, på omslag, avsnitt, citat, bolag, bild och
-  text, budskap och avslut) öppnar bildbankens foton, filtrerade per album.
-  Valen: ett foto, **Välj åt mig** (plattformens foton i tur och ordning, som
-  förut) eller **Ingen bild**.
-- **Lagring:** bara bildbankens id (eller `none`) sparas — `SlideSpec.photo`,
-  `DocumentSpec.cover_photo`, `closing_photo`. Validatorn godtar bara
-  id-formatet; en adress kan aldrig anges. Servern läser fotona ur tenantens
-  bildbank med användarens token (`loadBildbankPhotos({ explicitIds })`) och
-  lägger dem i `DocumentSpec.photoBank`, som aldrig sparas
-  (`toStoredDocument`). Högst 12 olika valda foton per dokument.
-- **En plan, två läsare:** `photoPlan(spec)` säger vilket foto varje bild har.
-  Renderaren och panelen läser samma plan. Ett valt foto som inte längre går
-  att läsa ger ingen bild — aldrig ett annat foto.
-- Chatten ska behålla `photo` när den ersätter en bild (står i
-  schemat).
+- **Utloggning spärrar sessionens id.** HTTP-cookies kan inte skrivas
+  villkorat: ett förnyelseanrop som var på väg när användaren loggade ut kan
+  svara efteråt och skriva tillbaka `pb_auth`, och tokenen gäller fortfarande
+  hos PocketBase. Därför får varje inloggning ett slumpat id (`sid`) som
+  följer med genom alla förnyelser, och utloggningen skriver det till
+  cookien `mx_session_ended` (httpOnly, 35 dagar — längre än en sparad
+  cookie lever). En session med spärrat id avvisas överallt där sessionen
+  läses (`readAuthCookie`) och förnyas aldrig. En ny inloggning har ett nytt
+  id. Äldre cookies får ett id räknat ur tokenen, så utloggningen och ett
+  samtidigt förnyelsesvar kommer fram till samma. Provat: återskriven cookie
+  efter utloggning ger inloggningssidan.
+- PocketBase återkallar inte den gamla tokenen vid förnyelse. Två flikar som
+  förnyar samtidigt får var sin giltig token; ingen ordning krävs.
+- **Påhittade tokens.** Cookien är osignerad, så vem som helst kan få routen
+  att fråga PocketBase med en påhittad token (samma sak gäller varje sida).
+  Tokens som PocketBase avvisar räknas per IP; efter 30 på 15 minuter frågas
+  PocketBase inte från den adressen. En giltig session påverkas som mest
+  genom att förnyelsen skjuts upp.
+- Den nya tokenen prövas innan den skrivs: giltig auth-token för samma
+  användar-id, annars behålls den gamla.
+- Klienten loggar aldrig ut och navigerar aldrig. Vid 401 frågar fliken mer
+  sällan (var femte minut) men slutar inte — loggar användaren in igen i en
+  annan flik fortsätter den här att hålla sessionen vid liv. En dold flik
+  frågar inte, så en icke ihågkommen session i en
+  bortglömd flik hålls inte vid liv.
+- Routen är publik i middleware:n (svarar själv 401 utan cookie).
+  `auth-refresh` omfattas inte av auth-gaten (§ 21.8) och kräver ingen
+  header.
+- Loggen bär bara status (`[auth] token refresh unavailable { status }`).
 
-### 68.4 Accent och tema
+### 68.3 Tokenens livslängd
 
-Raden med **Accent** och **Tema** står nu ovanför varje bild (tidigare bara
-på omslaget); etiketten redigeras fortfarande på omslaget. Accenten gäller
-hela dokumentet (en accent per presentation, § 17.3) och inga nya färger har
-tillkommit.
+En inloggning gäller som längst så länge tokenen gäller, så
+`users.authToken.duration` är satt till **30 dagar** — samma tid som den
+sparade cookien. Det är gränsen för hur länge en ihågkommen användare kan
+vara borta och fortfarande vara inloggad; den som använder plattformen
+oftare än så loggas inte ut.
+
+- `USER_AUTH_TOKEN_DURATION_S` i `scripts/security-rules.mjs` är källan.
+  `setup-via-api.mjs` sätter värdet (schemat kommer därifrån, § 63),
+  migration 1700000233 speglar det, och `verify-baseline.mjs` fäller
+  deployen om det avviker. Ett test låser att talet är samma som
+  `REMEMBER_MAX_AGE_S`.
+- Bara `duration` skickas. Tokenhemligheten rörs inte, så ingen loggas ut av
+  ändringen (provat lokalt: en token utfärdad före ändringen gäller och går
+  att förnya efter).
+- Webbappen läser tokenens utgång ur tokenen och fungerar med vilken
+  livslängd som helst; med en kortare blir frånvarogränsen kortare.
+- **Avvägning (§ 10.3):** en läckt token gäller i upp till 30 dagar i stället
+  för 5–14. Ett lösenordsbyte gör alla tokens ogiltiga. Sessioner utan "Kom
+  ihåg mig" begränsas av webbappens 12 timmar, men tokenen i sig gäller sin
+  fulla tid för den som kopierat den ur webbläsaren.
+
+### 68.4 Ifylld e-post (`mx_login_hint`)
+
+Efter varje lyckad inloggning skrivs cookien `mx_login_hint`: `{ remember:
+true, email }` när rutan var ikryssad, annars `{ remember: false }` — ingen
+adress, och en tidigare sparad adress skrivs över. Inloggningssidan läser
+den på servern, så adressen står i HTML:en från start (ingen blinkning,
+fungerar utan JavaScript).
+
+- `httpOnly`, `SameSite=Lax`, `Path=/login` (skickas inte till andra sidor),
+  ett år.
+- Utloggning tar inte bort den — det är meningen: valet gäller nästa
+  inloggning. För att glömma adressen: logga in med rutan urkryssad. Den tas
+  inte heller bort när ett konto raderas (den ligger i användarens
+  webbläsare och går ut efter ett år).
+- Värdet tvättas när det läses (`cleanHintEmail`): bara något som ser ut som
+  en e-postadress hamnar i fältet. Cookien ger ingen behörighet.
+- **GDPR:** användarens egen adress på den egna enheten efter ett aktivt
+  val; inget nytt lagras på servern. Texten under rutan säger vad som händer
+  och avråder från delade datorer.
 
 ### 68.5 Regelefterlevnad
 
-- **RLS/åtkomst:** fotolistan och fotona läses med användarens token
-  (bildbanken är staff/observer, § 62.4); bilderna visas via portalens
-  tenant-scopade proxy. Ett id från en annan tenant ger ingen bild.
-  Routen kräver inloggning och lämnar bara id, rubrik och album.
-- **GDPR:** foton på personer är personuppgifter — samma regel som i § 62.5
-  (bara bilder ni har rätt att använda). Ingen ny lagring: dokumentet bär
-  id:n, filen bär bilden som förut.
-- **XSS:** fotots adress byggs av ett validerat id.
-- **Riskklass:** n/a — ingen AI-inferens i mallarna eller fotovalet. Inga nya
-  kollektioner, fält i PocketBase eller migrationer (strukturen ligger i
-  `user_files.spec`).
+- Riskklass (EU AI Act): n/a — ingen AI.
+- ISO 27001 A.5.15–A.5.18 / A.8.9: sessionen verifieras oförändrat mot
+  PocketBase vid varje request (fail-closed); cookieattributen är samma som
+  förut utöver livslängden.
+- Inga nya kollektioner eller fält. Migration 1700000233 är ett nytt,
+  oföränderligt filnummer.
 
 ### 68.6 Verifierat och inte byggt
 
