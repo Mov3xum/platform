@@ -73,4 +73,22 @@ test('förhandsgranskningen: brev och mörk presentation, utan AI-märke', () =>
     assert.doesNotMatch(svg, /<circle/);
     assert.doesNotMatch(svg, /AI-genererat/);
   }
+  // Presentationens förhandsbild är omslaget (16:9, helsvart, datum-pill) —
+  // aldrig ett band med nyckeltal under.
+  const deck = validateDocumentSpec({
+    kind: 'pptx',
+    title: 'Portfölj <script>',
+    subtitle: 'Dragning',
+    eyebrow: 'Styrelsen',
+    slides: [{ layout: 'kpi', heading: 'Läget', kpis: [{ label: 'Bolag totalt', value: '179' }] }]
+  });
+  assert.ok(deck.ok);
+  if (deck.ok) {
+    const svg = renderPreviewSvg(deck.spec);
+    assert.match(svg, /viewBox="0 0 560 315"/);
+    assert.match(svg, /STYRELSEN/);
+    assert.match(svg, /Dragning/);
+    assert.doesNotMatch(svg, /179|BOLAG TOTALT/);
+    assert.doesNotMatch(svg, /<script>/);
+  }
 });
