@@ -30,6 +30,8 @@ import {
   PROTECTED_FILE_FIELDS,
   withMoveLocks,
   desiredRateLimits,
+  hasUserAuthTokenDuration,
+  USER_AUTH_TOKEN_DURATION_S,
   hasSuperuserRateLimit
 } from './security-rules.mjs';
 
@@ -7150,6 +7152,21 @@ log('Sätter PocketBase-rate-limit för superuser-inloggning...');
       throw new Error('rate-limit för _superusers:auth kunde inte sättas');
     }
     ok('rate-limit satt: _superusers:auth (10 per minut och IP)');
+  }
+}
+
+// 27. användartokenens livslängd (§ 68, "Kom ihåg mig"; migration 1700000233).
+// Bara `duration` skickas — tokenhemligheten rörs inte, så ingen loggas ut.
+log('Sätter tokenlivslängd för users (kom ihåg mig)...');
+{
+  const usersNow = await pb.collections.getOne('users');
+  if (!hasUserAuthTokenDuration(usersNow)) {
+    await pb.collections.update('users', { authToken: { duration: USER_AUTH_TOKEN_DURATION_S } });
+    const refreshed = await pb.collections.getOne('users');
+    if (!hasUserAuthTokenDuration(refreshed)) {
+      throw new Error('tokenlivslängden för users kunde inte sättas');
+    }
+    ok(`tokenlivslängd satt: users (${USER_AUTH_TOKEN_DURATION_S / 86400} dagar)`);
   }
 }
 

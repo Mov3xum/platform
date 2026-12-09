@@ -135,6 +135,9 @@ export function middleware(req: NextRequest) {
     // Utloggning ska fungera även utan (giltig) cookie — annars 307:ar
     // middleware:n formulär-POST:en till /login med bevarad POST-metod.
     pathname === '/api/auth/logout' ||
+    // Sessionsförnyelsen (§ 68) svarar själv 401 utan cookie — ett POST-anrop
+    // ska inte omdirigeras till inloggningssidan.
+    pathname === '/api/auth/refresh' ||
     pathname.startsWith('/api/health') ||
     // Interna system-endpoints (PB-hookar → run-schedule/run-trigger/
     // send-survey) autentiserar sig själva med MOVEXUM_SCHEDULE_SECRET

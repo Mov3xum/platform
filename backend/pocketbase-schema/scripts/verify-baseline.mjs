@@ -11,7 +11,9 @@ import {
   PROTECTED_FILE_FIELDS,
   withMoveLocks,
   missingMoveLocks,
-  hasSuperuserRateLimit
+  hasSuperuserRateLimit,
+  hasUserAuthTokenDuration,
+  USER_AUTH_TOKEN_DURATION_S
 } from './security-rules.mjs';
 
 const PB_URL_RAW = process.env.PB_URL;
@@ -390,6 +392,22 @@ async function verifyAuthHardening() {
     );
   }
   ok('rate-limit aktiv för _superusers:auth');
+
+  // "Kom ihåg mig" (§ 68): den sparade cookien lever 30 dagar, och tokenen
+  // måste leva lika länge — annars loggas en ihågkommen användare ut i förtid.
+  let usersCollection;
+  try {
+    usersCollection = await pb.collections.getOne('users', { $autoCancel: false });
+  } catch (err) {
+    fail(`Kunde inte läsa users-kollektionen:\n${describeError(err)}`);
+  }
+  if (!hasUserAuthTokenDuration(usersCollection)) {
+    fail(
+      `users.authToken.duration är ${usersCollection?.authToken?.duration} s, ska vara ${USER_AUTH_TOKEN_DURATION_S} s ` +
+        '(30 dagar, "Kom ihåg mig"). Kör setup-via-api.mjs / migration 1700000233.'
+    );
+  }
+  ok('tokenlivslängd för users: 30 dagar (kom ihåg mig)');
 
   // Prob: inloggning UTAN gate-header med en påhittad adress. 403 = gaten är
   // aktiv; 400 = PB prövade lösenordet (gaten vilande). Påverkar inga konton.

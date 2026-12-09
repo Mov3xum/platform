@@ -6,6 +6,7 @@ import { ThemeScript } from '@/components/ThemeProvider';
 import { ChunkReloadListener } from '@/components/ChunkReloadListener';
 import { AppShell } from '@/components/AppShell';
 import { PwaRegister } from '@/components/pwa/PwaRegister';
+import { SessionKeepAlive } from '@/components/SessionKeepAlive';
 import { getCurrentUser } from '@/lib/auth.server';
 import './globals.css';
 
@@ -122,6 +123,8 @@ export default async function RootLayout({
       <body className="min-h-screen bg-canvas text-foreground antialiased">
         <ChunkReloadListener />
         <PwaRegister />
+        {/* Förnyar sessionen medan appen används (§ 68) — alla inloggade ytor. */}
+        {user ? <SessionKeepAlive /> : null}
         {content}
       </body>
     </html>
