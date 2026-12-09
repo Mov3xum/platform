@@ -12,7 +12,14 @@ import {
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import { resolveModelId } from '@/lib/ai/models';
 import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
-import { parseChatWorkItem, chatMessagesForClient, type ChatThread, type ToolRunMessage } from '@platform/shared';
+import { loadThreadFeedback } from '@/lib/ai/chat-feedback.server';
+import {
+  parseChatWorkItem,
+  chatMessagesForClient,
+  type ChatFeedbackState,
+  type ChatThread,
+  type ToolRunMessage
+} from '@platform/shared';
 
 const STAFF_ROLES = ['admin', 'incubator_lead', 'coach', 'mentor'] as const;
 const MAX_TITLE = 200;
@@ -106,7 +113,14 @@ export async function listThreadsAction(): Promise<ThreadListResult> {
 
 export async function getThreadMessagesAction(
   threadId: string
-): Promise<{ error?: string; messages?: ToolRunMessage[]; agent?: string; title?: string }> {
+): Promise<{
+  error?: string;
+  messages?: ToolRunMessage[];
+  agent?: string;
+  title?: string;
+  /** Den inloggades tumme upp/ned per svar (nyckel = svarets `at`, § 9.10). */
+  feedback?: Record<string, ChatFeedbackState>;
+}> {
   const user = await requireStaff();
   const pb = await getServerPb();
   const t = await getOwnedThread(pb, threadId, user);
@@ -114,7 +128,8 @@ export async function getThreadMessagesAction(
   return {
     messages: Array.isArray(t.messages) ? chatMessagesForClient(t.messages) : [],
     agent: t.agent || undefined,
-    title: t.title
+    title: t.title,
+    feedback: await loadThreadFeedback(pb, user, t.id)
   };
 }
 

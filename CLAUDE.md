@@ -949,6 +949,64 @@ rader (varje person ratar oberoende).
 på den syntetiserade assistant-turn:en (index 1 från `output_md`);
 server-actionen validerar det specialfallet.
 
+**Tumme upp / tumme ned i chatten (`/chatt`, 2026-12).** Under varje svar i
+chatten finns tumme upp och tumme ned (`components/chat/MessageFeedback.tsx`).
+Ett klick sparar betyget direkt, ett klick på samma tumme tar bort det, och
+tumme ned öppnar ett frivilligt kommentarsfält.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/chat-feedback.ts` (+ `.test.ts`) | REN: betyg, nyckelformat, tvätt av kommentaren, sammanställning (`summarizeChatFeedback`) |
+| `backend/pocketbase-schema/migrations/1700000234_create_chat_feedback.js` | Collection `chat_feedback` |
+| `apps/web/src/lib/ai/chat-feedback.server.ts` | ENDA läs- och skrivvägen (`loadThreadFeedback`, `saveChatFeedback`) |
+| `apps/web/src/app/api/chat/feedback/route.ts` | POST: sätt, ändra eller ta bort (`clear`) ett betyg |
+| `apps/web/src/app/installningar/ai-analys/UsageView.tsx` | Avsnittet "Svar i chatten" |
+
+- **Samtalet delas aldrig.** `chat_threads` är strikt ägaren-bara (§ 17.2), så
+  feedbacken ligger i en egen kollektion som bär betyget, kommentaren,
+  modellen som svarade och vald agent — aldrig frågan eller svaret. Ledningen
+  ser hur chatten fungerar utan att kunna läsa någons samtal; därför finns
+  ingen länk från ett betyg till tråden. Kommentarsfältet säger det.
+- **Nyckeln är svarets tidsstämpel** (`ToolRunMessage.at` → `message_at`),
+  inte ett index: äldre turer kan rensas ur tråden. Unikt index
+  `(user, thread, message_at)` ger en rad per svar; fyra samtidiga klick blir
+  en rad (krocken fångas och blir en uppdatering).
+- **Behörighet:** routen kräver Movexum-personal (samma krets som chatten),
+  avvisar anrop från andra webbplatser och har en gräns på 120 anrop per 5
+  minuter och användare. `saveChatFeedback` läser tråden med `loadOwnedThread`
+  (ägare + tenant i koden) och kräver att `message_at` är ett assistentsvar i
+  tråden. `tenant` och `user` sätts alltid från den inloggade.
+- **RLS (§ 21.3):** list/view = ägaren eller admin/incubator_lead i tenanten
+  (`:each ?=`); createRule jämför bara auth mot ägare och body (pinnad
+  tenant); update/delete = ägaren, med `user`/`thread`/`message_at` låsta och
+  flyttlås på tenant. Speglat i `setup-via-api.mjs` (+ `FORCE_CREATE_RULES`),
+  asserterat i `verify-baseline.mjs` (must-exist, `REQUIRED_APP_FIELDS`,
+  AI-denylist).
+- **GDPR § 5 / art. 17:** kommentaren kapas (1 000 tecken) och personnummer
+  maskas på skrivvägen; UI:t ber om inga personuppgifter. cascade på tenant,
+  användare och tråd — raderas tråden eller kontot försvinner betygen.
+  `chat_feedback` är **denylistad för AI** (`redaction.ts`): autonoma
+  körningar går med superuser och skulle annars läsa allas kommentarer.
+  Loggar bär status och fältnycklar, aldrig kommentaren.
+- **Sammanställning:** Inställningar → AI-analys → Användning → "Svar i
+  chatten": antal, andel tumme ned, per modell, per agent och de tio senaste
+  tumme ned med kommentar. Sidan nås av admin/incubator_lead — samma krets
+  som får läsa tenantens rader (RLS); övriga läser bara sina egna betyg.
+- **Schema-drift:** saknas kollektionen svarar routen 503 och namnger
+  migrationen; tråden öppnas ändå, utan ifyllda betyg.
+- **Känd begränsning:** direkt mot PocketBases API kan Movexum-personal
+  skapa en rad som pekar på en annan persons tråd i samma tenant (createRule
+  kan inte pröva trådens ägare, § 21.3). Raden visar inget av tråden och
+  syns bara för den som skapade den och för ledningen; appens route släpper
+  inte igenom det.
+- **Riskklass:** minimal (intern kvalitetssignal, ingen AI-inferens).
+- **Verifierat** mot PocketBase 0.39.3 lokalt: migrationen och synken ger
+  samma regler, baseline passerar, och i webbläsaren: betygsätt, kommentera,
+  ladda om, ta bort, byt betyg, ljust och mörkt läge, sammanställningen.
+- **Inte byggt:** att modellen får veta att förra svaret fick tumme ned,
+  färdiga orsaker att kryssa i, och tummar på svar i Startupkompassens
+  publika chatt.
+
 ### 9.11 Agent-systemprompt och kunskapsbas
 
 Varje agent (`tools`-rad) kan ges en egen **systemprompt** (roll/scope) och
