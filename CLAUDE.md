@@ -13361,8 +13361,10 @@ Medan ett svar tas fram visas EN rad (`LiveStatus` i `DashboardChat`, logik i
 `liveStatusLine`): verktyget som körs just nu ("Söker på internet · +1 till"),
 annars sista meningen i modellens resonemang, annars en lägesrad från servern
 eller "Tänker". Raden ersätts — den nya tonar in — i stället för att stegen
-radas upp. En räknare visar antal steg hittills, och **Stoppa** sitter på
-raden. När svaret börjar skrivas försvinner raden; under det färdiga svaret
+radas upp. En räknare visar antal steg hittills. **Stoppa** ligger på en egen
+rad under statusraden, vänsterställd (`StopButton`); statusraden har fast
+höjd och ytan fast bredd, så knappen står still när texten byts (den satt
+först sist på raden och flyttade sig med textens längd). När svaret börjar skrivas försvinner raden; under det färdiga svaret
 finns hela listan ihopfälld ("N steg") som förut.
 
 - **Resonemanget** kommer ur modellens `thinking`-delar i strömmen

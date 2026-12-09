@@ -337,17 +337,16 @@ function ModelPicker({
 function LiveStatus({
   steps,
   thought,
-  status,
-  onStop
+  status
 }: {
   steps: LiveStep[];
   thought: string;
   status: string;
-  onStop?: () => void;
 }) {
   const line = liveStatusLine({ steps, thought, status });
   return (
-    <div className="flex min-h-[22px] max-w-[640px] items-center gap-2 text-[13px] leading-snug text-foreground-subtle" aria-live="polite">
+    // Fast höjd och full bredd: raden byter text utan att något runt den flyttar sig.
+    <div className="flex h-[22px] w-full items-center gap-2 text-[13px] leading-snug text-foreground-subtle" aria-live="polite">
       <span
         className="h-3 w-3 shrink-0 animate-spin rounded-full border border-foreground-subtle border-t-transparent"
         aria-hidden
@@ -362,15 +361,24 @@ function LiveStatus({
           steg {line.stepCount}
         </span>
       )}
-      {onStop && (
-        <button
-          type="button"
-          onClick={onStop}
-          className="shrink-0 rounded-full border border-default px-2.5 py-0.5 text-[11.5px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
-        >
-          Stoppa
-        </button>
-      )}
+    </div>
+  );
+}
+
+// Stoppknappen ligger på en egen rad under statusraden/svaret, vänsterställd —
+// den står still när resonemanget byter text (den satt tidigare sist på
+// statusraden och flyttade sig med textens längd).
+function StopButton({ onStop }: { onStop: () => void }) {
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={onStop}
+        className="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-[12px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+      >
+        <span className="h-2 w-2 rounded-[2px] bg-current" aria-hidden />
+        Stoppa
+      </button>
     </div>
   );
 }
@@ -2124,28 +2132,19 @@ export default function DashboardChat({
 
               {isPending && (
                 <div className="flex justify-start">
-                  <div className="max-w-[85%]">
+                  {/* Fast bredd (inte efter innehållet) så statusraden och knappen står still. */}
+                  <div className="w-full max-w-[640px]">
                     {liveText ? (
-                      <>
-                        <div
-                          className="text-[14.5px] leading-relaxed text-foreground"
-                          dangerouslySetInnerHTML={{
-                            __html: withStreamCursor(chatMarkdownToHtml(liveText))
-                          }}
-                        />
-                        {onStop && (
-                          <button
-                            type="button"
-                            onClick={onStop}
-                            className="mt-2 rounded-full border border-default px-2.5 py-0.5 text-[11.5px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
-                          >
-                            Stoppa
-                          </button>
-                        )}
-                      </>
+                      <div
+                        className="text-[14.5px] leading-relaxed text-foreground"
+                        dangerouslySetInnerHTML={{
+                          __html: withStreamCursor(chatMarkdownToHtml(liveText))
+                        }}
+                      />
                     ) : (
-                      <LiveStatus steps={liveSteps} thought={liveThought} status={liveStatus} onStop={onStop} />
+                      <LiveStatus steps={liveSteps} thought={liveThought} status={liveStatus} />
                     )}
+                    {onStop && <StopButton onStop={onStop} />}
                   </div>
                 </div>
               )}
