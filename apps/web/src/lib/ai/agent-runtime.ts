@@ -1,6 +1,8 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
 import {
+  ABORTED_STATUS,
+  MistralError,
   callMistralWithFallback,
   type MistralMessage,
   type MistralToolCall,
@@ -26,7 +28,9 @@ import {
 } from './write-receipt';
 import { runToolCallsOrdered } from './tool-dispatch-order';
 import { summarizeStepResult } from './step-detail';
-import type { AgentActionReceipt } from '@platform/shared';
+import { brokenToolCall, capToolResult, TRUNCATED_ANSWER_NOTE } from './loop-guards';
+import type { ReasoningEffort } from './reasoning-effort';
+import { buildToolContext, type AgentActionReceipt, type ToolContextCall } from '@platform/shared';
 
 // Hur många gånger modellen får anropa verktyg och få tillbaka resultat
 // innan vi tvingar fram ett slutsvar. Skyddar mot oändliga loopar och
@@ -97,6 +101,31 @@ export interface RunAgentLoopOptions {
    * Läggs ALDRIG till i autonoma körningar (read-only-ytan sätter ingen).
    */
   resolveTool?: (name: string) => MistralToolDefinition | undefined;
+  /**
+   * Tak för svaret per modellanrop (text eller verktygsargument). Utelämnat =
+   * klientens standard (4 000). Chatten sätter högre: ett dokument skrivs som
+   * verktygsargument och rymdes inte i 4 000 tokens.
+   */
+  maxTokens?: number;
+  /** Resonemangsnivå per modellanrop (se reasoning-effort.ts). */
+  reasoningEffort?: ReasoningEffort;
+  /**
+   * Modellens resonemang medan det strömmas — för statusraden i chatten.
+   * Sparas aldrig och matas aldrig tillbaka till modellen.
+   */
+  onThinking?: (delta: string) => void;
+  /**
+   * Avbryter turen (stoppknappen). Loopen slutar vid nästa kontrollpunkt och
+   * returnerar det som hunnit göras (`aborted: true`) — redan utförda
+   * skrivningar finns kvar i kvittona.
+   */
+  signal?: AbortSignal;
+  /**
+   * Byt till en starkare modellkedja när turen visar sig kräva många steg.
+   * Modellvalet görs på frågans ordalydelse innan något är känt; en fråga som
+   * behöver flera verktygsrundor är svårare än den såg ut.
+   */
+  escalation?: { afterIterations: number; models: string[] };
 }
 
 export interface AgentLoopResult {
@@ -113,6 +142,13 @@ export interface AgentLoopResult {
    * anropades.
    */
   receipts: AgentActionReceipt[];
+  /**
+   * Kort underlag ur turens verktygsresultat (chat-memory.ts) — sparas på
+   * svaret och matas in igen i senare turer. Tom sträng utan verktygsanrop.
+   */
+  toolContext: string;
+  /** Turen avbröts via `signal`; `text` är det som hann skrivas. */
+  aborted?: boolean;
 }
 
 /**
@@ -154,6 +190,29 @@ export async function runAgentLoop(
   // anroparen för persistens/rendering. Ett upprepat (dubblett-vaktat) anrop
   // kvitteras inte igen — det utfördes inte igen.
   const receipts: AgentActionReceipt[] = [];
+  const contextCalls: ToolContextCall[] = [];
+  let models = options.models;
+
+  // Text som strömmats i det pågående modellanropet — det som returneras om
+  // turen avbryts mitt i ett svar.
+  let partial = '';
+  const onToken = options.onToken
+    ? (delta: string) => {
+        partial += delta;
+        options.onToken?.(delta);
+      }
+    : undefined;
+  const stopped = (iterations: number): AgentLoopResult => ({
+    text: partial,
+    iterations,
+    toolCallsMade,
+    hitIterationCap: false,
+    receipts,
+    toolContext: buildToolContext(contextCalls),
+    aborted: true
+  });
+  const isAbort = (err: unknown) =>
+    Boolean(options.signal?.aborted) || (err instanceof MistralError && err.status === ABORTED_STATUS);
 
   // Hård kostnadsspärr per tenant/månad (EU AI Act art. 15 robusthet). No-op
   // när inget tak är satt; kastar AiBudgetExceededError när månadsbudgeten är
@@ -161,11 +220,26 @@ export async function runAgentLoop(
   await assertWithinAiBudget(options.toolContext.pb, options.toolContext.tenantId);
 
   for (let iteration = 0; iteration < maxIterations; iteration++) {
-    const result = await callMistralWithFallback(options.models, conversation, {
-      tools,
-      toolChoice: tools ? 'auto' : undefined,
-      onToken: options.onToken
-    });
+    if (options.signal?.aborted) return stopped(iteration);
+    if (options.escalation && iteration === options.escalation.afterIterations) {
+      models = options.escalation.models;
+    }
+    partial = '';
+    let result: Awaited<ReturnType<typeof callMistralWithFallback>>;
+    try {
+      result = await callMistralWithFallback(models, conversation, {
+        tools,
+        toolChoice: tools ? 'auto' : undefined,
+        maxTokens: options.maxTokens,
+        reasoningEffort: options.reasoningEffort,
+        onToken,
+        onThinking: options.onThinking,
+        signal: options.signal
+      });
+    } catch (err) {
+      if (isAbort(err)) return stopped(iteration);
+      throw err;
+    }
 
     await options.onUsage?.({
       model: result.modelUsed,
@@ -173,14 +247,22 @@ export async function runAgentLoop(
       tokensOut: result.usage.completion_tokens
     });
 
+    // Avbrutet mitt i svaret: inga fler verktyg körs, det skrivna returneras.
+    if (options.signal?.aborted) return stopped(iteration + 1);
+
     const toolCalls = result.toolCalls ?? [];
     if (toolCalls.length === 0) {
+      // Svaret nådde taket för antal tokens: säg det, i stället för att låta
+      // texten sluta mitt i en mening utan förklaring.
+      const cut = result.finishReason === 'length' && Boolean(result.text);
+      if (cut) options.onToken?.(TRUNCATED_ANSWER_NOTE);
       return {
-        text: result.text || 'Inget svar från modellen.',
+        text: (result.text || 'Inget svar från modellen.') + (cut ? TRUNCATED_ANSWER_NOTE : ''),
         iterations: iteration + 1,
         toolCallsMade,
         hitIterationCap: false,
-        receipts
+        receipts,
+        toolContext: buildToolContext(contextCalls)
       };
     }
 
@@ -226,7 +308,15 @@ export async function runAgentLoop(
         detail: descs[i].detail
       })
     );
+    const finishReason = result.finishReason;
     const executeCall = async (call: MistralToolCall, index: number): Promise<ToolResult> => {
+      // Ett avklippt anrop (svaret nådde token-taket eller strömmen bröts) har
+      // halva argument. Det körs aldrig — modellen får veta varför och hur
+      // anropet ska delas upp.
+      const broken = brokenToolCall(call.function.name, call.function.arguments, finishReason);
+      if (broken) return broken;
+      // Stoppat av användaren: det här anropet körs inte.
+      if (options.signal?.aborted) return { ok: false, error: 'Avbrutet av användaren — anropet kördes inte.' };
       const key = `${call.function.name}|${call.function.arguments ?? ''}`;
       const previous = seenCalls.get(key);
       if (previous) {
@@ -303,13 +393,22 @@ export async function runAgentLoop(
     toolCalls.forEach((call, i) => {
       const toolResult = toolResults[i];
       toolCallsMade++;
+      const json = JSON.stringify(toolResult);
+      contextCalls.push({
+        tool: call.function.name,
+        args: call.function.arguments,
+        result: json,
+        ok: toolResult.ok
+      });
       conversation.push({
         role: 'tool',
         tool_call_id: call.id,
         name: call.function.name,
-        content: JSON.stringify(toolResult).slice(0, MAX_TOOL_RESULT_CHARS)
+        content: capToolResult(json, MAX_TOOL_RESULT_CHARS)
       });
     });
+    partial = '';
+    if (options.signal?.aborted) return stopped(iteration + 1);
   }
 
   // Iterations-taket nått — tvinga ett slutsvar utan verktyg. Utan en
@@ -333,10 +432,21 @@ export async function runAgentLoop(
           'felorsaken och vad som krävs för att det ska gå.'
         : '')
   });
-  const finalCall = await callMistralWithFallback(options.models, conversation, {
-    toolChoice: 'none',
-    onToken: options.onToken
-  });
+  partial = '';
+  let finalCall: Awaited<ReturnType<typeof callMistralWithFallback>>;
+  try {
+    finalCall = await callMistralWithFallback(models, conversation, {
+      toolChoice: 'none',
+      maxTokens: options.maxTokens,
+      reasoningEffort: options.reasoningEffort,
+      onToken,
+      onThinking: options.onThinking,
+      signal: options.signal
+    });
+  } catch (err) {
+    if (isAbort(err)) return stopped(maxIterations);
+    throw err;
+  }
   await options.onUsage?.({
     model: finalCall.modelUsed,
     tokensIn: finalCall.usage.prompt_tokens,
@@ -350,7 +460,9 @@ export async function runAgentLoop(
     iterations: maxIterations,
     toolCallsMade,
     hitIterationCap: true,
-    receipts
+    receipts,
+    toolContext: buildToolContext(contextCalls),
+    aborted: options.signal?.aborted ? true : undefined
   };
 }
 

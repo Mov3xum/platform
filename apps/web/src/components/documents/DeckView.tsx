@@ -693,7 +693,7 @@ const GALLERY_ORDER: NewSlideKind[] = [
   'company', 'photo', 'statement', 'timeline', 'content', 'results', 'kpi', 'chart', 'table', 'quote', 'section', 'agenda'
 ];
 
-/** Mallväljaren (§ 67): varje mall visad som den bild den ger, i dokumentets egna färger. */
+/** Mallväljaren (§ 68): varje mall visad som den bild den ger, i dokumentets egna färger. */
 function TemplateGallery({
   spec,
   photo,
@@ -764,7 +764,7 @@ export function DeckView({
   const [current, setCurrent] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const [editChart, setEditChart] = useState(false);
-  // Fotoväljaren (§ 67): bildbankens foton hämtas första gången den öppnas.
+  // Fotoväljaren (§ 68): bildbankens foton hämtas första gången den öppnas.
   const [photoOpen, setPhotoOpen] = useState(false);
   const [bank, setBank] = useState<PickerPhoto[] | null>(null);
   const [bankError, setBankError] = useState<string | null>(null);
@@ -781,7 +781,7 @@ export function DeckView({
   const [thumbOver, setThumbOver] = useState<{ i: number; place: DropPlace | 'into' } | null>(null);
   const [dropNote, setDropNote] = useState<string | null>(null);
 
-  // Fotot per bild enligt SAMMA plan som renderaren läser (§ 67): det som
+  // Fotot per bild enligt SAMMA plan som renderaren läser (§ 68): det som
   // valts för bilden, annars dokumentets foton i tur och ordning.
   const photoAt = useMemo(
     () =>

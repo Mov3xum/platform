@@ -101,10 +101,26 @@ interface ConvState {
   streaming: boolean;
   liveSteps: LiveStep[];
   liveText: string;
+  /** Modellens resonemang sedan senaste steget (statusraden). */
+  liveThought: string;
+  /** Lägesrad från servern medan turen förbereds. */
+  liveStatus: string;
   queue: QueuedTurn[];
   error: string | null;
   /** En turn blev klar medan tråden inte var öppen → grön prick tills den öppnas. */
   unread: boolean;
+}
+
+// En pågående tur som går att stoppa.
+interface RunningTurn {
+  turnId: string;
+  local: AbortController;
+  stopped: boolean;
+}
+
+function newTurnId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 // Nyckel för den ännu inte sparade "Ny chatt"-konversationen. Migreras till
@@ -120,6 +136,8 @@ function emptyConv(): ConvState {
     streaming: false,
     liveSteps: [],
     liveText: '',
+    liveThought: '',
+    liveStatus: '',
     queue: [],
     error: null,
     unread: false
@@ -199,6 +217,7 @@ function toUiMessages(messages: ToolRunMessage[]): UiMessage[] {
       approval_request: m.approval_request,
       meeting_request: m.meeting_request,
       sources: m.sources,
+      stopped: m.stopped,
       model: m.role === 'assistant' ? m.model : undefined
     }));
 }
@@ -220,6 +239,8 @@ export default function ChattWorkspace({
   // `convsRef` är sanningen (synkron åtkomst i körnings-callbacks som löper
   // parallellt); state speglar den för rendering.
   const [convs, setConvs] = useState<Record<string, ConvState>>({});
+  // Pågående turer per tråd (för stoppknappen).
+  const runningTurns = useRef(new Map<string, RunningTurn>());
   const [activeAgent, setActiveAgent] = useState<DashboardAgent | null>(
     () => (initialAgentId ? agents.find((a) => a.id === initialAgentId) || null : null)
   );
@@ -278,8 +299,6 @@ export default function ChattWorkspace({
   const menuRef = useRef<HTMLDivElement>(null);
   const convsRef = useRef<Record<string, ConvState>>({});
   const activeThreadIdRef = useRef<string | null>(null);
-  // Pågående trådskapande (Ny chatt) — delas av snabba dubbelsubmits.
-  const creatingThreadRef = useRef<Promise<string | null> | null>(null);
 
   function updateConv(key: string, updater: (c: ConvState) => ConvState) {
     const cur = convsRef.current[key] ?? emptyConv();
@@ -541,6 +560,9 @@ export default function ChattWorkspace({
         return {
           ...c,
           liveText,
+          // Ny runda: statusraden visar steget, och resonemanget börjar om.
+          liveThought: '',
+          liveStatus: '',
           liveSteps: [
             ...c.liveSteps,
             { id: ev.id, tool: ev.tool, label: ev.label, detail: ev.detail, running: true }
@@ -580,18 +602,68 @@ export default function ChattWorkspace({
     return true;
   }
 
-  async function runStreamingTurn(threadId: string, text: string, opts: SubmitOpts) {
-    updateConv(threadId, (c) => ({ ...c, streaming: true, liveSteps: [], liveText: '' }));
+  // Utkastet ("Ny chatt") har fått sitt tråd-id av servern: flytta utkastets
+  // tillstånd (meddelanden, kö, pågående körning) till det riktiga id:t.
+  function adoptDraftThread(id: string) {
+    const draft = convsRef.current[DRAFT_KEY] ?? emptyConv();
+    const next = {
+      ...convsRef.current,
+      [id]: { ...draft, starting: false, loaded: true, agentId: activeAgent?.id ?? null }
+    };
+    delete next[DRAFT_KEY];
+    convsRef.current = next;
+    setConvs(next);
+    // Byt bara vy om användaren står kvar i utkastet — har hen hunnit öppna en
+    // annan tråd fortsätter körningen i bakgrunden.
+    if (activeThreadIdRef.current === null) setActive(id);
+    void refreshThreads();
+  }
+
+  // `startKey` är tråd-id:t, eller DRAFT_KEY för en ny chatt. En ny chatt får
+  // sin tråd skapad av /api/chat/stream (första händelsen i strömmen) — hela
+  // skickavägen är alltså en vanlig fetch. Server actions byter id vid varje
+  // deploy, och en flik som laddats före deployen kunde då inte starta en chatt
+  // ("Server Action … was not found on the server").
+  async function runStreamingTurn(startKey: string, text: string, opts: SubmitOpts) {
+    let threadId = startKey;
+    const realId = () => (threadId === DRAFT_KEY ? null : threadId);
+    // Reserv utan strömning kräver en tråd — skapa den om strömmen aldrig hann.
+    const fallback = async (): Promise<boolean> => {
+      if (threadId === DRAFT_KEY) {
+        const created = await createThreadAction(activeAgent?.id);
+        if (created.error || !created.threadId) {
+          updateConv(threadId, (c) => ({ ...c, error: created.error || 'Kunde inte skapa tråd.' }));
+          return false;
+        }
+        adoptDraftThread(created.threadId);
+        threadId = created.threadId;
+      }
+      return fallbackTurn(threadId, text, opts);
+    };
+    updateConv(threadId, (c) => ({
+      ...c,
+      streaming: true,
+      liveSteps: [],
+      liveText: '',
+      liveThought: '',
+      liveStatus: ''
+    }));
     // true när assistentens svar landade (styr den gröna oläst-pricken).
     let landed = false;
+    // Turens id gör den stoppbar (/api/chat/stop). `local` avbryter bara
+    // läsningen här — används om servern inte hittar turen.
+    const turn: RunningTurn = { turnId: newTurnId(), local: new AbortController(), stopped: false };
+    runningTurns.current.set(startKey, turn);
     try {
       let res: Response;
       try {
         res = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
+          signal: turn.local.signal,
           body: JSON.stringify({
-            threadId: threadId ?? undefined,
+            turnId: turn.turnId,
+            threadId: realId() ?? undefined,
             agentId: activeAgent?.id,
             text,
             includeWebContext: opts.includeWebContext,
@@ -604,14 +676,15 @@ export default function ChattWorkspace({
           })
         });
       } catch {
+        if (turn.stopped) return;
         // Nätverks-/uppkopplingsfel → degradera till server-action.
-        landed = await fallbackTurn(threadId, text, opts);
+        landed = await fallback();
         return;
       }
 
       if (!res.ok || !res.body) {
         if (res.status >= 500) {
-          landed = await fallbackTurn(threadId, text, opts);
+          landed = await fallback();
         } else {
           let msg = 'Kunde inte hämta svar just nu — försök igen.';
           try {
@@ -646,8 +719,26 @@ export default function ChattWorkspace({
           } catch {
             continue;
           }
-          if (ev.type === 'step') {
+          if (ev.type === 'thread') {
+            if (threadId === DRAFT_KEY && typeof ev.threadId === 'string' && ev.threadId) {
+              adoptDraftThread(ev.threadId);
+              threadId = ev.threadId;
+              runningTurns.current.delete(startKey);
+              runningTurns.current.set(threadId, turn);
+            }
+          } else if (ev.type === 'step') {
             applyStep(threadId, ev as unknown as StepEvent);
+          } else if (ev.type === 'thinking') {
+            const delta = ev.delta;
+            if (typeof delta === 'string' && delta) {
+              // Bara slutet behövs för statusraden.
+              updateConv(threadId, (c) => ({ ...c, liveThought: (c.liveThought + delta).slice(-600) }));
+            }
+          } else if (ev.type === 'status') {
+            if (typeof ev.text === 'string') {
+              const text = ev.text.slice(0, 160);
+              updateConv(threadId, (c) => ({ ...c, liveStatus: text }));
+            }
           } else if (ev.type === 'token') {
             const delta = ev.delta;
             if (typeof delta === 'string' && delta) {
@@ -660,7 +751,15 @@ export default function ChattWorkspace({
             // nolla liveText så svaret inte visas dubbelt en kort stund.
             if (Array.isArray(ev.messages)) {
               const msgs = toUiMessages(ev.messages as ToolRunMessage[]);
-              updateConv(threadId, (c) => ({ ...c, liveText: '', messages: msgs, loaded: true }));
+              const warning = typeof ev.warning === 'string' ? ev.warning : null;
+              updateConv(threadId, (c) => ({
+                ...c,
+                liveText: '',
+                messages: msgs,
+                loaded: true,
+                // Svaret visas, men kunde inte sparas — säg det.
+                error: warning ?? c.error
+              }));
               afterTurn(threadId, msgs);
             } else {
               updateConv(threadId, (c) => ({ ...c, liveText: '' }));
@@ -677,8 +776,9 @@ export default function ChattWorkspace({
 
       // Strömmen stängdes utan ett slutgiltigt meddelande (t.ex. proxy bröt
       // anslutningen) — turen kan ändå ha sparats server-side, så ladda om.
-      if (!gotFinal && !gotError) {
-        const msgs = await getThreadMessagesAction(threadId).catch(() => null);
+      const savedId = realId();
+      if (!gotFinal && !gotError && savedId) {
+        const msgs = await getThreadMessagesAction(savedId).catch(() => null);
         if (msgs?.messages) {
           landed = true;
           const reloaded = toUiMessages(msgs.messages);
@@ -688,6 +788,17 @@ export default function ChattWorkspace({
       }
       await refreshThreads();
     } catch (err) {
+      if (turn.stopped) {
+        // Läsningen avbröts här för att servern inte hittade turen. Den kan
+        // ändå ha körts klart och sparats — läs in tråden som den är.
+        const savedId = realId();
+        const msgs = savedId ? await getThreadMessagesAction(savedId).catch(() => null) : null;
+        if (msgs?.messages) {
+          const reloaded = toUiMessages(msgs.messages);
+          updateConv(threadId, (c) => ({ ...c, messages: reloaded, loaded: true }));
+        }
+        return;
+      }
       // Oväntat fel mitt i turen (t.ex. avbruten läsning, stale deploy i
       // fallbackTurn) — visa ett fel i tråden i stället för att tyst lämna
       // den hängande.
@@ -697,12 +808,16 @@ export default function ChattWorkspace({
         error: c.error || actionErrorMessage(err, 'Kunde inte hämta svar just nu — försök igen.')
       }));
     } finally {
+      runningTurns.current.delete(threadId);
+      runningTurns.current.delete(startKey);
       const inactive = activeThreadIdRef.current !== threadId;
       updateConv(threadId, (c) => ({
         ...c,
         streaming: false,
         liveSteps: [],
         liveText: '',
+        liveThought: '',
+        liveStatus: '',
         // Blev klar i bakgrunden → grön prick tills tråden öppnas.
         unread: landed && inactive ? true : c.unread
       }));
@@ -710,6 +825,29 @@ export default function ChattWorkspace({
       // körningar är oberoende och påverkas inte.
       runNext(threadId);
     }
+  }
+
+  // Stoppknappen: be servern avbryta turen. Det som hunnit göras sparas och
+  // kommer tillbaka som ett vanligt slutmeddelande ("Stoppat av dig"). Hittar
+  // servern inte turen (redan klar, eller i en annan container) slutar vi
+  // lyssna här; turen körs då klart och finns i tråden när den öppnas igen.
+  async function stopTurn(key: string) {
+    const turn = runningTurns.current.get(key);
+    if (!turn || turn.stopped) return;
+    turn.stopped = true;
+    updateConv(key, (c) => ({ ...c, liveStatus: 'Stoppar', liveThought: '' }));
+    let found = false;
+    try {
+      const res = await fetch('/api/chat/stop', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ turnId: turn.turnId })
+      });
+      found = res.ok && ((await res.json()) as { stopped?: boolean }).stopped === true;
+    } catch {
+      /* faller igenom till lokalt avbrott */
+    }
+    if (!found) turn.local.abort();
   }
 
   // Kör nästa köade meddelande i EN tråd om den inte redan kör något.
@@ -749,74 +887,19 @@ export default function ChattWorkspace({
     void runStreamingTurn(threadId, item.text, item.opts);
   }
 
-  // Skapar tråden för utkastet ("Ny chatt") EN gång och migrerar utkastets
-  // tillstånd (kö + ev. meddelanden) till det riktiga tråd-id:t.
-  function ensureThreadFromDraft(): Promise<string | null> {
-    if (!creatingThreadRef.current) {
-      creatingThreadRef.current = (async () => {
-        let created: Awaited<ReturnType<typeof createThreadAction>>;
-        try {
-          created = await createThreadAction(activeAgent?.id);
-        } catch (err) {
-          created = { error: err instanceof Error ? err.message : 'Kunde inte skapa tråd.' };
-        }
-        if (created.error || !created.threadId) {
-          updateConv(DRAFT_KEY, (c) => ({
-            ...c,
-            starting: false,
-            queue: [],
-            error: created.error || 'Kunde inte skapa tråd.'
-          }));
-          return null;
-        }
-        const id = created.threadId;
-        const draft = convsRef.current[DRAFT_KEY] ?? emptyConv();
-        const next = {
-          ...convsRef.current,
-          [id]: { ...draft, starting: false, loaded: true, agentId: activeAgent?.id ?? null }
-        };
-        delete next[DRAFT_KEY];
-        convsRef.current = next;
-        setConvs(next);
-        // Byt bara vy om användaren fortfarande står kvar i utkastet — har hen
-        // hunnit öppna en annan tråd fortsätter körningen i bakgrunden.
-        if (activeThreadIdRef.current === null) setActive(id);
-        void refreshThreads();
-        return id;
-      })();
-      creatingThreadRef.current.finally(() => {
-        creatingThreadRef.current = null;
-      });
-    }
-    return creatingThreadRef.current;
-  }
-
   async function dispatchSubmit(item: QueuedTurn) {
     // Osparade ändringar i det öppna dokumentet sparas innan meddelandet går
     // iväg — annars läser chatten en äldre version än den användaren ser.
     if (docPanelRef.current?.isDirty()) await docPanelRef.current.saveIfDirty();
     if (itemPanelRef.current?.isDirty()) await itemPanelRef.current.saveIfDirty();
-    const threadId = activeThreadIdRef.current;
-    if (threadId) {
-      updateConv(threadId, (c) => ({ ...c, error: null }));
-      if (isBusy(convsRef.current[threadId])) {
-        updateConv(threadId, (c) => ({ ...c, queue: [...c.queue, item] }));
-        return;
-      }
-      runTurn(threadId, item);
+    // En ny chatt körs under utkastets nyckel tills servern gett den ett id.
+    const key = activeThreadIdRef.current ?? DRAFT_KEY;
+    updateConv(key, (c) => ({ ...c, error: null, loaded: key === DRAFT_KEY ? true : c.loaded }));
+    if (isBusy(convsRef.current[key])) {
+      updateConv(key, (c) => ({ ...c, queue: [...c.queue, item] }));
       return;
     }
-    // Utkast: köa meddelandet lokalt (visas direkt), skapa tråden och kör.
-    updateConv(DRAFT_KEY, (c) => ({
-      ...c,
-      loaded: true,
-      starting: true,
-      error: null,
-      queue: [...c.queue, item]
-    }));
-    const createdId = await ensureThreadFromDraft();
-    if (!createdId) return;
-    runNext(createdId);
+    runTurn(key, item);
   }
 
   function submit(text: string, opts: SubmitOpts) {
@@ -1045,6 +1128,9 @@ export default function ChattWorkspace({
           onModelChange={changeModel}
           liveSteps={activeConv?.liveSteps ?? []}
           liveText={activeConv?.liveText ?? ''}
+          liveThought={activeConv?.liveThought ?? ''}
+          liveStatus={activeConv?.liveStatus ?? ''}
+          onStop={streaming ? () => void stopTurn(activeThreadId ?? DRAFT_KEY) : undefined}
           queued={queuedItems}
           resetSignal={activeThreadId ?? 'new'}
           onPickAgent={setActiveAgent}

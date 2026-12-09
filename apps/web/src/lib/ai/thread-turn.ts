@@ -3,6 +3,7 @@ import type PocketBase from 'pocketbase';
 import { estimateCostUsd } from './mistral';
 import {
   runStaffChatTurn,
+  summarizeThreadHistory,
   generateChatTitle,
   buildWebBlock,
   buildAgentBlock,
@@ -11,11 +12,23 @@ import {
 import { normalizeAttachments, type ChatAttachment } from './chat-input';
 import type { AgentLoopStep } from './agent-runtime';
 import { chatDocumentsBlock, collectChatDocuments } from '@/lib/documents/doc-edit';
+import { getSuperuserPbOrNull } from '@/lib/integrations/credentials';
 import {
   applyChatAttachmentPersistBudget,
+  applyToolContextPersistBudget,
   buildChatPromptMessages,
+  chatMessagesForClient,
+  CHAT_MAX_THREAD_TURNS,
+  parseThreadSummary,
+  planHistory,
   readChatMessageAttachments,
-  withoutChatAttachmentText,
+  selectToolContexts,
+  serializeThreadSummary,
+  slimMessagesForSave,
+  summaryTranscript,
+  threadSummaryPrefix,
+  toolContextBlock,
+  type ThreadSummary,
   type AgentActivityStep,
   type ChatHistoryEntry,
   type ChatThread,
@@ -30,7 +43,9 @@ import {
 // fallback) och streaming-route-handlern (`app/api/chat/stream`) delar EXAKT
 // samma turn-/persistenslogik — en divergerande kopia vore en regression.
 
-const MAX_CHAT_TURNS = 20; // max user-turer per tråd
+// Prompten begränsas av sammanfattningen (chat-memory.ts), inte av ett tak på
+// antal turer. Det här taket skyddar bara trådens lagring (fältet rymmer 2 MB).
+const MAX_CHAT_TURNS = CHAT_MAX_THREAD_TURNS;
 
 export interface ThreadTurnUser {
   id: string;
@@ -56,6 +71,77 @@ export interface ThreadTurnOptions {
   onStep?: (step: AgentLoopStep) => void;
   /** Live-callback för text-deltan (löpande utskrift, streaming-endpoint). */
   onToken?: (delta: string) => void;
+  /** Modellens resonemang medan det strömmas (statusraden; sparas aldrig). */
+  onThinking?: (delta: string) => void;
+  /** Kort statusrad för arbete utanför modellen ("Sammanfattar tidigare delar …"). */
+  onStatus?: (text: string) => void;
+  /** Avbryter turen (stoppknappen). Det som hunnit göras sparas. */
+  signal?: AbortSignal;
+}
+
+export interface ThreadTurnResult {
+  error?: string;
+  messages?: ToolRunMessage[];
+  /** Svaret finns i `messages` men kunde inte sparas i tråden. */
+  warning?: string;
+}
+
+const SAVE_FAILED_WARNING =
+  'Svaret kunde inte sparas i tråden. Det visas här men finns inte kvar om du laddar om sidan — kopiera det du behöver.';
+
+/**
+ * Sparar turen. Tre försök innan vi ger upp: samma skrivning igen, en
+ * slimmad tråd (fältet rymmer 2 MB) och till sist den slimmade tråden med
+ * superusern (tråden är redan ägar- och tenant-verifierad). Loggar status och
+ * fältnycklar — aldrig innehåll.
+ */
+async function saveThreadTurn(
+  pb: PocketBase,
+  threadId: string,
+  data: Record<string, unknown>,
+  messages: ToolRunMessage[]
+): Promise<{ saved: boolean; messages: ToolRunMessage[] }> {
+  const attempt = async (client: PocketBase, msgs: ToolRunMessage[]) => {
+    await client.collection('chat_threads').update(threadId, { ...data, messages: msgs });
+  };
+  const log = (step: string, err: unknown) => {
+    const e = err as { status?: number; response?: { data?: Record<string, unknown> } };
+    console.error('[chat-threads] kunde inte spara turen', {
+      step,
+      status: e?.status,
+      fields: Object.keys(e?.response?.data ?? {})
+    });
+  };
+  try {
+    await attempt(pb, messages);
+    return { saved: true, messages };
+  } catch (err) {
+    log('first', err);
+  }
+  await new Promise((r) => setTimeout(r, 400));
+  try {
+    await attempt(pb, messages);
+    return { saved: true, messages };
+  } catch (err) {
+    log('retry', err);
+  }
+  const slim = slimMessagesForSave(messages);
+  try {
+    await attempt(pb, slim);
+    return { saved: true, messages: slim };
+  } catch (err) {
+    log('slim', err);
+  }
+  const su = await getSuperuserPbOrNull().catch(() => null);
+  if (su) {
+    try {
+      await attempt(su, slim);
+      return { saved: true, messages: slim };
+    } catch (err) {
+      log('superuser', err);
+    }
+  }
+  return { saved: false, messages };
 }
 
 /** Laddar en tråd och verifierar ägarskap + tenant (defense-in-depth). */
@@ -138,11 +224,11 @@ export async function executeThreadTurn(
   thread: ChatThread,
   userText: string,
   options: ThreadTurnOptions = {}
-): Promise<{ error?: string; messages?: ToolRunMessage[] }> {
+): Promise<ThreadTurnResult> {
   const existing: ToolRunMessage[] = Array.isArray(thread.messages) ? thread.messages : [];
   const userTurns = existing.filter((m) => m.role === 'user').length;
   if (userTurns >= MAX_CHAT_TURNS) {
-    return { error: `Max ${MAX_CHAT_TURNS} turer per chatt. Starta en ny chatt.` };
+    return { error: `Tråden har nått ${MAX_CHAT_TURNS} turer. Starta en ny chatt.` };
   }
 
   const att = normalizeAttachments(options.attachments);
@@ -160,15 +246,50 @@ export async function executeThreadTurn(
   // som laddats upp i chatten tidigare matas in igen ur meddelandets sparade
   // `chat_attachments` — annars "glömde" modellen filen efter första svaret och
   // letade i Filer i stället. Aktuell tur prioriteras i prompt-budgeten.
-  const entries: ChatHistoryEntry[] = existing
-    .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => ({
-      role: m.role as 'user' | 'assistant',
-      content: m.content,
-      attachments: m.role === 'user' ? readChatMessageAttachments(m.chat_attachments) : undefined
-    }));
+  const history = existing.filter((m) => m.role === 'user' || m.role === 'assistant');
+
+  // Äldre delar av samtalet sammanfattas; de senaste turerna skickas
+  // ordagrant (chat-memory.ts). Misslyckas sammanfattningen skickas allt efter
+  // den förra — aldrig ett hål i samtalet.
+  const plan = planHistory(
+    history.map((m) => m.role as 'user' | 'assistant'),
+    parseThreadSummary(thread.summary)
+  );
+  let summary: ThreadSummary | null = plan.summary;
+  let verbatimFrom = plan.verbatimFrom;
+  let summaryChanged = false;
+  if (plan.compact) {
+    options.onStatus?.('Sammanfattar tidigare delar av samtalet');
+    const text = await summarizeThreadHistory(pb, user, {
+      previous: plan.summary?.text,
+      transcript: summaryTranscript(history.slice(plan.compact.from, plan.compact.to))
+    });
+    if (text) {
+      summary = { upto: plan.compact.to, text };
+      summaryChanged = true;
+    } else {
+      verbatimFrom = plan.compact.from;
+    }
+  }
+
+  const verbatim = history.slice(verbatimFrom);
+  // Underlaget ur tidigare turers verktygsresultat följer med de senaste
+  // svaren, så en följdfråga inte behöver hämta samma sak igen.
+  const withContext = selectToolContexts(verbatim.map((m) => m.tool_context));
+  const entries: ChatHistoryEntry[] = verbatim.map((m, i) => ({
+    role: m.role as 'user' | 'assistant',
+    content: m.content,
+    attachments: m.role === 'user' ? readChatMessageAttachments(m.chat_attachments) : undefined,
+    suffix: withContext[i] && m.tool_context ? toolContextBlock(m.tool_context) : undefined
+  }));
   entries.push({ role: 'user', content: displayText, attachments: att.attachments });
   const userMessages = buildChatPromptMessages(entries);
+  if (summary && userMessages.length > 0) {
+    userMessages[0] = {
+      ...userMessages[0],
+      content: threadSummaryPrefix(summary.text) + userMessages[0].content
+    };
+  }
   // Ämnes-/verktygsskopning och modellval utgår från det användaren SKREV —
   // inte från en bifogad fils hela text (som annars drog in allt).
   const scopeMessages = entries.map((e) => ({ role: e.role, content: e.content }));
@@ -224,10 +345,13 @@ export async function executeThreadTurn(
     surface: 'dashboard_chat',
     model: options.model,
     onStep,
-    onToken: options.onToken
+    onToken: options.onToken,
+    onThinking: options.onThinking,
+    signal: options.signal
   });
 
   if (!turn.ok) return { error: turn.error };
+  const stopped = turn.result.aborted === true;
 
   const steps = Array.from(stepMap.values());
   const nowIso = new Date().toISOString();
@@ -239,7 +363,11 @@ export async function executeThreadTurn(
   };
   const assistantMsg: ToolRunMessage = {
     role: 'assistant',
-    content: turn.result.text,
+    // Ett stoppat svar utan text får en rad, så historiken aldrig bär ett
+    // tomt assistentmeddelande.
+    content: turn.result.text || (stopped ? 'Avbrutet innan något svar hann skrivas.' : ''),
+    stopped: stopped ? true : undefined,
+    tool_context: turn.result.toolContext || undefined,
     model: turn.result.model || undefined,
     tokens_in: turn.result.tokensIn,
     tokens_out: turn.result.tokensOut,
@@ -261,8 +389,10 @@ export async function executeThreadTurn(
   };
 
   // Tråden får inte växa förbi `chat_threads.messages`-taket (2 MB): äldsta
-  // bilagornas text rensas först, metadata (namn/typ) finns kvar.
-  const updatedMessages = applyChatAttachmentPersistBudget([...existing, userMsg, assistantMsg]);
+  // bilagornas text och äldre svars verktygsunderlag rensas först.
+  const updatedMessages = applyToolContextPersistBudget(
+    applyChatAttachmentPersistBudget([...existing, userMsg, assistantMsg])
+  );
   let title = thread.title && thread.title.trim() ? thread.title : '';
   if (needsTitle) {
     const aiTitle = await titlePromise;
@@ -271,21 +401,24 @@ export async function executeThreadTurn(
   }
   if (!title) title = 'Ny chatt';
 
-  try {
-    await pb.collection('chat_threads').update(thread.id, {
-      messages: updatedMessages,
-      title,
-      status: 'active',
-      model: turn.result.model || thread.model || null,
-      tokens_in: (thread.tokens_in || 0) + turn.result.tokensIn,
-      tokens_out: (thread.tokens_out || 0) + turn.result.tokensOut,
-      cost_estimate_usd: (thread.cost_estimate_usd || 0) + (assistantMsg.cost_usd || 0),
-      last_message_at: new Date().toISOString()
-    });
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : 'Kunde inte spara svaret.' };
-  }
+  const data: Record<string, unknown> = {
+    title,
+    status: 'active',
+    model: turn.result.model || thread.model || null,
+    tokens_in: (thread.tokens_in || 0) + turn.result.tokensIn,
+    tokens_out: (thread.tokens_out || 0) + turn.result.tokensOut,
+    cost_estimate_usd: (thread.cost_estimate_usd || 0) + (assistantMsg.cost_usd || 0),
+    last_message_at: new Date().toISOString()
+  };
+  if (summaryChanged && summary) data.summary = serializeThreadSummary(summary);
 
-  // Klienten behöver inte bilagornas text (bara namn/typ) — skicka den inte.
-  return { messages: withoutChatAttachmentText(updatedMessages) };
+  // Ett färdigt svar kastas aldrig för att det inte gick att spara: klienten
+  // får det ändå, med en varning.
+  const saved = await saveThreadTurn(pb, thread.id, data, updatedMessages);
+
+  // Klienten behöver varken bilagornas text eller verktygsunderlaget.
+  return {
+    messages: chatMessagesForClient(saved.messages),
+    warning: saved.saved ? undefined : SAVE_FAILED_WARNING
+  };
 }

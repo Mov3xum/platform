@@ -45,7 +45,7 @@ export function BulletList({
   variant?: 'slide' | 'page';
   /** Textstorlek i em (bilder). */
   fontEm?: number;
-  /** Flest punkter listan får ha (mallar med fast uppställning, § 67). */
+  /** Flest punkter listan får ha (mallar med fast uppställning, § 68). */
   max?: number;
 }) {
   const set = (i: number, v: string) => onChange?.(items.map((b, j) => (j === i ? v : b)));

@@ -16,7 +16,7 @@ export function DocLogosProvider({ logos, children }: { logos: DocumentLogoRefs;
   return <DocLogosContext.Provider value={logos}>{children}</DocLogosContext.Provider>;
 }
 
-/** Dokumentets logotyper (för former och mönster, § 67). */
+/** Dokumentets logotyper (för former och mönster, § 68). */
 export function useDocLogos(): DocumentLogoRefs {
   return useContext(DocLogosContext);
 }

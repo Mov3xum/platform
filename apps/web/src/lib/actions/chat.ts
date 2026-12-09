@@ -8,7 +8,8 @@ import {
   type MistralContentPart
 } from '@/lib/ai/mistral';
 import { runAgentLoop } from '@/lib/ai/agent-runtime';
-import { routeChatModels } from '@/lib/ai/model-router';
+import { classifyComplexity, routeChatModels } from '@/lib/ai/model-router';
+import { CHAT_MAX_OUTPUT_TOKENS, chatReasoningEffort } from '@/lib/ai/loop-guards';
 import {
   buildStartupContext,
   buildPortfolioContext,
@@ -580,6 +581,14 @@ async function runStaffChatWithTools(
       tools,
       toolContext: { pb, tenantId: user.tenant, collections, actor },
       maxIterations: MAX_TOOL_ITERATIONS,
+      maxTokens: CHAT_MAX_OUTPUT_TOKENS,
+      reasoningEffort: chatReasoningEffort(
+        classifyComplexity(userMessages.filter((m) => m.role === 'user').at(-1)?.content ?? '', {
+          hasAgent: Boolean(agentId),
+          historyTurns: userMessages.length
+        }),
+        process.env
+      ),
       resolveTool: makeToolResolver(fullTools),
       onUsage: (u) =>
         logAiUsage(pb, {

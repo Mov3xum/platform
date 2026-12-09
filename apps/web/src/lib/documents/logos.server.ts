@@ -216,7 +216,7 @@ export async function loadDocumentLogos(pb: PocketBase, tenant: string): Promise
     }
     keys.push('b');
   }
-  // Symbolen (§ 67): den första UPPLADDADE logotypen per yta som är ungefär
+  // Symbolen (§ 68): den första UPPLADDADE logotypen per yta som är ungefär
   // kvadratisk. Bara den får ligga som mönster i bakgrunden — en ordbild,
   // inställningens logotyp eller den inbyggda bilden används aldrig så.
   if (token) {

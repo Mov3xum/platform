@@ -26,7 +26,7 @@ export interface BildbankPhotos {
   ids: string[];
   /** Antal foton i bildbanken (för att kunna säga "lägg in foton" när det är 0). */
   available: number;
-  /** Foton som valts uttryckligen per bild (§ 67), per id. Ett id som inte finns i tenantens bildbank saknas här. */
+  /** Foton som valts uttryckligen per bild (§ 68), per id. Ett id som inte finns i tenantens bildbank saknas här. */
   byId: Record<string, DocumentPhoto>;
 }
 
@@ -109,7 +109,7 @@ export interface BildbankPhotoRef {
 
 /**
  * Bildbankens foton som går att använda i dokument — för fotoväljaren i
- * dokumentpanelen (§ 67). Läser med anroparens token (RLS); bara id, rubrik
+ * dokumentpanelen (§ 68). Läser med anroparens token (RLS); bara id, rubrik
  * och album lämnar funktionen.
  */
 export async function listBildbankPhotoRefs(pb: PocketBase, tenant: string): Promise<BildbankPhotoRef[]> {

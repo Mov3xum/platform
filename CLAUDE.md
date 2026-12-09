@@ -434,7 +434,7 @@ uppfyller Movexums "ingen Vercel, EU-suveränitet"-policy.
 - API: `https://api.mistral.ai/v1/chat/completions` (OpenAI-kompatibelt format)
 - Nyckel: `MISTRAL_API_KEY` i Coolify env (aldrig i koden)
 - Klient: `lib/ai/mistral.ts` — ett tunt fetch-omslag utan npm-deps
-- Hård gräns: `max_tokens=4000`
+- Hård gräns: `max_tokens=4000` som standard; chattens agent-loop sätter 16 000 (§ 16.2)
 - Leverantörsbyte kräver bara en fils ändring (`mistral.ts`) + `tools.model`-värden
 - **Endpoint-resolvning + degraderat läge (`lib/ai/mistral-endpoints.ts`, ren/
   enhetstestad).** Bas-URL:en är env-överstyrbar (`MISTRAL_API_BASE_URL`,
@@ -1075,6 +1075,7 @@ omsättning.
 | `ai_funding_radar` | begränsad | Matchar utlysningar mot bolagsfas, vägledande |
 | `ai_portfolio_risk` | begränsad | Bara whitelistade fält, rankar bolag — ej personer |
 | `web_search` (chatt-verktyg, § 9.8) | begränsad | Internetsökning via Mistral Web Search (EU) på personalens opt-in; bara sanerad sökfråga lämnar plattformen; källor visas |
+| Sammanfattning av äldre turer i en chatt (`summarizeThreadHistory`, § 67.2) | minimal | Kort sammanfattning av användarens eget samtal så att det kan fortsätta; sparas i den ägaren-bara tråden; ingen profilering, ingen ny dataväg |
 | Quizets fritextbedömning (`lib/compass/quiz-ai.ts`, § 23.14) | begränsad | Pekar en besökares fritextsvar mot en av quizets resultatprofiler enligt personalens bedömningsinstruktion; fast låg vikt, deterministisk reserv, besökaren informeras, personalen ser motiveringen på leadet; bedömer svarets sakinnehåll, aldrig personen |
 | `procurement-extract` (AI-utläsning av upphandlingsunderlag, § 39.3) | begränsad | Läser ut strukturerade uppgifter ur ett dokument staff själva laddat upp till ett förifyllt utkast; människan granskar och sparar; ingen profilering |
 | `create_procurement` / `create_procurement_calloff` / `update_procurement_calloff` (chatt-verktyg, § 39.4) | n/a | Deterministiska mutationer via det delade skrivlagret; uppföljningsregler expanderas utan inferens |
@@ -2392,6 +2393,33 @@ någon skrivit, alla fick samma nummer och besökaren såg frågorna som
 enskilt skrivverktyg ska lösa själv. Resultaten matas tillbaka i ursprunglig
 index-ordning; säkerhets-/RBAC-garantierna är oförändrade.
 
+**Robusthet mot leverantören (2026-12-07).** Fyra brister i motorn, alla
+rättade i `mistral.ts`/`agent-runtime.ts` med ren logik i
+`lib/ai/loop-guards.ts` (enhetstestad):
+- **Tidsgräns.** Inget anrop mot Mistral hade tidsgräns — en anslutning som
+  tystnade hängde turen för gott. Nu: 180 s för hela svaret (icke-strömmande,
+  webbsökning, embeddings) och 180 s TYSTNAD för strömmande anrop (gränsen
+  nollställs vid varje mottagen bit). `MISTRAL_REQUEST_TIMEOUT_MS` /
+  `MISTRAL_STREAM_IDLE_TIMEOUT_MS` överstyr. En nådd gräns provar inte samma
+  modell igen utan går vidare i kedjan.
+- **Modellbyte även vid utfall.** `callMistralWithFallback` bytte bara modell
+  vid 429; nu även vid 5xx, tidsgräns och nätverksfel (`shouldTryNextModel`).
+  Ett strömmande anrop kastar bara om inget hunnit skrivas ut.
+- **Svarets tak.** Chatten kör `CHAT_MAX_OUTPUT_TOKENS` = 16 000 per
+  modellanrop (var 4 000). Ett dokument skrivs som verktygsargument, och en
+  presentation rymdes inte. Ett verktygsanrop vars argument ändå klipps av
+  (taket nått eller strömmen bruten) körs ALDRIG: modellen får ett fel som
+  säger att inget kördes och att anropet ska delas upp (`brokenToolCall`,
+  argumenten ekas inte tillbaka). Ett textsvar som når taket får en rad om
+  att det klipptes av. Ett kapat verktygsresultat säger att det är kapat
+  (`capToolResult`).
+- **Resonemangsnivå.** Chatten skickar `reasoning_effort` per tur
+  (`chatReasoningEffort`: låg för enkla/medelsvåra frågor, medel för analys
+  och dokument; `MOVEXUM_CHAT_REASONING_EFFORT` = low | medium | high |
+  default överstyr). Utan parametern resonerar Large 4 på högsta nivå i varje
+  steg av loopen (§ 56). En modell som avvisar parametern får den inte igen i
+  samma process.
+
 ### 16.3 Verktygsytor per körningstyp (människa-i-loopen)
 
 De read-only läs-/sökverktygen (`query/count_collection`,
@@ -2749,6 +2777,16 @@ klienten som visar ett aktivitetsspår ("Läser bolagsdata", "Skapar
 PowerPoint"). Stegen persisteras dessutom PII-fritt på assistant-meddelandet
 (`ToolRunMessage.steps`) så återöppnade trådar visar vad agenten gjorde.
 
+- **Skickavägen använder inga server actions (incident 2026-12-07).** En ny
+  chatt skapade tråden med `createThreadAction` innan strömmen startade.
+  Server actions byter id vid varje deploy, så en flik som laddats före
+  deployen fick "Server Action … was not found on the server" i chattrutan
+  och kunde inte starta en chatt. Nu skickar klienten första meddelandet utan
+  `threadId`; `/api/chat/stream` skapar tråden och lämnar id:t som första
+  händelse (`{type:'thread'}`), och klienten flyttar utkastets tillstånd dit
+  (`adoptDraftThread`). Server-actionen finns kvar bara som reserv när
+  strömmen inte går att nå. Lägg aldrig tillbaka en server action i vägen
+  mellan "skicka" och svaret.
 - **Delad logik:** transport-laget är tunt — `executeThreadTurn`
   (`lib/ai/thread-turn.ts`) äger turn-/persistenslogiken och delas av BÅDE
   streaming-endpointen OCH `sendThreadMessageAction` (icke-streamande
@@ -2761,6 +2799,10 @@ PowerPoint"). Stegen persisteras dessutom PII-fritt på assistant-meddelandet
 - **PII (GDPR §5):** stegens etiketter är på kollektions-/dokumenttyp-nivå —
   aldrig filter, fältvärden eller användarinmatning. `steps` matas ALDRIG
   tillbaka in i modellprompten (historiken byggs bara från `role`/`content`).
+- **En rad som byts ut medan turen körs (2026-12, § 67.6).** Stegen radas
+  inte längre upp under ett pågående svar: statusraden visar det som görs just
+  nu och ersätts av nästa. Hela listan finns kvar under det färdiga svaret
+  ("N steg").
 - **Detaljnivå (2026-11, `lib/ai/step-detail.ts`, ren + enhetstestad):** varje
   steg visar även verktygsnamnet (`aggregate_collection`), en detaljrad om HUR
   det körs (`summa av amount_sek per startup · filter på date`) och vad det gav
@@ -2862,8 +2904,8 @@ SVG med `<img src=data:…>` direkt — använd `BrandSvgImage`.
 ### 17.7 Begränsningar (MVP)
 
 - Djupjobb-progress pollas (var 3:e s) i UI:t; PB-realtime kan ersätta det.
-- `chat_threads.summary` (auto-sammanfattning per turn) är reserverat men
-  inte aktiverat (full historik skickas ändå upp till 20 turer); cross-
+- `chat_threads.summary` bär sammanfattningen av äldre turer sedan 2026-12
+  (§ 67.2); taket på 20 turer per tråd är borta. Cross-
   konversationsminne sker via `agent_memory` (§16.4), inkopplat i trådchatten.
 - Chatt-input-bilagor sparas inte som filer i Filer; deras extraherade text
   sparas på user-meddelandet (`chat_attachments`, § 9.9) så senare turer kan
@@ -11532,8 +11574,8 @@ kodkarta: `docs/integrations/impact-navigator.md`.
   därför `reasoning_effort: low` (`CallMistralOptions.reasoningEffort`;
   Small 4 får `none`). Höj med `IMPACT_AI_REASONING_EFFORT` /
   `EXPORT_LAB_AI_REASONING_EFFORT` (low | medium | high) i Coolify. Avvisar
-  leverantören parametern (400/422) görs anropet om utan den. Övriga ytor
-  (chatten m.fl.) skickar inte parametern och kör modellens standard.
+  leverantören parametern (400/422) görs anropet om utan den. Chatten sätter nivån per tur (§ 16.2); övriga ytor skickar inte
+  parametern och kör modellens standard.
 - **Lease, tidsgräns, mockläge (2026-11, porterat från originalet):**
   medan ett steg körs bär versionens `input_hash` ett analys-lease
   (`packages/shared/src/impact-lease.ts`); en andra begäran får
@@ -12232,6 +12274,28 @@ används överallt** — i dokument, mejl, sidmenyn, inloggningen och på publik
 sidor: den första i ordningen för ljus respektive mörk bakgrund. Blocket
 visar vilka två som används ("I dokument") och varje ruta som används är
 märkt.
+
+**Avsnitten är hopfällda boxar, tre designer att välja mellan (2026-12-07,
+§ 62.10 — ersätter "boxlös" för avsnittens yttre form).** Sidan visar de sex
+avsnitten som minimerade boxar (nummer, rubrik, en rad text, lägesrad som
+"9 mallar") så allt syns utan att scrolla; ett klick fäller ut innehållet.
+`app/kommunikation/SectionDeck.tsx` (klient) tar avsnitten som data från
+`page.tsx` och har en väljare **Kort · Flikar · Lista** (sparas per
+webbläsare, `localStorage` `movexum-comm-design`): *Kort* = rutnät där det
+öppnade kortet lägger sig överst i full bredd (layouten morfas med View
+Transitions där webbläsaren kan), *Flikar* = en rad kompakta boxar som följer
+med och ett avsnitt i taget under, *Lista* = staplade rader där flera kan
+vara öppna. Rörelse: boxarna kommer in en i taget, glöd i avsnittets
+accentfärg följer pekaren, accentlinje och hörnknapp animeras, höjden fälls
+ut med grid-rader — allt av vid `prefers-reduced-motion`. Effekterna ligger
+i `prototype.css` (`.mx-deck-*`); accenten per avsnitt är en brand-token
+(`--movexum-*`), aldrig en egen färg. Regler: innehållet monteras först när
+avsnittet öppnats (bildbankens foton laddas inte i onödan) och ligger sedan
+kvar; en transform sätts aldrig på en ÖPPEN box (den skulle flytta fasta
+dialoger i innehållet) och klippningen släpps när utfällningen är klar;
+`/kommunikation#<avsnitt>` öppnar avsnittet. Innehållet i avsnitten är
+oförändrat (hårlinjer, celler, `@container`). Ingen ny dataväg; riskklass
+n/a. Väljaren är till för att prova — när en design valts tas de andra bort.
 
 ### 62.2 Mallar = chatten med rätt agent
 
@@ -13193,12 +13257,157 @@ kan inte användas) och byte av ordbilden i favicon och hemskärmsikon (§ 35.4
 
 ---
 
-## 67. Bildmallar, foto per bild och snabbt accentbyte i presentationer (2026-12)
+## 67. Chattmotorn — mätning, minne mellan turer, stopp och live-rad (2026-12)
+
+Sex luckor från genomgången av motorn (§ 16.2 "Robusthet mot leverantören")
+och en ändring av hur ett pågående svar visas.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/ai/chat-eval.ts` (+ test), `scripts/chat-eval.mjs`, `eval/chat-golden.example.jsonl`, `docs/ai/chat-eval.md` | Mätning av chattens svar mot ett facit |
+| `packages/shared/src/chat-memory.ts` (+ test) | REN: underlag ur verktygsresultat, sammanfattning av äldre turer, vad klienten får, reserv vid sparfel |
+| `apps/web/src/lib/ai/turn-abort.ts` (+ test), `app/api/chat/stop/route.ts` | Stoppknappen |
+| `apps/web/src/lib/live-status.ts` (+ test) | REN: statusraden som byts ut |
+| `apps/web/src/lib/ai/model-router.ts` | Följdfrågor ärver nivå; modellbyte under turen |
+| `apps/web/src/lib/ai/web-search.ts` | Sökningen returnerar ett faktaunderlag |
+
+### 67.1 Mätning (`scripts/chat-eval.mjs`)
+
+Ett facit (`eval/chat-golden.jsonl`, en rad per fall) körs som riktiga chattar
+mot en körande miljö via `/api/chat/stream` — samma promptar, verktyg och
+modeller som användaren får. Per tur bedöms verktyg som kördes eller inte fick
+köras, text och tal i svaret, antal steg, källor, skapade filer, misslyckade
+skrivningar och tid; kriterier i klartext (`rubric`) bedöms av en
+granskarmodell när `MISTRAL_API_KEY` finns där skriptet körs. `--compare`
+visar vilka fall som rättats och försämrats mot en tidigare körning. Guiden
+står i `docs/ai/chat-eval.md`.
+
+- **Kör före och efter varje ändring av prompt, modell eller motor.** Facit
+  fylls av teamet med frågor personalen faktiskt ställt; exempelfilen är en
+  mall, och dess tal är platshållare.
+- `CHAT_EVAL_COOKIE` är inloggningen för ett personalkonto — miljövariabel,
+  aldrig i repot. Fall med skrivningar körs mot staging, inte produktion.
+- Riskklass n/a (mätverktyg). Granskarmodellen får frågan, kriterierna och
+  svaret — skriv inga personuppgifter i facit.
+
+### 67.2 Minne mellan turer
+
+- **Underlag ur verktygsresultaten (`ToolRunMessage.tool_context`).** Förut
+  sparades bara svarets text; det verktygen hämtade fanns inte kvar, så en
+  följdfråga fick läsa om allt. `runAgentLoop` bygger nu ett kort underlag per
+  tur (`buildToolContext`: en rad per anrop med korta argument och resultatet
+  kapat till 1 500 tecken, högst 6 000 per tur; dokument-, minnes- och
+  UX-verktyg bara som "utfört"), det sparas på svaret och läggs efter samma
+  svar i senare turers prompt (nyast först, högst 24 000 tecken), märkt som
+  data som kan ha ändrats. Bara de tolv senaste svaren behåller sitt underlag
+  i den sparade tråden.
+- **Sammanfattning i stället för tak på 20 turer.** De åtta senaste
+  användarturerna skickas ordagrant. När fler än fjorton turer ligger utanför
+  sammanfattningen skriver den minsta modellen en ny (`summarizeThreadHistory`,
+  högst 350 ord, personnummer maskas) som sparas i `chat_threads.summary` som
+  `{ v, upto, text }` och läggs först i prompten. Misslyckas den skickas
+  allt efter den förra sammanfattningen — aldrig ett hål i samtalet.
+  Meddelandena själva ligger kvar i tråden och visas som förut; taket på 150
+  turer skyddar bara fältets storlek.
+- **Dataskydd.** Underlaget är samma data användaren fick se i turen
+  (tenant-scope och fältmaskning gäller i verktygen). Det ligger i den
+  ägaren-bara, AI-denylistade `chat_threads` och skickas aldrig till
+  webbläsaren (`chatMessagesForClient`). Ingen migration: `summary` fanns
+  redan, `tool_context` ligger i `messages`.
+
+### 67.3 Stoppknappen
+
+Klienten ger varje tur ett slumpat id. Strömningsrouten registrerar turen
+(`registerTurn`) och ger loopen en `AbortSignal`; **Stoppa** anropar
+`/api/chat/stop` (inloggad personal, bara egna turer, avvisar anrop från andra
+webbplatser). Loopen slutar vid nästa kontrollpunkt: pågående modellanrop
+avbryts, inga fler verktyg körs. Det som hunnit skrivas sparas som ett svar
+märkt `stopped` ("Stoppat av dig — svaret är inte komplett"), och kvittona
+(§ 33.4) visar skrivningar som redan utförts — de ångras inte.
+
+- **En tappad anslutning stoppar inte turen.** Bara ett uttryckligt stopp gör
+  det; ett nätavbrott kostar inget arbete (turen körs klart och sparas).
+- Registret lever i processens minne. Hamnar stoppanropet i en annan
+  container svarar det `stopped: false`; klienten slutar då lyssna och turen
+  körs klart i bakgrunden.
+
+### 67.4 Webbsökningen
+
+Mistrals sökverktyg lämnar inte ut källornas text, bara modellens svar och
+källhänvisningar. Sökningen skriver därför ett **faktaunderlag** i stället för
+ett kort svar: slutsats, en punkt per uppgift med siffra, period och källa,
+avgränsningar, motstridiga källor och vad som inte hittades (upp till cirka
+700 ord, `WEB_SEARCH_MAX_TOKENS` = 4 000, tidigare 1 500 och "max 250 ord").
+Guidningen säger en sökning per avsnitt inför en presentation. Underlaget
+följer med till senare turer (§ 67.2). Dataflödet är oförändrat: bara den
+sanerade sökfrågan lämnar plattformen (§ 9.8).
+
+### 67.5 Modellvalet
+
+- **Följdfrågor ärver.** Ett kort meddelande, eller ett som syftar bakåt
+  ("gör det", "som en presentation"), får nivån från de två föregående
+  frågorna (`isFollowUp`).
+- **Fler signaler för medel:** flera frågor eller en uppräkning i samma
+  meddelande, över 160 tecken, webbsökning påslagen, ett dokument eller
+  utskick öppet bredvid chatten.
+- **Byte under turen.** En tur som startat på låg eller medel nivå byter till
+  den starkaste kedjan efter tre verktygsrundor (`escalationChain`,
+  `ESCALATE_AFTER_ITERATIONS`) — en fråga som kräver många steg var svårare än
+  den såg ut. Inte när användaren själv valt modell eller turen har bilder.
+
+### 67.6 En rad som byts ut
+
+Medan ett svar tas fram visas EN rad (`LiveStatus` i `DashboardChat`, logik i
+`liveStatusLine`): verktyget som körs just nu ("Söker på internet · +1 till"),
+annars sista meningen i modellens resonemang, annars en lägesrad från servern
+eller "Tänker". Raden ersätts — den nya tonar in — i stället för att stegen
+radas upp. En räknare visar antal steg hittills. **Stoppa** ligger på en egen
+rad under statusraden, vänsterställd (`StopButton`); statusraden har fast
+höjd och ytan fast bredd, så knappen står still när texten byts (den satt
+först sist på raden och flyttade sig med textens längd). När svaret börjar skrivas försvinner raden; under det färdiga svaret
+finns hela listan ihopfälld ("N steg") som förut.
+
+- **Resonemanget** kommer ur modellens `thinking`-delar i strömmen
+  (`contentToThinking`, händelsen `thinking`). Det visas bara för den som
+  ställde frågan medan turen körs, renderas som ren text, sparas inte och
+  matas aldrig tillbaka till modellen. Med låg resonemangsnivå (§ 16.2)
+  skriver modellen lite eller inget resonemang — då visar raden stegen.
+- Statusraden kan visa modellens ord om data användaren redan får se i
+  svaret; ingen ny dataväg. EU AI Act art. 13: mer insyn i hur svaret tas
+  fram, inte mindre.
+
+### 67.7 Svar som inte kan sparas
+
+`saveThreadTurn` försöker fyra gånger: samma skrivning, en gång till efter en
+kort paus, en slimmad tråd (`slimMessagesForSave`: underlag bort, diagram och
+förhandsbilder bort ur alla svar utom de två senaste — fältet rymmer 2 MB) och
+till sist den slimmade tråden med superusern (tråden är redan ägar- och
+tenant-verifierad). Går inget av det skickas svaret ändå till klienten med en
+varning om att det inte finns kvar efter omladdning. Loggen bär status och
+fältnycklar, aldrig innehåll.
+
+### 67.8 Verifierat och inte byggt
+
+Verifierat: typkontroll, lint, alla enhetstester och bygge; mot en
+låtsasserver att resonemanget lämnas ut, att ett stopp avbryter ett väntande
+anrop och att ett stopp mitt i ett svar ger den text som hunnit komma.
+**Inte verifierat** (byggmiljön saknar PocketBase och Mistral): hela flödet i
+webbläsaren, att Mistral skickar `thinking`-delar i strömmen på det format
+koden läser, kvaliteten på sammanfattningarna och på sökningens underlag, och
+att modellen faktiskt använder underlaget i stället för att hämta om. Kör
+mätningen (§ 67.1) mot staging före och efter den här ändringen.
+
+**Inte byggt:** radering av mätningens trådar efter körning, stopp som når en
+tur i en annan container, källornas hela text i webbsökningen (verktyget
+lämnar inte ut den), en modell som avgör svårighet i stället för regler, och
+samma minne i den efemära chatten på `/idag`.
+
+## 68. Bildmallar, foto per bild och snabbt accentbyte i presentationer (2026-12)
 
 **Behov.** Fler mallar när en presentation redigeras i chatten — bland annat
 en för att presentera ett bolag med bild — med mer uttryck i bild och mönster
 och ett enkelt sätt att byta bakgrundsbild och accent. (Former över fotot och
-logotypen som form provades och togs bort 2026-12-07 — se § 67.2.)
+logotypen som form provades och togs bort 2026-12-07 — se § 68.2.)
 
 | Fil | Syfte |
 |-----|-------|
@@ -13210,7 +13419,7 @@ logotypen som form provades och togs bort 2026-12-07 — se § 67.2.)
 | `apps/web/src/components/documents/SlidePhoto.tsx` | `FillPhoto`, `LogoPattern`, `PhotoPicker` |
 | `apps/web/src/components/documents/DeckView.tsx` | Mallarna i panelen, `TemplateGallery`, `TimelineSteps`, raden med accent/tema/Byt bild |
 
-### 67.1 Mallarna
+### 68.1 Mallarna
 
 "Ny bild" öppnar en **mallväljare** där varje mall visas som den bild den ger,
 i dokumentets egna färger (tolv mallar). Fyra är nya layouter med **fast
@@ -13220,7 +13429,7 @@ uppställning** (`SlideSpec.layout`):
 |---|---|---|
 | Bolag | `company` | Bolagets namn (`heading`), en mening (`subheading`), högst 6 fakta (`kpis` som etikett + värde), högst 4 punkter — och bolagets bild rak till höger |
 | Bild och text | `photo` | Foto till vänster, rakt ut i kanten, rubrik + högst 6 punkter + insikt till höger |
-| Budskap | `statement` | En mening på accentfärgad yta, med symbolen svagt i bakgrunden när en sådan laddats upp (§ 67.2); `subheading` = avsändare. Foto bara om ett valts |
+| Budskap | `statement` | En mening på accentfärgad yta, med symbolen svagt i bakgrunden när en sådan laddats upp (§ 68.2); `subheading` = avsändare. Foto bara om ett valts |
 | Tidslinje | `timeline` | Högst 6 steg längs en tunn linje; varje punkt skrivs "Rubrik: beskrivning" |
 
 Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
@@ -13235,7 +13444,7 @@ Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
 - **Chatten** kan använda layouterna (`SLIDE_ITEM_SCHEMA`): en `company`-bild
   per bolag när flera bolag presenteras.
 
-### 67.2 Symbolen i bakgrunden — inga former över bilden
+### 68.2 Symbolen i bakgrunden — inga former över bilden
 
 - **Foton visas raka.** Bildformerna (rundad, cirkel, båge, sned, kryss) och
   logotypen som form över ett foto togs bort 2026-12-07 efter användarens
@@ -13256,7 +13465,7 @@ Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
 - Panelen hämtar symbolen från `/api/documents/logo?yta=dark&slag=symbol`
   (samma bild som filen bär).
 
-### 67.3 Foto per bild
+### 68.3 Foto per bild
 
 - **Byt bild** (ovanför bilden, på omslag, avsnitt, citat, bolag, bild och
   text, budskap och avslut) öppnar bildbankens foton, filtrerade per album.
@@ -13274,14 +13483,14 @@ Dessutom två färdiga startlägen av befintliga layouter: **Agenda**
 - Chatten ska behålla `photo` när den ersätter en bild (står i
   schemat).
 
-### 67.4 Accent och tema
+### 68.4 Accent och tema
 
 Raden med **Accent** och **Tema** står nu ovanför varje bild (tidigare bara
 på omslaget); etiketten redigeras fortfarande på omslaget. Accenten gäller
 hela dokumentet (en accent per presentation, § 17.3) och inga nya färger har
 tillkommit.
 
-### 67.5 Regelefterlevnad
+### 68.5 Regelefterlevnad
 
 - **RLS/åtkomst:** fotolistan och fotona läses med användarens token
   (bildbanken är staff/observer, § 62.4); bilderna visas via portalens
@@ -13295,7 +13504,7 @@ tillkommit.
   kollektioner, fält i PocketBase eller migrationer (strukturen ligger i
   `user_files.spec`).
 
-### 67.6 Verifierat och inte byggt
+### 68.6 Verifierat och inte byggt
 
 Verifierat: PowerPoint-filen (öppnad i LibreOffice) och PDF-exporten med alla
 mallar, i ljust och mörkt tema och med två accenter; panelen på en testsida i

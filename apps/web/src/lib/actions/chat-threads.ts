@@ -12,7 +12,7 @@ import {
 import type { ChatAttachment } from '@/lib/ai/chat-input';
 import { resolveModelId } from '@/lib/ai/models';
 import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
-import { parseChatWorkItem, withoutChatAttachmentText, type ChatThread, type ToolRunMessage } from '@platform/shared';
+import { parseChatWorkItem, chatMessagesForClient, type ChatThread, type ToolRunMessage } from '@platform/shared';
 
 const STAFF_ROLES = ['admin', 'incubator_lead', 'coach', 'mentor'] as const;
 const MAX_TITLE = 200;
@@ -41,6 +41,8 @@ export interface ThreadActionResult {
 export interface SendThreadResult {
   error?: string;
   messages?: ToolRunMessage[];
+  /** Svaret finns i `messages` men kunde inte sparas i tråden. */
+  warning?: string;
 }
 
 function toListItem(t: ChatThread): ThreadListItem {
@@ -110,7 +112,7 @@ export async function getThreadMessagesAction(
   const t = await getOwnedThread(pb, threadId, user);
   if (!t) return { error: 'Tråden hittades inte.' };
   return {
-    messages: Array.isArray(t.messages) ? withoutChatAttachmentText(t.messages) : [],
+    messages: Array.isArray(t.messages) ? chatMessagesForClient(t.messages) : [],
     agent: t.agent || undefined,
     title: t.title
   };

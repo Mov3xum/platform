@@ -70,7 +70,7 @@ interface Ctx {
   P: Palette;
   logoLight: DeckLogo | null;
   logoDark: DeckLogo | null;
-  /** Organisationens symbol för mörk yta — mönstret på budskapsbilden (§ 67). */
+  /** Organisationens symbol för mörk yta — mönstret på budskapsbilden (§ 68). */
   symbolDark: DeckLogo | null;
   photos: DocumentPhoto[];
   /** Uttryckligt valda foton per id, och fotot per bild (omslag, bilderna, avslut). */
@@ -147,7 +147,7 @@ function defineMasters(ctx: Ctx) {
 // ── Fotoytor ──────────────────────────────────────────────────────────────
 
 /**
- * Fotot för bilden som ritas, enligt planen (§ 67): det användaren valt, annars
+ * Fotot för bilden som ritas, enligt planen (§ 68): det användaren valt, annars
  * plattformens foton i tur och ordning. Ett valt foto som inte kunde läsas ger
  * ingen bild — aldrig ett annat foto än det som valts.
  */
@@ -651,7 +651,7 @@ function addOrderedStack(slide: DeckSlide, ctx: Ctx, s: SlideSpec, order: SlideB
   }
 }
 
-// ── Mallar med fast uppställning (§ 67) ───────────────────────────────────
+// ── Mallar med fast uppställning (§ 68) ───────────────────────────────────
 
 /** Ett foto rakt i sin ruta. Utan foto: rutan i accentfärgen, så bilden aldrig får en tom yta. */
 function addSidePhoto(slide: DeckSlide, ctx: Ctx, x: number, y: number, w: number, h: number) {

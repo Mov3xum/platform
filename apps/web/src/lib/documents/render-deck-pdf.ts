@@ -432,7 +432,7 @@ class PdfSlide implements DeckSlide {
       const img = await this.deck.image(o.data);
       if (!img) return;
       if (!crop) {
-        // `transparency` (0–100) = svag bild, t.ex. symbolen som mönster (§ 67).
+        // `transparency` (0–100) = svag bild, t.ex. symbolen som mönster (§ 68).
         const t = Number((o as { transparency?: number }).transparency ?? 0);
         const opacity = t > 0 ? 1 - Math.min(100, t) / 100 : undefined;
         this.page.drawImage(img, { x, y: PAGE_H - (y + h), width: w, height: h, ...(opacity !== undefined ? { opacity } : {}) });

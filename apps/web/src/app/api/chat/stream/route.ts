@@ -11,6 +11,7 @@ import type { ChatAttachment } from '@/lib/ai/chat-input';
 import { resolveModelId } from '@/lib/ai/models';
 import { ensureModelCatalog } from '@/lib/ai/model-catalog.server';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
+import { isValidTurnId, registerTurn, releaseTurn } from '@/lib/ai/turn-abort';
 import type { ChatThread, Role } from '@platform/shared';
 
 // Streamande chatt-turn för /chatt. Kör samma delade turn-/persistenslogik
@@ -72,6 +73,7 @@ export async function POST(req: Request): Promise<Response> {
     model?: unknown;
     openDocumentId?: unknown;
     openWorkItem?: unknown;
+    turnId?: unknown;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -107,6 +109,9 @@ export async function POST(req: Request): Promise<Response> {
     ? (body.attachments as ChatAttachment[])
     : undefined;
 
+  // Turens id (slumpat av klienten) gör den stoppbar via /api/chat/stop.
+  const turnId = isValidTurnId(body.turnId) ? body.turnId : null;
+
   const pb = await getServerPb();
 
   // Utan threadId skapas tråden HÄR (inte via createThreadAction). Det gör
@@ -139,6 +144,7 @@ export async function POST(req: Request): Promise<Response> {
           /* klienten kopplade ifrån — turen körs ändå färdigt och sparas */
         }
       };
+      const abort = turnId ? registerTurn(turnId, user.id) : null;
       try {
         // Skickas alltid först så klienten känner till tråden (särskilt när
         // den skapades ovan) även om själva turen skulle fela.
@@ -149,11 +155,16 @@ export async function POST(req: Request): Promise<Response> {
           model,
           openDocumentId,
           openWorkItem,
+          signal: abort?.signal,
           onStep: (step) => send({ type: 'step', ...step }),
-          onToken: (delta) => send({ type: 'token', delta })
+          onToken: (delta) => send({ type: 'token', delta }),
+          // Resonemanget och statusraderna visas bara medan turen körs —
+          // de sparas inte.
+          onThinking: (delta) => send({ type: 'thinking', delta }),
+          onStatus: (text) => send({ type: 'status', text })
         });
         if (result.error) send({ type: 'error', error: result.error });
-        else send({ type: 'final', messages: result.messages });
+        else send({ type: 'final', messages: result.messages, warning: result.warning });
       } catch (err) {
         console.error('[chat-stream] turn threw', {
           tenant: user.tenant,
@@ -161,6 +172,7 @@ export async function POST(req: Request): Promise<Response> {
         });
         send({ type: 'error', error: 'Kunde inte hämta svar just nu — försök igen.' });
       } finally {
+        if (turnId) releaseTurn(turnId);
         try {
           controller.close();
         } catch {

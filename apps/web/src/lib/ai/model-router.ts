@@ -36,6 +36,15 @@ export interface RouteSignals {
   historyTurns?: number;
   /** Filer bifogade i turen → minst Medium (Small läser långa dokument dåligt). */
   hasAttachments?: boolean;
+  /**
+   * Tidigare användarmeddelanden i tråden, äldst först. En kort följdfråga
+   * ("gör det", "som en presentation") ärver nivån från det den syftar på.
+   */
+  previousUserMessages?: string[];
+  /** Webbsökning är påslagen → källor ska vägas ihop, minst Medium. */
+  webSearch?: boolean;
+  /** Ett dokument eller utskick är öppet bredvid chatten → minst Medium. */
+  hasOpenItem?: boolean;
 }
 
 // Ord som signalerar analys/aggregering/flerstegsarbete (hög komplexitet).
@@ -101,18 +110,78 @@ function countSignals(text: string, signals: string[]): number {
  * försiktig uppåt: hellre medium än large om det är tveksamt.
  */
 export function classifyComplexity(message: string, signals: RouteSignals = {}): ComplexityTier {
+  const own = classifyText(message, signals);
+  if (own === 'high') return own;
+  // En följdfråga säger sällan själv hur svår den är: "gör det", "och för
+  // förra året?", "som en presentation". Den ärver nivån från de två senaste
+  // frågorna den bygger på.
+  const prev = signals.previousUserMessages ?? [];
+  if (prev.length > 0 && isFollowUp(message)) {
+    const inherited = prev.slice(-2).map((m) => classifyText(m, {}));
+    return maxTier(own, ...inherited);
+  }
+  return own;
+}
+
+const TIER_ORDER: ComplexityTier[] = ['low', 'medium', 'high'];
+
+function maxTier(...tiers: ComplexityTier[]): ComplexityTier {
+  return tiers.reduce((a, b) => (TIER_ORDER.indexOf(b) > TIER_ORDER.indexOf(a) ? b : a), 'low');
+}
+
+// Ord som pekar bakåt i samtalet.
+const FOLLOW_UP_WORDS =
+  /\b(det|den|dem|detta|denna|dessa|samma|ovan|ovanstående|istället|i stället|också|även|fortsätt|vidare|igen|ja|japp|ok|okej|kör|gör så)\b/;
+
+/** Kort meddelande, eller ett som syftar tillbaka på samtalet. */
+export function isFollowUp(message: string): boolean {
+  const text = (message || '').toLowerCase().trim();
+  if (!text) return false;
+  if (text.length <= 60) return true;
+  return text.length <= 200 && FOLLOW_UP_WORDS.test(text);
+}
+
+/** Nivån för EN text, utan hänsyn till samtalet före. */
+function classifyText(message: string, signals: RouteSignals): ComplexityTier {
   const text = (message || '').toLowerCase();
   const high = countSignals(text, HIGH_SIGNALS);
   const medium = countSignals(text, MEDIUM_SIGNALS);
   const longMsg = text.length > 320;
   const veryLongThread = (signals.historyTurns ?? 0) >= 8;
+  // Flera frågor i samma meddelande, eller en uppräkning av delar, är
+  // flerstegsarbete även utan något av nyckelorden.
+  const questions = (text.match(/\?/g) ?? []).length;
+  const listed = (text.match(/(^|\n)\s*(?:[-•*]|\d+[.)])\s+\S/g) ?? []).length;
+  const multiPart = questions >= 2 || listed >= 2;
 
-  if (high >= 1 || (medium >= 2 && longMsg)) return 'high';
-  if (medium >= 1 || longMsg || signals.hasAgent || veryLongThread || signals.hasAttachments) {
+  if (high >= 1 || (medium >= 2 && longMsg) || (multiPart && longMsg)) return 'high';
+  if (
+    medium >= 1 ||
+    longMsg ||
+    multiPart ||
+    text.length > 160 ||
+    signals.hasAgent ||
+    veryLongThread ||
+    signals.hasAttachments ||
+    signals.webSearch ||
+    signals.hasOpenItem
+  ) {
     return 'medium';
   }
   return 'low';
 }
+
+/**
+ * Kedjan en tur byter till när den visar sig kräva många verktygssteg
+ * (`runAgentLoop.escalation`). null när turen redan startade på högsta nivån.
+ */
+export function escalationChain(tier: ComplexityTier): string[] | null {
+  if (tier === 'high') return null;
+  return modelChainForTier('high');
+}
+
+/** Antal verktygsrundor innan en tur på låg/medel nivå byter till den starkaste kedjan. */
+export const ESCALATE_AFTER_ITERATIONS = 3;
 
 /**
  * Modell-kedjan för en tier. Startar på rätt nivå men behåller uppåt-fallback

@@ -170,7 +170,7 @@ function validateSlides(raw: unknown): SlideSpec[] {
     const chart = validateChart(o.chart);
     if (chart) out.chart = chart;
     if (o.notes) out.notes = str(o.notes, MAX_CELL);
-    // Bildens foto (§ 67): bara ett id-format eller "none" — fotot läses ur
+    // Bildens foto (§ 68): bara ett id-format eller "none" — fotot läses ur
     // tenantens bildbank på servern, aldrig från en adress.
     const photo = normalizePhotoRef(o.photo);
     if (photo) out.photo = photo;
@@ -335,7 +335,7 @@ function slideHasBody(s: SlideSpec): boolean {
 
 function slideIsKeepable(s: SlideSpec): boolean {
   if (s.layout === 'title' || s.layout === 'section') return Boolean(s.heading || s.subheading);
-  // Mallarna (§ 67) bärs av rubriken eller sitt eget innehåll.
+  // Mallarna (§ 68) bärs av rubriken eller sitt eget innehåll.
   if (s.layout === 'statement') return Boolean(s.heading);
   if (s.layout === 'timeline') return Boolean(s.bullets && s.bullets.length);
   if (s.layout === 'company' || s.layout === 'photo') return Boolean(s.heading || slideHasBody(s));

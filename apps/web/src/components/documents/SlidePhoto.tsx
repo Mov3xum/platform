@@ -5,7 +5,7 @@ import { statementPatternBox } from '@/lib/documents/doc-layout';
 import { Icon } from '@/components/proto/Icon';
 import { useDocLogos } from './DocLogo';
 
-// Foton i dokumentpanelens bilder (§ 67): ett foto rakt i sin yta, symbolen
+// Foton i dokumentpanelens bilder (§ 68): ett foto rakt i sin yta, symbolen
 // som mönster på budskapsbilden och väljaren som byter en bilds foto mot ett
 // annat ur bildbanken.
 

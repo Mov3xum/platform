@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser, getServerPb } from '@/lib/auth.server';
 import { listBildbankPhotoRefs } from '@/lib/documents/photos.server';
 
-// Bildbankens foton för fotoväljaren i dokumentpanelen (§ 67): id, rubrik,
+// Bildbankens foton för fotoväljaren i dokumentpanelen (§ 68): id, rubrik,
 // album och en miniatyradress per foto. Läser med användarens token, så RLS
 // avgör vad som syns (bildbanken är personalens — § 62). Själva bilden
 // serveras av Kommunikationsportalens tenant-scopade proxy.

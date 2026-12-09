@@ -433,6 +433,12 @@ export interface ToolRunMessage {
   visuals?: InlineVisualRef[];
   // Verktygssteg agenten utförde för detta (assistant-)turn.
   steps?: AgentActivityStep[];
+  // Kort underlag ur turens verktygsresultat (assistant) — matas in igen i
+  // senare turer så följdfrågor inte börjar om (chat-memory.ts). Skickas
+  // aldrig till webbläsaren.
+  tool_context?: string;
+  // Turen avbröts av användaren (stoppknappen) — texten är det som hann skrivas.
+  stopped?: boolean;
   // Deterministiska kvitton på SKRIVNINGAR i detta (assistant-)turn — sanningen
   // om vad som faktiskt sparades, oberoende av modellens text (§ 33.4).
   actions?: AgentActionReceipt[];
@@ -1865,6 +1871,7 @@ export const coreModules: ModuleDefinition[] = [
 export { movexumPalette, typography as brandTypography } from './design/tokens';
 
 // ─── Workshop/utbildning-hjälpare (ren logik, enhetstestad) ──────────────────
+export * from './chat-memory';
 export * from './workshop';
 export * from './onboarding';
 export * from './education-documents';

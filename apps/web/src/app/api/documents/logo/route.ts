@@ -23,7 +23,7 @@ export async function GET(request: Request): Promise<Response> {
   if (!user) return NextResponse.json({ error: 'Ej inloggad.' }, { status: 401 });
   const params = new URL(request.url).searchParams;
   const surface = params.get('yta') === 'dark' ? 'dark' : 'light';
-  // `slag=symbol` = den uppladdade symbolen (mönstret på budskapsbilden, § 67).
+  // `slag=symbol` = den uppladdade symbolen (mönstret på budskapsbilden, § 68).
   const symbol = params.get('slag') === 'symbol';
   const pb = await getServerPb();
   const brand = await loadDocumentLogos(pb, user.tenant);

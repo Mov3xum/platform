@@ -235,7 +235,7 @@ test('nyckeltalstaket gäller även vid flytt', () => {
   assert.equal(r.slides, slides);
 });
 
-// ── Mallar med fast uppställning och foton per bild (§ 67) ────────────────
+// ── Mallar med fast uppställning och foton per bild (§ 68) ────────────────
 
 test('mallarna har egen uppställning och visar bara sina block', () => {
   for (const kind of ['company', 'photo', 'statement', 'timeline'] as const) {

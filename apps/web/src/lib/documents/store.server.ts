@@ -327,7 +327,7 @@ async function saveRevisionLocked(
   delete next.photos;
   delete next.photoBank;
   const wanted = opts.photoIds ?? current.photo_ids ?? [];
-  // Foton användaren valt för enskilda bilder (§ 67) — läses ur tenantens bildbank.
+  // Foton användaren valt för enskilda bilder (§ 68) — läses ur tenantens bildbank.
   const explicit = explicitPhotoIds(next);
   // Ett brev har inga foton — men valet av foton behålls, så de kommer
   // tillbaka om brevlayouten tas bort igen.

@@ -131,6 +131,11 @@ export const WEB_SEARCH_GUIDANCE =
   'statsstöd), publika uppgifter om bolag, investerare eller konkurrenter, ' +
   'branschtrender, definitioner. Svara ALDRIG "jag har inte tillgång till ' +
   'nationell statistik" när webbsökning är aktiverad — sök.\n' +
+  '- Varje sökning ger ett FAKTAUNDERLAG (slutsats, uppgifter med år och ' +
+  'källa, vad som inte hittades) — inte källornas hela text. Behöver du mer ' +
+  'djup om en del: sök igen, smalare. Inför en presentation eller rapport: ' +
+  'gör en sökning per avsnitt (marknad, konkurrenter, regler, siffror) i ' +
+  'samma steg i stället för en bred sökning.\n' +
   '- Formulera frågan som en självständig sökning (nyckelord + år), inte som ' +
   'en fråga till en kollega. Delfrågor → flera parallella `web_search`-anrop. ' +
   'Ger första sökningen inget bra: formulera om (engelska, andra termer, ' +

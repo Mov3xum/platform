@@ -13,6 +13,7 @@ import type {
   WebSearchSourceRef
 } from '@platform/shared';
 import { Icon } from '@/components/proto/Icon';
+import { liveStatusLine } from '@/lib/live-status';
 import VoiceInputButton from '@/components/VoiceInputButton';
 import ChatHelpGuide from '@/components/ChatHelpGuide';
 import PromptTips from '@/components/PromptTips';
@@ -92,6 +93,8 @@ export interface UiMessage {
   meeting_request?: MeetingRequestRef;
   /** Webbkällor agenten hämtade via `web_search` (§ 9.8) — visas som chips under svaret. */
   sources?: WebSearchSourceRef[];
+  /** Turen stoppades av användaren — texten är det som hann skrivas. */
+  stopped?: boolean;
 }
 
 // Ett pågående verktygssteg under en streamande turn.
@@ -328,6 +331,58 @@ function ModelPicker({
 // kapitalrundorna"), vilket verktyg som körs, hur (fält/filter/aggregat) och
 // vad det gav (antal rader, körtid). Live medan turen körs; under färdiga svar
 // ihopfällt bakom en sammanfattning. Identiska steg i följd slås ihop (×N).
+// Statusraden medan svaret tas fram: EN rad som byts ut (verktyget som körs,
+// annars det modellen resonerar om). Hela listan finns under det färdiga
+// svaret. Texten är ren text — aldrig HTML.
+function LiveStatus({
+  steps,
+  thought,
+  status
+}: {
+  steps: LiveStep[];
+  thought: string;
+  status: string;
+}) {
+  const line = liveStatusLine({ steps, thought, status });
+  return (
+    // Fast höjd och full bredd: raden byter text utan att något runt den flyttar sig.
+    <div className="flex h-[22px] w-full items-center gap-2 text-[13px] leading-snug text-foreground-subtle" aria-live="polite">
+      <span
+        className="h-3 w-3 shrink-0 animate-spin rounded-full border border-foreground-subtle border-t-transparent"
+        aria-hidden
+      />
+      {/* key byter rad i stället för att lägga till en — den nya tonar in. */}
+      <span key={line.key} className="mx-fadein min-w-0 flex-1 truncate">
+        <span className={line.kind === 'thought' ? 'italic' : 'text-foreground-muted'}>{line.text}</span>
+        {line.meta && <span className="ml-1.5 text-[11.5px] tabular-nums">{line.meta}</span>}
+      </span>
+      {line.stepCount > 1 && (
+        <span className="shrink-0 text-[11.5px] tabular-nums" title="Antal steg hittills i svaret">
+          steg {line.stepCount}
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Stoppknappen ligger på en egen rad under statusraden/svaret, vänsterställd —
+// den står still när resonemanget byter text (den satt tidigare sist på
+// statusraden och flyttade sig med textens längd).
+function StopButton({ onStop }: { onStop: () => void }) {
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={onStop}
+        className="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-[12px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+      >
+        <span className="h-2 w-2 rounded-[2px] bg-current" aria-hidden />
+        Stoppa
+      </button>
+    </div>
+  );
+}
+
 function ActivityTrail({ items, collapsed = false }: { items: TrailStep[]; collapsed?: boolean }) {
   if (items.length === 0) return null;
   const list = (
@@ -694,6 +749,12 @@ interface Props {
   liveSteps?: LiveStep[];
   // Svaret medan det strömmas in token-för-token (löpande utskrift).
   liveText?: string;
+  // Modellens resonemang sedan senaste steget (visas som EN rad som byts ut).
+  liveThought?: string;
+  // Lägesrad från servern medan turen förbereds.
+  liveStatus?: string;
+  // Stoppar den pågående turen. Utan den visas ingen stoppknapp.
+  onStop?: () => void;
   // Meddelanden som köats medan en turn körs (körs när den blir klar).
   queued?: QueuedItem[];
   // Ändras när en annan tråd öppnas → återställ scroll-läget till botten.
@@ -760,6 +821,9 @@ export default function DashboardChat({
   onModelChange,
   liveSteps = [],
   liveText = '',
+  liveThought = '',
+  liveStatus = '',
+  onStop,
   queued = [],
   resetSignal,
   onPickAgent,
@@ -855,7 +919,7 @@ export default function DashboardChat({
     requestAnimationFrame(() => {
       bottomRef.current?.scrollIntoView({ block: 'end' });
     });
-  }, [messages.length, isPending, liveSteps.length, liveText, queued.length, stickToBottom]);
+  }, [messages.length, isPending, liveText, queued.length, stickToBottom]);
 
   // Uppdaterar "fäst vid botten" när användaren scrollar. ~120 px tolerans så
   // små avvikelser fortfarande räknas som "vid botten".
@@ -2051,6 +2115,9 @@ export default function DashboardChat({
                         className="max-w-[640px] text-[14.5px] leading-relaxed text-foreground"
                         dangerouslySetInnerHTML={{ __html: chatMarkdownToHtml(msg.content) }}
                       />
+                      {msg.stopped && (
+                        <p className="mt-1.5 text-[12px] text-foreground-subtle">Stoppat av dig — svaret är inte komplett.</p>
+                      )}
                       {renderActions(msg.actions)}
                       {renderVisuals(msg.visuals)}
                       {renderGeneratedFiles(msg.generated_files)}
@@ -2065,8 +2132,8 @@ export default function DashboardChat({
 
               {isPending && (
                 <div className="flex justify-start">
-                  <div className="max-w-[85%]">
-                    <ActivityTrail items={liveSteps} />
+                  {/* Fast bredd (inte efter innehållet) så statusraden och knappen står still. */}
+                  <div className="w-full max-w-[640px]">
                     {liveText ? (
                       <div
                         className="text-[14.5px] leading-relaxed text-foreground"
@@ -2075,12 +2142,9 @@ export default function DashboardChat({
                         }}
                       />
                     ) : (
-                      <div className="inline-flex gap-1 text-foreground-subtle" aria-label="Arbetar">
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-foreground-subtle" style={{ animationDelay: '0ms' }} />
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-foreground-subtle" style={{ animationDelay: '150ms' }} />
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-foreground-subtle" style={{ animationDelay: '300ms' }} />
-                      </div>
+                      <LiveStatus steps={liveSteps} thought={liveThought} status={liveStatus} />
                     )}
+                    {onStop && <StopButton onStop={onStop} />}
                   </div>
                 </div>
               )}

@@ -19,7 +19,7 @@ import type {
 /** Hur en bild ställs upp — speglar addContentSlide i render-pptx.ts. */
 export type SlideVariant = 'section' | 'quote' | 'split' | 'chart-split' | 'stack' | TemplateLayout;
 
-// ── Mallar med fast uppställning (§ 67) ───────────────────────────────────
+// ── Mallar med fast uppställning (§ 68) ───────────────────────────────────
 // En vanlig innehållsbild ställs upp efter sitt innehåll. De här mallarna har
 // en bestämd uppställning och visar bara de block som står i TEMPLATE_BLOCKS —
 // validatorn tar bort övriga, så det som sparas är det som syns.
@@ -100,7 +100,7 @@ export function statementPt(text: string): number {
   return text.length > 90 ? 38 : text.length > 40 ? 48 : 60;
 }
 
-// ── Foton per bild (§ 67) ─────────────────────────────────────────────────
+// ── Foton per bild (§ 68) ─────────────────────────────────────────────────
 
 const PHOTO_ID = /^[a-z0-9]{15}$/;
 export const PHOTO_NONE = 'none';

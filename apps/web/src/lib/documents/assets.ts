@@ -87,7 +87,7 @@ export async function resolveLogos(spec: Pick<DocumentSpec, 'logos'>): Promise<D
   return {
     ...(light ? { light } : {}),
     ...(dark ? { dark } : {}),
-    // Symbolen finns bara när en sådan laddats upp — aldrig en inbyggd reserv (§ 67).
+    // Symbolen finns bara när en sådan laddats upp — aldrig en inbyggd reserv (§ 68).
     ...(spec.logos?.symbolLight ? { symbolLight: spec.logos.symbolLight } : {}),
     ...(spec.logos?.symbolDark ? { symbolDark: spec.logos.symbolDark } : {})
   };

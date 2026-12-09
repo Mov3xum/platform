@@ -71,7 +71,7 @@ export interface SlideSpec {
   /**
    * `company` (bolagspresentation med bild), `photo` (bild och text),
    * `statement` (budskap på färgad yta) och `timeline` (tidslinje) är egna
-   * mallar med fast uppställning (§ 67) — övriga är innehållsbilder där
+   * mallar med fast uppställning (§ 68) — övriga är innehållsbilder där
    * uppställningen följer av innehållet.
    */
   layout: 'title' | 'content' | 'section' | 'table' | 'chart' | 'kpi' | 'quote' | 'company' | 'photo' | 'statement' | 'timeline';
@@ -190,7 +190,7 @@ export interface DocumentLogos {
   /**
    * Organisationens SYMBOL (ungefär kvadratisk, uppladdad i portalen) för
    * ljus respektive mörk yta — bara den får ligga som mönster i bakgrunden
-   * (§ 67). En ordbild används aldrig så.
+   * (§ 68). En ordbild används aldrig så.
    */
   symbolLight?: DocumentLogo;
   symbolDark?: DocumentLogo;
