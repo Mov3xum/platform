@@ -179,3 +179,64 @@ test('dokumenten i chatten: bara redigerbara, utan dubbletter, öppet dokument m
   assert.equal(lines.length, 3);
   assert.doesNotMatch(lines[1], /[{}:\n]/);
 });
+
+test('chatten tar bort, byter och återställer fotot på omslaget — även i Word och PDF', () => {
+  const id = 'abcdefghij12345';
+  const word: DocumentSpec = { ...report, kind: 'docx' };
+
+  // "Ta bort bilden" ur en rapport: none, tom sträng och null betyder alla ingen bild.
+  for (const value of ['none', '', null, 'Ingen']) {
+    for (const doc of [report, word]) {
+      const res = applyDocumentOps(doc, [{ op: 'set_meta', cover_photo: value }]);
+      assert.ok(res.ok, `${doc.kind} / ${String(value)}`);
+      assert.equal(res.spec.cover_photo, 'none');
+      assert.deepEqual(res.summary, ['tog bort fotot på omslaget']);
+    }
+  }
+
+  const swapped = applyDocumentOps(report, [{ op: 'set_meta', cover_photo: id, title: 'Ny titel' }]);
+  assert.ok(swapped.ok);
+  assert.equal(swapped.spec.cover_photo, id);
+  assert.deepEqual(swapped.summary, ['bytte foto på omslaget', 'ändrade dokumentets uppgifter']);
+
+  const back = applyDocumentOps({ ...report, cover_photo: 'none' }, [{ op: 'set_meta', cover_photo: 'auto' }]);
+  assert.ok(back.ok);
+  assert.equal(back.spec.cover_photo, undefined);
+
+  // Valet överlever andra ändringar och en lagringsrunda.
+  const kept = applyDocumentOps({ ...report, cover_photo: 'none' }, [{ op: 'append', section: { heading: 'Slutsats', paragraphs: ['x'] } }]);
+  assert.ok(kept.ok);
+  assert.equal(kept.spec.cover_photo, 'none');
+  assert.equal(parseStoredDocument(JSON.parse(JSON.stringify(toStoredDocument(kept.spec))))?.spec.cover_photo, 'none');
+
+  // Presentation: omslag och avslut var för sig.
+  const pres = applyDocumentOps(deck, [{ op: 'set_meta', cover_photo: 'none', closing_photo: id }]);
+  assert.ok(pres.ok);
+  assert.equal(pres.spec.cover_photo, 'none');
+  assert.equal(pres.spec.closing_photo, id);
+});
+
+test('ett ogiltigt fotoval avvisas — det tolkas aldrig tyst som "plattformen väljer"', () => {
+  for (const bad of ['https://ond.example/bild.jpg', 'omslaget', 42, true, {}]) {
+    const res = applyDocumentOps(report, [{ op: 'set_meta', cover_photo: bad }]);
+    assert.equal(res.ok, false, String(bad));
+  }
+  // Avslutningsbild finns bara i presentationer; kalkylblad och brev har inga foton.
+  const closing = applyDocumentOps(report, [{ op: 'set_meta', closing_photo: 'none' }]);
+  assert.equal(closing.ok, false);
+  assert.match(closing.ok ? '' : closing.error, /cover_photo/);
+  const sheet: DocumentSpec = { kind: 'xlsx', title: 'Lista', sheets: [{ name: 'A', columns: [{ key: 'n', label: 'Namn' }], rows: [['x']] }] };
+  assert.equal(applyDocumentOps(sheet, [{ op: 'set_meta', cover_photo: 'none' }]).ok, false);
+  const letter: DocumentSpec = { ...report, kind: 'docx', letter: { greeting: 'Hej,' } };
+  assert.equal(applyDocumentOps(letter, [{ op: 'set_meta', cover_photo: 'none' }]).ok, false);
+});
+
+test('chatten ser omslagets fotoval när den läser dokumentet', () => {
+  assert.equal(documentForModel(report).cover_photo, 'auto');
+  assert.equal(documentForModel({ ...report, cover_photo: 'none' }).cover_photo, 'none');
+  assert.equal(documentForModel(report).closing_photo, undefined);
+  assert.equal(documentForModel(deck).closing_photo, 'auto');
+  const sheet: DocumentSpec = { kind: 'xlsx', title: 'Lista', sheets: [{ name: 'A', columns: [{ key: 'n', label: 'Namn' }], rows: [['x']] }] };
+  assert.equal(documentForModel(sheet).cover_photo, undefined);
+  assert.equal(documentForModel({ ...report, kind: 'docx', letter: { greeting: 'Hej,' } }).cover_photo, undefined);
+});

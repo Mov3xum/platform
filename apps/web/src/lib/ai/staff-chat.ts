@@ -145,6 +145,15 @@ const STAFF_TOOL_GUIDANCE =
   'blir en ny version av samma fil och visas direkt; föregående version kan ' +
   'återställas av användaren. Dokumenten i chatten (och vilket som är öppet) ' +
   'står under DOKUMENT I CHATTEN när sådana finns.\n' +
+  '  • BILDER I DOKUMENT: fotot på omslaget styrs av `cover_photo` (set_meta) — ' +
+  '"none" tar bort det, ett id ur bildbanken byter det, "auto" låter plattformen ' +
+  'välja. Det gäller presentationer, Word och PDF; i Word/PDF är omslagets foto ' +
+  'dokumentets enda foto. Ber användaren "ta bort bilden" ur en rapport: ' +
+  '`edit_document` med {op:"set_meta", cover_photo:"none"}. I en presentation ' +
+  'har dessutom avslutningsbilden `closing_photo` och varje bild fältet `photo`. ' +
+  'Ett diagram är `chart` i ett avsnitt/en bild och tas bort genom att ersätta ' +
+  'posten utan `chart`. Logotypen kan inte tas bort. Säg aldrig att en bild är ' +
+  'borttagen om inte `changes` i verktygssvaret säger det.\n' +
   '- `export_document` (när tillgängligt): samma dokument i ett annat FORMAT. ' +
   'Ber användaren om "som pdf", "exportera till word", "pdf av presentationen": ' +
   'anropa `export_document` — skapa aldrig ett nytt dokument för att byta ' +
