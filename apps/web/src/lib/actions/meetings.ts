@@ -31,11 +31,13 @@ import {
 import {
   MAX_MEETING_ACTION_ITEMS,
   MAX_MEETING_NOTE_CHARS,
+  MAX_MEETING_PEOPLE,
   MAX_MEETING_TITLE,
   MEETING_KIND_LABELS,
   MEETING_NOTE_TRANSCRIPT_HEADING,
   anonymizeMeetingSpeakers,
   assembleMeetingTranscript,
+  buildMeetingPeople,
   formatMeetingDuration,
   isResumableMeetingStatus,
   meetingActionDueDate,
@@ -51,6 +53,7 @@ import {
   normalizeMeetingSegments,
   stockholmDateKey,
   type MeetingKind,
+  type MeetingPersonOption,
   type MeetingSegment,
   type MeetingStatus
 } from '@platform/shared';
@@ -61,6 +64,7 @@ import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { indexUserFile } from '@/lib/ai/rag';
 import { logIndexUsage } from '@/lib/ai/usage';
 import type PocketBase from 'pocketbase';
+import { getSuperuserPbOrNull } from '@/lib/integrations/credentials';
 
 /**
  * Mötesläge i chatten (CLAUDE.md § 34) — server actions.
@@ -200,6 +204,67 @@ export async function listMeetingStartupsAction(): Promise<{
     return { startups: res.items.map((s) => ({ id: s.id, name: s.name })) };
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Kunde inte hämta bolagen.' };
+  }
+}
+
+/**
+ * Plattformens användare som kan väljas som mötesdeltagare (§ 34.6): Movexums
+ * personal och bolagens medlemmar i den inloggades tenant. Bara id,
+ * visningsnamn, krets och bolagskoppling lämnar servern — aldrig e-post. Ett
+ * val lägger NAMNET i mötets deltagarlista; inget användar-id sparas.
+ */
+export async function listMeetingPeopleAction(): Promise<{
+  error?: string;
+  people?: MeetingPersonOption[];
+  meId?: string;
+}> {
+  try {
+    const user = await requireStaff();
+    const pb = await getServerPb();
+    interface UserRow {
+      id: string;
+      display_name?: string;
+      roles?: unknown;
+      linked_startups?: unknown;
+    }
+    const read = async (client: PocketBase): Promise<UserRow[]> => {
+      const rows: UserRow[] = [];
+      const perPage = 200;
+      for (let page = 1; rows.length < MAX_MEETING_PEOPLE; page += 1) {
+        const res = await client.collection('users').getList<UserRow>(page, perPage, {
+          filter: client.filter('tenant = {:tenant}', { tenant: user.tenant }),
+          fields: 'id,display_name,roles,linked_startups',
+          sort: 'display_name,id',
+          skipTotal: true
+        });
+        rows.push(...res.items);
+        if (res.items.length < perPage) break;
+      }
+      return rows;
+    };
+
+    let rows: UserRow[] = [];
+    let failed = false;
+    try {
+      rows = await read(pb);
+    } catch {
+      failed = true;
+    }
+    // Den inloggade finns alltid i sin egen tenant — ett tomt svar betyder att
+    // listregeln tyst nekade (§ 21.3), inte att tenanten saknar användare.
+    // Rollen är redan prövad och tenant-filtret sätts här, så reserven ger
+    // ingen ny åtkomst.
+    if (failed || rows.length === 0) {
+      const su = await getSuperuserPbOrNull();
+      if (su) rows = await read(su);
+      else if (failed) return { error: 'Kunde inte hämta användarna.' };
+    }
+    return { people: buildMeetingPeople(rows), meId: user.id };
+  } catch (err) {
+    console.warn('[meetings] list people failed', {
+      status: (err as { status?: number } | null)?.status ?? null
+    });
+    return { error: 'Kunde inte hämta användarna.' };
   }
 }
 

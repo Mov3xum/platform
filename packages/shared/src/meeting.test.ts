@@ -239,6 +239,10 @@ import {
   meetingTranscriptSpeakers,
   meetingWallDuration,
   normalizeMeetingParticipants,
+  addMeetingParticipants,
+  buildMeetingPeople,
+  removeMeetingParticipant,
+  suggestMeetingPeople,
   parseMeetingTranscript,
   renameMeetingSpeaker,
   splitMeetingNoteBody,
@@ -353,6 +357,94 @@ test('deltagare: namn ur text eller lista, utan e-post/sifferkedjor, dedupe', ()
   ]);
   assert.deepEqual(normalizeMeetingParticipants(['Anna', 3, '']), ['Anna']);
   assert.equal(normalizeMeetingParticipants(Array.from({ length: 40 }, (_, i) => `P${String.fromCharCode(65 + (i % 26))}${i}`)).length, 20);
+});
+
+const PEOPLE_ROWS = [
+  { id: 'u1', display_name: 'Åsa Berg', roles: ['coach'], linked_startups: ['s9'] },
+  { id: 'u2', display_name: 'Erik Lund', roles: ['admin'] },
+  { id: 'u3', display_name: 'Lisa Ek', roles: ['startup_member'], linked_startups: ['s1'] },
+  { id: 'u4', display_name: 'Omar Ali', roles: ['startup_member'], linked_startups: ['s2'] },
+  { id: 'u5', display_name: '', roles: ['coach'] },
+  { id: 'u6', display_name: 'kalle@exempel.se', roles: ['coach'] },
+  { id: 'u7', display_name: 'Vera Observatör', roles: ['observer'] },
+  { id: 'u1', display_name: 'Dubblett', roles: ['coach'] },
+  { display_name: 'Utan id', roles: ['coach'] }
+];
+
+test('användare som deltagare: bara namngivna, aldrig e-post, personal först', () => {
+  const people = buildMeetingPeople(PEOPLE_ROWS);
+  assert.deepEqual(
+    people.map((p) => [p.id, p.name, p.group]),
+    [
+      ['u2', 'Erik Lund', 'staff'],
+      ['u1', 'Åsa Berg', 'staff'],
+      ['u3', 'Lisa Ek', 'startup'],
+      ['u4', 'Omar Ali', 'startup'],
+      ['u7', 'Vera Observatör', 'other']
+    ]
+  );
+  // Personalens bolagskopplingar används inte; medlemmens gör det.
+  assert.deepEqual(people.find((p) => p.id === 'u1')?.startupIds, []);
+  assert.deepEqual(people.find((p) => p.id === 'u3')?.startupIds, ['s1']);
+  assert.deepEqual(buildMeetingPeople([]), []);
+});
+
+test('förslag utan söktext: jag, mötets bolag, personalen — inte andra bolag', () => {
+  const people = buildMeetingPeople(PEOPLE_ROWS);
+  assert.deepEqual(
+    suggestMeetingPeople(people, { meId: 'u1', startupId: 's1' }).map((p) => p.name),
+    ['Åsa Berg', 'Lisa Ek', 'Erik Lund']
+  );
+  // Utan bolag: bara personalen.
+  assert.deepEqual(
+    suggestMeetingPeople(people).map((p) => p.name),
+    ['Erik Lund', 'Åsa Berg']
+  );
+  // Redan valda föreslås inte igen (skiftlägesokänsligt).
+  assert.deepEqual(
+    suggestMeetingPeople(people, { selected: ['erik lund'] }).map((p) => p.name),
+    ['Åsa Berg']
+  );
+});
+
+test('förslag med söktext: alla kretsar, accenter spelar ingen roll, tak', () => {
+  const people = buildMeetingPeople(PEOPLE_ROWS);
+  assert.deepEqual(
+    suggestMeetingPeople(people, { query: 'omar' }).map((p) => p.name),
+    ['Omar Ali']
+  );
+  assert.deepEqual(
+    suggestMeetingPeople(people, { query: 'asa' }).map((p) => p.name),
+    ['Åsa Berg']
+  );
+  assert.deepEqual(
+    suggestMeetingPeople(people, { query: 'berg åsa' }).map((p) => p.name),
+    ['Åsa Berg']
+  );
+  assert.deepEqual(suggestMeetingPeople(people, { query: 'finns inte' }), []);
+  // Namn som börjar med söktexten går före namn som bara innehåller den.
+  const many = buildMeetingPeople([
+    { id: 'a', display_name: 'Marianne Ek', roles: ['coach'] },
+    { id: 'b', display_name: 'Anne Ek', roles: ['coach'] },
+    { id: 'c', display_name: 'Anne Ek', roles: ['mentor'] }
+  ]);
+  assert.deepEqual(
+    suggestMeetingPeople(many, { query: 'anne' }).map((p) => p.id),
+    ['b', 'a']
+  );
+  assert.equal(suggestMeetingPeople(many, { query: 'ek', limit: 1 }).length, 1);
+});
+
+test('lägg till och ta bort deltagare: samma regler som normaliseringen', () => {
+  const start = ['Anna'];
+  assert.deepEqual(addMeetingParticipants(start, 'Erik, anna; Lisa'), ['Anna', 'Erik', 'Lisa']);
+  // Inget nytt ⇒ samma lista (ingen onödig omritning).
+  assert.equal(addMeetingParticipants(start, 'ANNA'), start);
+  assert.equal(addMeetingParticipants(start, 'kalle@exempel.se'), start);
+  assert.equal(addMeetingParticipants(start, '   '), start);
+  const full = Array.from({ length: 20 }, (_, i) => `Person ${String.fromCharCode(65 + i)}`);
+  assert.equal(addMeetingParticipants(full, 'En till'), full);
+  assert.deepEqual(removeMeetingParticipant(['Anna', 'Erik'], 'anna'), ['Erik']);
 });
 
 test('protokollutdrag: sammanfattning och räkning av beslut/åtgärder', () => {

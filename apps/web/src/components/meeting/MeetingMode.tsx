@@ -19,13 +19,14 @@ import {
   meetingActionDueDate,
   meetingProtocolActionItems,
   meetingTranscriptSpeakers,
-  normalizeMeetingParticipants,
   renameMeetingSpeaker,
   stockholmDateKey,
-  type AudioLevel
+  type AudioLevel,
+  type MeetingPersonOption
 } from '@platform/shared';
 import { Icon } from '@/components/proto/Icon';
 import { MeetingTranscriptView } from './MeetingTranscriptView';
+import { ParticipantPicker } from './ParticipantPicker';
 import {
   PcmRecorder,
   createCaptureContext,
@@ -39,6 +40,7 @@ import {
   generateMeetingProtocolAction,
   getMeetingAction,
   getMeetingPrefillAction,
+  listMeetingPeopleAction,
   listMeetingStartupsAction,
   saveMeetingToStartupAction,
   startMeetingAction,
@@ -161,10 +163,13 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const [startupId, setStartupId] = useState(initial?.startupId || '');
   const [title, setTitle] = useState(initial?.title || '');
   const [consent, setConsent] = useState(false);
-  // Deltagarnas namn (valfritt, kommaseparerat) — bara för att döpa talarna i
-  // transkriptet. Ingen röstigenkänning: namnen sätts av AI:n bara när
-  // samtalet självt visar vem som talar, annars av coachen (§ 34.4).
-  const [participantsText, setParticipantsText] = useState('');
+  // Deltagarnas namn (valfritt) — bara för att döpa talarna i transkriptet.
+  // Väljs bland plattformens användare eller skrivs för hand. Ingen
+  // röstigenkänning: namnen sätts av AI:n bara när samtalet självt visar vem
+  // som talar, annars av coachen (§ 34.4).
+  const [participantList, setParticipantList] = useState<string[]>([]);
+  const [people, setPeople] = useState<MeetingPersonOption[]>([]);
+  const [meId, setMeId] = useState('');
   const [prefillNote, setPrefillNote] = useState<string | null>(null);
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
 
@@ -254,6 +259,14 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       if (!cancelled && res.startups) setStartups(res.startups);
       if (!cancelled && res.error) setError(res.error);
     })();
+    // Användarna att välja deltagare bland. Går listan inte att hämta fungerar
+    // fältet ändå — då skriver man namnen för hand.
+    void (async () => {
+      const res = await listMeetingPeopleAction();
+      if (cancelled || !res.people) return;
+      setPeople(res.people);
+      setMeId(res.meId ?? '');
+    })();
     if (!initial?.resumeMeetingId && !initial?.startupId && !initial?.title) {
       void (async () => {
         const prefill = await getMeetingPrefillAction();
@@ -296,7 +309,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       setCounterpart(res.meeting.counterpart);
       setStartupId(res.meeting.startupId);
       setTranscript(res.meeting.transcript);
-      if (res.meeting.participants.length > 0) setParticipantsText(res.meeting.participants.join(', '));
+      if (res.meeting.participants.length > 0) setParticipantList(res.meeting.participants);
       setPhase('review');
       // Protokollet persisteras inte i mötesraden — ta fram ett nytt utkast
       // direkt vid återupptagen granskning (samma auto-flöde som vid avslut).
@@ -584,7 +597,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       startupId: kind === 'startup' ? startupId || null : null,
       counterpart: kind === 'startup' ? null : counterpart || null,
       title: title || null,
-      participants: normalizeMeetingParticipants(participantsText),
+      participants: participantList,
       consentConfirmed: consent
     });
     if (started.error || !started.meetingId) {
@@ -752,7 +765,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     setAiBusy('turns');
     try {
       const res = await structureMeetingTranscriptAction(meetingId, {
-        participants: normalizeMeetingParticipants(participantsText)
+        participants: participantList
       });
       if (res.error) setError(res.error);
       else if (res.transcript) setTranscript(res.transcript);
@@ -780,7 +793,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       includeTranscript,
       protocolText: protocol,
       transcriptText: includeTranscript ? transcript : undefined,
-      participants: normalizeMeetingParticipants(participantsText),
+      participants: participantList,
       actionItems: selectedActions
     });
     if (res.error || (!res.startupId && !res.fileId)) {
@@ -828,7 +841,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const hasLiveText = doneSegments.some((s) => s.text);
   const silentDone = doneSegments.filter((s) => s.silent).length;
   const emptyWithAudioDone = doneSegments.filter((s) => !s.text && !s.silent).length;
-  const participantList = normalizeMeetingParticipants(participantsText);
+  const startupNames = useMemo(() => new Map(startups.map((s) => [s.id, s.name])), [startups]);
+  const participantStartupId = kind === 'startup' ? startupId : '';
   const actionItems = useMemo(() => meetingProtocolActionItems(protocol), [protocol]);
   const selectedActions = createTasks ? actionItems.filter((a) => !skippedActions.has(a)) : [];
   const todayKey = stockholmDateKey(new Date());
@@ -998,23 +1012,30 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 </label>
               )}
 
-              <label className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
                   Deltagare (valfritt)
                 </span>
-                <input
-                  type="text"
-                  value={participantsText}
-                  onChange={(e) => setParticipantsText(e.target.value)}
-                  maxLength={800}
-                  placeholder="T.ex. Anna, Erik, Lisa"
-                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                <ParticipantPicker
+                  value={participantList}
+                  onChange={setParticipantList}
+                  people={people}
+                  meId={meId}
+                  startupId={participantStartupId}
+                  startupNames={startupNames}
+                  ariaLabel="Deltagare i mötet"
+                  placeholder={
+                    people.length > 0 ? 'Välj bland användarna eller skriv ett namn' : 'T.ex. Anna, Erik, Lisa'
+                  }
                 />
                 <span className="text-[11.5px] text-foreground-subtle">
-                  Används för att sätta namn på talarna i transkriptet efter mötet. Rösterna känns inte
-                  igen — namn sätts bara där samtalet visar vem som talar, resten väljer du själv.
+                  {people.length > 0
+                    ? 'Välj bland plattformens användare, eller skriv namnet på någon som inte har konto. '
+                    : ''}
+                  Namnen används för att sätta namn på talarna i transkriptet efter mötet. Rösterna känns
+                  inte igen — namn sätts bara där samtalet visar vem som talar, resten väljer du själv.
                 </span>
-              </label>
+              </div>
 
               <label className="flex items-start gap-2.5 rounded-xl border border-default bg-canvas-subtle p-3">
                 <input
@@ -1186,13 +1207,20 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
                   Deltagare
                 </span>
-                <input
-                  type="text"
-                  value={participantsText}
-                  onChange={(e) => setParticipantsText(e.target.value)}
-                  maxLength={800}
-                  placeholder="T.ex. Anna, Erik, Lisa — används när talarna döps"
-                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                <ParticipantPicker
+                  value={participantList}
+                  onChange={setParticipantList}
+                  people={people}
+                  meId={meId}
+                  startupId={participantStartupId}
+                  startupNames={startupNames}
+                  ariaLabel="Deltagare i mötet"
+                  compact
+                  placeholder={
+                    people.length > 0
+                      ? 'Välj bland användarna eller skriv ett namn — används när talarna döps'
+                      : 'T.ex. Anna, Erik, Lisa — används när talarna döps'
+                  }
                 />
               </div>
 
