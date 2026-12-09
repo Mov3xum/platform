@@ -13696,7 +13696,7 @@ i chatten, panelen och filen. `header: false` gör rad 1 till en vanlig rad.
   (`=SUMMA(B2:B10)`, semikolon, decimalkomma) — `localizeFormula` /
   `parseUserFormula`. Båda formerna godtas vid inmatning. Referenser:
   `A1`, `$A$1`, `A1:B5`, `B:D`, `2:4`, `Blad!A1`, `'Blad två'!A1`.
-- **Format** (`formats: [{ range, style }]`, `columns[].style`): fet,
+- **Format** (`formats: [{ range, bold, fill, format, … }]`, `columns[].style`): fet,
   kursiv, understruken, genomstruken, textfärg, fyllning, justering,
   radbrytning, talformat (`general | number | currency | percent | date |
   text`), decimaler och kantlinjer. Lagras som områden, inte per cell.
@@ -13809,10 +13809,16 @@ rutor och autofilter över tabellen. Arbetsboken räknas om när den öppnas.
 
 ### 70.6 Säkerhet och regelefterlevnad
 
-- **Formler i filen är vitlistade.** Bara en formel som går att tolka och
-  som enbart använder funktioner ur katalogen skrivs som formel
-  (`isSafeFormula`). Allt annat — `WEBSERVICE`, `HYPERLINK`, `DDE`, `CALL`,
-  länkar till andra arbetsböcker (`[fil.xlsx]Blad!A1`) — skrivs som text.
+- **Formler i filen är vitlistade.** Bara en formel som går att tolka, som
+  enbart använder funktioner ur katalogen och vars bladreferenser pekar på
+  blad som finns i arbetsboken skrivs som formel (`isSafeFormula(text,
+  sheetNames)`). Allt annat — `WEBSERVICE`, `HYPERLINK`, `DDE`, `CALL`,
+  länkar till andra arbetsböcker eller nätverkssökvägar
+  (`'[fil.xlsx]Blad'!A1`, `'\\server\[x.xlsx]S'!A1`) — skrivs som text.
+  Ett bladnamn med tecknen `[ ] \ / : * ?` går inte ens att tolka
+  (`QUOTED_SHEET_RE`). Regeln kom efter en granskning där en sådan referens
+  gick igenom som formel; lägg aldrig till en väg som skriver en formel till
+  filen utan `excelFileFormula`.
   Formeln som skrivs är den som byggts om ur syntaxträdet, aldrig
   användarens eller modellens råa sträng. Det hindrar att en fil som delas
   vidare hämtar data utifrån eller startar program när den öppnas
@@ -13822,10 +13828,17 @@ rutor och autofilter över tabellen. Arbetsboken räknas om när den öppnas.
   routes eller migrationer. Klienten är inte gränsen — panelens sparning går
   genom samma validator som vid skapandet.
 - **XSS (§ 10.3):** celler ritas som React-text; inget `dangerouslySetInnerHTML`.
-- **Robusthet (art. 15):** formellängd 2 000 tecken, cirkelskydd, gränserna
-  i § 70.1 och en arbetsbudget i uträkningen: högst 30 miljoner cellläsningar
-  via områden per arbetsbok (`MAX_CALC_CELL_READS`), därefter ger formlerna
-  `#OGILTIGT!` i stället för att låsa servern eller webbläsaren.
+- **Robusthet (art. 15):** strukturen kommer från klienten eller modellen och
+  räknas på servern, så varje loop har ett tak: formellängd 2 000 tecken,
+  nästlingsdjup 64, cirkelskydd, gränserna i § 70.1, högst 30 miljoner
+  cellläsningar via områden per uträkning (`MAX_CALC_CELL_READS`, därefter
+  `#OGILTIGT!`), högst 16 miljoner tecken text ur formler
+  (`MAX_CALC_TEXT_CHARS`), textfunktioner som kontrollerar längden INNAN
+  strängen byggs (`joinCapped`, 32 767 tecken per cell) och en budget för
+  cellskrivningar när formatområden vecklas ut (`MAX_FORMAT_CELL_WRITES`).
+  En ny funktion får aldrig loopa över ett tal från användaren
+  (NETTOARBETSDAGAR räknas i sluten form). Budgetarna gäller per uträkning;
+  en begäran kan göra flera (fil, förhandsbild, fel-lista).
 - **GDPR § 5:** ett kalkylblad innehåller det användaren eller chatten lagt
   i det — samma data som dokumentet redan fick innehålla. Loggar bär status,
   aldrig cellinnehåll.

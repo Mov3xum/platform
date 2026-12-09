@@ -432,6 +432,15 @@ function irr(values: number[], guess: number): number {
 
 const MAX_TEXT = 32767;
 const capText = (s: string) => (s.length > MAX_TEXT ? err('#VALUE!') : s);
+/** Sätter ihop delar utan att någonsin bygga en sträng över taket. */
+function joinCapped(parts: string[], sep = ''): string {
+  let total = 0;
+  for (let i = 0; i < parts.length; i++) {
+    total += parts[i].length + (i ? sep.length : 0);
+    if (total > MAX_TEXT) err('#VALUE!');
+  }
+  return parts.join(sep);
+}
 
 // ── Funktionerna ──────────────────────────────────────────────────────────
 
@@ -656,12 +665,12 @@ export const FUNCTIONS: Record<string, SheetFunction> = {
   COLUMNS: (a) => matrixOf(a[0] ?? null)[0]?.length ?? 0,
 
   // Text
-  CONCATENATE: (a) => capText(a.map((x) => toText(scalarOf(x))).join('')),
-  CONCAT: (a) => capText(flat(a).map(toText).join('')),
+  CONCATENATE: (a) => joinCapped(a.map((x) => toText(scalarOf(x)))),
+  CONCAT: (a) => joinCapped(flat(a).map(toText)),
   TEXTJOIN: (a) => {
     const skipEmpty = toBool(scalarOf(a[1] ?? true));
     const parts = flat(a.slice(2)).map(toText);
-    return capText((skipEmpty ? parts.filter((p) => p !== '') : parts).join(text(a[0])));
+    return joinCapped(skipEmpty ? parts.filter((p) => p !== '') : parts, text(a[0]));
   },
   LEFT: (a) => {
     const n = num(a[1], 1);
@@ -688,7 +697,7 @@ export const FUNCTIONS: Record<string, SheetFunction> = {
     const from = text(a[1]);
     const to = text(a[2]);
     if (!from) return s;
-    if (a[3] === undefined || a[3] === null) return capText(s.split(from).join(to));
+    if (a[3] === undefined || a[3] === null) return joinCapped(s.split(from), to);
     const nth = Math.trunc(num(a[3]));
     if (nth < 1) err('#VALUE!');
     let idx = -1;
@@ -794,12 +803,17 @@ export const FUNCTIONS: Record<string, SheetFunction> = {
     const sign = s <= e ? 1 : -1;
     if (sign < 0) [s, e] = [e, s];
     if (e - s > 366 * 200) err('#NUM!');
-    const holidays = new Set(a[2] === undefined || a[2] === null ? [] : numbers([matrixOf(a[2])]).map(Math.floor));
-    let count = 0;
-    for (let d = s; d <= e; d++) {
+    const weekday = (d: number) => {
       const day = serialToDate(d).getUTCDay();
-      if (day !== 0 && day !== 6 && !holidays.has(d)) count += 1;
-    }
+      return day !== 0 && day !== 6;
+    };
+    // Sluten form: hela veckor ger fem vardagar var, resten (högst sex dagar)
+    // räknas dag för dag — ingen loop över hela intervallet (§ 70.6).
+    const days = e - s + 1;
+    let count = Math.floor(days / 7) * 5;
+    for (let d = e - (days % 7) + 1; d <= e; d++) if (weekday(d)) count += 1;
+    const holidays = new Set(a[2] === undefined || a[2] === null ? [] : numbers([matrixOf(a[2])]).map(Math.floor));
+    for (const h of holidays) if (h >= s && h <= e && weekday(h)) count -= 1;
     return sign * count;
   },
 

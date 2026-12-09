@@ -84,6 +84,8 @@ function addSheet(wb: ExcelJS.Workbook, spec: DocumentSpec, sheets: SheetSpec[],
   for (let c = 0; c < cols; c++) ws.getColumn(c + 1).width = columnWidth(sheet, calc, si, c);
   if (header) ws.getRow(1).height = 22;
 
+  // Bladen formler får peka på: arbetsbokens egna (§ 70.6).
+  const sheetNames = sheets.map((sh) => sh.name);
   for (let r = 0; r < rows; r++) {
     const isHead = header && r === 0;
     for (let c = 0; c < cols; c++) {
@@ -95,7 +97,7 @@ function addSheet(wb: ExcelJS.Workbook, spec: DocumentSpec, sheets: SheetSpec[],
       let numeric: number | null = null;
 
       if (isFormula(raw)) {
-        const formula = excelFileFormula(raw);
+        const formula = excelFileFormula(raw, sheetNames);
         if (formula) {
           const v = calc.value(si, r, c);
           if (typeof v === 'number') numeric = v;

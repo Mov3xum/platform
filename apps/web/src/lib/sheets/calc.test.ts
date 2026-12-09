@@ -229,3 +229,40 @@ test('arbetsbudget: orimligt många områdesläsningar ger fel i stället för a
   assert.deepEqual(last, { err: '#NUM!' });
   assert.ok(Date.now() - started < 8000);
 });
+
+test('NETTOARBETSDAGAR räknas i sluten form och stämmer med dag-för-dag', () => {
+  const calc = new SheetCalc([
+    sheetOf('D', [
+      ['a', 'b'],
+      ['=NETWORKDAYS("2026-12-07","2026-12-13")', '=NETWORKDAYS("2026-12-01","2026-12-31")'],
+      ['=NETWORKDAYS("2026-12-12","2026-12-13")', '=NETWORKDAYS("2026-12-31","2026-12-01")'],
+      ['=NETWORKDAYS("2026-12-21","2026-12-27",A6:A7)', '=NETWORKDAYS(1,73000)'],
+      ['', ''],
+      ['2026-12-24', ''],
+      ['2026-12-26', '']
+    ])
+  ]);
+  assert.equal(calc.value(0, 1, 0), 5);
+  assert.equal(calc.value(0, 1, 1), 23);
+  assert.equal(calc.value(0, 2, 0), 0);
+  assert.equal(calc.value(0, 2, 1), -23);
+  // Julafton (torsdag) räknas bort, annandagen (lördag) är redan helg.
+  assert.equal(calc.value(0, 3, 0), 4);
+  assert.equal(typeof calc.value(0, 3, 1), 'number');
+});
+
+test('textbyggen stannar vid taket i stället för att fylla minnet', () => {
+  const calc = new SheetCalc([
+    sheetOf('T', [
+      ['a'],
+      ['=SUBSTITUTE(REPT("a",32767),"a",REPT("bb",16000))'],
+      ['=REPT("a",30000)&REPT("b",30000)'],
+      ['=CONCAT(REPT("a",20000),REPT("b",20000))'],
+      ['=SUBSTITUTE("a-b-c","-","+")']
+    ])
+  ]);
+  assert.deepEqual(calc.value(0, 1, 0), { err: '#VALUE!' });
+  assert.deepEqual(calc.value(0, 2, 0), { err: '#VALUE!' });
+  assert.deepEqual(calc.value(0, 3, 0), { err: '#VALUE!' });
+  assert.equal(calc.value(0, 4, 0), 'a+b+c');
+});

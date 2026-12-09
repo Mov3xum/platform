@@ -57,7 +57,11 @@ const NAME_RE = /^[A-Za-zÅÄÖåäö_][A-Za-z0-9ÅÄÖåäö_.]*/;
 const CELL_RE = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?![A-Za-z0-9_.ÅÄÖåäö(!])/;
 const COLS_RE = /^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_.ÅÄÖåäö($])/;
 const ROWS_RE = /^(\$?)(\d{1,7}):(\$?)(\d{1,7})(?![\d.,])/;
-const QUOTED_SHEET_RE = /^'((?:[^']|'')+)'!/;
+// Ett bladnamn inom apostrofer. Tecknen [ ] \ / : * ? får aldrig stå i ett
+// bladnamn (Excels regel, se cleanSheetName) — med dem vore referensen en länk
+// till en ANNAN arbetsbok eller en nätverkssökväg ('[fil.xlsx]Blad'!A1,
+// '\\server\[x.xlsx]S'!A1). En sådan formel går därför inte att tolka (§ 70.6).
+const QUOTED_SHEET_RE = /^'((?:[^'\[\]\\/:*?]|''){1,62})'!/;
 
 class FormulaError extends Error {}
 
@@ -635,18 +639,25 @@ export function formulaRefs(text: string): RefNode[] {
 }
 
 /**
- * Får formeln skrivas som FORMEL till Excel-filen? Bara om den går att tolka
- * och varje funktion finns i katalogen (§ 70.6) — annars blir den text.
+ * Får formeln skrivas som FORMEL till Excel-filen? Bara om den går att tolka,
+ * varje funktion finns i katalogen och varje bladreferens pekar på ett blad i
+ * arbetsboken (`sheetNames`) (§ 70.6) — annars blir den text.
  */
-export function isSafeFormula(text: string): boolean {
+export function isSafeFormula(text: string, sheetNames?: readonly string[]): boolean {
   if (!isFormula(text)) return false;
   const parsed = parseFormula(text.slice(1), 'en');
   if (!parsed.ok) return false;
+  const known = sheetNames ? new Set(sheetNames.map((n) => n.toLowerCase())) : null;
   let safe = true;
   walkFormula(parsed.ast, (n) => {
     if (n.t === 'call' && !(n.known && isKnownFunction(n.name))) safe = false;
     if (n.t === 'name') safe = false;
     if (n.t === 'err' && n.v === '#CIRC!') safe = false;
+    // En referens får bara peka på ett blad som finns i arbetsboken — aldrig
+    // på en annan fil. Utan bladlista godtas bara referenser inom bladet.
+    if (n.t === 'ref' && n.sheet !== undefined) {
+      if (/[[\]\\/:*?]/.test(n.sheet) || !known || !known.has(n.sheet.toLowerCase())) safe = false;
+    }
   });
   return safe;
 }
@@ -659,8 +670,8 @@ const XLFN = new Set(['IFS', 'IFNA', 'SWITCH', 'XOR', 'XLOOKUP', 'CONCAT', 'TEXT
  * Formeln som den skrivs i Excel-filen (utan likhetstecken). null = formeln
  * får inte skrivas som formel (se `isSafeFormula`) och blir text i filen.
  */
-export function excelFileFormula(text: string): string | null {
-  if (!isSafeFormula(text)) return null;
+export function excelFileFormula(text: string, sheetNames?: readonly string[]): string | null {
+  if (!isSafeFormula(text, sheetNames)) return null;
   const parsed = parseFormula(text.slice(1), 'en');
   if (!parsed.ok) return null;
   return formatFormula(parsed.ast, 'en', (name) => (XLFN.has(name) ? `_xlfn.${name}` : name));

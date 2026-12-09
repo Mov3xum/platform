@@ -57,6 +57,8 @@ interface At {
 
 /** Högst så här många celler läses via områden under en uträkning av arbetsboken. */
 export const MAX_CALC_CELL_READS = 30_000_000;
+/** Högst så här många tecken text får formlerna i en arbetsbok ge sammanlagt. */
+export const MAX_CALC_TEXT_CHARS = 16_000_000;
 
 export class SheetCalc {
   readonly sheets: SheetSpec[];
@@ -67,6 +69,7 @@ export class SheetCalc {
   private readonly now: Date;
   private warmed = false;
   private work = 0;
+  private textWork = 0;
 
   constructor(sheets: SheetSpec[], opts: { now?: Date } = {}) {
     this.sheets = sheets;
@@ -270,6 +273,12 @@ export class SheetCalc {
         else out = { err: '#VALUE!' };
       }
       this.busy[si].delete(key);
+    }
+    // Textbudget: tusentals formler som var för sig ger en lång text får inte
+    // fylla minnet (§ 70.6).
+    if (typeof out === 'string') {
+      this.textWork += out.length;
+      if (this.textWork > MAX_CALC_TEXT_CHARS) out = { err: '#VALUE!' };
     }
     memo.set(key, out);
     return out;
@@ -484,8 +493,12 @@ function binary(op: string, a: Scalar, b: Scalar): Scalar {
       if (!Number.isFinite(v)) throw new CalcError('#NUM!');
       return v;
     }
-    case '&':
-      return toText(a) + toText(b);
+    case '&': {
+      const left = toText(a);
+      const right = toText(b);
+      if (left.length + right.length > MAX_TEXT) throw new CalcError('#VALUE!');
+      return left + right;
+    }
     case '=':
       return compareScalars(a, b) === 0;
     case '<>':

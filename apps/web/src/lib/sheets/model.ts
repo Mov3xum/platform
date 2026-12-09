@@ -25,6 +25,8 @@ export const MAX_COL_WIDTH = 600;
 export const MAX_FORMAT_ENTRIES = 2000;
 /** Så många formaterade celler hålls i minnet per blad (skydd mot jätteområden). */
 export const MAX_STYLED_CELLS = 120_000;
+/** Högst så här många cellskrivningar när ett blads formatområden vecklas ut. */
+export const MAX_FORMAT_CELL_WRITES = MAX_STYLED_CELLS * 3;
 export const MAX_FREEZE_COLUMNS = 3;
 
 // ── Färger ────────────────────────────────────────────────────────────────
@@ -223,6 +225,9 @@ export function expandFormats(formats: SheetFormat[] | undefined, bounds: { rows
   const map: StyleMap = new Map();
   if (!formats) return map;
   const b = { rows: Math.min(MAX_GRID_ROWS, Math.max(1, bounds.rows)), cols: Math.min(MAX_SHEET_COLS, Math.max(1, bounds.cols)) };
+  // Arbetsbudget: poster som skriver över samma celler om och om igen skapar
+  // inga nya nycklar och stoppas därför inte av MAX_STYLED_CELLS (§ 70.6).
+  let writes = 0;
   for (const f of formats) {
     const range = parseRangeKey(f.range, b);
     if (!range) continue;
@@ -235,6 +240,7 @@ export function expandFormats(formats: SheetFormat[] | undefined, bounds: { rows
     for (let r = range.r1; r <= r2; r++) {
       for (let c = range.c1; c <= c2; c++) {
         const k = styleKey(r, c);
+        if (++writes > MAX_FORMAT_CELL_WRITES) return map;
         if (!map.has(k) && map.size >= MAX_STYLED_CELLS) return map;
         map.set(k, { ...(map.get(k) ?? {}), ...style });
       }

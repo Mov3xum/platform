@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SheetSpec } from '../documents/types';
 import { SheetCalc } from './calc';
-import { normalizeSheet, rawAt, expandFormats, sheetBounds, styleKey } from './model';
+import { MAX_STYLED_CELLS, normalizeSheet, rawAt, expandFormats, sheetBounds, styleKey } from './model';
 import {
   addSheet,
   autoSumFormula,
@@ -223,4 +223,12 @@ test('blad utan rubrikrad: tal på rad 1 räknas som tal', () => {
   const [shifted] = insertRows([s], 0, 0, 1);
   assert.equal(rawAt(shifted, 1, 2), '=A2+B2');
   assert.equal(new SheetCalc([shifted]).value(0, 1, 2), 42);
+});
+
+test('formatområden som skriver över varandra har en arbetsbudget', () => {
+  const formats = Array.from({ length: 400 }, () => ({ range: 'A1:BH2000', bold: true }));
+  const started = Date.now();
+  const map = expandFormats(formats, { rows: 2001, cols: 60 });
+  assert.ok(Date.now() - started < 2000);
+  assert.ok(map.size <= MAX_STYLED_CELLS);
 });
