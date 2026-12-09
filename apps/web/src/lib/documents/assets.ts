@@ -84,7 +84,13 @@ export async function resolveLogos(spec: Pick<DocumentSpec, 'logos'>): Promise<D
     spec.logos?.light ? Promise.resolve(spec.logos.light) : loadBuiltinLogo('light'),
     spec.logos?.dark ? Promise.resolve(spec.logos.dark) : loadBuiltinLogo('dark')
   ]);
-  return { ...(light ? { light } : {}), ...(dark ? { dark } : {}) };
+  return {
+    ...(light ? { light } : {}),
+    ...(dark ? { dark } : {}),
+    // Symbolen finns bara när en sådan laddats upp — aldrig en inbyggd reserv (§ 68).
+    ...(spec.logos?.symbolLight ? { symbolLight: spec.logos.symbolLight } : {}),
+    ...(spec.logos?.symbolDark ? { symbolDark: spec.logos.symbolDark } : {})
+  };
 }
 
 export interface PdfFontSet {

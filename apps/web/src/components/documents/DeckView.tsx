@@ -4,24 +4,34 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { DocumentAccent, DocumentSpec, SlideBlockKey, SlideSpec } from '@/lib/documents/types';
 import type { DocumentPhotoRef } from '@/lib/documents/doc-edit';
 import {
+  COMPANY_MAX_FACTS,
   NEW_CALLOUT,
   NEW_CHART,
   NEW_KPIS,
   NEW_QUOTE,
+  NEW_SLIDE_HINT,
   NEW_SLIDE_LABEL,
   NEW_TABLE,
   SLIDE_BLOCK_LABEL,
+  TIMELINE_MAX_STEPS,
   coverTitlePt,
   isAgendaSlide,
+  joinStep,
   moveItem,
   moveSlideBlock,
   moveToSlide,
   newSlide,
+  photoPlan,
   quotePt,
   reorderList,
+  slideAccepts,
   slideBlocks,
+  slideBulletCap,
   slideContexts,
+  slidePhotoMode,
   slideVariant,
+  splitStep,
+  statementPt,
   type NewSlideKind,
   type SlideContext,
   type SlideMove
@@ -29,7 +39,8 @@ import {
 import { AI_DISCLAIMER } from '@/lib/documents/brand';
 import { Icon } from '@/components/proto/Icon';
 import { EditableText, Opt } from './EditableText';
-import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock } from './DocBlocks';
+import { BulletList, CalloutBox, ChartBlock, ChartDataEditor, DataTable, KpiRow, QuoteBlock, Tool } from './DocBlocks';
+import { FillPhoto, PhotoPicker, LogoPattern, type PickerPhoto } from './SlidePhoto';
 import { Grip, placeFromPointer, useDocDnd, useSortable, type DropPlace } from './DocDnd';
 import { DocLogo } from './DocLogo';
 
@@ -45,18 +56,92 @@ function today(): string {
   return new Date().toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' });
 }
 
-function Feature({ photo, shade, children }: { photo?: string; shade: number; children: React.ReactNode }) {
-  const [broken, setBroken] = useState(false);
+function Feature({
+  photo,
+  shade,
+  accent = false,
+  pattern = false,
+  children
+}: {
+  photo?: string;
+  shade: number;
+  /** Utan foto: accentfärgad yta i stället för svart (budskapsbilden). */
+  accent?: boolean;
+  /** Organisationens symbol svagt i bakgrunden (bara en uppladdad symbol). */
+  pattern?: boolean;
+  children: React.ReactNode;
+}) {
+  // Minns vilket foto som inte gick att läsa — ett nytt val prövas på nytt.
+  const [broken, setBroken] = useState<string | null>(null);
+  const show = !!photo && broken !== photo;
   return (
-    <div className="mx-slide" data-feature="true">
-      {photo && !broken && (
+    <div className="mx-slide" data-feature="true" data-fill={accent && !show ? 'accent' : undefined}>
+      {show && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="mx-slide-photo" src={photo} alt="" draggable={false} onError={() => setBroken(true)} />
+          <img className="mx-slide-photo" src={photo} alt="" draggable={false} onError={() => setBroken(photo ?? null)} />
           <div className="mx-slide-shade" style={{ opacity: 1 - shade / 100 }} />
         </>
       )}
+      {pattern && <LogoPattern />}
       {children}
+    </div>
+  );
+}
+
+/** Stegen på en tidslinje ("Rubrik: beskrivning" per punkt) — kolumner längs en tunn linje. */
+function TimelineSteps({ items, onChange }: { items: string[]; onChange?: (next: string[]) => void }) {
+  const list = useId();
+  const sort = useSortable('bullet', list, items.length, onChange ? (from, before) => onChange(reorderList(items, from, before)) : undefined, 'x');
+  const n = Math.max(1, items.length);
+  const titlePt = n <= 3 ? 24 : n <= 4 ? 20 : 17;
+  const bodyPt = n <= 4 ? 14 : 12.5;
+  return (
+    <div className="mx-doc-hover">
+      {onChange && (
+        <span className="mx-doc-tools">
+          {items.length < TIMELINE_MAX_STEPS && (
+            <Tool onClick={() => onChange([...items, `Steg ${items.length + 1}: Beskriv steget`])} title="Lägg till ett steg">
+              <Icon name="plus" size={11} /> Steg
+            </Tool>
+          )}
+          {items.length > 1 && (
+            <Tool onClick={() => onChange(items.slice(0, -1))} title="Ta bort sista steget">
+              <Icon name="x" size={11} />
+            </Tool>
+          )}
+        </span>
+      )}
+      <div className="mx-doc-steps" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {items.map((raw, i) => {
+          const step = splitStep(raw);
+          return (
+            <div key={i} className="mx-doc-step mx-doc-zone" {...sort.itemProps(i)}>
+              {onChange && <Grip item={{ type: 'bullet', index: i, list }} label="steget" axis="x" onStep={sort.enabled ? sort.step(i) : undefined} />}
+              <div className="mx-doc-step-no">{String(i + 1).padStart(2, '0')}</div>
+              <div className="mx-doc-step-bar" />
+              <div className="mx-doc-h" style={{ fontSize: pt(titlePt) }}>
+                <EditableText
+                  value={step.title}
+                  onChange={onChange ? (v) => onChange(items.map((x, j) => (j === i ? joinStep(v, step.body) : x))) : undefined}
+                  placeholder="Steg"
+                  multiline
+                />
+              </div>
+              {(step.body || onChange) && (
+                <Opt empty={!step.body} style={{ fontSize: pt(bodyPt), color: 'var(--doc-soft)', marginTop: '0.7em' }}>
+                  <EditableText
+                    value={step.body}
+                    onChange={onChange ? (v) => onChange(items.map((x, j) => (j === i ? joinStep(step.title, v) : x))) : undefined}
+                    placeholder="Beskrivning"
+                    multiline
+                  />
+                </Opt>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -293,6 +378,28 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
     );
   }
 
+  if (variant === 'statement') {
+    const heading = s.heading || '';
+    return (
+      <Feature photo={photo} shade={45} accent pattern>
+        <div className="mx-slide-body">
+          {ctx?.label ? <div className="mx-doc-eyebrow">{ctx.label}</div> : null}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', maxWidth: '56.4em' }}>
+            <div className="mx-doc-h" style={{ fontSize: pt(statementPt(heading)), lineHeight: 1.1 }}>
+              <EditableText value={heading} onChange={text('heading')} placeholder="Budskapet" multiline />
+            </div>
+            {(s.subheading || onSlide) && (
+              <Opt empty={!s.subheading} style={{ fontSize: pt(18), marginTop: '1.6em', maxWidth: '28em' }}>
+                <EditableText value={s.subheading || ''} onChange={text('subheading')} placeholder="Avsändare eller förklaring" multiline />
+              </Opt>
+            )}
+          </div>
+        </div>
+        <FeatureFoot />
+      </Feature>
+    );
+  }
+
   if (variant === 'quote' && s.quote) {
     const q = s.quote;
     return (
@@ -345,12 +452,15 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
   );
   const chartSplit = variant === 'chart-split';
   const block = (k: SlideBlockKey, node: React.ReactNode, style?: React.CSSProperties) => (
-    <SlideBlock k={k} slide={s} onSlide={onSlide} sortable={variant !== 'split'} chartSplit={chartSplit} style={style}>
+    <SlideBlock k={k} slide={s} onSlide={onSlide} sortable={variant === 'stack' || chartSplit} chartSplit={chartSplit} style={style}>
       {node}
     </SlideBlock>
   );
   const bulletList = (big: boolean) =>
-    block('bullets', <BulletList items={bullets} onChange={onSlide ? (next) => set({ bullets: next }) : undefined} fontEm={big ? 19 / 12 : 16 / 12} />);
+    block(
+      'bullets',
+      <BulletList items={bullets} onChange={onSlide ? (next) => set({ bullets: next }) : undefined} fontEm={big ? 19 / 12 : 16 / 12} max={slideBulletCap(s)} />
+    );
   const callout = s.callout ? block('callout', <CalloutBox callout={s.callout} onChange={onSlide ? (next) => set({ callout: next }) : undefined} />) : null;
   const chart = s.chart
     ? (ratio: number, style: React.CSSProperties) => block('chart', <ChartBlock chart={s.chart!} dark={dark} ratio={ratio} onEdit={onEditChart} />, style)
@@ -359,7 +469,58 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
   const order = slideBlocks(s);
 
   let body: React.ReactNode;
-  if (variant === 'split') {
+  // Foto som går ut i bildens vänsterkant (mallen "Bild och text" utan form).
+  let side: React.ReactNode = null;
+  if (variant === 'company') {
+    const facts = s.kpis ?? [];
+    body = (
+      <div style={{ display: 'flex', gap: '4.2em', flex: 1, minHeight: 0 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1.8em' }}>
+          {header(40)}
+          {facts.length > 0 &&
+            block(
+              'kpis',
+              <KpiRow
+                kpis={facts}
+                onChange={onSlide ? (next) => set({ kpis: next }) : undefined}
+                valueEm={2}
+                widthEm={34}
+                perRow={facts.length === 4 ? 2 : Math.min(3, facts.length)}
+                max={COMPANY_MAX_FACTS}
+                noun="Fakta"
+              />
+            )}
+          {bullets.length > 0 && bulletList(false)}
+        </div>
+        <div style={{ width: '29.4em', flex: 'none', alignSelf: 'stretch', position: 'relative', overflow: 'hidden' }}>
+          <FillPhoto photo={photo} />
+        </div>
+      </div>
+    );
+  } else if (variant === 'photo') {
+    const textCol = (
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1.6em' }}>
+        {header(34)}
+        {bullets.length > 0 && bulletList(false)}
+        {callout}
+      </div>
+    );
+    side = (
+      <div className="mx-slide-side">
+        <FillPhoto photo={photo} />
+      </div>
+    );
+    body = <div style={{ display: 'flex', flex: 1, minHeight: 0, marginLeft: '34.2em' }}>{textCol}</div>;
+  } else if (variant === 'timeline') {
+    body = (
+      <>
+        {header(32, '80%')}
+        <div style={{ marginTop: '3.6em' }}>
+          <TimelineSteps items={bullets} onChange={onSlide ? (next) => set({ bullets: next.length ? next : undefined }) : undefined} />
+        </div>
+      </>
+    );
+  } else if (variant === 'split') {
     body = (
       <div style={{ display: 'flex', gap: '4.8em', flex: 1, minHeight: 0 }}>
         <div style={{ width: '27.6em', flex: 'none', display: 'flex', flexDirection: 'column', gap: '2em' }}>
@@ -433,9 +594,11 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
 
   return (
     <div className="mx-slide">
+      {side}
       <div className="mx-slide-body">{body}</div>
-      <div className="mx-slide-foot">
-        <DocLogo dark={dark} />
+      <div className="mx-slide-foot" style={side ? { justifyContent: 'flex-end' } : undefined}>
+        {/* Fotot täcker logotypens plats när det går ut i kanten. */}
+        {!side && <DocLogo dark={dark} />}
         <span>
           {AI_DISCLAIMER} · {today()} · {pageNo}
         </span>
@@ -467,7 +630,16 @@ function isTyping(target: EventTarget | null): boolean {
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
 }
 
-export function AppearanceBar({ spec, onChange }: { spec: DocumentSpec; onChange: (patch: Partial<DocumentSpec>) => void }) {
+export function AppearanceBar({
+  spec,
+  onChange,
+  showLabel = true
+}: {
+  spec: DocumentSpec;
+  onChange: (patch: Partial<DocumentSpec>) => void;
+  /** Fältet för etiketten (visas på omslaget). */
+  showLabel?: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-foreground-muted">
       <span className="inline-flex items-center gap-1.5">
@@ -502,7 +674,7 @@ export function AppearanceBar({ spec, onChange }: { spec: DocumentSpec; onChange
           ))}
         </span>
       )}
-      {!spec.letter && (
+      {!spec.letter && showLabel && (
         <label className="inline-flex items-center gap-1.5">
           Etikett
           <input
@@ -516,6 +688,65 @@ export function AppearanceBar({ spec, onChange }: { spec: DocumentSpec; onChange
     </div>
   );
 }
+
+const GALLERY_ORDER: NewSlideKind[] = [
+  'company', 'photo', 'statement', 'timeline', 'content', 'results', 'kpi', 'chart', 'table', 'quote', 'section', 'agenda'
+];
+
+/** Mallväljaren (§ 68): varje mall visad som den bild den ger, i dokumentets egna färger. */
+function TemplateGallery({
+  spec,
+  photo,
+  onPick,
+  onClose
+}: {
+  spec: DocumentSpec;
+  /** Ett foto att visa i mallarnas miniatyrer. */
+  photo?: string;
+  onPick: (kind: NewSlideKind) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div role="dialog" aria-label="Välj mall för den nya bilden">
+      <div className="flex items-center gap-2">
+        <h3 className="flex-1 font-heading text-[15px] font-semibold text-foreground">Ny bild — välj mall</h3>
+        <button type="button" className={BTN} onClick={onClose}>
+          <Icon name="x" size={12} /> Avbryt
+        </button>
+      </div>
+      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3">
+        {GALLERY_ORDER.map((kind) => {
+          const sample = newSlide(kind);
+          const sampleSpec: DocumentSpec = { ...spec, slides: [sample] };
+          const takesPhoto = slidePhotoMode(sample) === 'auto';
+          return (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => onPick(kind)}
+              aria-label={`${NEW_SLIDE_LABEL[kind]}: ${NEW_SLIDE_HINT[kind]}`}
+              className="group flex flex-col justify-start rounded-xl border border-default bg-surface p-2 text-left outline-none transition hover:border-strong focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+            >
+              <div className="mx-slide-frame" data-thumb="true" aria-hidden>
+                <SlideCanvas
+                  spec={sampleSpec}
+                  index={0}
+                  ctx={{ label: '', sectionLabel: kind === 'agenda' ? 'Agenda' : kind === 'section' ? 'Del 01' : '' }}
+                  photo={takesPhoto ? photo : undefined}
+                  pageNo={2}
+                />
+              </div>
+              <span className="mt-2 block text-[12.5px] font-medium text-foreground">{NEW_SLIDE_LABEL[kind]}</span>
+              <span className="block text-[11.5px] leading-snug text-foreground-subtle">{NEW_SLIDE_HINT[kind]}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const photoUrl = (id: string) => `/api/kommunikation/resources/${id}/file?thumb=1`;
 
 export function DeckView({
   spec,
@@ -533,6 +764,10 @@ export function DeckView({
   const [current, setCurrent] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const [editChart, setEditChart] = useState(false);
+  // Fotoväljaren (§ 68): bildbankens foton hämtas första gången den öppnas.
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [bank, setBank] = useState<PickerPhoto[] | null>(null);
+  const [bankError, setBankError] = useState<string | null>(null);
   const total = slides.length + 2;
   const cur = Math.min(current, total - 1);
   const slideIdx = cur - 1;
@@ -546,19 +781,34 @@ export function DeckView({
   const [thumbOver, setThumbOver] = useState<{ i: number; place: DropPlace | 'into' } | null>(null);
   const [dropNote, setDropNote] = useState<string | null>(null);
 
-  // Foton delas ut i samma ordning som renderaren: omslag, sektioner, citat, avslut.
-  const photoAt = useMemo(() => {
-    const out: Array<string | undefined> = [];
-    let n = 0;
-    const next = () => (photos.length ? photos[n++ % photos.length].url : undefined);
-    out.push(next());
-    for (const s of slides) {
-      const v = slideVariant(s);
-      out.push(v === 'section' || v === 'quote' ? next() : undefined);
-    }
-    out.push(next());
-    return out;
-  }, [photos, slides]);
+  // Fotot per bild enligt SAMMA plan som renderaren läser (§ 68): det som
+  // valts för bilden, annars dokumentets foton i tur och ordning.
+  const photoAt = useMemo(
+    () =>
+      photoPlan(spec).map((slot) => {
+        if (slot === null) return undefined;
+        if (typeof slot === 'string') return photoUrl(slot);
+        return photos.length ? photos[slot % photos.length].url : undefined;
+      }),
+    [photos, spec]
+  );
+
+  useEffect(() => {
+    if (!photoOpen || bank !== null || bankError) return;
+    let alive = true;
+    fetch('/api/documents/photos', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { photos?: PickerPhoto[] };
+        if (alive) setBank(Array.isArray(body.photos) ? body.photos : []);
+      })
+      .catch(() => {
+        if (alive) setBankError('Bildbanken kunde inte hämtas. Stäng väljaren och försök igen.');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [photoOpen, bank, bankError]);
 
   useEffect(() => {
     if (!dragItem) setThumbOver(null);
@@ -569,6 +819,7 @@ export function DeckView({
     setEditChart(false);
     setAddOpen(false);
     setDropNote(null);
+    setBankError(null);
     railRef.current?.querySelector<HTMLElement>(`[data-thumb-index="${cur}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [cur]);
 
@@ -581,6 +832,17 @@ export function DeckView({
     setSlides([...slides.slice(0, at), newSlide(kind), ...slides.slice(at)]);
     setCurrent(at + 1);
     setAddOpen(false);
+  }
+
+  // Fotot på bilden som visas: omslaget och avslutet bär sitt val på dokumentet.
+  const photoMode: 'auto' | 'explicit' | 'never' =
+    cur === 0 || cur === total - 1 ? 'auto' : slide ? slidePhotoMode(slide) : 'never';
+  const photoValue = cur === 0 ? spec.cover_photo : cur === total - 1 ? spec.closing_photo : slide?.photo;
+  function pickPhoto(next: string | undefined) {
+    if (!onChange) return;
+    if (cur === 0) onChange({ ...spec, cover_photo: next });
+    else if (cur === total - 1) onChange({ ...spec, closing_photo: next });
+    else if (slide) setSlide({ ...slide, photo: next });
   }
 
   function toggle(key: 'bullets' | 'kpis' | 'chart' | 'table' | 'callout' | 'quote') {
@@ -661,8 +923,9 @@ export function DeckView({
         { key: 'table', label: 'Tabell', on: !!slide.table },
         { key: 'callout', label: 'Insikt', on: !!slide.callout },
         { key: 'quote', label: 'Citat', on: !!slide.quote }
-      ]
+      ].filter((el) => slideAccepts(slide, el.key as SlideBlockKey)) as Array<{ key: Parameters<typeof toggle>[0]; label: string; on: boolean }>
     : [];
+  // Avsnittsbilder bär rubrik (och ev. agenda) — där visas inga blockval.
   const isSection = slide ? slideVariant(slide) === 'section' : false;
 
   return (
@@ -762,18 +1025,15 @@ export function DeckView({
           })}
           {onChange && (
             <div className="relative shrink-0">
-              <button type="button" className={`${BTN} h-full w-[112px] justify-center @2xl:h-auto @2xl:w-full`} onClick={() => setAddOpen((v) => !v)} aria-expanded={addOpen}>
+              <button
+                type="button"
+                className={`${BTN} h-full w-[112px] justify-center @2xl:h-auto @2xl:w-full ${addOpen ? CHIP_ON : ''}`}
+                onClick={() => setAddOpen((v) => !v)}
+                aria-expanded={addOpen}
+                title="Lägg till en bild från en mall"
+              >
                 <Icon name="plus" size={12} /> Ny bild
               </button>
-              {addOpen && (
-                <div className="absolute bottom-full left-0 z-20 mb-1 w-48 overflow-hidden rounded-xl border border-default bg-surface py-1 text-[12.5px] shadow-md shadow-movexum-svart/10 @2xl:bottom-auto @2xl:top-full @2xl:mb-0 @2xl:mt-1">
-                  {(Object.keys(NEW_SLIDE_LABEL) as NewSlideKind[]).map((k) => (
-                    <button key={k} type="button" onClick={() => add(k)} className="block w-full px-3 py-1.5 text-left text-foreground transition hover:bg-canvas-subtle">
-                      {NEW_SLIDE_LABEL[k]}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -781,7 +1041,38 @@ export function DeckView({
         {/* Bilden */}
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 @2xl:p-6" tabIndex={-1}>
           <div className="mx-auto w-full max-w-[1100px]">
+            {addOpen && onChange ? (
+              <TemplateGallery spec={spec} photo={photos[0]?.url} onPick={add} onClose={() => setAddOpen(false)} />
+            ) : (
+            <>
+            {onChange && meta && (
+              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <AppearanceBar spec={spec} onChange={meta} showLabel={cur === 0} />
+                {photoMode !== 'never' && (
+                  <button
+                    type="button"
+                    className={`${BTN} ${photoOpen ? CHIP_ON : ''}`}
+                    onClick={() => setPhotoOpen((v) => !v)}
+                    aria-expanded={photoOpen}
+                    title="Välj foto ur bildbanken för den här bilden"
+                  >
+                    <Icon name="image" size={12} /> Byt bild
+                  </button>
+                )}
+              </div>
+            )}
             <div className="mx-slide-frame">{canvas(cur, !!onChange)}</div>
+
+            {onChange && photoOpen && photoMode !== 'never' && (
+              <PhotoPicker
+                photos={bank}
+                error={bankError}
+                value={photoValue}
+                allowAuto={photoMode === 'auto'}
+                onPick={pickPhoto}
+                onClose={() => setPhotoOpen(false)}
+              />
+            )}
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="mr-1 text-[12px] tabular-nums text-foreground-subtle">
@@ -846,7 +1137,7 @@ export function DeckView({
               </p>
             )}
 
-            {onChange && slide && !isSection && (
+            {onChange && slide && !isSection && elements.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12px] text-foreground-muted">
                 <span className="mr-1">På bilden</span>
                 {elements.map((el) => (
@@ -871,12 +1162,6 @@ export function DeckView({
               </div>
             )}
 
-            {onChange && meta && cur === 0 && (
-              <div className="mt-4 rounded-xl border border-default bg-surface p-3">
-                <AppearanceBar spec={spec} onChange={meta} />
-              </div>
-            )}
-
             {slide && (slide.notes || onChange) && (
               <label className="mt-4 block text-[12px] text-foreground-muted">
                 Talarmanus
@@ -889,6 +1174,8 @@ export function DeckView({
                   className="mt-1 block w-full resize-y rounded-lg border border-default bg-surface px-3 py-2 text-[13px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
                 />
               </label>
+            )}
+            </>
             )}
           </div>
         </div>

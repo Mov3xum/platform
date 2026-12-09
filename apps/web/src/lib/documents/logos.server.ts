@@ -3,6 +3,8 @@ import type PocketBase from 'pocketbase';
 import {
   COMM_LOGO_RASTER_MAX_BYTES,
   commLogoEmbedSource,
+  commLogoUsable,
+  sortCommResources,
   normalizeCommLogoBackdrop,
   pickDocumentLogos,
   type CommLogoBackdrop
@@ -16,6 +18,7 @@ import { readImageInfo } from './image-size';
 import { loadBuiltinLogo } from './assets';
 import { LOGO_RATIO } from './brand';
 import { fitLogo } from './deck-layout';
+import { isSymbolLogo } from './doc-layout';
 import type { DocumentLogo, DocumentLogos } from './types';
 
 // Organisationens logotyper (§ 66) — EN väg för allt plattformen skapar eller
@@ -68,6 +71,9 @@ export interface LoadedDocumentLogos {
 }
 
 const TENANT_ID = /^[a-z0-9]{15}$/;
+
+/** Så många uppladdade logotyper per yta prövas som symbol. */
+const SYMBOL_CANDIDATES = 8;
 
 // Bildfilerna cachas per (post, uppdaterad, fält): listningen görs alltid
 // (en billig fråga), så ett byte i portalen slår igenom direkt, men filen
@@ -209,6 +215,24 @@ export async function loadDocumentLogos(pb: PocketBase, tenant: string): Promise
       continue;
     }
     keys.push('b');
+  }
+  // Symbolen (§ 68): den första UPPLADDADE logotypen per yta som är ungefär
+  // kvadratisk. Bara den får ligga som mönster i bakgrunden — en ordbild,
+  // inställningens logotyp eller den inbyggda bilden används aldrig så.
+  if (token) {
+    for (const surface of ['light', 'dark'] as const) {
+      const candidates = sortCommResources(rows)
+        .filter((r) => r.backdrop === surface && commLogoUsable(r))
+        .slice(0, SYMBOL_CANDIDATES);
+      for (const row of candidates) {
+        const logo = await fetchLogo(row, token);
+        if (logo && isSymbolLogo(logo.width, logo.height)) {
+          out.logos[surface === 'light' ? 'symbolLight' : 'symbolDark'] = logo;
+          keys.push(`s${row.id}${row.updated.replace(/\D/g, '').slice(0, 14)}`);
+          break;
+        }
+      }
+    }
   }
   out.version = keys.join('-');
   return out;

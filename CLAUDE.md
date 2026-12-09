@@ -2713,13 +2713,21 @@ ska komma från `query_collection`-svar i samma konversation. Verktyget
   strukturen så varje dokument får ett enhetligt, professionellt uttryck. Detta
   är "rattarna" i förbättrings-loopen (§9.10): justera blueprinten → alla
   framtida dokument blir bättre.
-- **Inline-preview (`documents/preview.ts`):** vid generering produceras en
-  kompakt, deterministisk **SVG av första sidan** (brandat omslag + glimt av
-  KPI:er/diagram/punkter) som returneras på `GeneratedFileRef.preview_svg` och
-  visas inline i chatten (`DashboardChat.renderGeneratedFiles`, via
-  `<img src=data:image/svg+xml>` — ingen `dangerouslySetInnerHTML`, escapad,
-  cappad till 24 KB). Persisteras i `ToolRunMessage.generated_files` så
-  återöppnade trådar visar previewen. PDF kan dessutom öppnas i full fidelity.
+- **Kortet i chatten (`documents/preview.ts`, `components/documents/DeckCoverCard.tsx`):**
+  en **presentation** visas med sitt riktiga omslag — kortet ritar första
+  bilden med samma komponent som dokumentpanelen (`SlideCanvas`, § 64.2), så
+  foto, logotyp, stående etikett, titel och datum-pill står som i filen.
+  Underlaget är `GeneratedFileRef.cover` (`DocumentCoverRef`: undertitel,
+  etikett, omslagsfotots id i bildbanken, logotypen för mörk yta), satt av
+  `store.server.ts` (`coverOf`) när dokumentet skapas, sparas och när trådens
+  kort hämtas på nytt (`/api/files/documents`) — äldre kort får alltså omslaget
+  när tråden öppnas. Fotot hämtas av den inloggade via portalens tenant-scopade
+  proxy (miniatyr); går det inte att läsa blir ytan svart. Ingen ny dataväg:
+  bara text och id:n som dokumentet redan bär. Övriga dokument (rapport, brev,
+  kalkylblad) visar som förut en deterministisk **SVG av första sidan**
+  (`preview_svg`, escapad, cappad till 24 KB, visad via `BrandSvgImage`).
+  Presentationens SVG är samma omslag utan foto och logotyp (reserv). Rita
+  aldrig en egen förenklad framsida på kortet — ändra `SlideCanvas`.
 - **Typsnitt:** PPTX/DOCX/XLSX refererar Sora/Nunito **by-name**; **PDF bäddar
   in** Sora/Nunito via `@pdf-lib/fontkit` när TTF/OTF finns i `public/fonts`
   (`Sora-SemiBold.ttf`, `NunitoSans-Regular.ttf`, `NunitoSans-Bold.ttf`),
@@ -12802,7 +12810,7 @@ nytt dokument och hur träffsäkra operationerna blir på långa dokument — pr
 på riktiga underlag och justera verktygsbeskrivningen vid behov.
 
 **Inte byggt:** visning av uppladdade filer (PDF/Word man själv laddat upp)
-i panelen, byte av foto per bild, kommentarer,
+i panelen, kommentarer,
 delning av ett dokument med kollegor (Filer är ägaren-bara), presentationsläge
 i helskärm bild för bild, och sidbrytningar i rapportvyn.
 
