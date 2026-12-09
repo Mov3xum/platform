@@ -13,14 +13,15 @@ import { getNeedWithFallback, listInterestsForStartup, listStudents } from '@/li
 import { NeedStatusButtons } from '@/components/talent/NeedStatusButtons';
 import { InterestControls } from '@/components/talent/InterestControls';
 import { ProposeStudentButton } from '@/components/talent/ProposeStudentButton';
-import { InterestStatusChip, KindChip, NeedStatusChip, Notice, Panel, TagChips, btnGhost, fmtDate } from '@/components/talent/ui';
+import { InterestStatusChip, KindChip, NeedReceipt, NeedStatusChip, Notice, Panel, TagChips, btnGhost, fmtDate } from '@/components/talent/ui';
 import { requireTalentStaff, talentTabs } from '../../_shared';
 
 export const dynamic = 'force-dynamic';
 
 /** Ett behov (§ 54): granskning/publicering, intressen med status, deterministisk shortlist att föreslå. */
-export default async function NeedDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function NeedDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ kvitto?: string }> }) {
   const { id } = await params;
+  const { kvitto } = await searchParams;
   const { user, pb, canManage } = await requireTalentStaff();
   const need = await getNeedWithFallback(pb, user.tenant, id);
   if (!need) notFound();
@@ -142,6 +143,9 @@ export default async function NeedDetailPage({ params }: { params: Promise<{ id:
         <div className="space-y-5">
           {canManage ? (
             <Panel title="Granskning & status">
+              <div className="mb-3 empty:hidden">
+                <NeedReceipt receipt={kvitto} party="staff" />
+              </div>
               {need.review_note ? <p className="mb-3 rounded-xl bg-canvas-subtle p-3 text-sm text-foreground-muted">Senaste meddelande till bolaget: {need.review_note}</p> : null}
               {need.status === 'pending_review' ? (
                 <Notice kind="warning">Bolaget väntar på att ni publicerar. Läs igenom texten: inga personuppgifter, tydligt vad studenten ska göra, hashtags som studenter faktiskt använder.</Notice>

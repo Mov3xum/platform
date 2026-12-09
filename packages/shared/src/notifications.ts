@@ -430,6 +430,7 @@ export const NOTIFICATION_CATALOG: Record<NotificationKind, NotificationKindMeta
     category: 'talang',
     priority: 'normal',
     audience: 'staff',
+    groupable: true,
     defaults: NORMAL_DEFAULTS
   },
   talent_need_published: {

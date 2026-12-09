@@ -9504,7 +9504,7 @@ det.
   någon väntar på mottagaren) går alltid fram och kan inte stängas av
   (`setNotificationKindChannel` vägrar, UI:t visar "Alltid på").
 - **Sammanslagning:** typer med `groupable` (comment, status_change,
-  stage_advance, support_check_comment) slås ihop per sak så länge den
+  stage_advance, support_check_comment, talent_need_review) slås ihop per sak så länge den
   tidigare notisen är oläst: `count` ökar, `latest_at`/`actor`/innehåll
   uppdateras och `seen_at` nollas (klockans siffra tänds igen).
 - **Ny notistyp:** lägg den i `NOTIFICATION_KINDS` + `NOTIFICATION_CATALOG`
@@ -11081,6 +11081,92 @@ och `talent_needs_published` — kan kopplas som indikator i Mål & VP (§ 42).
   dataväg, inga nya fält. Studentens kryssruta heter "Visa mig på
   studenttorget".
 - Riskklass oförändrad (n/a — ingen AI). Inga nya personuppgifter.
+
+### 54.6 Behovsflödet — fasta steg, ett inskick, ett kvitto (2026-12-09)
+
+**Incident.** "Skicka till Movexum" gick att göra hur många gånger som helst.
+Tre orsaker, reproducerade lokalt: (1) Movexum-personal fick gå mellan vilka
+lägen som helst (`canTransitionNeed` svarade ja på allt för `staff`), så
+knappen "Skicka till Movexum" visades i utkast, publicerat, pausat och
+avslutat; (2) bolaget kunde växla utkast ↔ granskning utan gräns och varje
+varv gav en NY notis till varje granskare; (3) formuläret gav inget kvitto —
+efter inskick landade man på listan utan besked. Dessutom tömdes hela
+formuläret vid ett valideringsfel, och i redigeringsläget gick fälten
+tillbaka till de gamla värdena efter Spara (React 19 nollställer ett
+`<form action>` när dess action är klar), så ett andra klick skrev över
+ändringen.
+
+- **Statusmaskinen** (`packages/shared/src/talent.ts`, enhetstestad) har fasta
+  steg per part. Bolaget: utkast → granskning (kan dra tillbaka), publicerat ⇄
+  pausat, avsluta, öppna igen som utkast. Movexum: publicera (ur utkast,
+  granskning, paus), skicka tillbaka till bolaget, pausa, avsluta, öppna
+  igen — **aldrig "till granskning"**. `needTransitionsFor` ger knapparna i
+  ordning och `needTransitionLabel` texten ("Skicka till Movexum för
+  granskning", "Dra tillbaka från granskning", "Skicka tillbaka till bolaget",
+  "Publicera igen") — `NeedStatusButtons` har ingen egen lista.
+- **Ett inskick = ett behov = en notis.** `createTalentNeed` körs under lås
+  per bolag + person och returnerar ett behov som samma person nyss skapat
+  med samma rubrik (2 min) i stället för att skapa ett till.
+  `setTalentNeedStatus`/`updateTalentNeed` körs under lås per behov, och ett
+  byte till den status behovet redan har är en no-op utan notis.
+  `talent_need_review` är `groupable` (§ 50.3): upprepade inskick av samma
+  behov slås ihop till EN oläst notis per granskare.
+- **Ändring av publicerad eller pausad annons granskas igen** — men bara när
+  något studenterna ser faktiskt ändrats (`needContentChanged`). Förut kunde
+  bolaget pausa, skriva om annonsen och publicera den igen utan granskning;
+  en sparning utan ändringar tog å andra sidan ned annonsen i onödan.
+- **Formuläret** (`NeedForm`): inskick via `onSubmit` (preventDefault + egen
+  transition) så inget nollställs; `action` står kvar för klick före
+  hydrering. Knapparna är låsta från klicket tills nästa sida visas
+  ("Skickar…" → "Skickat"). Ett utkast kan sparas och skickas i samma steg
+  ("Spara och skicka till Movexum"). Efter spara leder formuläret till
+  behovets sida med `?kvitto=skickat|utkast|sparat|granskas`, som
+  `NeedReceipt` skriver ut i klartext.
+- **Rätt knappar för rätt roll:** Movexum-personal som öppnar ett behov under
+  Mitt bolag ser Movexums steg (servern behandlar dem redan som granskare).
+- Inga nya fält, kollektioner eller migrationer. Riskklass n/a (ingen AI).
+
+### 54.7 Uppdragstorget — bredd, sök och tre uppställningar (2026-12-09)
+
+Studentsidans annonslista (`/s/<slug>`) var en 920 px bred kolumn med
+datum som `2027-01-18 – 2027-06-04`, filterknappar på 11 px och fyra stycken
+"Så funkar det" före första annonsen på mobil.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/talent.ts` (+ test) | REN: `formatTalentDate`, `needPeriodShort` ("jan–jun 2027"), `needDeadlineInfo` (nedräkning sista två veckorna), `isNewTalentNeed`, `matchesTalentSearch`, `countNeedsByKind`, `parseTalentBoardDesign` |
+| `app/s/[tenant]/page.tsx` | Läser behoven, räknar fram `BoardItem` och väljer uppställning |
+| `app/s/[tenant]/_board.tsx` | Byggstenar + uppställningarna Kort och Lista (ingen `'use client'`) |
+| `app/s/[tenant]/BoardSplit.tsx` | Delad vy (klient) |
+| `app/prototype.css` (`.mx-torg-*`) | All layout; mobil först |
+
+- **Gemensamt för alla tre:** sidan är 1 360 px bred (`data-wide`; formulär
+  och enskilda annonser behåller den smala kolumnen), rubriken står bredvid
+  "Så funkar det" på bred skärm och stegen är en rad att svepa i på mobil,
+  sök (`?q=`, vanligt GET-formulär — varje ord måste finnas i rubrik, text,
+  bolag, ort eller hashtag), filter per typ med antal, datum i klartext,
+  "Nytt" i sju dagar, sista ansökningsdag med nedräkning. Filterraden följer
+  med när man scrollar; på mobil scrollar den i sidled och sökfältet glider
+  ur bild. Tryckytor ≥ 40 px, sökfältet 16 px (iOS zoomar inte).
+- **Uppställningarna** (`?design=kort|lista|delad`, standard `kort`
+  = `DEFAULT_TALENT_BOARD_DESIGN`): *Kort* — rutnät, tre kolumner på dator,
+  en på mobil, med text och hashtags. *Lista* — filter i sidokolumn och
+  annonserna som rader med kolumner (period, plats, ersättning, sök senast);
+  tätast. *Delad vy* — lista till vänster och vald annons i sin helhet till
+  höger; under 1 024 px leder ett tryck till annonsens sida (raden är en
+  vanlig länk, klicket fångas bara på bred skärm). Personalen jämför dem via
+  länkarna under Studenter & talang → Studentsidan. **Väljaren är till för
+  att prova — när en uppställning valts tas de andra två bort** (sätt
+  standarden, ta bort parametern och de oanvända klasserna).
+- **Inloggad student:** egna hashtags står först och i grönt; raden "passar
+  dig" visas bara när minst en hashtag stämmer och bara med det som talar
+  för uppdraget. Sorteringen är oförändrat den deterministiska rankningen.
+- **Ingen ny dataväg:** samma `toPublicNeed`-projektion som förut; den delade
+  vyn får annonstexten som prop (den visades redan på annonsens sida). Ingen
+  AI. Färger bara ur `--mx-*` och befintliga chipklasser.
+- **Inte åtgärdat:** studentsidan är ritad för ljust läge (logotypen är låst
+  till ljus variant); i en webbläsare där mörkt läge valts i appen blir
+  ytorna mörka men logotyp och pastellchips följer inte med.
 
 ---
 

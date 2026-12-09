@@ -120,3 +120,30 @@ export function Panel({ title, meta, actions, children, id }: { title: string; m
 export function fmtDate(v?: string | null): string {
   return v ? v.slice(0, 10) : '–';
 }
+
+const RECEIPTS: Record<string, { company: string; staff: string }> = {
+  skickat: {
+    company: 'Behovet är skickat till Movexum för granskning. Ni behöver inte göra något mer — ni får en notis när det är publicerat.',
+    staff: 'Behovet ligger i granskningskön. Publicera det här nedanför när texten är klar.'
+  },
+  utkast: {
+    company: 'Utkastet är sparat. Skicka det till Movexum när texten är klar.',
+    staff: 'Utkastet är sparat.'
+  },
+  sparat: { company: 'Ändringarna är sparade.', staff: 'Ändringarna är sparade.' },
+  granskas: {
+    company: 'Ändringarna är sparade. Eftersom annonsen ändrats granskar Movexum den igen innan den syns för studenter.',
+    staff: 'Ändringarna är sparade.'
+  }
+};
+
+/** Kvittot efter att ett behov sparats eller skickats (`?kvitto=` från formuläret). */
+export function NeedReceipt({ receipt, party }: { receipt?: string; party: 'company' | 'staff' }) {
+  const text = receipt ? RECEIPTS[receipt]?.[party] : undefined;
+  if (!text) return null;
+  return (
+    <div role="status">
+      <Notice kind="notice">{text}</Notice>
+    </div>
+  );
+}

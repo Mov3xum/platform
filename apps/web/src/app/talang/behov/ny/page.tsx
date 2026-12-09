@@ -23,7 +23,7 @@ export default async function NewNeedPage({ searchParams }: { searchParams: Prom
   return (
     <PageShell title="Nytt behov" tabs={talentTabs()}>
       <Panel title="Behov mot studenter">
-        <NeedForm vocabulary={vocabulary} startups={ordered} initial={startup ? { startup } : undefined} />
+        <NeedForm vocabulary={vocabulary} startups={ordered} initial={startup ? { startup } : undefined} party="staff" />
       </Panel>
     </PageShell>
   );
