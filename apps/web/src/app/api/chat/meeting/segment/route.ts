@@ -9,6 +9,7 @@ import {
 } from '@/lib/ai/voice-transcription';
 import { logAiUsage } from '@/lib/ai/usage';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
+import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { sanitizePersonnummer } from '@/lib/import/crm-excel';
 import {
   MEETING_COLLECTION,
@@ -21,6 +22,8 @@ import {
   formatAudioLevel,
   isEffectivelySilent,
   measureWavLevel,
+  meetingAcceptsSegments,
+  mergeMeetingSegment,
   normalizeMeetingSegments,
   validateVoiceClip,
   type AudioLevel,
@@ -129,8 +132,14 @@ export async function POST(request: Request): Promise<Response> {
   if (!meeting) {
     return NextResponse.json({ error: 'Mötet hittades inte.' }, { status: 404 });
   }
-  if (meeting.status !== 'recording') {
-    return NextResponse.json({ error: 'Mötet är inte längre i inspelningsläge.' }, { status: 409 });
+  // Avsnitt tas emot även efter att mötet avslutats (men aldrig efter att det
+  // sparats eller kastats): ett avsnitt som fortfarande transkriberades när
+  // coachen gick till granskningen ska inte gå förlorat.
+  if (!meetingAcceptsSegments(meeting.status)) {
+    return NextResponse.json(
+      { error: 'Mötet är redan sparat eller kastat och tar inte emot fler avsnitt.' },
+      { status: 409 }
+    );
   }
 
   const existing = normalizeMeetingSegments(meeting.segments);
@@ -243,25 +252,57 @@ export async function POST(request: Request): Promise<Response> {
   if (turns) segment.turns = turns;
   if (Number.isFinite(startSeconds) && startSeconds >= 0) segment.start = startSeconds;
   if (Number.isFinite(durationSeconds) && durationSeconds > 0) segment.duration = durationSeconds;
-  // Normalisera hela listan (dedupe på index, tak/rimlighet för tiderna).
-  const updated = normalizeMeetingSegments([
-    ...existing.filter((s) => s.index !== segmentIndex),
-    segment
-  ]);
-
-  try {
+  // Listan läses om HÄR, efter transkriberingen, och skrivs under ett lås per
+  // möte. Transkriberingen kan ta lång tid, och två anrop kan överlappa (ett
+  // långsamt avsnitt och nästa, eller klientens nya försök efter en tidsgräns).
+  // Med listan som lästes före transkriberingen skrev det sist färdiga anropet
+  // över de avsnitt som hunnit sparas däremellan.
+  const store = async (): Promise<'stored' | 'closed' | 'gone'> => {
+    const fresh = await loadOwnedMeeting(pb, meetingId, user);
+    if (!fresh) return 'gone';
+    if (!meetingAcceptsSegments(fresh.status)) return 'closed';
+    const updated = mergeMeetingSegment(fresh.segments, segment);
     // Superuser-fallback vid tyst regel-nekande (400/403/404, § 21.3) — utan
     // den transkriberas segmentet hos Voxtral men kan inte sparas, och mötet
     // slutar som ett tomt transkript. Ägaren är redan verifierad ovan.
     await meetingWriteWithFallback(pb, (client) =>
       client.collection(MEETING_COLLECTION).update(meetingId, { segments: updated })
     );
+    return 'stored';
+  };
+
+  let outcome: 'stored' | 'closed' | 'gone';
+  try {
+    try {
+      outcome = await withDistributedLock(`meeting-segments:${meetingId}`, store, {
+        ttlMs: 15_000,
+        waitMs: 10_000
+      });
+    } catch (err) {
+      if (!(err instanceof LockTimeoutError)) throw err;
+      // Låset hålls av ett annat anrop längre än väntetiden. Avsnittet är
+      // redan transkriberat (och betalt) — spara det ändå, med nyläst lista.
+      outcome = await store();
+    }
   } catch (err) {
     console.error('[meeting-segment] kunde inte spara segmentet', {
       userId: user.id,
+      segmentIndex,
+      status: (err as { status?: number } | null)?.status ?? null,
       error: err instanceof Error ? err.message : 'okänt'
     });
     return NextResponse.json({ error: 'Kunde inte spara segmentet.' }, { status: 500 });
+  }
+  if (outcome !== 'stored') {
+    return NextResponse.json(
+      {
+        error:
+          outcome === 'gone'
+            ? 'Mötet hittades inte.'
+            : 'Mötet är redan sparat eller kastat och tar inte emot fler avsnitt.'
+      },
+      { status: outcome === 'gone' ? 404 : 409 }
+    );
   }
 
   return NextResponse.json({ text, segmentIndex, silent, warning, level, language });

@@ -7172,6 +7172,87 @@ slut eller röstavtryck — båda bryter § 34.2/§ 34.4 och byggs inte; Teams-
 möten där plattformen vet vem som talar via kontot är vägen dit (Klang-
 botten, § 31.2).
 
+### 34.7 Långa möten — avslut som inte kan fastna, avsnitt som inte tappas (2026-12-13)
+
+**Rapporten.** Ett möte på över 30 minuter gav ingenting: varken transkript,
+sammanfattning, beslut eller åtgärdspunkter. Vad som hände i just det mötet
+är inte fastställt — byggmiljön når inte driftloggarna. Genomgången hittade
+sex ställen där ett långt möte kunde sluta så, och alla är rättade:
+
+| Fel | Följd | Nu |
+|---|---|---|
+| Avsnitten laddas upp i tur och ordning, och uppladdningen hade ingen tidsgräns | Ett anrop som aldrig fick svar (nätet byttes, datorn sov) stoppade alla avsnitt efter det | 150 s per anrop (`SEGMENT_UPLOAD_TIMEOUT_MS`), sedan nytt försök; ljudet hålls kvar i fliken |
+| "Avsluta mötet" väntade obegränsat på kön och fångade inga fel | Panelen stod i "Väntar in transkriberingen…" utan utväg | Väntan visar antal avsnitt och går att hoppa över; ett avslut som inte går fram ger felet, **Försök igen** och **Stäng och fortsätt senare** |
+| Panelen anropade servern med server actions | En deploy under mötet gjorde att avsluta och spara kastade fel (§ 17.8). Actions körs dessutom en i taget, så ett långsamt protokoll höll sparandet i kö | Alla anrop går via `POST /api/chat/meeting/<op>` |
+| Segmentrouten läste listan FÖRE transkriberingen och skrev hela listan efteråt | Två överlappande anrop (ett långsamt avsnitt och nästa, eller ett nytt försök) skrev över varandras avsnitt | Listan läses om efter transkriberingen och skrivs under lås per möte (`mergeMeetingSegment`) |
+| Krysset i granskningen var "Kasta mötet" | Ett möte kunde raderas av den som bara ville stänga | Krysset stänger; mötet ligger kvar som "Oavslutat möte". Kasta är en egen knapp |
+| Protokoll som inte gick att ta fram visades inte, och mötet gick att spara medan utkastet togs fram | Mötet sparades utan sammanfattning, beslut och åtgärdspunkter | Orsaken står under protokollrutan; sparar man medan utkastet tas fram får man en fråga först |
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/app/api/chat/meeting/[op]/route.ts` | Panelens anrop: `startups`, `people`, `prefill`, `start`, `end`, `get`, `protocol`, `turns`, `save`, `discard` |
+| `apps/web/src/lib/meetings/client.ts` | `meetingApi` / `meetingApiWithRetry` — kastar aldrig, tidsgräns per anrop |
+| `packages/shared/src/meeting.ts` | `mergeMeetingSegment`, `meetingAcceptsSegments`, `normalizeMeetingClientStats`, `describeMeetingRequestFailure` (rena, enhetstestade) |
+
+**Regler (bindande):**
+
+- **Mötespanelen anropar aldrig en server action.** Nya steg läggs som en
+  operation i routen. Routen anropar samma funktioner som förut
+  (`lib/actions/meetings.ts`), så roll, ägare och tenant prövas på samma
+  ställe; den kräver Movexum-personal, avvisar anrop från andra webbplatser,
+  kapar kroppen (600 000 tecken) och har ett tak på 30 AI-körningar per 10
+  minuter och användare för protokoll och turindelning.
+- **Inget anrop i panelen får kasta eller sakna tidsgräns.** `meetingApi`
+  svarar alltid med ett objekt; ett fel står i `error` och säger att mötet
+  finns kvar. Uppladdningskön byggs med `then(step, step)` och varje steg
+  fångar sina fel — en avvisad kedja hoppar över alla avsnitt efter den.
+- **Avsnitt tas emot även efter avslutet** (`recording` och `ended`, aldrig
+  `saved` eller kastat). Hoppar coachen över väntan öppnas granskningen med
+  det som finns; resten läggs till när det är klart och transkriptet hämtas
+  om (inte om coachen redan ändrat i texten — då står det i ett besked).
+  Avsnitt som inte gick att transkribera har knappen **Försök igen** i
+  granskningen så länge ljudet finns kvar i fliken.
+- **Segmentlistan skrivs alltid mot nyläst rad.** Skriv aldrig `segments`
+  från en kopia som lästes före ett långsamt steg.
+- **Loggen.** När mötet avslutas loggas `[meeting] avslutat` med antal
+  inspelade, uppladdade, misslyckade, väntande och tysta avsnitt, mötets
+  längd, antal sparade avsnitt och senaste felbeskedet (tvättat) — aldrig
+  text ur mötet. Ett möte som blev tomt går därmed att förklara i efterhand.
+- **Protokollet byter modell** även vid 5xx, tidsgräns och nätverksfel (förut
+  bara vid 429).
+
+**Mina möten i driftmiljön.** Fälten från migration 1700000226
+(`participants`, `summary`, `saved_at`, `duration_seconds`, `saved_note`,
+`saved_file`) speglades aldrig i `setup-via-api.mjs`, som är schemakällan i
+drift (§ 63). Där släppte PocketBase fälten tyst, appen såg att `saved_at`
+inte fastnade och raderade mötesraden: ett sparat möte fick varningen "kör
+migration 1700000226" och hamnade bara i Mina möten som "Tidigare sparat".
+Fälten läggs nu till av synken och krävs av `verify-baseline.mjs`
+(`REQUIRED_APP_FIELDS`). Kollektionen har alltså en definition i synken,
+tvärtemot vad § 34.2 säger.
+
+**Ett möte som ser ut att ha försvunnit** ligger kvar på servern i 7 dagar
+om det inte kastats: öppna Chatt, där står "Oavslutat möte" med **Återuppta**.
+Raden visar det senast ändrade mötet.
+
+**Verifierat** mot PocketBase 0.39.3 lokalt (schemat byggt av synken) med en
+låtsastjänst för transkribering och låtsasmikrofon i Chromium: ett möte som
+sparas på bolagskortet och hamnar i Mina möten; långsam transkribering där
+väntan hoppas över och avsnitten kommer in efteråt; ett avslut som inte går
+fram och försöks igen; en uppladdning som aldrig får svar (avbryts efter
+150 s, kön fortsätter); avsnitt som faller bort och försöks igen i
+granskningen; krysset som stänger utan att kasta. **Inte verifierat:**
+riktig mikrofon och riktig transkribering, protokollet mot Mistral (ingen
+nyckel lokalt), ett möte på en halvtimme i realtid, mobil, och en deploy mitt
+i ett möte i driftmiljön.
+
+**Inte byggt:** inspelning som fortsätter när sidan laddas om eller fliken
+stängs (ljudet finns bara i fliken), lagring av ljud som inte hunnit
+transkriberas mellan sidladdningar (§ 34.2: ljud lagras aldrig), och ett
+besked i Mina möten om avsnitt som saknas.
+
+---
+
 ## 35. Mobil app-läge — PWA (hemskärm), bottom-meny & mobilpolish
 
 ### 35.1 Översikt

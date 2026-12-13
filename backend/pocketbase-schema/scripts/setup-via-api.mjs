@@ -3816,6 +3816,20 @@ await patchCollection('user_files', [
   { name: 'spec_history', type: 'json', required: false, maxSize: 5000000 }
 ]);
 
+// Migration 1700000226: Mina möten (§ 34.6). Fälten saknades här, så en
+// instans vars schema kommer från det här skriptet (§ 63) kunde inte lägga ett
+// sparat möte i Mina möten: PB släppte fälten tyst, appen såg att `saved_at`
+// inte fastnade och raderade mötesraden. Ligger efter `user_files` och `notes`
+// eftersom länkfälten pekar dit.
+await patchCollection('meeting_transcripts', [
+  { name: 'participants', type: 'json', required: false, maxSize: 8000 },
+  { name: 'summary', type: 'text', required: false, max: 20000 },
+  { name: 'saved_at', type: 'date', required: false },
+  { name: 'duration_seconds', type: 'number', required: false, min: 0 },
+  { name: 'saved_note', type: 'relation', required: false, collectionId: 'notes_collection', cascadeDelete: true, maxSelect: 1 },
+  { name: 'saved_file', type: 'relation', required: false, collectionId: 'user_files_collection', cascadeDelete: true, maxSelect: 1 }
+]);
+
 // Migration 1700000118: org_knowledge — tenant-bred kunskapsbas.
 await ensureCollection({
   id: 'org_knowledge_col',

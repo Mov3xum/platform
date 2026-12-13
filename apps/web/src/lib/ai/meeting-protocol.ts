@@ -1,6 +1,7 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
 import { MistralError, callMistral, type MistralMessage } from './mistral';
+import { shouldTryNextModel } from './loop-guards';
 import { logAiUsage } from './usage';
 import { assertWithinAiBudget, AiBudgetExceededError } from './budget.server';
 
@@ -101,7 +102,7 @@ interface AiWho {
   tenant: string;
 }
 
-/** Kör en isolerad tvåstegskedja (medium → small vid 429) och loggar tokens. */
+/** Kör en isolerad tvåstegskedja (medium → small vid 429/5xx/tidsgräns) och loggar tokens. */
 async function runIsolated(
   pb: PocketBase,
   who: AiWho,
@@ -123,8 +124,12 @@ async function runIsolated(
       return res.text.trim();
     } catch (err) {
       lastErr = err;
-      // Bara kapacitet (429) motiverar modellbyte — request-/auth-fel gör inte det.
-      if (!(err instanceof MistralError) || err.status !== 429) throw err;
+      // Kapacitet (429), fel hos tjänsten (5xx), tidsgräns och nätverksfel
+      // motiverar modellbyte — request-/auth-fel (4xx) gör inte det. Ett långt
+      // möte ger en lång prompt, och en tidsgräns på första modellen gav förut
+      // inget protokoll alls.
+      if (!(err instanceof MistralError)) throw err;
+      if (!(shouldTryNextModel(err.status) || err.status === 0)) throw err;
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('AI-anropet misslyckades.');
@@ -136,6 +141,7 @@ function friendlyAiError(err: unknown): string {
   }
   if (err instanceof MistralError) {
     if (err.status === 429) return 'AI-tjänsten är tillfälligt överbelastad. Försök igen om en stund.';
+    if (err.status === 504) return 'AI-tjänsten svarade inte i tid. Försök igen om en stund.';
     if (err.status === 401 || err.status === 403) return 'AI-tjänsten är inte korrekt konfigurerad — kontakta administratören.';
   }
   return 'Kunde inte generera protokollet just nu — försök igen, eller spara transkriptet som det är.';

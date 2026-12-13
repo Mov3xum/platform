@@ -22,6 +22,7 @@ import {
   renameMeetingSpeaker,
   stockholmDateKey,
   type AudioLevel,
+  type MeetingClientStats,
   type MeetingPersonOption
 } from '@platform/shared';
 import { Icon } from '@/components/proto/Icon';
@@ -34,18 +35,15 @@ import {
   type PcmSegment
 } from '@/lib/audio/pcm-recorder';
 import { VOICE_WAV_MIME, renderSamplesToWavDetailed } from '@/lib/audio/wav';
-import {
-  discardMeetingAction,
-  endMeetingAction,
-  generateMeetingProtocolAction,
-  getMeetingAction,
-  getMeetingPrefillAction,
-  listMeetingPeopleAction,
-  listMeetingStartupsAction,
-  saveMeetingToStartupAction,
-  startMeetingAction,
-  structureMeetingTranscriptAction,
-  type MeetingStartupOption
+import { meetingApi, meetingApiWithRetry } from '@/lib/meetings/client';
+// Bara typer: panelen anropar servern via `/api/chat/meeting/<op>` (§ 34.7),
+// aldrig via server actions — de slutar fungera i en flik som laddades före
+// en deploy, och ett möte hålls öppet länge.
+import type {
+  MeetingDto,
+  MeetingPrefill,
+  MeetingStartupOption,
+  SaveMeetingResult
 } from '@/lib/actions/meetings';
 
 /**
@@ -145,6 +143,14 @@ interface WakeLockSentinelLike {
 // Så många avsnitt (à högst ~2,9 MB WAV) hålls kvar i minnet för nya försök.
 const MAX_RETAINED_SEGMENTS = 24;
 
+// Tidsgräns per uppladdat avsnitt. Avsnitten laddas upp i tur och ordning, så
+// ett anrop som aldrig får svar (nätet byttes, datorn sov en stund) stoppade
+// förut alla avsnitt efter det — och avslutet väntade sedan för alltid.
+const SEGMENT_UPLOAD_TIMEOUT_MS = 150_000;
+// AI-stegen i granskningen: protokollet för ett långt möte tar tid.
+const AI_STEP_TIMEOUT_MS = 280_000;
+const SAVE_TIMEOUT_MS = 150_000;
+
 interface SegmentTiming {
   start: number;
   duration: number;
@@ -193,6 +199,24 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   const offsetRef = useRef(0);
   const startedAtRef = useRef(0);
   const retryingRef = useRef(false);
+  // Räknare för loggen när mötet avslutas (bara antal, aldrig text).
+  const recordedCountRef = useRef(0);
+  const uploadedCountRef = useRef(0);
+  // Avslutet: väntan på uppladdningskön kan hoppas över, och ett misslyckat
+  // avslut går att försöka igen — panelen får aldrig fastna.
+  const skipWaitRef = useRef<(() => void) | null>(null);
+  const skippedWaitRef = useRef(false);
+  const drainingRef = useRef(false);
+  const [draining, setDraining] = useState(false);
+  const [endFailed, setEndFailed] = useState<string | null>(null);
+  const [endBusy, setEndBusy] = useState(false);
+  // Granskningen: besked som inte är fel (avsnitt som kom in sent, protokoll
+  // som inte gick att ta fram automatiskt).
+  const [lateNote, setLateNote] = useState<string | null>(null);
+  const [protocolNote, setProtocolNote] = useState<string | null>(null);
+  const [retryBusy, setRetryBusy] = useState(false);
+  const transcriptTouchedRef = useRef(false);
+  const protocolAbortRef = useRef<AbortController | null>(null);
   // Segment som kom tillbaka TOMMA: tysta (ingen ljudnivå) respektive med ljud
   // men utan tolkbart tal — avgör vilken förklaring granskningen ska ge när
   // transkriptet blev tomt.
@@ -255,21 +279,21 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const res = await listMeetingStartupsAction();
+      const res = await meetingApi<{ startups?: MeetingStartupOption[] }>('startups');
       if (!cancelled && res.startups) setStartups(res.startups);
       if (!cancelled && res.error) setError(res.error);
     })();
     // Användarna att välja deltagare bland. Går listan inte att hämta fungerar
     // fältet ändå — då skriver man namnen för hand.
     void (async () => {
-      const res = await listMeetingPeopleAction();
+      const res = await meetingApi<{ people?: MeetingPersonOption[]; meId?: string }>('people');
       if (cancelled || !res.people) return;
       setPeople(res.people);
       setMeId(res.meId ?? '');
     })();
     if (!initial?.resumeMeetingId && !initial?.startupId && !initial?.title) {
       void (async () => {
-        const prefill = await getMeetingPrefillAction();
+        const prefill = await meetingApi<MeetingPrefill>('prefill');
         if (cancelled) return;
         if (prefill.title) {
           setTitle((cur) => cur || prefill.title || '');
@@ -297,7 +321,9 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       // Ett möte som lämnades i 'recording' (kraschad flik) kan inte återuppta
       // själva inspelningen (strömmen är borta) — avsluta det och granska
       // det som hann transkriberas.
-      const res = await endMeetingAction(resumeId);
+      const res = await meetingApiWithRetry<{ meeting?: MeetingDto }>('end', {
+        meetingId: resumeId
+      });
       if (cancelled) return;
       if (res.error || !res.meeting) {
         setError(res.error || 'Kunde inte återuppta mötet.');
@@ -352,7 +378,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   // ── Varna innan fliken stängs mitt i en inspelning ─────────────────────────
   useEffect(() => {
     function onBeforeUnload(e: BeforeUnloadEvent) {
-      if (recordingRef.current) {
+      // Även medan avsnitt fortfarande laddas upp efter att mötet avslutats.
+      if (recordingRef.current || drainingRef.current) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -392,6 +419,10 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       streamRef.current = null;
       void captureCtxRef.current?.close().catch(() => undefined);
       void wakeLockRef.current?.release().catch(() => undefined);
+      protocolAbortRef.current?.abort();
+      // Väntar avslutet fortfarande på kön: släpp det, så att mötet avslutas på
+      // servern även om panelen stängs.
+      skipWaitRef.current?.();
     };
   }, []);
 
@@ -441,15 +472,34 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
         // skickas; klienten är aldrig säkerhetsgränsen.
         form.append('silent', '1');
       }
-      const res = await fetch('/api/chat/meeting/segment', { method: 'POST', body: form });
-      const data = (await res.json().catch(() => ({}))) as {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), SEGMENT_UPLOAD_TIMEOUT_MS);
+      let res: Response;
+      let data: {
         text?: string;
         error?: string;
         silent?: boolean;
         warning?: string;
         language?: string;
       };
-      if (!res.ok) throw new Error(data.error || 'Uppladdningen misslyckades.');
+      try {
+        res = await fetch('/api/chat/meeting/segment', {
+          method: 'POST',
+          body: form,
+          signal: controller.signal
+        });
+        data = (await res.json().catch(() => ({}))) as typeof data;
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            (res.status === 401
+              ? 'Du är inte längre inloggad.'
+              : `Uppladdningen misslyckades (${res.status}).`)
+        );
+      }
       const text = data.text || '';
       if (!text) {
         if (data.silent) silentCountRef.current += 1;
@@ -463,6 +513,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
         language: text && data.language ? data.language : undefined
       });
       retainedRef.current.delete(index);
+      uploadedCountRef.current += 1;
       if (failedIdxRef.current.delete(index) && failedIdxRef.current.size === 0) {
         segmentErrorRef.current = null;
         setSegmentError(null);
@@ -480,7 +531,13 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       // (tjänste-/konfigurations-/behörighetsfel ska aldrig sväljas till ett
       // oförklarat tomt transkript).
       const message =
-        err instanceof Error && err.message ? err.message : 'Uppladdningen misslyckades.';
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Servern svarade inte i tid.'
+          : err instanceof TypeError
+            ? 'Ingen kontakt med servern — kontrollera uppkopplingen.'
+            : err instanceof Error && err.message
+              ? err.message
+              : 'Uppladdningen misslyckades.';
       segmentErrorRef.current = message;
       failedIdxRef.current.add(index);
       if (
@@ -529,24 +586,35 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     // längd är exakt var det här börjar.
     const timing: SegmentTiming = { start: offsetRef.current, duration: segment.seconds };
     offsetRef.current += segment.seconds;
+    recordedCountRef.current += 1;
     setSegments((prev) => [
       ...prev,
       { index: segment.index, text: '', status: 'pending', start: timing.start }
     ]);
-    uploadChainRef.current = uploadChainRef.current.then(async () => {
-      if (isEffectivelySilent(segment.level)) {
-        await uploadSegment(null, VOICE_WAV_MIME, segment.index, timing);
-        return;
+    const step = async () => {
+      try {
+        if (isEffectivelySilent(segment.level)) {
+          await uploadSegment(null, VOICE_WAV_MIME, segment.index, timing);
+          return;
+        }
+        const converted = await renderSamplesToWavDetailed(segment.samples, segment.sampleRate);
+        if (isEffectivelySilent(converted.level)) {
+          await uploadSegment(null, VOICE_WAV_MIME, segment.index, timing);
+          return;
+        }
+        const ok = await uploadSegment(converted.wav, VOICE_WAV_MIME, segment.index, timing);
+        // Tjänsten svarar igen — ta igen avsnitt som föll bort tidigare.
+        if (ok && retainedRef.current.size > 0) await retryRetained();
+      } catch {
+        // Ett oväntat fel i ETT avsnitt (t.ex. minnesbrist vid kodningen) får
+        // inte stoppa kön: en avvisad kedja hoppar över alla avsnitt efter det.
+        failedIdxRef.current.add(segment.index);
+        segmentErrorRef.current = 'Avsnittet kunde inte förberedas för uppladdning.';
+        setSegmentError(segmentErrorRef.current);
+        updateSegment(segment.index, { status: 'failed' });
       }
-      const converted = await renderSamplesToWavDetailed(segment.samples, segment.sampleRate);
-      if (isEffectivelySilent(converted.level)) {
-        await uploadSegment(null, VOICE_WAV_MIME, segment.index, timing);
-        return;
-      }
-      const ok = await uploadSegment(converted.wav, VOICE_WAV_MIME, segment.index, timing);
-      // Tjänsten svarar igen — ta igen avsnitt som föll bort tidigare.
-      if (ok && retainedRef.current.size > 0) await retryRetained();
-    });
+    };
+    uploadChainRef.current = uploadChainRef.current.then(step, step);
   }
 
   async function beginRecording() {
@@ -592,7 +660,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       return;
     }
 
-    const started = await startMeetingAction({
+    const started = await meetingApi<{ meetingId?: string }>('start', {
       kind,
       startupId: kind === 'startup' ? startupId || null : null,
       counterpart: kind === 'startup' ? null : counterpart || null,
@@ -620,8 +688,16 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     retainedRef.current.clear();
     silentCountRef.current = 0;
     emptyWithAudioRef.current = 0;
+    recordedCountRef.current = 0;
+    uploadedCountRef.current = 0;
+    skippedWaitRef.current = false;
+    transcriptTouchedRef.current = false;
+    uploadChainRef.current = Promise.resolve();
     micSilentSinceRef.current = null;
     setSegmentError(null);
+    setEndFailed(null);
+    setLateNote(null);
+    setProtocolNote(null);
     setSegments([]);
     setElapsed(0);
     setMicSilent(false);
@@ -645,47 +721,97 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     }, 1000);
   }
 
+  /** Väntar in uppladdningskön och gör ett sista försök med avsnitt som föll bort. */
+  async function drainQueue(): Promise<void> {
+    drainingRef.current = true;
+    setDraining(true);
+    try {
+      await uploadChainRef.current.catch(() => undefined);
+      if (retainedRef.current.size > 0) await retryRetained();
+    } finally {
+      drainingRef.current = false;
+      setDraining(false);
+    }
+  }
+
+  function clientStats(): MeetingClientStats {
+    const recorded = recordedCountRef.current;
+    const uploaded = uploadedCountRef.current;
+    const failed = failedIdxRef.current.size;
+    return {
+      recorded,
+      uploaded,
+      failed,
+      pending: Math.max(0, recorded - uploaded - failed),
+      silent: silentCountRef.current,
+      emptyWithAudio: emptyWithAudioRef.current,
+      seconds: elapsedRef.current,
+      skippedWait: skippedWaitRef.current,
+      lastError: segmentErrorRef.current ?? undefined
+    };
+  }
+
   async function finishMeeting() {
     if (!recordingRef.current) return;
     recordingRef.current = false;
     if (tickRef.current) clearInterval(tickRef.current);
+    setEndFailed(null);
     setPhase('finishing');
     // stop() levererar det sista segmentet synkront innan mikrofonen släpps.
     stopCapture();
     releaseWakeLock();
-    // Vänta in transkriberingskön så granskningen visar hela mötet.
-    await uploadChainRef.current;
-    // Sista chansen för avsnitt som föll bort: efter att mötet avslutats tar
-    // servern inte emot fler avsnitt, och ljudet släpps här.
-    if (retainedRef.current.size > 0) await retryRetained();
-    retainedRef.current.clear();
+    // Vänta in transkriberingskön så granskningen visar hela mötet — men
+    // väntan går att hoppa över. Servern tar emot avsnitt även efter avslutet,
+    // så det som fortfarande transkriberas läggs till när det är klart.
+    const drained = drainQueue();
+    const skipped = await Promise.race([
+      drained.then(() => false),
+      new Promise<boolean>((resolve) => {
+        skipWaitRef.current = () => resolve(true);
+      })
+    ]);
+    skipWaitRef.current = null;
+    skippedWaitRef.current = skipped;
+    if (skipped) void drained.then(() => refreshAfterLateSegments());
+    await completeMeeting();
+  }
+
+  /**
+   * Avslutar mötet på servern och öppnar granskningen. Svarar servern inte
+   * stannar panelen kvar med felet och en knapp för ett nytt försök — mötet
+   * och det som transkriberats ligger kvar oavsett.
+   */
+  async function completeMeeting() {
     const meetingId = meetingIdRef.current;
     if (!meetingId) {
       setPhase('setup');
       return;
     }
-    const res = await endMeetingAction(meetingId);
+    setEndFailed(null);
+    setEndBusy(true);
+    const res = await meetingApiWithRetry<{ meeting?: MeetingDto }>('end', {
+      meetingId,
+      stats: clientStats()
+    });
+    setEndBusy(false);
     if (res.error || !res.meeting) {
-      setError(res.error || 'Kunde inte avsluta mötet — försök igen.');
-      setPhase('review');
+      setEndFailed(res.error || 'Kunde inte avsluta mötet.');
       return;
     }
     const ended = res.meeting;
     setTranscript(ended.transcript);
+    transcriptTouchedRef.current = false;
     if (ended.startupId) setStartupId((cur) => cur || ended.startupId);
-    // Föll segment bort ska granskningen förklara VARFÖR — särskilt när hela
-    // transkriptet blev tomt (ett kort möte har bara ett enda segment).
     const failedCount = failedIdxRef.current.size;
-    if (failedCount > 0) {
-      const reason = segmentErrorRef.current;
-      setError(
-        `${failedCount} segment kunde inte transkriberas` +
-          (reason ? `: ${reason}` : '.') +
-          (ended.transcript.trim()
-            ? ' De markeras som luckor i transkriptet.'
-            : ' Transkriptet blev därför tomt.')
+    const stillRunning = drainingRef.current;
+    if (stillRunning) {
+      setLateNote(
+        'Några avsnitt transkriberas fortfarande. De läggs till i transkriptet när de är klara.'
       );
-    } else if (!ended.transcript.trim()) {
+    }
+    // Avsnitt som föll bort redovisas i granskningen ur avsnittens status
+    // (med knapp för nytt försök) — här förklaras bara ett HELT tomt transkript.
+    if (failedCount === 0 && !ended.transcript.trim() && !stillRunning) {
       // Tomt utan uppladdningsfel — förklara VARFÖR utifrån nivåmätningen,
       // annars ser funktionen bara "trasig" ut.
       setError(
@@ -701,6 +827,53 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     autoGenerateProtocol(ended.transcript);
   }
 
+  /** "Försök igen" när avslutet inte gick fram: avsnitt som föll bort först, sedan avslutet. */
+  async function retryEnd() {
+    if (endBusy) return;
+    setEndBusy(true);
+    setEndFailed(null);
+    if (!drainingRef.current && retainedRef.current.size > 0) await retryRetained();
+    await completeMeeting();
+  }
+
+  /** Hämtar transkriptet på nytt när avsnitt kommit in efter att granskningen öppnats. */
+  async function refreshAfterLateSegments() {
+    const meetingId = meetingIdRef.current;
+    if (!meetingId || discardedRef.current) return;
+    const res = await meetingApi<{ meeting?: MeetingDto }>('get', { meetingId });
+    // Sparat under tiden: transkriptet är redan arkiverat som det såg ut då.
+    if (!res.meeting || res.meeting.status === 'saved') {
+      setLateNote(null);
+      return;
+    }
+    if (transcriptTouchedRef.current) {
+      setLateNote(
+        'Fler avsnitt har transkriberats sedan du började ändra i texten. Återställ hämtar hela transkriptet — dina ändringar i texten försvinner då.'
+      );
+      return;
+    }
+    setTranscript(res.meeting.transcript);
+    const stillFailed = failedIdxRef.current.size;
+    setLateNote(
+      (stillFailed > 0
+        ? 'Transkriptet är uppdaterat med de avsnitt som gick att transkribera.'
+        : 'Alla avsnitt är nu transkriberade och transkriptet är uppdaterat.') +
+        ' Generera om protokollet om det togs fram innan dess.'
+    );
+  }
+
+  /** Nytt försök i granskningen med avsnitt vars ljud finns kvar i fliken. */
+  async function retryFailedSegments() {
+    if (retryBusy || retainedRef.current.size === 0) return;
+    setRetryBusy(true);
+    try {
+      await retryRetained();
+      await refreshAfterLateSegments();
+    } finally {
+      setRetryBusy(false);
+    }
+  }
+
   /**
    * Tar fram protokollutkastet (sammanfattning/beslut/åtgärdspunkter) direkt
    * när granskningen öppnas — mötet ska sammanställas utan extra klick.
@@ -711,13 +884,23 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   function autoGenerateProtocol(currentTranscript: string) {
     const meetingId = meetingIdRef.current;
     if (!meetingId || !currentTranscript.trim()) return;
+    protocolAbortRef.current?.abort();
+    const controller = new AbortController();
+    protocolAbortRef.current = controller;
+    setProtocolNote(null);
     setAiBusy('protocol');
-    void generateMeetingProtocolAction(meetingId)
-      .then((res) => {
-        if (res.protocol) setProtocol((cur) => cur || res.protocol || '');
-      })
-      .catch(() => undefined)
-      .finally(() => setAiBusy(null));
+    void meetingApi<{ protocol?: string }>(
+      'protocol',
+      { meetingId },
+      { timeoutMs: AI_STEP_TIMEOUT_MS, signal: controller.signal }
+    ).then((res) => {
+      if (controller.signal.aborted) return;
+      if (res.protocol) setProtocol((cur) => cur || res.protocol || '');
+      // Ett utkast som inte gick att ta fram ska synas — annars sparas mötet
+      // utan sammanfattning, beslut och åtgärdspunkter utan att någon märker det.
+      else if (res.error) setProtocolNote(res.error);
+      setAiBusy((cur) => (cur === 'protocol' ? null : cur));
+    });
   }
 
   async function discardMeeting() {
@@ -732,30 +915,44 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     stopCapture();
     releaseWakeLock();
     retainedRef.current.clear();
+    protocolAbortRef.current?.abort();
+    skipWaitRef.current?.();
     const meetingId = meetingIdRef.current;
-    if (meetingId) await discardMeetingAction(meetingId);
+    if (meetingId) await meetingApi('discard', { meetingId });
     onClose();
   }
 
   async function refreshTranscriptFromServer() {
     const meetingId = meetingIdRef.current;
     if (!meetingId) return;
-    const res = await getMeetingAction(meetingId);
-    if (res.meeting) setTranscript(res.meeting.transcript);
+    const res = await meetingApi<{ meeting?: MeetingDto }>('get', { meetingId });
+    if (res.meeting) {
+      setTranscript(res.meeting.transcript);
+      transcriptTouchedRef.current = false;
+      setLateNote(null);
+    } else if (res.error) {
+      setError(res.error);
+    }
   }
 
   async function runProtocol() {
     const meetingId = meetingIdRef.current;
     if (!meetingId) return;
     setError(null);
+    setProtocolNote(null);
+    protocolAbortRef.current?.abort();
+    const controller = new AbortController();
+    protocolAbortRef.current = controller;
     setAiBusy('protocol');
-    try {
-      const res = await generateMeetingProtocolAction(meetingId);
-      if (res.error) setError(res.error);
-      else if (res.protocol) setProtocol(res.protocol);
-    } finally {
-      setAiBusy(null);
-    }
+    const res = await meetingApi<{ protocol?: string }>(
+      'protocol',
+      { meetingId },
+      { timeoutMs: AI_STEP_TIMEOUT_MS, signal: controller.signal }
+    );
+    if (controller.signal.aborted) return;
+    if (res.error) setError(res.error);
+    else if (res.protocol) setProtocol(res.protocol);
+    setAiBusy(null);
   }
 
   async function runTurnSplit() {
@@ -763,15 +960,17 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
     if (!meetingId) return;
     setError(null);
     setAiBusy('turns');
-    try {
-      const res = await structureMeetingTranscriptAction(meetingId, {
-        participants: participantList
-      });
-      if (res.error) setError(res.error);
-      else if (res.transcript) setTranscript(res.transcript);
-    } finally {
-      setAiBusy(null);
+    const res = await meetingApi<{ transcript?: string }>(
+      'turns',
+      { meetingId, participants: participantList },
+      { timeoutMs: AI_STEP_TIMEOUT_MS }
+    );
+    if (res.error) setError(res.error);
+    else if (res.transcript) {
+      setTranscript(res.transcript);
+      transcriptTouchedRef.current = true;
     }
+    setAiBusy(null);
   }
 
   async function saveMeeting() {
@@ -785,22 +984,44 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       setError('Det finns inget protokoll eller transkript att spara.');
       return;
     }
+    // Protokollet för ett långt möte tar en stund. Sparas mötet innan utkastet
+    // kommit blir det utan sammanfattning, beslut och åtgärdspunkter.
+    if (aiBusy === 'protocol' && !protocol.trim()) {
+      const ok = window.confirm(
+        'Protokollet (sammanfattning, beslut och åtgärdspunkter) tas fortfarande fram. Vill du spara utan det?'
+      );
+      if (!ok) return;
+    }
+    if (drainingRef.current) {
+      const ok = window.confirm(
+        'Några avsnitt transkriberas fortfarande. Sparar du nu kommer de inte med. Spara ändå?'
+      );
+      if (!ok) return;
+    }
     setError(null);
     setPhase('saving');
-    const res = await saveMeetingToStartupAction(meetingId, {
-      startupId: kind === 'startup' ? startupId : undefined,
-      confidential: kind === 'startup' ? confidential : false,
-      includeTranscript,
-      protocolText: protocol,
-      transcriptText: includeTranscript ? transcript : undefined,
-      participants: participantList,
-      actionItems: selectedActions
-    });
+    const res = await meetingApi<SaveMeetingResult>(
+      'save',
+      {
+        meetingId,
+        startupId: kind === 'startup' ? startupId : undefined,
+        confidential: kind === 'startup' ? confidential : false,
+        includeTranscript,
+        protocolText: protocol,
+        transcriptText: includeTranscript ? transcript : undefined,
+        participants: participantList,
+        actionItems: selectedActions
+      },
+      { timeoutMs: SAVE_TIMEOUT_MS }
+    );
     if (res.error || (!res.startupId && !res.fileId)) {
       setError(res.error || 'Kunde inte spara mötet.');
       setPhase('review');
       return;
     }
+    protocolAbortRef.current?.abort();
+    setAiBusy(null);
+    retainedRef.current.clear();
     setSavedInfo({
       kind: res.kind ?? kind,
       subject: res.subject || res.startupName || counterpart || 'mötet',
@@ -837,6 +1058,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
 
   const doneSegments = segments.filter((s) => s.status === 'done');
   const failedSegments = segments.filter((s) => s.status === 'failed');
+  // Avsnitt vars ljud finns kvar i fliken och därför kan försökas igen.
+  const retryableFailed = failedSegments.filter((s) => retainedRef.current.has(s.index)).length;
   const pendingCount = segments.filter((s) => s.status === 'pending').length;
   const hasLiveText = doneSegments.some((s) => s.text);
   const silentDone = doneSegments.filter((s) => s.silent).length;
@@ -860,6 +1083,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
   function applyRename() {
     if (!renameFrom || !renameTo.trim()) return;
     setTranscript((cur) => renameMeetingSpeaker(cur, renameFrom, renameTo));
+    transcriptTouchedRef.current = true;
     setRenameFrom('');
     setRenameTo('');
   }
@@ -874,7 +1098,9 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
       : phase === 'recording'
         ? 'Mötet spelas in'
         : phase === 'finishing'
-          ? 'Avslutar mötet…'
+          ? endFailed
+            ? 'Mötet är inte avslutat'
+            : 'Avslutar mötet…'
           : phase === 'saved'
             ? 'Mötet är sparat'
             : 'Granska mötet';
@@ -901,13 +1127,24 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
               </span>
             )}
           </span>
-          {phase !== 'recording' && phase !== 'finishing' && phase !== 'saving' && (
+          {/* Krysset STÄNGER — det kastar aldrig mötet. I granskningen ligger
+              mötet kvar och kan återupptas från chatten ("Oavslutat möte");
+              att kasta det är en egen knapp längst ned. */}
+          {phase !== 'recording' && phase !== 'saving' && (phase !== 'finishing' || endFailed) && (
             <button
               type="button"
-              onClick={phase === 'review' ? discardMeeting : onClose}
+              onClick={onClose}
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground"
-              title={phase === 'review' ? 'Kasta mötet' : 'Stäng'}
-              aria-label={phase === 'review' ? 'Kasta mötet' : 'Stäng'}
+              title={
+                phase === 'review' || phase === 'finishing'
+                  ? 'Stäng — mötet finns kvar och kan återupptas från chatten'
+                  : 'Stäng'
+              }
+              aria-label={
+                phase === 'review' || phase === 'finishing'
+                  ? 'Stäng — mötet finns kvar och kan återupptas från chatten'
+                  : 'Stäng'
+              }
             >
               <Icon name="x" size={14} />
             </button>
@@ -1079,13 +1316,16 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
           {/* ── Inspelning ── */}
           {(phase === 'recording' || phase === 'finishing') && (
             <div className="flex flex-col gap-3">
+              {phase === 'recording' && (
               <p className="text-[12.5px] text-foreground-subtle">
                 Transkriberas löpande i pauserna i samtalet — första texten dyker upp inom ca{' '}
                 {MEETING_FIRST_SEGMENT_SECONDS} sekunder, därefter ungefär varje{' '}
                 {MEETING_MIN_SEGMENT_SECONDS}–{MEETING_SEGMENT_SECONDS} sekunder. Lämna gärna
                 fliken öppen — skärmen hålls vaken under inspelningen.
               </p>
+              )}
               {/* Mikrofonmätare — visar direkt om mikrofonen fångar ljud. */}
+              {phase === 'recording' && (
               <div className="flex items-center gap-2.5" aria-live="polite">
                 <span className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-foreground-subtle">
                   Mikrofon
@@ -1106,6 +1346,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   />
                 </span>
               </div>
+              )}
               {micSilent && (
                 <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
                   Mikrofonen fångar inget ljud. Kontrollera att rätt mikrofon är vald i webbläsaren
@@ -1169,15 +1410,55 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   </p>
                 )}
               </div>
+              {phase === 'finishing' && endFailed && (
+                <div className="flex flex-col gap-2 rounded-xl bg-movexum-pastell-orange px-3 py-2.5 text-[12.5px] text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
+                  <p>Mötet kunde inte avslutas: {endFailed}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={retryEnd}
+                      disabled={endBusy}
+                      className="rounded-lg bg-brand px-3 py-1.5 text-[12.5px] font-medium text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60"
+                    >
+                      Försök igen
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="rounded-lg border border-strong px-3 py-1.5 text-[12.5px] font-medium transition hover:bg-canvas"
+                    >
+                      Stäng och fortsätt senare
+                    </button>
+                  </div>
+                </div>
+              )}
+              {phase === 'finishing' && !endFailed && draining && pendingCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-[12.5px] text-foreground-muted">
+                  <span>
+                    {pendingCount === 1
+                      ? 'Ett avsnitt transkriberas fortfarande.'
+                      : `${pendingCount} avsnitt transkriberas fortfarande.`}{' '}
+                    Du kan gå vidare nu — resten läggs till när det är klart.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => skipWaitRef.current?.()}
+                    className="rounded-lg border border-strong px-3 py-1.5 text-[12.5px] font-medium text-foreground transition hover:bg-canvas"
+                  >
+                    Gå till granskningen nu
+                  </button>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={discardMeeting}
-                  disabled={phase === 'finishing'}
+                  disabled={phase === 'finishing' && !endFailed}
                   className="rounded-xl px-3 py-2 text-[12.5px] text-movexum-morkorange transition hover:bg-movexum-pastell-orange disabled:opacity-40"
                 >
                   Avbryt utan att spara
                 </button>
+                {!(phase === 'finishing' && endFailed && !endBusy) && (
                 <button
                   type="button"
                   onClick={finishMeeting}
@@ -1187,7 +1468,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   {phase === 'finishing' ? (
                     <>
                       <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand-foreground border-t-transparent" aria-hidden />
-                      Väntar in transkriberingen…
+                      {draining && pendingCount > 0 ? 'Väntar in transkriberingen…' : 'Avslutar mötet…'}
                     </>
                   ) : (
                     <>
@@ -1196,6 +1477,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     </>
                   )}
                 </button>
+                )}
               </div>
             </div>
           )}
@@ -1203,6 +1485,31 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
           {/* ── Granskning ── */}
           {(phase === 'review' || phase === 'saving') && (
             <div className="flex flex-col gap-4">
+              {failedSegments.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
+                  <span>
+                    {failedSegments.length === 1
+                      ? 'Ett avsnitt kunde inte transkriberas'
+                      : `${failedSegments.length} avsnitt kunde inte transkriberas`}
+                    {segmentError ? ` (${segmentError})` : ''} och saknas i transkriptet.
+                  </span>
+                  {retryableFailed > 0 && (
+                    <button
+                      type="button"
+                      onClick={retryFailedSegments}
+                      disabled={retryBusy || phase === 'saving'}
+                      className="rounded-lg border border-strong px-3 py-1.5 text-[12.5px] font-medium transition hover:bg-canvas disabled:opacity-60"
+                    >
+                      {retryBusy ? 'Försöker…' : 'Försök igen'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {lateNote && (
+                <p className="rounded-xl bg-movexum-pastell-bla px-3 py-2 text-[12.5px] text-movexum-djupbla">
+                  {lateNote}
+                </p>
+              )}
               <div className="flex flex-col gap-1.5">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-foreground-subtle">
                   Deltagare
@@ -1292,7 +1599,10 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 ) : (
                   <textarea
                     value={transcript}
-                    onChange={(e) => setTranscript(e.target.value)}
+                    onChange={(e) => {
+                      setTranscript(e.target.value);
+                      transcriptTouchedRef.current = true;
+                    }}
                     rows={8}
                     className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
                     placeholder="Tomt transkript — ingen text kunde höras i mötet."
@@ -1379,6 +1689,18 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
                   placeholder="Skriv protokollet själv, eller låt AI ta fram ett utkast som du granskar."
                 />
+                {aiBusy === 'protocol' && !protocol && (
+                  <p className="text-[11.5px] text-foreground-subtle">
+                    Protokollet tas fram — för ett långt möte kan det ta någon minut.
+                  </p>
+                )}
+                {protocolNote && !protocol && aiBusy !== 'protocol' && (
+                  <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12px] text-movexum-morkgul">
+                    Protokollet kunde inte tas fram automatiskt: {protocolNote} Tryck Generera
+                    protokoll för att försöka igen — annars sparas mötet utan sammanfattning,
+                    beslut och åtgärdspunkter.
+                  </p>
+                )}
                 {protocol && (
                   <p className="text-[11.5px] text-foreground-subtle">
                     Genererat av AI – verifiera innan delning.
@@ -1501,8 +1823,8 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
               <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12px] text-movexum-morkgul">
                 När du sparar raderas råtranskriptet —{' '}
                 {kind === 'startup' ? 'anteckningen på bolagskortet' : 'filen i dina Filer'} blir
-                kopian, och mötet läggs som kort under Mina möten. Osparade möten raderas
-                automatiskt efter 7 dagar.
+                kopian, och mötet läggs som kort under Mina möten. Stänger du utan att spara
+                ligger mötet kvar som &quot;Oavslutat möte&quot; i chatten i 7 dagar.
               </p>
 
               <div className="flex items-center justify-end gap-2">

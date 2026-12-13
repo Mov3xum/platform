@@ -1448,6 +1448,12 @@ const REQUIRED_APP_FIELDS = [
   // Mötesläget (§ 34.6, migration 1700000226): transkriptet i eget fält så
   // bolagskortet kan fälla ihop det. Utan fältet bakas det in i texten igen.
   { collection: 'notes', fields: ['transcript'] },
+  // Mina möten (§ 34.6, samma migration): utan fälten raderas mötesraden när
+  // mötet sparas och det hamnar aldrig i Mina möten.
+  {
+    collection: 'meeting_transcripts',
+    fields: ['participants', 'summary', 'saved_at', 'duration_seconds', 'saved_note', 'saved_file']
+  },
   // Startupkompassen (§ 23.12, migration 1700000215): hemsida + övrig info —
   // utan fälten "sparas" besökarens uppgifter tyst bort.
   { collection: 'compass_leads', fields: ['website', 'other_info'] },

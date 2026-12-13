@@ -527,3 +527,88 @@ test('meetingActionDueDate: bara datum efter ett deadline-ord tolkas', () => {
   assert.equal(meetingActionDueDate('Senast 5 veckor', today), null);
   assert.equal(meetingActionDueDate('Senast 15 december', 'inte-ett-datum'), null);
 });
+
+// ─── Långa möten: avsnitt som överlappar, statistik, felbesked (2026-12) ───
+
+import {
+  describeMeetingRequestFailure,
+  meetingAcceptsSegments,
+  mergeMeetingSegment,
+  normalizeMeetingClientStats
+} from './meeting';
+
+test('mergeMeetingSegment: lägger till mot listan som den ser ut nu', () => {
+  const stored = [
+    { index: 0, text: 'Hej' },
+    { index: 1, text: 'Ett' }
+  ];
+  // Avsnitt 3 blev klart före avsnitt 2 (det långsamma läste listan tidigare).
+  const afterThree = mergeMeetingSegment(stored, { index: 3, text: 'Tre' });
+  const afterTwo = mergeMeetingSegment(afterThree, { index: 2, text: 'Två' });
+  assert.deepEqual(
+    afterTwo.map((s) => [s.index, s.text]),
+    [
+      [0, 'Hej'],
+      [1, 'Ett'],
+      [2, 'Två'],
+      [3, 'Tre']
+    ]
+  );
+  // Ett nytt försök med samma index ersätter, det dubblerar inte.
+  const retried = mergeMeetingSegment(afterTwo, { index: 2, text: 'Två igen' });
+  assert.equal(retried.length, 4);
+  assert.equal(retried[2].text, 'Två igen');
+  // Skräp i databasen fäller inte sammanslagningen.
+  assert.deepEqual(mergeMeetingSegment(null, { index: 0, text: 'Först' }), [{ index: 0, text: 'Först' }]);
+});
+
+test('meetingAcceptsSegments: under inspelning och efter avslut, aldrig sparat eller kastat', () => {
+  assert.equal(meetingAcceptsSegments('recording'), true);
+  assert.equal(meetingAcceptsSegments('ended'), true);
+  assert.equal(meetingAcceptsSegments('saved'), false);
+  assert.equal(meetingAcceptsSegments('discarded'), false);
+  assert.equal(meetingAcceptsSegments(''), false);
+});
+
+test('normalizeMeetingClientStats: bara tal, och felbeskedet tvättas', () => {
+  const stats = normalizeMeetingClientStats({
+    recorded: 26,
+    uploaded: '24',
+    failed: 2,
+    pending: -1,
+    silent: 1.9,
+    emptyWithAudio: 'x',
+    seconds: 1900,
+    skippedWait: true,
+    lastError: 'Fel för anna@exempel.se med 199001011234\n  igen',
+    transcript: 'ska inte följa med'
+  });
+  assert.deepEqual(stats, {
+    recorded: 26,
+    uploaded: 24,
+    failed: 2,
+    pending: 0,
+    silent: 1,
+    emptyWithAudio: 0,
+    seconds: 1900,
+    skippedWait: true,
+    lastError: 'Fel för [e-post] med [nummer] igen'
+  });
+  assert.equal(normalizeMeetingClientStats(null), null);
+  assert.equal(normalizeMeetingClientStats('x'), null);
+  assert.equal(normalizeMeetingClientStats({ recorded: 9999 })?.recorded, 240);
+  assert.ok((normalizeMeetingClientStats({ lastError: 'a'.repeat(500) })?.lastError ?? '').length <= 160);
+});
+
+test('describeMeetingRequestFailure: säger att mötet finns kvar', () => {
+  for (const text of [
+    describeMeetingRequestFailure('network'),
+    describeMeetingRequestFailure('timeout'),
+    describeMeetingRequestFailure('http', 401),
+    describeMeetingRequestFailure('http', 502)
+  ]) {
+    assert.match(text, /finns kvar/);
+  }
+  assert.match(describeMeetingRequestFailure('http', 401), /inloggad/);
+  assert.match(describeMeetingRequestFailure('http', 502), /502/);
+});
