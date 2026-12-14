@@ -15,6 +15,7 @@ import {
   canManageRedaction,
   cleanAssistantSelection,
   cleanClaimText,
+  cleanRedactionInstructions,
   cleanRedactionText,
   isRedactionDpi,
   isRedactionExpired,
@@ -102,6 +103,8 @@ export const REDACTION_AI_MIGRATION_HINT =
   'AI-förslagen kan inte sparas — kör migration 1700000236 (eller workflowen "Sync PocketBase").';
 export const REDACTION_ASSISTANT_MIGRATION_HINT =
   'Underlaget kan inte sparas — kör migration 1700000237 (eller workflowen "Sync PocketBase").';
+export const REDACTION_INSTRUCTIONS_MIGRATION_HINT =
+  'Instruktionerna kan inte sparas — kör migration 1700000238 (eller workflowen "Sync PocketBase").';
 const NO_SUPERUSER =
   'Servern kan inte hantera maskningen: POCKETBASE_SUPERUSER_EMAIL/PASSWORD saknas på web-appen.';
 
@@ -145,6 +148,8 @@ export interface RedactionRow {
   claims: RedactionClaim[];
   /** Senaste gången handlingens text eller begäran skickades till AI via assistenten. */
   ai_assistant_at?: string;
+  /** Handläggarens instruktioner till AI-förslagen och assistenten (§ 71.11). Tvättade. */
+  instructions: string;
   created?: string;
   updated?: string;
 }
@@ -215,6 +220,7 @@ function toRow(raw: Record<string, unknown>): RedactionRow {
     ai_suggested_by: str(raw.ai_suggested_by),
     claims: normalizeRedactionClaims(raw.claims),
     ai_assistant_at: str(raw.ai_assistant_at),
+    instructions: cleanRedactionInstructions(raw.instructions).text,
     created: str(raw.created),
     updated: str(raw.updated)
   };
@@ -558,13 +564,14 @@ export async function suggestRedactionsForLines(
       collection: REDACTIONS,
       record_id: id,
       field: 'ai_suggestions',
-      after_value: { procurement: row.procurement, provider: 'mistral', pages: row.page_count }
+      after_value: { procurement: row.procurement, provider: 'mistral', pages: row.page_count, instructions: row.instructions.length > 0 }
     });
   }
 
   const startedAt = Date.now();
   const outcome = await suggestRedactionFindings(lines, {
     claimsText: redactionClaimsText(row.claims, REDACTION_CLAIM_SUGGEST_CHARS),
+    instructions: row.instructions,
     signal: opts.signal
   });
   if (outcome.usage.tokensIn > 0 || outcome.usage.tokensOut > 0) {
@@ -587,6 +594,8 @@ export async function suggestRedactionsForLines(
     ms: Date.now() - startedAt,
     model: outcome.model,
     status: outcome.error?.status ?? 200,
+    instructions: row.instructions.length > 0,
+    indirect: outcome.findings.filter((f) => f.indirect).length,
     ok: !outcome.error
   });
   if (outcome.error) return fail(outcome.error.status, outcome.error.message);
@@ -676,6 +685,52 @@ export async function removeRedactionClaim(
   });
 }
 
+// ─── Handläggarens instruktioner till AI:n (§ 71.11) ──────────────────────
+
+/**
+ * Sparar ärendets instruktioner till AI-förslagen och assistenten. Texten
+ * tvättas här (personnummer skrivs över, kapas vid taket) — det klienten
+ * skickar litas inte på. Bara utkast kan ändras: en maskad fil ska inte få
+ * nya instruktioner i efterhand.
+ */
+export async function saveRedactionInstructions(
+  userPb: PocketBase,
+  user: RedactionUser,
+  id: string,
+  input: unknown
+): Promise<StoreResult<{ instructions: string; truncated: boolean }>> {
+  if (typeof input !== 'string') return fail(400, 'Instruktionerna gick inte att ta emot.');
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  const { text, truncated } = cleanRedactionInstructions(input);
+  return withDistributedLock(`redaction:${id}`, async () => {
+    const row = await loadForUser(su, user, id);
+    if (!row) return fail(404, 'Ärendet hittades inte.');
+    if (row.status !== 'draft') return fail(409, 'Ärendet har redan en maskad fil. Öppna det för ändring först.');
+    if (row.instructions === text) return okResult({ instructions: text, truncated });
+    try {
+      const saved = await su.collection(REDACTIONS).update<Record<string, unknown>>(id, { instructions: text });
+      // PocketBase släpper okända fält tyst: läs tillbaka i stället för att tro på svaret.
+      if (text && cleanRedactionInstructions(saved.instructions).text !== text) {
+        return fail(503, REDACTION_INSTRUCTIONS_MIGRATION_HINT);
+      }
+    } catch (err) {
+      console.error('[redaction] instructions save failed', { id, status: statusOf(err) });
+      return fail(500, 'Kunde inte spara instruktionerna.');
+    }
+    await logAgentAction(userPb, {
+      actor: actorOf(user),
+      action_type: 'update',
+      collection: REDACTIONS,
+      record_id: id,
+      field: 'instructions',
+      // Aldrig texten — bara hur lång den är.
+      after_value: { procurement: row.procurement, chars: text.length, cleared: text.length === 0 }
+    });
+    return okResult({ instructions: text, truncated });
+  });
+}
+
 // ─── Maskningsassistenten (§ 71.8) ────────────────────────────────────────
 
 const ASSISTANT_RATE_MAX = 60;
@@ -751,7 +806,13 @@ export async function askRedactionAssistantForCase(
         collection: REDACTIONS,
         record_id: id,
         field: 'ai_assistant',
-        after_value: { procurement: row.procurement, provider: 'mistral', document: pages.length > 0, claims: row.claims.length }
+        after_value: {
+          procurement: row.procurement,
+          provider: 'mistral',
+          document: pages.length > 0,
+          claims: row.claims.length,
+          instructions: row.instructions.length > 0
+        }
       });
     }
   }
@@ -765,6 +826,7 @@ export async function askRedactionAssistantForCase(
       pages,
       selection: cleanAssistantSelection(body.selection),
       claimsText,
+      instructions: row.instructions,
       caseSummary: caseSummaryFor(row)
     },
     opts

@@ -14,7 +14,7 @@ import { ABORTED_STATUS, MistralError } from './mistral';
 import { callMistralTimed } from './timed-call';
 import { ensureModelCatalog } from './model-catalog.server';
 import { modelForTier } from './models';
-import { REDACTION_AI_SYSTEM_PROMPT, buildRedactionAiUserPrompt } from '@/lib/redaction/suggest-prompt';
+import { buildRedactionAiSystemPrompt, buildRedactionAiUserPrompt } from '@/lib/redaction/suggest-prompt';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AI-förslag på maskningar i ett anbud (CLAUDE.md § 71.7).
@@ -24,7 +24,9 @@ import { REDACTION_AI_SYSTEM_PROMPT, buildRedactionAiUserPrompt } from '@/lib/re
 // och pekar ut rad + ordagrant citat. Svaret kontrolleras av
 // `validateRedactionAiFindings`: bara citat som faktiskt står på en skickad
 // rad blir förslag. Modellen skriver aldrig till databasen och beslutar
-// ingenting — förslagen granskas av en människa (art. 14).
+// ingenting — förslagen granskas av en människa (art. 14). Handläggarens
+// instruktioner för ärendet (§ 71.11) står i systemprompten och styr VAD som
+// föreslås, aldrig formen eller kontrollen.
 //
 // Dataskydd: texten skickas transient och sparas inte här; personnummer
 // skrivs över INNAN något skickas och blir i stället förslag från
@@ -60,7 +62,7 @@ const ATTEMPT_MS = [55_000, 35_000] as const;
 
 export async function suggestRedactionFindings(
   lines: readonly RedactionAiLine[],
-  opts: { claimsText?: string; signal?: AbortSignal } = {}
+  opts: { claimsText?: string; instructions?: string; signal?: AbortSignal } = {}
 ): Promise<RedactionSuggestOutcome> {
   // Plattformens egen regel körs alltid — även om modellen inte svarar.
   const pattern = personnummerFindings(lines);
@@ -71,7 +73,7 @@ export async function suggestRedactionFindings(
     const res = await callMistralTimed(
       models,
       [
-        { role: 'system', content: REDACTION_AI_SYSTEM_PROMPT },
+        { role: 'system', content: buildRedactionAiSystemPrompt(opts.instructions) },
         { role: 'user', content: buildRedactionAiUserPrompt(lines, opts.claimsText) }
       ],
       { temperature: 0, maxTokens: MAX_TOKENS, responseFormat: 'json_object', reasoningEffort: 'low' },

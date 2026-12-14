@@ -49,6 +49,7 @@ import { SplitHandle } from '@/components/SplitHandle';
 import { parseStoredSplit, type SplitLimits } from '@/lib/split-pane';
 import { MaskListPanel } from './MaskListPanel';
 import { ClaimsPanel } from './ClaimsPanel';
+import { InstructionsPanel } from './InstructionsPanel';
 import { AssistantPanel } from './AssistantPanel';
 
 export interface EditorRedaction {
@@ -64,6 +65,8 @@ export interface EditorRedaction {
   aiSuggestedAt: string;
   /** Anbudsgivarens sekretessbegäran (§ 71.9) — aldrig hela texten, bara en början. */
   claims: RedactionClaimView[];
+  /** Handläggarens instruktioner till AI-förslagen och assistenten (§ 71.11). */
+  instructions: string;
   /** Lagtextens version som assistenten svarar ur (§ 71.8). */
   lawVersion: string;
   canManage: boolean;
@@ -180,6 +183,14 @@ export function RedactionEditor({
   const [aiSeconds, setAiSeconds] = useState(0);
   const [tab, setTab] = useState<'mask' | 'assistant'>('mask');
   const [claims, setClaims] = useState<RedactionClaimView[]>(redaction.claims);
+  const [instructions, setInstructions] = useState(redaction.instructions);
+  /** Sparar osparade instruktioner — anropas innan text skickas till AI:n. */
+  const instructionsSave = useRef<(() => Promise<boolean>) | null>(null);
+  const saveInstructionsFirst = useCallback(async () => (instructionsSave.current ? instructionsSave.current() : true), []);
+  const editInstructions = useCallback(() => {
+    setTab('mask');
+    requestAnimationFrame(() => document.getElementById('mask-instructions')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  }, []);
   // Dokumentets andel av bredden (dragbar avdelare) och helskärm.
   const [split, setSplit] = useState<number | null>(null);
   const [full, setFull] = useState(false);
@@ -572,10 +583,16 @@ export function RedactionEditor({
       !window.confirm(
         `Hämta förslag från AI för sidan ${from}–${to}?\n\n` +
           'Texten på sidorna skickas till Mistral AI (Frankrike, EU). Personnummer skrivs över innan något skickas. ' +
-          'Bilder och skannade sidor läses inte.\n\n' +
-          'Förslagen är inte en sekretessprövning. Ingenting maskas förrän du godkänner det.'
+          'Bilder och skannade sidor läses inte.' +
+          (instructions ? ' Dina instruktioner för ärendet följer med.' : '') +
+          '\n\nFörslagen är inte en sekretessprövning. Ingenting maskas förrän du godkänner det.'
       )
     ) {
+      return;
+    }
+    // Det som står i instruktionsrutan ska vara det som gäller för körningen.
+    if (!(await saveInstructionsFirst())) {
+      setAiError('Instruktionerna kunde inte sparas. Spara dem i rutan ovanför och hämta förslag igen.');
       return;
     }
     setAiError(null);
@@ -631,7 +648,8 @@ export function RedactionEditor({
             category: f.category,
             reason: f.reason,
             status: 'pending',
-            source: f.source
+            source: f.source,
+            ...(f.indirect ? { indirect: true } : {})
           });
         }
         if (incoming.length === 0) return;
@@ -1079,6 +1097,9 @@ export function RedactionEditor({
             pageCount={redaction.pageCount}
             currentPage={currentPage}
             claimsCount={claims.length}
+            hasInstructions={instructions.length > 0}
+            onEditInstructions={editInstructions}
+            beforeAsk={saveInstructionsFirst}
             lawVersion={redaction.lawVersion}
             enabled={redaction.aiEnabled}
             hasSelection={Boolean(selectedId || selectedSuggestionId)}
@@ -1150,7 +1171,9 @@ export function RedactionEditor({
             <p className="mt-1 text-xs text-foreground-subtle">
               {selectedSuggestion.source === 'pattern'
                 ? 'Hittat av plattformens mönsterregel (ingen AI).'
-                : 'Förslag från AI. Kontrollera det mot sidan.'}
+                : selectedSuggestion.indirect
+                  ? 'Indirekt uppgift: AI:n bedömer att texten röjer något som inte står rakt ut. Läs stycket och avgör om kopplingen håller.'
+                  : 'Förslag från AI. Kontrollera det mot sidan.'}
             </p>
             <label className="mt-2 block text-xs font-semibold text-foreground-muted">
               Lagrum om du maskar
@@ -1185,6 +1208,19 @@ export function RedactionEditor({
         )}
 
         <ClaimsPanel apiBase={apiBase} claims={claims} aiEnabled={redaction.aiEnabled} onChange={setClaims} />
+
+        {(redaction.aiEnabled || instructions) && (
+          <div id="mask-instructions">
+            <InstructionsPanel
+              apiBase={apiBase}
+              initial={redaction.instructions}
+              disabled={exporting}
+              hasSuggestions={suggestions.length > 0}
+              saveRef={instructionsSave}
+              onSaved={setInstructions}
+            />
+          </div>
+        )}
 
         {(redaction.aiEnabled || suggestions.length > 0) && (
           <SidePanel title={`Förslag från AI${suggestionSummary.pending > 0 ? ` · ${suggestionSummary.pending}` : ''}`}>
@@ -1305,12 +1341,19 @@ export function RedactionEditor({
                           <li key={sg.id} className="flex items-center gap-2">
                             <button
                               type="button"
-                              className={`min-w-0 flex-1 truncate text-left hover:underline ${
+                              // Ett indirekt förslag förstås bara genom sitt skäl — det klipps inte av.
+                              className={`min-w-0 flex-1 text-left hover:underline ${sg.indirect ? '' : 'truncate'} ${
                                 sg.id === selectedSuggestionId ? 'font-semibold text-foreground' : 'text-foreground-muted'
                               }`}
+                              title={sg.reason || undefined}
                               onClick={() => showSuggestion(sg)}
                             >
                               <span className="mx-tnum font-semibold text-foreground">s. {sg.page}</span>{' '}
+                              {sg.indirect && (
+                                <span className="mr-1 rounded-full border border-default px-1.5 py-px text-[10px] font-semibold text-foreground-muted">
+                                  Indirekt
+                                </span>
+                              )}
                               {sg.reason || (sg.source === 'pattern' ? 'Mönsterregel' : 'Förslag')}
                             </button>
                             <button type="button" className="font-semibold text-link hover:underline" onClick={() => acceptSuggestions([sg.id])}>

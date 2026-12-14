@@ -43,6 +43,9 @@ export function AssistantPanel({
   pageCount,
   currentPage,
   claimsCount,
+  hasInstructions,
+  onEditInstructions,
+  beforeAsk,
   lawVersion,
   enabled,
   hasSelection,
@@ -54,6 +57,11 @@ export function AssistantPanel({
   pageCount: number;
   currentPage: number;
   claimsCount: number;
+  /** Ärendet har instruktioner till AI:n (§ 71.11) — de följer med varje fråga. */
+  hasInstructions: boolean;
+  onEditInstructions: () => void;
+  /** Sparar osparade instruktioner innan frågan skickas. */
+  beforeAsk?: () => Promise<boolean>;
   lawVersion: string;
   /** AI är påslagen i miljön. */
   enabled: boolean;
@@ -133,6 +141,10 @@ export function AssistantPanel({
     abortRef.current = controller;
     const failWith = (message: string) => setTurns((prev) => [...prev, { role: 'assistant', content: message, failed: true }]);
     try {
+      if (beforeAsk && !(await beforeAsk())) {
+        failWith('Instruktionerna för ärendet kunde inte sparas. Spara dem under fliken Maskning och fråga igen.');
+        return;
+      }
       const pages = readDoc ? await collectPages(controller.signal) : [];
       const selection = withSelection ? await getSelectionText() : '';
       if (controller.signal.aborted) return;
@@ -217,6 +229,12 @@ export function AssistantPanel({
             </span>
           </span>
         </label>
+        <p className="mt-2 text-xs text-foreground-subtle">
+          {hasInstructions ? 'Assistenten följer ärendets instruktioner. ' : 'Ärendet har inga instruktioner till AI:n. '}
+          <button type="button" className="font-semibold text-link hover:underline" onClick={onEditInstructions}>
+            {hasInstructions ? 'Ändra' : 'Lägg till'}
+          </button>
+        </p>
       </div>
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">

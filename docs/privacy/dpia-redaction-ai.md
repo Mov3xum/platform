@@ -89,3 +89,23 @@ gäller dem med följande tillägg.
 även assistenten och är skarpare här, eftersom hela handlingen kan följa med
 en fråga. En tredje: vem som ansvarar för att lagtexten uppdateras när OSL
 ändras.
+
+---
+
+## Tillägg 2026-12-14: handläggarens instruktioner till AI:n
+
+Handläggaren kan skriva instruktioner på ärendet (CLAUDE.md § 71.11): vilka
+sorters uppgifter AI:n ska föreslå, även uppgifter som bara framgår indirekt.
+
+| Aspekt | Instruktionerna |
+| --- | --- |
+| Uppgifter | Handläggarens egen text, högst 4 000 tecken. Ska inte innehålla personuppgifter (panelen säger det). Personnummer skrivs över innan texten sparas. |
+| Lagring hos oss | På ärendet, med samma åtkomst och gallring som ärendet. En kopia kan sparas i handläggarens webbläsare som egen standard. |
+| Till Mistral | Med varje omgång AI-förslag och varje fråga till assistenten. |
+
+| Risk | Åtgärd |
+| --- | --- |
+| Handläggaren skriver en personuppgift i instruktionen ("maska allt om Anna Andersson") | Panelen ber om inga personuppgifter; personnummer skrivs över. Ett namn går inte att hindra tekniskt. Uppgiften finns i så fall redan i handlingen, som skickas i samma anrop. |
+| Indirekta förslag pekar ut en person eller kund som inte nämns vid namn | Förslaget är en ruta på text som redan står i handlingen och ett kort skäl. Skälet sparas på ärendet (högst 120 tecken) och kan säga vad som röjs. Det ligger i samma skyddade ärende som originalet. |
+| En instruktion får AI:n att föreslå för lite | Panelen och resultatvyn säger att förslagen inte är en sekretessprövning. Sökningen och den manuella maskningen är oförändrade. |
+
