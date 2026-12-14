@@ -530,7 +530,8 @@ uppfyller Movexums "ingen Vercel, EU-suveränitet"-policy.
     `user_app_integrations`, `user_mistral_connectors`.
   - **B. Strikt privat ägaren-bara-innehåll** (att exponera bryter
     § 21-isoleringen): `chat_threads`, `user_files`, `deep_jobs`,
-    `agent_memory`, `meeting_transcripts`, `procurement_documents` (§ 39.3)
+    `agent_memory`, `meeting_transcripts`, `procurement_documents` (§ 39.3),
+    `procurement_redactions` (anbud under sekretess, § 71)
     `support_check_applications`/`_revisions`/`_comments`/`_documents`
     (§ 46 — deltagarnamn, signeringsbevis och bilagor)
     samt `compass_responses` (råa enkät-/intagssvar per fråga, § 43 —
@@ -14134,3 +14135,164 @@ redigering på pekskärm (rutnätet är byggt för mus och tangentbord).
 formatering, datavalidering (listrutor), sök och ersätt, kommentarer,
 pivottabeller, import av en uppladdad .xlsx till rutnätet, export som CSV
 eller PDF, en knapp för "nytt kalkylblad" utanför chatten, och radhöjder.
+
+---
+
+## 71. Maskning av anbud — rasteriserad, serverkontrollerad maskning (2026-12)
+
+**Behov.** Inför utlämnande av anbud ska det som bedömts som sekretess maskas
+så att det inte går att få fram igen. Svarta rutor som ritas ovanpå en PDF
+(kommentars- eller ritverktyg) lämnar texten kvar under rutan, och även
+riktig textborttagning lämnar metadata, dolda lager och teckenpositioner
+kvar. `/upphandlingar/<id>/maskning` gör i stället om varje sida till en bild
+och bygger en ny fil av bara pixlar. Ingen AI används.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/tender-redaction.ts` (+ test) | REN: lagrum, maskningar som andelar av sidan (`normalizeRedactionMasks`), pixelyta med avrundning utåt (`redactionPixelRect`), gränser, sammanställning per lagrum, åtkomstregeln (`canAccessRedaction`), kontrollrapportens typ |
+| `backend/pocketbase-schema/migrations/1700000235_create_procurement_redactions.js` | Collection `procurement_redactions` |
+| `apps/web/src/lib/redaction/raster.ts` | REN: PNG → RGB (egen avkodare med tak), övermålning (`burnRects`), pixelkontroll, mellanlagrad sida |
+| `apps/web/src/lib/redaction/pdf-build.ts` | Bygger PDF:en: en rå bild per sida, inget annat |
+| `apps/web/src/lib/redaction/pdf-verify.ts` | Läser den FÄRDIGA filen med pdf.js och kontrollerar den |
+| `apps/web/src/lib/redaction/store.server.ts` | ENDA läs- och skrivvägen (åtkomst, export, kontroll, audit) |
+| `apps/web/src/lib/redaction/http.server.ts` + `app/api/procurements/redactions/**` | Route-handlers: lägg upp, maskningar, sidor, export, filer |
+| `apps/web/src/components/redaction/**` | Editorn (pdf.js i webbläsaren), resultatvyn, listan |
+| `apps/web/public/pdfjs/**` | pdf.js, arbetartråd och standardtypsnitt som statiska filer |
+
+### 71.1 Så skapas den maskade filen
+
+1. **Maskningar** är rektanglar per sida, lagrade som andelar av sidan (0–1)
+   med ett lagrum var. De ritas i editorn, sparas löpande och kan också
+   skapas ur textsökningen ("Maska alla omaskade träffar").
+2. **Webbläsaren renderar** varje sida till en PNG (pdf.js, vald upplösning
+   110/150/200 dpi) och skickar den, en sida per anrop, till
+   `/api/procurements/redactions/<id>/pages`. Bilden är OMASKAD — klienten
+   litas inte på för maskningen.
+3. **Servern målar över.** `decodePngToRgb` avkodar bilden till råa pixlar
+   (bara pixlarna går vidare — inga övriga PNG-block), `burnRects` sätter
+   ärendets maskningar för sidan till svart direkt i pixeldatan och
+   `countUnmaskedPixels` kontrollerar resultatet. Maskningarna läses ur
+   ärendet (låsta av `start`), aldrig ur sidanropet. Ytan avrundas utåt och
+   växer med `REDACTION_PIXEL_PAD` = 2 pixlar åt alla håll.
+4. **Mellanlagring.** Den övermålade sidan sparas som skyddad fil på ärendet
+   (`parts`), i ett eget format (huvud + zlib-packad RGB). Bara servern kan
+   skriva dit.
+5. **Bygge.** `buildMaskedPdf` skapar en NY PDF där varje sida är en
+   bildström av de mellanlagrade pixlarna. Ingen text, inga typsnitt, inga
+   lager, kommentarer, bilagor eller bokmärken, och ingen byte ur
+   originalfilen. Dokumentuppgifterna är bara "Movexum maskning" och datum.
+6. **Kontroll av den färdiga filen.** `verifyMaskedPdf` läser filens byte
+   med pdf.js (ett annat bibliotek än pdf-lib som byggde den) och kräver:
+   rätt sidantal, exakt en bild per sida och inga andra ritoperationer,
+   0 tecken läsbar text, inga kommentarer, bilagor, skript, bokmärken,
+   formulär eller XMP-metadata, inga dokumentuppgifter utöver hur filen
+   skapats, och att VARJE maskerad yta är helsvart i bildens avkodade pixlar.
+   Dessförinnan kontrolleras de mellanlagrade sidornas pixlar på samma sätt.
+   **Går någon kontroll inte igenom sparas ingen fil** — ärendet går tillbaka
+   till redigering och felet visas.
+7. **Människan granskar.** Resultatvyn visar den maskade FILEN (hämtad och
+   renderad på nytt), kontrollrapporten, kontrollsummor (SHA-256) för original
+   och maskad fil, och sammanställningen per lagrum. "Öppna för ändring" tar
+   bort den maskade filen; en ny skapas när ändringen är klar.
+
+### 71.2 Datamodell och åtkomst
+
+`procurement_redactions`: `tenant`, `procurement` (cascade), `title`,
+`supplier`, `status` (`draft` | `processing` | `done` — MÅSTE spegla
+`REDACTION_STATUSES`), `original` (skyddad PDF, 30 MB) + namn/storlek/
+kontrollsumma, `page_count`, `masks` (json), `export_rev`/`export_dpi`,
+`parts` (skyddade filer, en per sida), `output` (skyddad PDF, 250 MB) +
+namn/storlek/kontrollsumma, `output_masks` (fryst kopia), `report`
+(`RedactionReport`), `finalized_at/_by`, `created_by`, `shared_with`.
+
+- **Alla skrivregler är null.** Varken original, mellanlagrade sidor eller
+  maskad fil kan skapas, bytas ut eller tas bort med en användartoken — inte
+  ens av en admin (`MUST_BE_IMMUTABLE` + `MUST_BE_SERVER_CREATE_ONLY` i
+  `verify-baseline.mjs`). Servern skriver med den cachade superusern efter
+  åtkomstkontroll i `store.server.ts`. Utan `POCKETBASE_SUPERUSER_*` på
+  web-appen fungerar maskningen inte (tydligt fel).
+- **Läsning** (regel + `canAccessRedaction`, samma villkor): ledningen
+  (admin/incubator_lead), den som lade upp handlingen och de kollegor som
+  uttryckligen fått åtkomst (`shared_with`). Snävare än övriga
+  upphandlingskollektioner — anbud ska inte synas för hela personalen.
+  Skapa: admin/incubator_lead/coach (`REDACTION_CREATE_ROLES`). Dela och ta
+  bort: ledningen eller den som lade upp ärendet.
+- **Filerna** hämtas bara via `/api/procurements/redactions/<id>/file`, som
+  prövar åtkomsten per hämtning och svarar som bilaga med `no-store`,
+  `nosniff` och sandbox-CSP.
+- **Route-handlers, inga server actions** (§ 17.8-läxan): en lång stund i
+  editorn bryts inte av en deploy. Alla routes avvisar anrop från andra
+  webbplatser (`Sec-Fetch-Site`).
+
+### 71.3 pdf.js i webbläsaren
+
+`public/pdfjs/` bär `pdf.min.mjs`, `pdf.worker.min.mjs` och
+`standard_fonts/` ur `pdfjs-dist`. Biblioteket laddas med webbläsarens egen
+`import()` (`webpackIgnore`) och går inte genom bundlern: serverbygget får
+då aldrig en import av webbläsarvarianten av pdf.js, som inte går att ladda
+i produktionsimagens Node 20. `lib/redaction/pdfjs-assets.test.ts` fäller
+`yarn test` om filerna inte är identiska med installerad `pdfjs-dist` —
+**kopiera om dem när paketet uppdateras**. `/pdfjs/` ligger utanför
+middleware:ns matcher (statisk öppen källkod utan data), så arbetartråden
+får ingen egen CSP och kan avkoda JPEG 2000-bilder.
+
+### 71.4 Regelefterlevnad
+
+- **Ingen AI.** Ingen text läses ut på servern, ingenting skickas till en
+  modell, och `procurement_redactions` är denylistad för `query_collection`
+  (`redaction.ts`, test, `verify-baseline.mjs`). Textsökningen körs i
+  webbläsaren. Riskklass (EU AI Act): n/a.
+- **OSL.** Lagrummen i `REDACTION_BASES` (31 kap. 16 §, 19 kap. 3 §,
+  21 kap. 7 §, 18 kap. 8 §, annan grund) är förslag som juristen bekräftar.
+  Verktyget maskar — sekretessprövningen gör människan. Före
+  tilldelningsbeslutet är även vilka som lämnat anbud en skyddad uppgift:
+  audit-rader (`agent_actions`) och loggar bär därför bara upphandlingens id
+  och antal — aldrig titel, filnamn eller anbudsgivare.
+- **GDPR § 5.** Originalen kan innehålla personuppgifter. De lagras som
+  skyddade filer med snäv åtkomst och tas bort med ärendet (cascade på
+  upphandling och tenant). Ett ärende som inte längre behövs ska tas bort —
+  det finns ingen automatisk gallring.
+- **Robusthet.** Tak: 30 MB original, 400 sidor, 4 000 maskningar, 9 miljoner
+  pixlar per sida (uppackningen har ett hårt tak), 250 MB maskad fil.
+  Rate-limit per användare på uppladdning och sidor. Export under lås per
+  ärende.
+
+### 71.5 Kända gränser
+
+- **Rutans storlek syns.** En svart ruta över ett ord visar ungefär hur
+  långt ordet var. Dra rutan större, eller maska hela raden, när längden i
+  sig är känslig.
+- **Det som inte maskats syns.** Verktyget garanterar att maskerade ytor är
+  borta — inte att allt hemligt har maskats. Samma uppgift kan stå på flera
+  sidor; sök i texten och bläddra igenom den färdiga filen.
+- **Sökningen hittar bara sammanhängande text** och inte text i bilder eller
+  skannade sidor. Träffens ruta räknas ur textstyckets bredd och ska
+  kontrolleras med ögat.
+- **Den maskade filen är bilder:** den går inte att söka eller markera text
+  i, läses inte av skärmläsare och är större än originalet.
+- **Bara PDF.** Word- och Excel-filer sparas som PDF innan de läggs upp.
+- **Sidorna ritas av webbläsaren.** Servern kontrollerar maskningen, inte
+  att sidan ritats rätt — därför visas den färdiga filen för granskning.
+
+### 71.6 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt, i produktionsbygge med skarp CSP:
+uppladdning, maskning med mus, sökning och "maska alla", hel sida, skapa
+maskad fil, resultatvy, öppna för ändring. Ett provanbud med hemligheter i
+text, dold vit text, kommentar, bilaga och dokumentuppgifter: ur originalet
+gick 14 hemligheter att få ut, ur den maskade filen ingen (råa byte, alla
+uppackade strömmar, pdf.js, `pdftotext`). Åtkomst provad med fyra roller mot
+både PocketBase och appens routes; manipulerad export (fel nyckel, saknade
+sidor, fel proportioner, sida som inte finns) avvisas. Migrationen och
+synkskriptet ger samma schema; baslinjekontrollen passerar. Serverns
+kontroll körd under Node 20.
+
+**Inte verifierat:** riktiga anbud (stora, skannade eller med ovanliga
+typsnitt), Safari och Firefox, pekskärm (rutor ritas med mus), och
+produktionsmiljön.
+
+**Inte byggt:** automatisk koppling till diariets utlämnandelogg (§ 60 —
+resultatvyn länkar dit), lagrum utskrivet på rutan, OCR för sökbar maskad
+fil, förslag på maskningar, import av Word/Excel, och automatisk gallring av
+avslutade ärenden.
+

@@ -181,5 +181,8 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|fonts/).*)']
+  // `pdfjs/` (§ 71): pdf.js arbetartråd och standardtypsnitt — öppen källkod
+  // utan data. Utanför middleware:n får arbetartråden ingen egen CSP, vilket
+  // den behöver för att avkoda JPEG 2000-bilder (WebAssembly).
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|fonts/|pdfjs/).*)']
 };

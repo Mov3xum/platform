@@ -1020,6 +1020,39 @@ function mapRow(
       };
     }
 
+    // Maskning av anbud (§ 71). Raderna bär bara antal — aldrig titel,
+    // filnamn eller anbudsgivare (vilka som lämnat anbud är en skyddad
+    // uppgift före tilldelningsbeslutet).
+    case 'procurement_redactions': {
+      const procurementId = str(after.procurement);
+      const base = procurementId ? `/upphandlingar/${procurementId}/maskning` : '/upphandlingar';
+      if (after.deleted === true) {
+        return { title: 'Ett maskningsärende togs bort', href: base, icon: 'trash' };
+      }
+      const href = row.record_id && procurementId ? `${base}/${row.record_id}` : base;
+      if (action === 'create') {
+        return {
+          title: 'En handling lades upp för maskning',
+          detail: Number(after.pages) > 0 ? `${Number(after.pages)} sidor` : undefined,
+          href,
+          icon: 'shield'
+        };
+      }
+      const field = str(row.field);
+      if (field === 'output') {
+        return {
+          title: 'En maskad fil skapades',
+          detail: `${Number(after.masks ?? 0)} maskningar · ${Number(after.pages ?? 0)} sidor · kontrollerad`,
+          href,
+          icon: 'shield'
+        };
+      }
+      if (field === 'shared_with') {
+        return { title: 'Åtkomsten till ett maskningsärende ändrades', detail: `${Number(after.shared_count ?? 0)} kollegor`, href, icon: 'shield' };
+      }
+      return { title: 'Ett maskningsärende öppnades för ändring', href, icon: 'shield' };
+    }
+
     case 'procurement_documents': {
       const procurementId = str(after.procurement);
       return {

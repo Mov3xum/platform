@@ -21,6 +21,7 @@ import {
   aggregateProcurementScore,
   calloffAlerts,
   calloffPhase,
+  canCreateRedaction,
   type ProcurementProcedure,
   type Role
 } from '@platform/shared';
@@ -73,6 +74,7 @@ export default async function UpphandlingPage({
   if (!p) notFound();
   const canEdit = hasRole(user.roles, STAFF_ROLES);
   const canDelete = hasRole(user.roles, DELETE_ROLES);
+  const canMask = canCreateRedaction(user.roles);
   const today = todayKey();
 
   const [calloffs, docs, rules, options, tasksRes] = await Promise.all([
@@ -282,6 +284,22 @@ export default async function UpphandlingPage({
             <Panel title="Underlag">
               <DocumentsPanel procurementId={p.id} documents={docViews} canManage={canEdit} />
             </Panel>
+
+            {canMask && (
+              <Panel
+                title="Maskning av anbud"
+                actions={
+                  <Link href={`/upphandlingar/${p.id}/maskning`} className="text-xs text-link hover:underline">
+                    Öppna
+                  </Link>
+                }
+              >
+                <p className="text-sm text-foreground-muted">
+                  Maska anbud och bilagor inför utlämnande. Den maskade filen består bara av bilder av sidorna och
+                  kontrolleras innan den sparas.
+                </p>
+              </Panel>
+            )}
           </div>
         </div>
       </div>

@@ -36,6 +36,7 @@ test('denylist håller ute auth-, credential- och privat-innehåll-kollektioner'
     'notifications', // privata notiser — superuser-körningar fick annars läsa alla i tenanten (§50)
     'notification_preferences', // notisinställningar per användare (§50)
     'procurement_documents', // fritext ur uppladdade upphandlingsunderlag (§39.3)
+    'procurement_redactions', // anbud under sekretess + var maskningarna ligger (§71)
     'support_check_applications', // insatsernas deltagarfält = personnamn; utlåtanden/beslut (§46)
     'support_check_revisions', // signeringsbevis (§46)
     'support_check_comments', // kompletteringspunkter (§46)

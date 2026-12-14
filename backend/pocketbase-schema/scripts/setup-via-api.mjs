@@ -4445,6 +4445,58 @@ await ensureCollection({
   updateRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_EACH}`,
   deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_EACH}`
 });
+// Migration 1700000235 (§ 71): maskning av anbud och andra
+// upphandlingshandlingar. ALLA skrivregler null — bara servern skriver
+// (superuser efter åtkomstkontroll i lib/redaction/store.server.ts), så
+// varken original, mellanlagrade sidor eller den maskade filen kan bytas ut
+// via API:t. Läsning: ledningen, den som lade upp handlingen och de kollegor
+// som uttryckligen fått åtkomst — snävare än övriga upphandlingskollektioner.
+{
+  const READ = `${ANY_AUTH} && ${TENANT_DIRECT} && (${STAFF_OR_LEAD_EACH} || @request.auth.id = created_by || shared_with:each ?= @request.auth.id)`;
+  const user = (name) => ({ name, type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 1 });
+  await ensureCollection({
+    id: 'procurement_redactions_collection',
+    name: 'procurement_redactions',
+    type: 'base',
+    fields: [
+      { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
+      { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
+      { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+      { name: 'procurement', type: 'relation', required: true, collectionId: 'procurements_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+      { name: 'title', type: 'text', required: true, min: 1, max: 200 },
+      { name: 'supplier', type: 'text', required: false, max: 200 },
+      { name: 'status', type: 'select', required: true, maxSelect: 1, values: ['draft', 'processing', 'done'] },
+      { name: 'original', type: 'file', required: true, protected: true, maxSelect: 1, maxSize: 31457280, mimeTypes: ['application/pdf'], thumbs: [] },
+      { name: 'original_name', type: 'text', required: false, max: 300 },
+      { name: 'original_size', type: 'number', required: false, min: 0 },
+      { name: 'original_sha256', type: 'text', required: false, max: 80 },
+      { name: 'page_count', type: 'number', required: true, min: 1, max: 400, onlyInt: true },
+      { name: 'masks', type: 'json', required: false, maxSize: 1500000 },
+      { name: 'export_rev', type: 'text', required: false, max: 40 },
+      { name: 'export_dpi', type: 'number', required: false, min: 0, max: 600, onlyInt: true },
+      { name: 'parts', type: 'file', required: false, protected: true, maxSelect: 400, maxSize: 41943040, mimeTypes: [], thumbs: [] },
+      { name: 'output', type: 'file', required: false, protected: true, maxSelect: 1, maxSize: 262144000, mimeTypes: ['application/pdf'], thumbs: [] },
+      { name: 'output_name', type: 'text', required: false, max: 300 },
+      { name: 'output_size', type: 'number', required: false, min: 0 },
+      { name: 'output_sha256', type: 'text', required: false, max: 80 },
+      { name: 'output_masks', type: 'json', required: false, maxSize: 1500000 },
+      { name: 'report', type: 'json', required: false, maxSize: 20000 },
+      { name: 'finalized_at', type: 'date', required: false },
+      user('finalized_by'),
+      user('created_by'),
+      { name: 'shared_with', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 20 }
+    ],
+    indexes: [
+      'CREATE INDEX idx_procurement_redactions_tenant ON procurement_redactions (tenant)',
+      'CREATE INDEX idx_procurement_redactions_procurement ON procurement_redactions (procurement)'
+    ],
+    listRule: READ,
+    viewRule: READ,
+    createRule: null,
+    updateRule: null,
+    deleteRule: null
+  });
+}
 // Migration 1700000159: Målstyrning & verksamhetsplan (§ 42) —
 // goal_periods → goals → goal_indicators → goal_status_entries. Select-värdena
 // MÅSTE spegla packages/shared/src/goals.ts. list/view staff/observer-only,

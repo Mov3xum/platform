@@ -220,6 +220,8 @@ async function verifyCollectionsExist() {
     'user_activity',
     // Kommunikationsportalens material (§ 62, migration 1700000226).
     'comm_resources',
+    // Maskning av anbud (§ 71, migration 1700000235).
+    'procurement_redactions',
     // SPARK – energimatchning (§ 61, migration 1700000221).
     'spark_actors',
     'spark_interviews',
@@ -829,7 +831,9 @@ const MUST_SCOPE_CROSS_TENANT = [
 // `ai_usage_monthly` (§ 9.6) skrivs bara av PB-hooken/superuser — månadstaket
 // läser den, så aggregatet får aldrig gå att manipulera via API:t.
 // Diariet (§ 60): ingen användartoken får ändra eller ta bort en post.
-const MUST_BE_IMMUTABLE = ['agreement_signatures', 'tool_versions', 'support_check_revisions', 'ai_usage_monthly', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions'];
+// Maskning av anbud (§ 71): original, mellanlagrade sidor och maskad fil får
+// aldrig kunna bytas ut via API:t.
+const MUST_BE_IMMUTABLE = ['agreement_signatures', 'tool_versions', 'support_check_revisions', 'ai_usage_monthly', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions', 'procurement_redactions'];
 
 // Migration 1700000175: update/delete på compass-barnkollektionerna måste bära
 // samma förälder-tenant-join som list/view (en coach kunde annars ändra en
@@ -899,7 +903,7 @@ function verifyImmutableCollections(collections) {
 // ingen användarsession, och ett intresse får aldrig förfalskas av ett bolag.
 // Användaraktivitet (§ 57, migration 1700000209): bara servern skriver raderna
 // (en användare ska inte kunna PATCH:a sin egen eller någon annans aktivitet).
-const MUST_BE_SERVER_CREATE_ONLY = ['notifications', 'student_profiles', 'talent_interests', 'user_activity', 'compass_lead_attachments', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions'];
+const MUST_BE_SERVER_CREATE_ONLY = ['notifications', 'student_profiles', 'talent_interests', 'user_activity', 'compass_lead_attachments', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions', 'procurement_redactions'];
 const MUST_BE_OWNER_ONLY = ['notifications', 'notification_preferences'];
 
 function verifyNotificationRules(collections) {
@@ -1047,7 +1051,8 @@ const AI_DENYLIST = new Set([
   'export_documents', 'export_ai_jobs',
   'compass_lead_attachments',
   'register_entries', 'register_disclosures',
-  'user_activity', 'chat_feedback'
+  'user_activity', 'chat_feedback',
+  'procurement_redactions'
 ]);
 
 // PII-stavningar som substring-maskern INTE redan fångar. Förankrade till `_`
