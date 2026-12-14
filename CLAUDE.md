@@ -14144,8 +14144,19 @@ eller PDF, en knapp för "nytt kalkylblad" utanför chatten, och radhöjder.
 så att det inte går att få fram igen. Svarta rutor som ritas ovanpå en PDF
 (kommentars- eller ritverktyg) lämnar texten kvar under rutan, och även
 riktig textborttagning lämnar metadata, dolda lager och teckenpositioner
-kvar. `/upphandlingar/<id>/maskning` gör i stället om varje sida till en bild
-och bygger en ny fil av bara pixlar. Ingen AI används.
+kvar. Maskningen gör i stället om varje sida till en bild och bygger en ny
+fil av bara pixlar. Ingen AI används.
+
+**Två vägar in, samma ärenden.** `/upphandlingar/maskning` (knappen
+**Maskning av anbud** på Upphandlingar) listar alla ärenden användaren får
+se och tar emot handlingar utan att upphandlingen finns upplagd i
+plattformen — ärendet är då fristående. `/upphandlingar/<id>/maskning`
+samlar en upphandlings handlingar. Ett ärende visas på EN adress (under sin
+upphandling eller fristående; den andra omdirigerar) — sökvägarna byggs av
+`redactionListHref`/`redactionCaseHref`. På den fristående sidan finns
+**Skapa ett påhittat provanbud** (`lib/redaction/sample.ts`): en påhittad
+fil med synlig text, dold vit text, en kommentar, en bilaga och
+dokumentuppgifter, för att prova flödet utan en riktig handling.
 
 | Fil | Syfte |
 |-----|-------|
@@ -14156,6 +14167,8 @@ och bygger en ny fil av bara pixlar. Ingen AI används.
 | `apps/web/src/lib/redaction/pdf-verify.ts` | Läser den FÄRDIGA filen med pdf.js och kontrollerar den |
 | `apps/web/src/lib/redaction/store.server.ts` | ENDA läs- och skrivvägen (åtkomst, export, kontroll, audit) |
 | `apps/web/src/lib/redaction/http.server.ts` + `app/api/procurements/redactions/**` | Route-handlers: lägg upp, maskningar, sidor, export, filer |
+| `apps/web/src/lib/redaction/sample.ts` | Det påhittade provanbudet |
+| `apps/web/src/app/upphandlingar/maskning/shared.tsx` | Ärendevyn och listans rader — delas av de fristående sidorna och upphandlingens |
 | `apps/web/src/components/redaction/**` | Editorn (pdf.js i webbläsaren), resultatvyn, listan |
 | `apps/web/public/pdfjs/**` | pdf.js, arbetartråd och standardtypsnitt som statiska filer |
 
@@ -14197,13 +14210,16 @@ och bygger en ny fil av bara pixlar. Ingen AI används.
 
 ### 71.2 Datamodell och åtkomst
 
-`procurement_redactions`: `tenant`, `procurement` (cascade), `title`,
+`procurement_redactions`: `tenant`, `procurement` (valfri — tom för ett
+fristående ärende; cascade när den är satt), `title`,
 `supplier`, `status` (`draft` | `processing` | `done` — MÅSTE spegla
 `REDACTION_STATUSES`), `original` (skyddad PDF, 30 MB) + namn/storlek/
 kontrollsumma, `page_count`, `masks` (json), `export_rev`/`export_dpi`,
 `parts` (skyddade filer, en per sida), `output` (skyddad PDF, 250 MB) +
 namn/storlek/kontrollsumma, `output_masks` (fryst kopia), `report`
-(`RedactionReport`), `finalized_at/_by`, `created_by`, `shared_with`.
+(`RedactionReport`), `finalized_at/_by`, `created_by`, `shared_with`,
+`keep` (undantagen från gallringen), `disclosed_at` + `disclosure_count`
+(utlämnanden loggade i diariet från ärendet).
 
 - **Alla skrivregler är null.** Varken original, mellanlagrade sidor eller
   maskad fil kan skapas, bytas ut eller tas bort med en användartoken — inte
@@ -14234,7 +14250,9 @@ i produktionsimagens Node 20. `lib/redaction/pdfjs-assets.test.ts` fäller
 `yarn test` om filerna inte är identiska med installerad `pdfjs-dist` —
 **kopiera om dem när paketet uppdateras**. `/pdfjs/` ligger utanför
 middleware:ns matcher (statisk öppen källkod utan data), så arbetartråden
-får ingen egen CSP och kan avkoda JPEG 2000-bilder.
+får ingen egen CSP och kan avkoda JPEG 2000-bilder. Det är
+**legacy-bygget** (`pdfjs-dist/legacy/build`) som serveras: det vanliga
+bygget förutsätter funktioner som äldre Safari och Firefox saknar.
 
 ### 71.4 Regelefterlevnad
 
@@ -14250,8 +14268,34 @@ får ingen egen CSP och kan avkoda JPEG 2000-bilder.
   och antal — aldrig titel, filnamn eller anbudsgivare.
 - **GDPR § 5.** Originalen kan innehålla personuppgifter. De lagras som
   skyddade filer med snäv åtkomst och tas bort med ärendet (cascade på
-  upphandling och tenant). Ett ärende som inte längre behövs ska tas bort —
-  det finns ingen automatisk gallring.
+  upphandling och tenant).
+- **Gallring (art. 5.1 e).** Ett ärende — original, maskningar och maskad
+  fil — tas bort automatiskt **365 dagar efter senaste ändring**
+  (`REDACTION_RETENTION_DAYS`), om det inte markerats **Behåll tills vidare**
+  (`keep`; ledningen eller den som lade upp ärendet). Två vägar, samma regel
+  (`isRedactionExpired`): PocketBase-hooken `retention_tick` varje natt, och
+  lagrets egen städning när någon öppnar en maskningslista (högst var sjätte
+  timme per tenant och process, 25 ärenden åt gången) — den senare finns för
+  att hooken bara körs när PocketBase kör repots image (§ 63).
+  `MOVEXUM_RETENTION_REDACTIONS_DAYS` ändrar tiden (golv 30; `0`/`off`
+  stänger av) och sätts med SAMMA värde på web-appen (som visar datumet och
+  städar) och på PocketBase-resursen (hooken). Datumet står i listan och i
+  resultatvyn. Den maskade filen som lämnats ut ska ha sparats där
+  utlämnandet handläggs — plattformens kopia är en arbetskopia. Om
+  handlingarna omfattas av arkivlagen avgör arkivmyndigheten (§ 60); stäng
+  då av gallringen eller markera Behåll.
+- **Utlämnandet loggas i diariet (§ 60) från resultatvyn.** Ledningen
+  (admin/incubator_lead — samma roller som förvaltar diariet) fyller i vad
+  som begärdes ut och när; utfallet blir "Utlämnad med maskning" (eller
+  "Utlämnad" utan maskningar) och lagrummen förifylls ur maskningarna
+  (`redactionBasisText`, kan ändras). Skrivningen går genom diariets eget
+  skrivlager (`logDisclosure`); ärendet får `disclosed_at` och en räknare.
+  Loggen frågar aldrig efter vem som begärde ut handlingen. Övriga ser en
+  länk till diariet.
+- **Kontrollera filen på nytt.** Resultatvyn kan när som helst köra om
+  kontrollen på den SPARADE filen (`reverifyRedaction`): kontrollsumman mot
+  den som räknades när filen skapades, och samma innehållskontroll. Ändrar
+  ingenting.
 - **Robusthet.** Tak: 30 MB original, 400 sidor, 4 000 maskningar, 9 miljoner
   pixlar per sida (uppackningen har ett hårt tak), 250 MB maskad fil.
   Rate-limit per användare på uppladdning och sidor. Export under lås per
@@ -14260,7 +14304,8 @@ får ingen egen CSP och kan avkoda JPEG 2000-bilder.
 ### 71.5 Kända gränser
 
 - **Rutans storlek syns.** En svart ruta över ett ord visar ungefär hur
-  långt ordet var. Dra rutan större, eller maska hela raden, när längden i
+  långt ordet var. Dra rutan större, eller kryssa i **Maska hela raden** i
+  sökningen (rutan täcker då hela textstycket träffen står i), när längden i
   sig är känslig.
 - **Det som inte maskats syns.** Verktyget garanterar att maskerade ytor är
   borta — inte att allt hemligt har maskats. Samma uppgift kan stå på flera
@@ -14277,22 +14322,29 @@ får ingen egen CSP och kan avkoda JPEG 2000-bilder.
 ### 71.6 Verifierat och inte byggt
 
 Verifierat mot PocketBase 0.39.3 lokalt, i produktionsbygge med skarp CSP:
-uppladdning, maskning med mus, sökning och "maska alla", hel sida, skapa
-maskad fil, resultatvy, öppna för ändring. Ett provanbud med hemligheter i
-text, dold vit text, kommentar, bilaga och dokumentuppgifter: ur originalet
-gick 14 hemligheter att få ut, ur den maskade filen ingen (råa byte, alla
-uppackade strömmar, pdf.js, `pdftotext`). Åtkomst provad med fyra roller mot
-både PocketBase och appens routes; manipulerad export (fel nyckel, saknade
-sidor, fel proportioner, sida som inte finns) avvisas. Migrationen och
-synkskriptet ger samma schema; baslinjekontrollen passerar. Serverns
-kontroll körd under Node 20.
+- **Flödet i Chromium:** fristående sida → påhittat provanbud → sök, "Maska
+  hela raden", "maska alla" → skapa maskad fil → kontrollrapport → omkontroll
+  → logga utlämnandet (raden syns i diariet) → Behåll av/på → nedladdning.
+  Egen uppladdad fil, ärende under en upphandling, omdirigering mellan de två
+  adresserna, och rutor ritade med finger på en emulerad pekskärm (ritläget
+  av: fingret rullar sidan; på: det ritar).
+- **Försök att få ut det maskade:** ur provanbudets original gick 20
+  uppgifter att få ut (synlig text, dold text, kommentar, bilaga,
+  dokumentuppgifter), ur den maskade filen ingen (råa byte i flera
+  kodningar, alla uppackade strömmar, pdf.js, `pdftotext`, `pdfimages`).
+- **Åtkomst** med fyra roller mot både PocketBase och appens routes, även de
+  nya åtgärderna (behåll, omkontroll, diarielogg — en coach får 403 på
+  diarieloggen, en kollega utan åtkomst 404 på allt). Manipulerad export
+  (fel nyckel, saknade sidor, fel proportioner) avvisas.
+- **Gallringen:** ett backdaterat ärende togs bort av hooken och ett annat
+  av lagrets städning, med filerna på disk; ärendet markerat Behåll låg kvar.
+- Migrationen och synkskriptet ger samma schema; baslinjekontrollen
+  passerar. Serverns kontroll körd under Node 20.
 
 **Inte verifierat:** riktiga anbud (stora, skannade eller med ovanliga
-typsnitt), Safari och Firefox, pekskärm (rutor ritas med mus), och
-produktionsmiljön.
+typsnitt), Safari och Firefox (legacy-bygget av pdf.js serveras för deras
+skull, men ingen av dem finns i byggmiljön), en riktig pekskärm (provad med
+emulerade pekhändelser), och staging/produktion.
 
-**Inte byggt:** automatisk koppling till diariets utlämnandelogg (§ 60 —
-resultatvyn länkar dit), lagrum utskrivet på rutan, OCR för sökbar maskad
-fil, förslag på maskningar, import av Word/Excel, och automatisk gallring av
-avslutade ärenden.
-
+**Inte byggt:** lagrum utskrivet på rutan, OCR för sökbar maskad fil,
+förslag på maskningar, import av Word/Excel, och påminnelse inför gallring.

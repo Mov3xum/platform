@@ -230,3 +230,17 @@ test('kontrollen upptäcker text, fel sidantal och dokumentuppgifter', async () 
   assert.ok(check.extraInfoKeys.includes('Author'));
   assert.ok(check.problems.some((p) => p.includes('sidor')));
 });
+
+test('provanbudet: påhittad fil med det som brukar läcka, och kontrollen underkänner den omaskad', async () => {
+  const { buildSampleTenderPdf, SAMPLE_REDACTION_SEARCH_TERM } = await import('./sample');
+  const sample = await buildSampleTenderPdf();
+  assert.equal(await countPdfPages(sample), 3);
+  // Originalet får ALDRIG godkännas som maskad fil: det har text, kommentarer
+  // och bilaga — exakt det kontrollen ska fånga.
+  const check = await verifyMaskedPdf(sample, { pages: 3, masks: [] });
+  assert.equal(check.ok, false);
+  assert.ok(check.textChars > 100);
+  assert.ok(check.annotations > 0);
+  assert.ok(check.attachments > 0);
+  assert.equal(SAMPLE_REDACTION_SEARCH_TERM, 'HEMLIGT');
+});

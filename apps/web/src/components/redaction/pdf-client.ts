@@ -7,7 +7,9 @@
  * webbläsarens egen `import()` och går INTE genom bundlern: serverbygget får
  * då aldrig en import av webbläsarvarianten av pdf.js (den kräver nyare Node
  * än produktionsimagen kör). Ett test (lib/redaction/pdfjs-assets.test.ts)
- * låser att filerna är desamma som i installerad pdfjs-dist.
+ * låser att filerna är desamma som i installerad pdfjs-dist. Det är
+ * LEGACY-bygget som serveras: det fungerar även i äldre Safari och Firefox,
+ * som saknar funktioner det vanliga bygget förutsätter.
  * `isEvalSupported: false` krävs av CSP:n.
  */
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
@@ -102,6 +104,9 @@ export interface TextHit {
   y: number;
   w: number;
   h: number;
+  /** Hela textradens (textstyckets) vågräta utsträckning, som andelar av sidan. */
+  lineX: number;
+  lineW: number;
   snippet: string;
 }
 
@@ -142,7 +147,7 @@ export async function findTextOnPage(page: PDFPageProxy, pageNumber: number, ter
       const fontHeight = Math.hypot(tx[2], tx[3]) || item.height || 10;
       const snippet = text.slice(Math.max(0, idx - 20), idx + needle.length + 20).trim();
       if (rotated || text.length === 0 || item.width <= 0) {
-        hits.push({ page: pageNumber, x: 0, y: 0, w: 0, h: 0, snippet });
+        hits.push({ page: pageNumber, x: 0, y: 0, w: 0, h: 0, lineX: 0, lineW: 0, snippet });
         continue;
       }
       const charWidth = item.width / text.length;
@@ -152,12 +157,15 @@ export async function findTextOnPage(page: PDFPageProxy, pageNumber: number, ter
       const bottom = tx[5] + fontHeight * 0.3;
       const x = Math.max(0, left / viewport.width);
       const y = Math.max(0, top / viewport.height);
+      const lineX = Math.max(0, (tx[4] - charWidth) / viewport.width);
       hits.push({
         page: pageNumber,
         x,
         y,
         w: Math.min(1, right / viewport.width) - x,
         h: Math.min(1, bottom / viewport.height) - y,
+        lineX,
+        lineW: Math.min(1, (tx[4] + item.width + charWidth) / viewport.width) - lineX,
         snippet
       });
     }

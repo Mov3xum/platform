@@ -2,18 +2,15 @@ import { notFound, redirect } from 'next/navigation';
 import { getServerPb, requireUser } from '@/lib/auth.server';
 import { canAccessModuleForUser } from '@/lib/rbac';
 import { PageShell } from '@/components/PageShell';
-import { CrumbLabels } from '@/components/proto/CrumbLabels';
 import { getProcurement } from '@/lib/procurements/data';
-import { getRedaction, listShareCandidates, loadRedactionUserNames } from '@/lib/redaction/store.server';
-import { RedactionEditor } from '@/components/redaction/RedactionEditor';
-import { RedactionResult } from '@/components/redaction/RedactionResult';
-import { ProcessingNotice } from '@/components/redaction/ProcessingNotice';
-import { REDACTION_STATUS_LABELS, canCreateRedaction, canManageRedaction } from '@platform/shared';
+import { getRedaction } from '@/lib/redaction/store.server';
+import { canCreateRedaction, redactionCaseHref } from '@platform/shared';
 import { BackLink, Notice } from '../../../ui';
+import { RedactionCaseView } from '../../../maskning/shared';
 
 export const dynamic = 'force-dynamic';
 
-/** Ett maskningsärende: editorn medan arbetet pågår, den färdiga filen när den är skapad. */
+/** Ett maskningsärende under en upphandling (CLAUDE.md § 71). */
 export default async function MaskningArendePage({ params }: { params: Promise<{ id: string; rid: string }> }) {
   const { id, rid } = await params;
   const user = await requireUser();
@@ -34,62 +31,7 @@ export default async function MaskningArendePage({ params }: { params: Promise<{
     );
   }
   const row = loaded.value;
-  if (row.procurement !== procurement.id) notFound();
-  const canManage = canManageRedaction(viewer, row);
-  const listHref = `/upphandlingar/${procurement.id}/maskning`;
-
-  const [colleagues, names] = await Promise.all([
-    row.status !== 'done' && canManage ? listShareCandidates(viewer) : Promise.resolve([]),
-    row.finalized_by ? loadRedactionUserNames(viewer, [row.finalized_by]) : Promise.resolve(new Map<string, string>())
-  ]);
-
-  return (
-    <PageShell
-      title={row.title}
-      meta={
-        <span className="text-sm text-foreground-subtle">
-          {[row.supplier || null, `${row.page_count} sidor`, REDACTION_STATUS_LABELS[row.status]].filter(Boolean).join(' · ')}
-        </span>
-      }
-      actions={<BackLink href={listHref} label="Alla handlingar" />}
-    >
-      <CrumbLabels
-        labels={{
-          [`/upphandlingar/${procurement.id}`]: procurement.title,
-          [listHref]: 'Maskning',
-          [`${listHref}/${row.id}`]: row.title
-        }}
-      />
-      {row.status === 'done' ? (
-        <RedactionResult
-          redaction={{
-            id: row.id,
-            procurementId: procurement.id,
-            outputName: row.output_name || 'maskad.pdf',
-            outputSize: row.output_size ?? 0,
-            masks: row.output_masks,
-            report: row.report,
-            finalizedAt: row.finalized_at ?? '',
-            finalizedByName: row.finalized_by ? names.get(row.finalized_by) ?? null : null,
-            canManage
-          }}
-        />
-      ) : row.status === 'processing' ? (
-        <ProcessingNotice redactionId={row.id} />
-      ) : (
-        <RedactionEditor
-          redaction={{
-            id: row.id,
-            procurementId: procurement.id,
-            title: row.title,
-            pageCount: row.page_count,
-            masks: row.masks,
-            canManage,
-            sharedWith: row.shared_with
-          }}
-          colleagues={colleagues}
-        />
-      )}
-    </PageShell>
-  );
+  // Ärendet visas på sin egen adress: under sin upphandling eller fristående.
+  if (row.procurement !== procurement.id) redirect(redactionCaseHref(row.procurement, row.id));
+  return <RedactionCaseView viewer={viewer} row={row} procurementTitle={procurement.title} />;
 }

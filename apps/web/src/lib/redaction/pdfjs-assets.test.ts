@@ -9,9 +9,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, '..', '..', '..', 'public', 'pdfjs');
 const require = createRequire(import.meta.url);
 
-test('pdf.js och arbetartråden i public/ är samma filer som i installerad pdfjs-dist', () => {
+test('pdf.js och arbetartråden i public/ är legacy-bygget ur installerad pdfjs-dist', () => {
   for (const name of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
-    const installed = readFileSync(require.resolve(`pdfjs-dist/build/${name}`));
+    const installed = readFileSync(require.resolve(`pdfjs-dist/legacy/build/${name}`));
     const copied = readFileSync(join(publicDir, name));
     assert.equal(
       copied.equals(installed),

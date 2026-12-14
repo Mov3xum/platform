@@ -37,8 +37,10 @@ export async function POST(request: Request): Promise<Response> {
   const entry = form.get('file');
   if (!(entry instanceof File) || entry.size === 0) return jsonError('Ingen fil vald.', 400);
   if (entry.size > REDACTION_MAX_ORIGINAL_BYTES) return jsonError('Filen är för stor (max 30 MB).', 413);
-  const procurementId = String(form.get('procurement_id') ?? '').trim();
-  if (!/^[a-z0-9_]{10,40}$/i.test(procurementId)) return jsonError('Upphandlingen hittades inte.', 404);
+  // Tomt = fristående ärende utan upphandling (Upphandlingar → Maskning).
+  const rawProcurement = String(form.get('procurement_id') ?? '').trim();
+  if (rawProcurement && !/^[a-z0-9_]{10,40}$/i.test(rawProcurement)) return jsonError('Upphandlingen hittades inte.', 404);
+  const procurementId = rawProcurement || null;
 
   const result = await createRedaction(await getServerPb(), user, {
     procurementId,

@@ -4462,7 +4462,7 @@ await ensureCollection({
       { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
       { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
       { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
-      { name: 'procurement', type: 'relation', required: true, collectionId: 'procurements_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+      { name: 'procurement', type: 'relation', required: false, collectionId: 'procurements_collection', cascadeDelete: true, minSelect: 0, maxSelect: 1 },
       { name: 'title', type: 'text', required: true, min: 1, max: 200 },
       { name: 'supplier', type: 'text', required: false, max: 200 },
       { name: 'status', type: 'select', required: true, maxSelect: 1, values: ['draft', 'processing', 'done'] },
@@ -4484,6 +4484,9 @@ await ensureCollection({
       { name: 'finalized_at', type: 'date', required: false },
       user('finalized_by'),
       user('created_by'),
+      { name: 'keep', type: 'bool', required: false },
+      { name: 'disclosed_at', type: 'date', required: false },
+      { name: 'disclosure_count', type: 'number', required: false, min: 0, onlyInt: true },
       { name: 'shared_with', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 20 }
     ],
     indexes: [

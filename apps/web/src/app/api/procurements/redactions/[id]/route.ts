@@ -2,19 +2,25 @@ import { getServerPb } from '@/lib/auth.server';
 import { jsonError, jsonOk, requireRedactionUser } from '@/lib/redaction/http.server';
 import {
   deleteRedaction,
+  logRedactionDisclosure,
   reopenRedaction,
+  reverifyRedaction,
   saveRedactionMasks,
+  setRedactionKeep,
   shareRedaction
 } from '@/lib/redaction/store.server';
 
 /**
- * Ett maskningsärende (CLAUDE.md § 71): spara maskningar (PUT), öppna för
- * ändring eller dela med kollegor (POST), ta bort (DELETE). Route handlers i
+ * Ett maskningsärende (CLAUDE.md § 71): spara maskningar (PUT); öppna för
+ * ändring, dela med kollegor, undanta från gallring, kontrollera filen på
+ * nytt eller logga utlämnandet i diariet (POST); ta bort (DELETE). Route handlers i
  * stället för server actions så att en lång arbetsstund i editorn inte bryts
  * av en deploy (§ 17.8-läxan).
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// Omkontrollen läser hela den maskade filen.
+export const maxDuration = 120;
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -52,6 +58,23 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
   if (body.action === 'share') {
     const result = await shareRedaction(pb, gate.user, id, body.userIds);
     return result.ok ? jsonOk({ shared: result.value.shared }) : jsonError(result.error, result.status);
+  }
+  if (body.action === 'keep') {
+    const result = await setRedactionKeep(pb, gate.user, id, body.keep);
+    return result.ok ? jsonOk({ keep: result.value.keep }) : jsonError(result.error, result.status);
+  }
+  if (body.action === 'verify') {
+    const result = await reverifyRedaction(gate.user, id);
+    return result.ok ? jsonOk({ ...result.value }) : jsonError(result.error, result.status);
+  }
+  if (body.action === 'disclose') {
+    const result = await logRedactionDisclosure(pb, gate.user, id, {
+      request_summary: body.request_summary,
+      requested_at: body.requested_at,
+      secrecy_basis: body.secrecy_basis,
+      note: body.note
+    });
+    return result.ok ? jsonOk({ ...result.value }) : jsonError(result.error, result.status);
   }
   return jsonError('Okänd åtgärd.', 400);
 }

@@ -3,7 +3,12 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { REDACTION_MAX_ORIGINAL_BYTES, REDACTION_STATUS_LABELS, type RedactionStatus } from '@platform/shared';
+import {
+  REDACTION_MAX_ORIGINAL_BYTES,
+  REDACTION_STATUS_LABELS,
+  redactionCaseHref,
+  type RedactionStatus
+} from '@platform/shared';
 import { FileDropZone } from '@/components/FileDropZone';
 import { Icon } from '@/components/proto';
 import { Notice, apiJson, btnGhost, btnPrimary, formatBytes, inputClass } from './ui';
@@ -20,6 +25,11 @@ export interface RedactionListItem {
   created: string;
   createdByName: string | null;
   canManage: boolean;
+  /** Upphandlingen ärendet hör till — tomt för ett fristående ärende. */
+  procurementId: string;
+  procurementTitle: string | null;
+  /** Datum då ärendet tas bort automatiskt (`null` = tas inte bort). */
+  expiresOn: string | null;
 }
 
 const STATUS_TONE: Record<RedactionStatus, string> = {
@@ -28,8 +38,20 @@ const STATUS_TONE: Record<RedactionStatus, string> = {
   done: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
 };
 
-/** Upphandlingens handlingar för maskning: lägg upp, öppna, ta bort. */
-export function RedactionList({ procurementId, items }: { procurementId: string; items: RedactionListItem[] }) {
+/**
+ * Handlingar för maskning: lägg upp, öppna, ta bort. Med `procurementId`
+ * hamnar nya handlingar under upphandlingen; utan blir de fristående.
+ * `showSample` visar knappen som skapar ett påhittat provanbud att öva på.
+ */
+export function RedactionList({
+  procurementId,
+  items,
+  showSample = false
+}: {
+  procurementId: string | null;
+  items: RedactionListItem[];
+  showSample?: boolean;
+}) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [supplier, setSupplier] = useState('');
@@ -53,7 +75,7 @@ export function RedactionList({ procurementId, items }: { procurementId: string;
       }
       const fd = new FormData();
       fd.append('file', file);
-      fd.append('procurement_id', procurementId);
+      if (procurementId) fd.append('procurement_id', procurementId);
       fd.append('supplier', supplier);
       try {
         const res = await fetch('/api/procurements/redactions', { method: 'POST', body: fd });
@@ -69,6 +91,15 @@ export function RedactionList({ procurementId, items }: { procurementId: string;
     if (fileRef.current) fileRef.current.value = '';
     if (failures.length > 0) setError(failures.join(' '));
     router.refresh();
+  }
+
+  async function createSample() {
+    setError(null);
+    setUploading('Skapar provfil…');
+    const res = await apiJson<{ id: string }>('/api/procurements/redactions/sample', 'POST');
+    setUploading(null);
+    if (!res.ok) setError(res.error);
+    else router.push(redactionCaseHref(null, res.data.id));
   }
 
   async function remove(item: RedactionListItem) {
@@ -97,6 +128,15 @@ export function RedactionList({ procurementId, items }: { procurementId: string;
             <Icon name="upload" size={14} /> {uploading ?? 'Ladda upp'}
           </button>
         </div>
+        {showSample && (
+          <p className="mt-3 text-xs text-foreground-subtle">
+            Vill du bara prova?{' '}
+            <button type="button" className="text-link hover:underline" onClick={createSample} disabled={uploading !== null}>
+              Skapa ett påhittat provanbud
+            </button>{' '}
+            och maska det. I editorn: sök på HEMLIGT, kryssa i Maska hela raden och välj Maska alla omaskade träffar.
+          </p>
+        )}
       </FileDropZone>
 
       {items.length === 0 ? (
@@ -106,17 +146,19 @@ export function RedactionList({ procurementId, items }: { procurementId: string;
           {items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-3 p-4">
               <div className="min-w-0 flex-1">
-                <Link href={`/upphandlingar/${procurementId}/maskning/${item.id}`} className="font-semibold text-foreground hover:underline">
+                <Link href={redactionCaseHref(item.procurementId, item.id)} className="font-semibold text-foreground hover:underline">
                   {item.title}
                 </Link>
                 <div className="mt-0.5 text-xs text-foreground-subtle mx-tnum">
                   {[
+                    item.procurementTitle,
                     item.supplier || null,
                     `${item.pageCount} sidor`,
                     formatBytes(item.originalSize),
                     `${item.maskCount} maskningar`,
                     item.createdByName ? `upplagd av ${item.createdByName}` : null,
-                    item.created ? item.created.slice(0, 10) : null
+                    item.created ? item.created.slice(0, 10) : null,
+                    item.expiresOn ? `tas bort automatiskt ${item.expiresOn}` : null
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -130,7 +172,7 @@ export function RedactionList({ procurementId, items }: { procurementId: string;
                   <Icon name="download" size={12} /> Maskad fil
                 </a>
               )}
-              <Link href={`/upphandlingar/${procurementId}/maskning/${item.id}`} className={btnGhost}>
+              <Link href={redactionCaseHref(item.procurementId, item.id)} className={btnGhost}>
                 {item.status === 'done' ? 'Visa' : 'Maska'}
               </Link>
               {item.canManage && (

@@ -22,7 +22,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   headers.set('Content-Type', 'application/pdf');
   const len = response.headers.get('content-length') || (size ? String(size) : '');
   if (len) headers.set('Content-Length', len);
-  headers.set('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  // RFC 5987: även ' ( ) * måste procentkodas i filename*, annars förkastar
+  // webbläsaren hela namnet (filnamn med å, ä, ö och parentes).
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  headers.set('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`);
   headers.set('Cache-Control', 'private, no-store');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Security-Policy', "default-src 'none'; sandbox");

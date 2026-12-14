@@ -20,7 +20,8 @@
 // GDPR § 5 / § 9.3: originalen är tredjepartsmaterial med affärshemligheter
 // och ev. personuppgifter. Ingen text extraheras, ingenting skickas till AI
 // och kollektionen är denylistad för query_collection (lib/ai/redaction.ts).
-// Art. 17: cascade på tenant och upphandling. Autodate explicit (§ 28.5).
+// Art. 17: cascade på tenant och upphandling; automatisk gallring ett år efter
+// senaste ändring (`keep` undantar). Autodate explicit (§ 28.5).
 // Speglas i setup-via-api.mjs och asserteras i verify-baseline.mjs.
 // Oföränderlig migration.
 
@@ -62,12 +63,14 @@ migrate(
           maxSelect: 1
         },
         {
+          // Valfri: en handling kan maskas fristående (Upphandlingar →
+          // Maskning) utan att upphandlingen finns upplagd i plattformen.
           name: 'procurement',
           type: 'relation',
-          required: true,
+          required: false,
           collectionId: procurementsCol.id,
           cascadeDelete: true,
-          minSelect: 1,
+          minSelect: 0,
           maxSelect: 1
         },
         { name: 'title', type: 'text', required: true, min: 1, max: 200 },
@@ -125,6 +128,12 @@ migrate(
         { name: 'finalized_at', type: 'date', required: false },
         user('finalized_by'),
         user('created_by'),
+        // Gallring: ärendet tas bort automatiskt ett år efter senaste ändring
+        // om det inte markerats `keep` (retention_tick + lagret).
+        { name: 'keep', type: 'bool', required: false },
+        // Utlämnanden som loggats i diariet (§ 60) från ärendet.
+        { name: 'disclosed_at', type: 'date', required: false },
+        { name: 'disclosure_count', type: 'number', required: false, min: 0, onlyInt: true },
         {
           name: 'shared_with',
           type: 'relation',

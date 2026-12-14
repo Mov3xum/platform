@@ -42,6 +42,7 @@ export function MaskLayer({
   selectedId,
   solid,
   readOnly,
+  touchDraw = false,
   onSelect,
   onCreate,
   onBegin,
@@ -53,6 +54,11 @@ export function MaskLayer({
   /** Visa rutorna helsvarta, som i den färdiga filen. */
   solid: boolean;
   readOnly: boolean;
+  /**
+   * Pekskärm: när läget är på ritar ett finger en ruta; annars rullar det
+   * sidan. Befintliga rutor kan alltid flyttas med fingret.
+   */
+  touchDraw?: boolean;
   onSelect: (id: string | null) => void;
   onCreate: (rect: MaskRect) => void;
   /** Anropas en gång innan en flytt eller storleksändring börjar (ångra-steg). */
@@ -88,8 +94,8 @@ export function MaskLayer({
         dragRef.current = { mode: 'move', id: maskId, dx: p.x - m.x, dy: p.y - m.y, w: m.w, h: m.h, began: false };
       }
     } else {
-      // Pekskärm: dra på sidan ska rulla dokumentet, inte rita.
-      if (e.pointerType === 'touch') return;
+      // Pekskärm: dra på sidan rullar dokumentet om inte ritläget är på.
+      if (e.pointerType === 'touch' && !touchDraw) return;
       onSelect(null);
       dragRef.current = { mode: 'draw', ax: p.x, ay: p.y };
       setDraft({ x: p.x, y: p.y, w: 0, h: 0 });
@@ -137,7 +143,9 @@ export function MaskLayer({
   return (
     <div
       ref={layerRef}
-      className={`absolute inset-0 select-none touch-pan-x touch-pan-y ${readOnly ? '' : 'cursor-crosshair'}`}
+      className={`absolute inset-0 select-none ${touchDraw && !readOnly ? 'touch-none' : 'touch-pan-x touch-pan-y'} ${
+        readOnly ? '' : 'cursor-crosshair'
+      }`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -160,7 +168,7 @@ export function MaskLayer({
             data-mask={m.id}
             className={`absolute ${solid ? 'bg-movexum-svart' : 'bg-movexum-svart/60'} ${
               selected ? 'outline outline-2 outline-movexum-bla' : ''
-            } ${readOnly ? '' : 'cursor-move'}`}
+            } ${readOnly ? '' : 'cursor-move touch-none'}`}
             style={{ left: pct(m.x), top: pct(m.y), width: pct(m.w), height: pct(m.h) }}
             title={REDACTION_BASIS_LABELS[m.basis]}
           >
@@ -175,7 +183,9 @@ export function MaskLayer({
                 <span
                   key={h.key}
                   data-handle={h.key}
-                  className={`absolute h-3 w-3 rounded-full border border-movexum-bla bg-movexum-vit ${h.className}`}
+                  className={`absolute rounded-full border border-movexum-bla bg-movexum-vit ${
+                    touchDraw ? 'h-5 w-5' : 'h-3 w-3'
+                  } ${h.className}`}
                 />
               ))}
           </div>

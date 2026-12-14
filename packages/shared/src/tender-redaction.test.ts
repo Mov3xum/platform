@@ -11,8 +11,14 @@ import {
   maskedFilename,
   normalizeRedactionMasks,
   normalizeRedactionReport,
+  isRedactionExpired,
+  redactionBasisText,
+  redactionCaseHref,
+  redactionExpiryDate,
+  redactionListHref,
   redactionPixelRect,
   redactionRenderScale,
+  resolveRedactionRetentionDays,
   summarizeRedactionMasks
 } from './tender-redaction.ts';
 
@@ -111,4 +117,41 @@ test('kontrollrapporten tolkas tolerant', () => {
   assert.equal(r?.pages, 3);
   assert.equal(r?.textChars, 0);
   assert.equal(r?.ok, true);
+});
+
+test('sökvägar: under upphandlingen eller fristående', () => {
+  assert.equal(redactionListHref('p1'), '/upphandlingar/p1/maskning');
+  assert.equal(redactionListHref(''), '/upphandlingar/maskning');
+  assert.equal(redactionCaseHref(null, 'r1'), '/upphandlingar/maskning/r1');
+  assert.equal(redactionCaseHref('p1', 'r1'), '/upphandlingar/p1/maskning/r1');
+});
+
+test('gallring: standard, avstängd, golv och undantaget Behåll', () => {
+  assert.equal(resolveRedactionRetentionDays(undefined), 365);
+  assert.equal(resolveRedactionRetentionDays('abc'), 365);
+  assert.equal(resolveRedactionRetentionDays('0'), null);
+  assert.equal(resolveRedactionRetentionDays('off'), null);
+  assert.equal(resolveRedactionRetentionDays('5'), 30);
+  assert.equal(resolveRedactionRetentionDays('90'), 90);
+
+  const row = { updated: '2026-01-10 08:00:00.000Z', created: '2025-12-01 08:00:00.000Z' };
+  assert.equal(redactionExpiryDate(row, 365), '2027-01-10');
+  assert.equal(redactionExpiryDate({ ...row, keep: true }, 365), null);
+  assert.equal(redactionExpiryDate(row, null), null);
+  assert.equal(redactionExpiryDate({}, 365), null);
+
+  const now = Date.parse('2027-01-11T00:00:00Z');
+  assert.equal(isRedactionExpired(row, 365, now), true);
+  assert.equal(isRedactionExpired(row, 365, Date.parse('2027-01-09T00:00:00Z')), false);
+  assert.equal(isRedactionExpired({ ...row, keep: true }, 365, now), false);
+  assert.equal(isRedactionExpired(row, null, now), false);
+  // Utan datum gallras ingenting.
+  assert.equal(isRedactionExpired({}, 365, now), false);
+});
+
+test('lagrum till diariet: använda lagrum i fast ordning, utan "Annan grund"', () => {
+  const mask = (basis: string, page = 1) => ({ id: basis + page, page, x: 0.1, y: 0.1, w: 0.2, h: 0.1, basis });
+  const { masks } = normalizeRedactionMasks([mask('osl_19_3'), mask('other'), mask('osl_31_16', 2), mask('osl_31_16')], 3);
+  assert.equal(redactionBasisText(masks), '31 kap. 16 § OSL, 19 kap. 3 § OSL');
+  assert.equal(redactionBasisText([]), '');
 });

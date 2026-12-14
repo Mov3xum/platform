@@ -373,3 +373,85 @@ export function normalizeRedactionReport(value: unknown): RedactionReport | null
     ok: r.ok === true
   };
 }
+
+// ─── Sökvägar ─────────────────────────────────────────────────────────────
+
+/** Listan: upphandlingens maskningar, eller den fristående sidan med alla ärenden. */
+export function redactionListHref(procurementId?: string | null): string {
+  return procurementId ? `/upphandlingar/${procurementId}/maskning` : '/upphandlingar/maskning';
+}
+
+/** Ett ärende — under sin upphandling när det har en, annars fristående. */
+export function redactionCaseHref(procurementId: string | null | undefined, id: string): string {
+  return `${redactionListHref(procurementId)}/${id}`;
+}
+
+// ─── Gallring ─────────────────────────────────────────────────────────────
+
+/**
+ * Ett ärende (original, maskningar, maskad fil) tas bort automatiskt så här
+ * många dagar efter senaste ändring, om det inte markerats "Behåll".
+ * GDPR art. 5.1 e: originalen kan innehålla personuppgifter och
+ * affärshemligheter och ska inte ligga kvar längre än arbetet kräver.
+ */
+export const REDACTION_RETENTION_DAYS = 365;
+export const REDACTION_RETENTION_MIN_DAYS = 30;
+
+/**
+ * Tolkar miljövariabeln MOVEXUM_RETENTION_REDACTIONS_DAYS. Tomt eller ogiltigt
+ * ⇒ standard; "0" eller "off" ⇒ `null` (gallringen avstängd); under golvet ⇒
+ * golvet (ett felskrivet värde får aldrig radera pågående arbete).
+ */
+export function resolveRedactionRetentionDays(raw: string | null | undefined): number | null {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '0' || value === 'off') return null;
+  if (!/^\d{1,5}$/.test(value)) return REDACTION_RETENTION_DAYS;
+  const n = Number(value);
+  if (n < REDACTION_RETENTION_MIN_DAYS) return REDACTION_RETENTION_MIN_DAYS;
+  return Math.min(n, 3650);
+}
+
+function parsePbDate(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const ms = Date.parse(value.includes('T') ? value : value.replace(' ', 'T'));
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/**
+ * Datumet (ÅÅÅÅ-MM-DD) då ärendet tas bort automatiskt. `null` = tas inte
+ * bort: markerat "Behåll", gallringen avstängd eller datum saknas.
+ */
+export function redactionExpiryDate(
+  row: { updated?: string | null; created?: string | null; keep?: boolean | null },
+  days: number | null
+): string | null {
+  if (row.keep === true || days === null) return null;
+  const base = parsePbDate(row.updated) ?? parsePbDate(row.created);
+  if (base === null) return null;
+  return new Date(base + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Har ärendet passerat sin gallringstid? */
+export function isRedactionExpired(
+  row: { updated?: string | null; created?: string | null; keep?: boolean | null },
+  days: number | null,
+  nowMs: number
+): boolean {
+  if (row.keep === true || days === null) return false;
+  const base = parsePbDate(row.updated) ?? parsePbDate(row.created);
+  return base !== null && base + days * 86_400_000 < nowMs;
+}
+
+// ─── Utlämnande ───────────────────────────────────────────────────────────
+
+/**
+ * Lagrummen som maskningarna stöder sig på, som text till diariets
+ * utlämnandelogg: "31 kap. 16 § OSL, 19 kap. 3 § OSL". "Annan grund" tas inte
+ * med — den skriver människan själv.
+ */
+export function redactionBasisText(masks: readonly RedactionMask[]): string {
+  const used = new Set(masks.map((m) => m.basis));
+  return REDACTION_BASES.filter((b) => b !== 'other' && used.has(b))
+    .map((b) => REDACTION_BASIS_LABELS[b])
+    .join(', ');
+}

@@ -35,6 +35,7 @@ export const ID_PLACEHOLDER = '…';
 /** Fasta undersidor som inte är moduler eller Inställningar-sektioner. */
 export const STATIC_ROUTE_LABELS: Readonly<Record<string, string>> = {
   '/kommunikation/signatur': 'E-postsignatur',
+  '/upphandlingar/maskning': 'Maskning',
   '/impactnavigator/ny': 'Nytt bolag',
   '/impactnavigator/jamfor': 'Jämförelser',
   '/exportlab/ny': 'Starta exportanalys',

@@ -1438,6 +1438,10 @@ async function verifyHealthEndpoint() {
  * obligatoriskt i schemat → varje create svarar 400.
  */
 const REQUIRED_APP_FIELDS = [
+  // Maskning av anbud (§ 71, migration 1700000235): utan `keep` gallras ett
+  // ärende som markerats "Behåll"; utan `disclosed_at` syns inte att
+  // utlämnandet loggats i diariet.
+  { collection: 'procurement_redactions', fields: ['keep', 'disclosed_at', 'disclosure_count', 'output', 'report'] },
   // Dokument i chatten (§ 64, migration 1700000230): utan fälten sparas
   // dokumentets struktur tyst bort — det kan då inte öppnas eller redigeras
   // i chatten, bara laddas ned.

@@ -28,7 +28,6 @@ import { apiJson, inputClass, btnGhost, btnPrimary, Notice, SidePanel } from './
 
 export interface EditorRedaction {
   id: string;
-  procurementId: string;
   title: string;
   pageCount: number;
   masks: RedactionMask[];
@@ -82,6 +81,12 @@ export function RedactionEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [basis, setBasis] = useState<RedactionBasis>(DEFAULT_REDACTION_BASIS);
   const [solid, setSolid] = useState(false);
+  // Pekskärm: ett finger rullar sidan tills ritläget slås på.
+  const [hasTouch, setHasTouch] = useState(false);
+  const [touchDraw, setTouchDraw] = useState(false);
+  useEffect(() => {
+    setHasTouch(typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+  }, []);
   const [zoom, setZoom] = useState<number>(1);
   const [columnWidth, setColumnWidth] = useState(800);
   const [currentPage, setCurrentPage] = useState(1);
@@ -93,6 +98,8 @@ export function RedactionEditor({
   const cancelExport = useRef(false);
   const [term, setTerm] = useState('');
   const [hits, setHits] = useState<TextHit[] | null>(null);
+  // Maska hela raden träffen står på — inte bara det sökta ordet.
+  const [wholeLine, setWholeLine] = useState(false);
   const [searching, setSearching] = useState(false);
   const [shared, setShared] = useState<string[]>(redaction.sharedWith);
   const [shareState, setShareState] = useState<string | null>(null);
@@ -285,9 +292,9 @@ export function RedactionEditor({
     const added = placeable.slice(0, Math.max(0, room)).map((h) => ({
       id: newMaskId(),
       page: h.page,
-      x: h.x,
+      x: wholeLine && h.lineW > 0 ? h.lineX : h.x,
       y: h.y,
-      w: h.w,
+      w: wholeLine && h.lineW > 0 ? h.lineW : h.w,
       h: h.h,
       basis
     }));
@@ -429,6 +436,17 @@ export function RedactionEditor({
             <input type="checkbox" checked={solid} onChange={(e) => setSolid(e.target.checked)} />
             Visa som i färdig fil
           </label>
+          {hasTouch && (
+            <button
+              type="button"
+              className={touchDraw ? btnPrimary : btnGhost}
+              onClick={() => setTouchDraw((v) => !v)}
+              aria-pressed={touchDraw}
+              title="På pekskärm: slå på för att rita rutor med fingret. Slå av för att rulla sidan."
+            >
+              <Icon name="pencil" size={12} /> {touchDraw ? 'Ritar med fingret' : 'Rita med fingret'}
+            </button>
+          )}
           <span className="flex-1" />
           <button type="button" className={btnGhost} onClick={undo} disabled={history.current.length === 0}>
             <Icon name="rotate-ccw" size={12} /> Ångra
@@ -468,6 +486,7 @@ export function RedactionEditor({
                         selectedId={selectedId}
                         solid={solid}
                         readOnly={exporting}
+                        touchDraw={touchDraw}
                         onSelect={setSelectedId}
                         onCreate={(rect) => addMask(n, rect)}
                         onBegin={snapshot}
@@ -555,9 +574,15 @@ export function RedactionEditor({
                 {hits.length} träffar, {uncoveredHits.length} omaskade.
               </p>
               {uncoveredHits.some((h) => h.w > 0) && (
-                <button type="button" className={`${btnGhost} mt-2`} onClick={maskAllHits}>
-                  Maska alla omaskade träffar
-                </button>
+                <>
+                  <label className="mt-2 flex items-center gap-2">
+                    <input type="checkbox" checked={wholeLine} onChange={(e) => setWholeLine(e.target.checked)} />
+                    Maska hela raden, inte bara ordet
+                  </label>
+                  <button type="button" className={`${btnGhost} mt-2`} onClick={maskAllHits}>
+                    Maska alla omaskade träffar
+                  </button>
+                </>
               )}
               <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
                 {hits.slice(0, MAX_HITS_SHOWN).map((h, i) => {

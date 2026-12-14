@@ -1024,12 +1024,13 @@ function mapRow(
     // filnamn eller anbudsgivare (vilka som lämnat anbud är en skyddad
     // uppgift före tilldelningsbeslutet).
     case 'procurement_redactions': {
+      // Fristående ärenden (utan upphandling) ligger under /upphandlingar/maskning.
       const procurementId = str(after.procurement);
-      const base = procurementId ? `/upphandlingar/${procurementId}/maskning` : '/upphandlingar';
+      const base = procurementId ? `/upphandlingar/${procurementId}/maskning` : '/upphandlingar/maskning';
       if (after.deleted === true) {
         return { title: 'Ett maskningsärende togs bort', href: base, icon: 'trash' };
       }
-      const href = row.record_id && procurementId ? `${base}/${row.record_id}` : base;
+      const href = row.record_id ? `${base}/${row.record_id}` : base;
       if (action === 'create') {
         return {
           title: 'En handling lades upp för maskning',
@@ -1049,6 +1050,16 @@ function mapRow(
       }
       if (field === 'shared_with') {
         return { title: 'Åtkomsten till ett maskningsärende ändrades', detail: `${Number(after.shared_count ?? 0)} kollegor`, href, icon: 'shield' };
+      }
+      if (field === 'keep') {
+        return {
+          title: after.keep === true ? 'Ett maskningsärende undantogs från gallring' : 'Ett maskningsärende gallras åter automatiskt',
+          href,
+          icon: 'shield'
+        };
+      }
+      if (field === 'disclosed_at') {
+        return { title: 'Utlämnandet av en maskad handling loggades i diariet', href, icon: 'shield' };
       }
       return { title: 'Ett maskningsärende öppnades för ändring', href, icon: 'shield' };
     }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   formatPageRanges,
+  redactionBasisText,
   summarizeRedactionMasks,
   type RedactionMask,
   type RedactionReport
@@ -12,11 +13,12 @@ import {
 import { Icon } from '@/components/proto';
 import { PdfPageView } from './PdfPageView';
 import { openPdf, type OpenedPdf } from './pdf-client';
-import { Notice, SidePanel, apiJson, btnGhost, btnPrimary, formatBytes } from './ui';
+import { Notice, SidePanel, apiJson, btnGhost, btnPrimary, formatBytes, inputClass } from './ui';
 
 export interface ResultRedaction {
   id: string;
-  procurementId: string;
+  /** Listan ärendet hör till (upphandlingens eller den fristående). */
+  listHref: string;
   outputName: string;
   outputSize: number;
   masks: RedactionMask[];
@@ -24,6 +26,29 @@ export interface ResultRedaction {
   finalizedAt: string;
   finalizedByName: string | null;
   canManage: boolean;
+  /** Får logga utlämnanden i diariet (admin/inkubatorledning). */
+  canLogDisclosure: boolean;
+  disclosedAt: string;
+  disclosureCount: number;
+  keep: boolean;
+  /** Datum då ärendet tas bort automatiskt (`null` = tas inte bort). */
+  expiresOn: string | null;
+  /** Gallringstiden i dagar (`null` = avstängd). */
+  retentionDays: number | null;
+}
+
+interface Recheck {
+  ok: boolean;
+  checkedAt: string;
+  problems: string[];
+}
+
+function swedishTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm', dateStyle: 'short', timeStyle: 'short' });
+  } catch {
+    return iso.slice(0, 16).replace('T', ' ');
+  }
 }
 
 function Check({ ok, children }: { ok: boolean; children: React.ReactNode }) {
@@ -49,6 +74,17 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recheck, setRecheck] = useState<Recheck | null>(null);
+  const [rechecking, setRechecking] = useState(false);
+  const [keep, setKeep] = useState(redaction.keep);
+  const [disclosedAt, setDisclosedAt] = useState(redaction.disclosedAt);
+  const [disclosureCount, setDisclosureCount] = useState(redaction.disclosureCount);
+  const [summaryText, setSummaryText] = useState('');
+  const [requestedAt, setRequestedAt] = useState('');
+  const [basisText, setBasisText] = useState(() => redactionBasisText(redaction.masks));
+  const [note, setNote] = useState('');
+  const [disclosing, setDisclosing] = useState(false);
+  const [disclosureError, setDisclosureError] = useState<string | null>(null);
   const [width, setWidth] = useState(800);
   const columnRef = useRef<HTMLDivElement>(null);
 
@@ -100,7 +136,53 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
     const res = await apiJson(apiBase, 'DELETE');
     setBusy(false);
     if (!res.ok) setError(res.error);
-    else router.push(`/upphandlingar/${redaction.procurementId}/maskning`);
+    else router.push(redaction.listHref);
+  }
+
+  async function verifyAgain() {
+    setRechecking(true);
+    setError(null);
+    const res = await apiJson<Recheck>(apiBase, 'POST', { action: 'verify' });
+    setRechecking(false);
+    if (!res.ok) setError(res.error);
+    else setRecheck({ ok: res.data.ok === true, checkedAt: String(res.data.checkedAt ?? ''), problems: Array.isArray(res.data.problems) ? res.data.problems.map(String) : [] });
+  }
+
+  async function toggleKeep(next: boolean) {
+    setKeep(next);
+    const res = await apiJson(apiBase, 'POST', { action: 'keep', keep: next });
+    if (!res.ok) {
+      setKeep(!next);
+      setError(res.error);
+    } else {
+      router.refresh();
+    }
+  }
+
+  async function logDisclosure() {
+    setDisclosureError(null);
+    if (summaryText.trim().length < 3) {
+      setDisclosureError('Beskriv vad som begärdes ut.');
+      return;
+    }
+    setDisclosing(true);
+    const res = await apiJson<{ disclosedAt: string; count: number }>(apiBase, 'POST', {
+      action: 'disclose',
+      request_summary: summaryText,
+      requested_at: requestedAt,
+      secrecy_basis: basisText,
+      note
+    });
+    setDisclosing(false);
+    if (!res.ok) {
+      setDisclosureError(res.error);
+      return;
+    }
+    setDisclosedAt(String(res.data.disclosedAt ?? new Date().toISOString()));
+    setDisclosureCount(Number(res.data.count) || disclosureCount + 1);
+    setSummaryText('');
+    setNote('');
+    setRequestedAt('');
   }
 
   const report = redaction.report;
@@ -181,6 +263,27 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
           ) : (
             <p className="text-sm text-foreground-subtle">Kontrollrapporten saknas.</p>
           )}
+          <button type="button" className={`${btnGhost} mt-3`} onClick={verifyAgain} disabled={rechecking}>
+            <Icon name="shield" size={12} /> {rechecking ? 'Kontrollerar…' : 'Kontrollera filen på nytt'}
+          </button>
+          {recheck && (
+            <div className="mt-2 text-xs" aria-live="polite">
+              {recheck.ok ? (
+                <p className="text-movexum-morkgron dark:text-movexum-pastell-gron">
+                  Kontrollerad {swedishTime(recheck.checkedAt)}: den sparade filen är oförändrad och klarar alla kontroller.
+                </p>
+              ) : (
+                <div className="text-movexum-morkorange dark:text-movexum-pastell-orange">
+                  <p className="font-semibold">Kontrollen gick inte igenom. Lämna inte ut filen.</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {recheck.problems.slice(0, 8).map((p, i) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </SidePanel>
 
         <SidePanel title={`Maskningar · ${summary.total}`}>
@@ -198,12 +301,79 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
               ))}
             </ul>
           )}
-          <p className="mt-2 text-xs text-foreground-subtle">
-            Underlag för beslutet om utlämnande.{' '}
-            <Link href="/diarium?vy=utlamnanden" className="text-link hover:underline">
-              Logga utlämnandet i diariet
-            </Link>
+          <p className="mt-2 text-xs text-foreground-subtle">Underlag för beslutet om utlämnande.</p>
+        </SidePanel>
+
+        <SidePanel title="Utlämnande">
+          {disclosureCount > 0 && (
+            <p className="mb-2 text-sm text-foreground-muted">
+              Loggat i diariet {disclosedAt ? swedishTime(disclosedAt) : ''}
+              {disclosureCount > 1 ? ` (${disclosureCount} utlämnanden)` : ''}.{' '}
+              <Link href="/diarium?vy=utlamnanden" className="text-link hover:underline">
+                Visa i diariet
+              </Link>
+            </p>
+          )}
+          {redaction.canLogDisclosure ? (
+            <div className="space-y-2">
+              {disclosureError && <Notice kind="error">{disclosureError}</Notice>}
+              <label className="block text-xs font-semibold text-foreground-muted">
+                Vad begärdes ut?
+                <input
+                  value={summaryText}
+                  onChange={(e) => setSummaryText(e.target.value)}
+                  maxLength={400}
+                  className={`${inputClass} mt-1`}
+                  placeholder="T.ex. anbud i upphandlingen av stödtjänst"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-foreground-muted">
+                Begäran kom in (tomt = i dag)
+                <input type="date" value={requestedAt} onChange={(e) => setRequestedAt(e.target.value)} className={`${inputClass} mt-1`} />
+              </label>
+              {summary.total > 0 && (
+                <label className="block text-xs font-semibold text-foreground-muted">
+                  Lagrum för maskningen
+                  <input value={basisText} onChange={(e) => setBasisText(e.target.value)} maxLength={300} className={`${inputClass} mt-1`} />
+                </label>
+              )}
+              <label className="block text-xs font-semibold text-foreground-muted">
+                Anteckning (valfritt)
+                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} className={`${inputClass} mt-1`} />
+              </label>
+              <button type="button" className={btnGhost} onClick={logDisclosure} disabled={disclosing}>
+                <Icon name="check" size={12} /> {disclosing ? 'Loggar…' : 'Logga utlämnandet i diariet'}
+              </button>
+              <p className="text-xs text-foreground-subtle">
+                Loggas som {summary.total > 0 ? '”Utlämnad med maskning”' : '”Utlämnad”'}. Skriv inte vem som begärde ut handlingen.
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-foreground-subtle">
+              Ledningen loggar utlämnandet i diariet när filen lämnas ut.{' '}
+              <Link href="/diarium?vy=utlamnanden" className="text-link hover:underline">
+                Öppna diariet
+              </Link>
+            </p>
+          )}
+        </SidePanel>
+
+        <SidePanel title="Gallring">
+          <p className="text-sm text-foreground-muted">
+            {keep
+              ? 'Ärendet behålls tills någon tar bort det.'
+              : redaction.expiresOn
+                ? `Ärendet med original och maskad fil tas bort automatiskt ${redaction.expiresOn}${
+                    redaction.retentionDays ? ` (${redaction.retentionDays} dagar efter senaste ändring)` : ''
+                  }.`
+                : 'Ärendet tas inte bort automatiskt.'}
           </p>
+          {redaction.canManage && (
+            <label className="mt-2 flex items-center gap-2 text-sm text-foreground">
+              <input type="checkbox" checked={keep} onChange={(e) => toggleKeep(e.target.checked)} />
+              Behåll tills vidare
+            </label>
+          )}
         </SidePanel>
 
         <div className="flex flex-wrap gap-2">

@@ -11,11 +11,14 @@ import {
   canManageRedaction,
   cleanRedactionText,
   isRedactionDpi,
+  isRedactionExpired,
   maskedFilename,
   masksForPage,
   normalizeRedactionMasks,
   normalizeRedactionReport,
   normalizeRedactionStatus,
+  redactionBasisText,
+  resolveRedactionRetentionDays,
   type RedactionMask,
   type RedactionReport,
   type RedactionStatus,
@@ -26,6 +29,7 @@ import { getSuperuserPb } from '@/lib/integrations/credentials';
 import { getServerPbUrl } from '@/lib/pb-url';
 import { withDistributedLock } from '@/lib/distributed-lock';
 import { logAgentAction } from '@/lib/core/write/audit';
+import { logDisclosure } from '@/lib/core/write/register';
 import type { Actor } from '@/lib/core/write/types';
 import {
   RasterError,
@@ -98,6 +102,11 @@ export interface RedactionRow {
   finalized_by?: string;
   created_by?: string;
   shared_with: string[];
+  /** Undantagen från den automatiska gallringen. */
+  keep: boolean;
+  /** Senaste utlämnandet som loggats i diariet från ärendet. */
+  disclosed_at?: string;
+  disclosure_count: number;
   created?: string;
   updated?: string;
 }
@@ -160,6 +169,9 @@ function toRow(raw: Record<string, unknown>): RedactionRow {
     finalized_by: str(raw.finalized_by),
     created_by: str(raw.created_by),
     shared_with: list(raw.shared_with),
+    keep: raw.keep === true,
+    disclosed_at: str(raw.disclosed_at),
+    disclosure_count: Number(raw.disclosure_count) || 0,
     created: str(raw.created),
     updated: str(raw.updated)
   };
@@ -203,25 +215,104 @@ export interface RedactionListing {
   error: string | null;
 }
 
-/** Upphandlingens maskningsärenden som användaren får se, nyast först. */
-export async function listRedactions(user: RedactionUser, procurementId: string): Promise<RedactionListing> {
+/** Gallringstiden i dagar (`null` = avstängd). Sätts på web-appen i Coolify. */
+export function redactionRetentionDays(): number | null {
+  return resolveRedactionRetentionDays(process.env['MOVEXUM_RETENTION_REDACTIONS_DAYS']);
+}
+
+/** PB lagrar datum som "YYYY-MM-DD HH:MM:SS.sssZ"; filtret jämför text. */
+function pbDate(ms: number): string {
+  return new Date(ms).toISOString().replace('T', ' ');
+}
+
+const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const SWEEP_BATCH = 25;
+const lastSweep = new Map<string, number>();
+
+/**
+ * Gallring (GDPR art. 5.1 e): tar bort ärenden som inte ändrats på
+ * gallringstiden och inte markerats "Behåll". Körs när någon öppnar en
+ * maskningslista, högst var sjätte timme per tenant och process, och
+ * dessutom nattligt av PocketBase-hooken `retention_tick`. Posten och alla
+ * dess filer (original, maskad fil) raderas. Loggen bär bara antal.
+ */
+async function sweepExpiredRedactions(su: PocketBase, tenant: string): Promise<void> {
+  const days = redactionRetentionDays();
+  if (days === null) return;
+  const now = Date.now();
+  if (now - (lastSweep.get(tenant) ?? 0) < SWEEP_INTERVAL_MS) return;
+  lastSweep.set(tenant, now);
+  try {
+    const res = await su.collection(REDACTIONS).getList<Record<string, unknown>>(1, SWEEP_BATCH, {
+      filter: su.filter('tenant = {:t} && keep != true && updated < {:cut}', { t: tenant, cut: pbDate(now - days * 86_400_000) }),
+      fields: 'id,tenant,keep,updated,created',
+      sort: 'updated'
+    });
+    let removed = 0;
+    for (const raw of res.items) {
+      const row = toRow(raw);
+      // Samma regel som visas för användaren — filtret är bara ett urval.
+      if (row.tenant !== tenant || !isRedactionExpired(row, days, now)) continue;
+      try {
+        await su.collection(REDACTIONS).delete(row.id);
+        removed++;
+      } catch (err) {
+        console.error('[redaction] retention delete failed', { status: statusOf(err) });
+      }
+    }
+    if (removed > 0) console.log('[redaction] retention removed', { tenant, removed });
+  } catch (err) {
+    // Saknat fält (äldre schema) eller läsfel: gallra inget, försök senare.
+    console.error('[redaction] retention sweep failed', { tenant, status: statusOf(err) });
+  }
+}
+
+const LIST_FIELDS =
+  'id,tenant,procurement,title,supplier,status,original,original_name,original_size,page_count,masks,output,output_name,output_size,report,finalized_at,created_by,shared_with,keep,disclosed_at,disclosure_count,created,updated';
+
+/**
+ * Maskningsärenden som användaren får se, nyast först: en upphandlings
+ * ärenden, eller alla i tenanten (`null`) — även de utan upphandling.
+ */
+export async function listRedactions(user: RedactionUser, procurementId: string | null): Promise<RedactionListing> {
   const su = await superuser();
   if (!su) return { rows: [], error: NO_SUPERUSER };
+  await sweepExpiredRedactions(su, user.tenant);
   try {
-    const res = await su.collection(REDACTIONS).getList<Record<string, unknown>>(1, 200, {
-      filter: su.filter('tenant = {:t} && procurement = {:p}', { t: user.tenant, p: procurementId }),
-      fields:
-        'id,tenant,procurement,title,supplier,status,original,original_name,original_size,page_count,masks,output,output_name,output_size,report,finalized_at,created_by,shared_with,created,updated'
+    const res = await su.collection(REDACTIONS).getList<Record<string, unknown>>(1, 500, {
+      filter: procurementId
+        ? su.filter('tenant = {:t} && procurement = {:p}', { t: user.tenant, p: procurementId })
+        : su.filter('tenant = {:t}', { t: user.tenant }),
+      fields: LIST_FIELDS
     });
     const rows = res.items
       .map(toRow)
       .filter((row) => canAccessRedaction(viewerOf(user), row))
       .sort((a, b) => (b.created ?? '').localeCompare(a.created ?? ''));
-    return { rows, error: null };
+    return { rows, error: res.totalItems > res.items.length ? 'Listan är kapad: bara de 500 första ärendena visas.' : null };
   } catch (err) {
     console.error('[redaction] list failed', { tenant: user.tenant, status: statusOf(err) });
     return { rows: [], error: describeReadError(err) };
   }
+}
+
+/** Upphandlingarnas titlar för listan över alla ärenden. */
+export async function loadProcurementTitles(user: RedactionUser, ids: readonly string[]): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  const wanted = new Set(ids.filter((x) => /^[a-z0-9_]{10,40}$/i.test(x)));
+  if (wanted.size === 0) return titles;
+  const su = await superuser();
+  if (!su) return titles;
+  try {
+    const res = await su.collection('procurements').getList<{ id: string; title?: string }>(1, 500, {
+      filter: su.filter('tenant = {:t}', { t: user.tenant }),
+      fields: 'id,title'
+    });
+    for (const p of res.items) if (wanted.has(p.id)) titles.set(p.id, p.title || 'Upphandling');
+  } catch {
+    /* titeln är bara visning */
+  }
+  return titles;
 }
 
 /** Typbrygga: en Uint8Array duger som fildel utan att kopieras. */
@@ -240,7 +331,8 @@ function isPdf(bytes: Uint8Array): boolean {
 }
 
 export interface CreateRedactionInput {
-  procurementId: string;
+  /** `null` = fristående ärende utan upphandling. */
+  procurementId: string | null;
   title: string;
   supplier: string;
   filename: string;
@@ -260,12 +352,14 @@ export async function createRedaction(
   if (input.bytes.length > REDACTION_MAX_ORIGINAL_BYTES) return fail(413, 'Filen är för stor (max 30 MB).');
   if (!isPdf(input.bytes)) return fail(400, 'Bara PDF-filer kan maskas. Spara Word- och Excel-filer som PDF först.');
 
-  // Upphandlingen måste finnas i användarens tenant.
-  try {
-    const p = await su.collection('procurements').getOne<{ id: string; tenant: string }>(input.procurementId, { fields: 'id,tenant' });
-    if (p.tenant !== user.tenant) return fail(404, 'Upphandlingen hittades inte.');
-  } catch {
-    return fail(404, 'Upphandlingen hittades inte.');
+  // En angiven upphandling måste finnas i användarens tenant.
+  if (input.procurementId) {
+    try {
+      const p = await su.collection('procurements').getOne<{ id: string; tenant: string }>(input.procurementId, { fields: 'id,tenant' });
+      if (p.tenant !== user.tenant) return fail(404, 'Upphandlingen hittades inte.');
+    } catch {
+      return fail(404, 'Upphandlingen hittades inte.');
+    }
   }
 
   let pageCount: number;
@@ -289,7 +383,7 @@ export async function createRedaction(
   const title = cleanRedactionText(input.title, 200) || filename.replace(/\.pdf$/i, '');
   const fd = new FormData();
   fd.append('tenant', user.tenant);
-  fd.append('procurement', input.procurementId);
+  if (input.procurementId) fd.append('procurement', input.procurementId);
   fd.append('title', title);
   fd.append('supplier', cleanRedactionText(input.supplier, 200));
   fd.append('status', 'draft');
@@ -689,6 +783,137 @@ export async function deleteRedaction(userPb: PocketBase, user: RedactionUser, i
     after_value: { procurement: row.procurement, deleted: true }
   });
   return okResult({ procurement: row.procurement });
+}
+
+/** Undantar ärendet från den automatiska gallringen, eller tar bort undantaget. */
+export async function setRedactionKeep(
+  userPb: PocketBase,
+  user: RedactionUser,
+  id: string,
+  keep: unknown
+): Promise<StoreResult<{ keep: boolean }>> {
+  if (typeof keep !== 'boolean') return fail(400, 'Ogiltigt värde.');
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  const row = await loadForUser(su, user, id);
+  if (!row) return fail(404, 'Ärendet hittades inte.');
+  if (!canManageRedaction(viewerOf(user), row)) {
+    return fail(403, 'Bara ledningen eller den som lade upp handlingen kan ändra gallringen.');
+  }
+  try {
+    const updated = await su.collection(REDACTIONS).update<Record<string, unknown>>(id, { keep });
+    // PocketBase släpper okända fält tyst (§ 24.4): läs tillbaka.
+    if (keep && updated.keep !== true) return fail(503, REDACTION_MIGRATION_HINT);
+  } catch (err) {
+    console.error('[redaction] keep failed', { id, status: statusOf(err) });
+    return fail(500, 'Kunde inte spara.');
+  }
+  await logAgentAction(userPb, {
+    actor: actorOf(user),
+    action_type: 'update',
+    collection: REDACTIONS,
+    record_id: id,
+    field: 'keep',
+    after_value: { procurement: row.procurement, keep }
+  });
+  return okResult({ keep });
+}
+
+/**
+ * Kontrollerar den SPARADE maskade filen på nytt: kontrollsumman mot den som
+ * räknades när filen skapades, och samma kontroll av filens innehåll som då
+ * (bara bilder, ingen text, varje maskerad yta svart). Ändrar ingenting.
+ */
+export async function reverifyRedaction(
+  user: RedactionUser,
+  id: string
+): Promise<StoreResult<{ ok: boolean; checkedAt: string; sha256Matches: boolean; problems: string[] }>> {
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  const row = await loadForUser(su, user, id);
+  if (!row) return fail(404, 'Ärendet hittades inte.');
+  if (row.status !== 'done' || !row.output) return fail(409, 'Ärendet har ingen maskad fil än.');
+  let bytes: Uint8Array;
+  try {
+    const res = await fetchProtectedFile(su, id, row.output);
+    if (!res.ok) throw new Error(String(res.status));
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (err) {
+    console.error('[redaction] reverify fetch failed', { id, message: (err as Error)?.message });
+    return fail(502, 'Den maskade filen kunde inte hämtas.');
+  }
+  const sha256Matches = Boolean(row.output_sha256) && sha256(bytes) === row.output_sha256;
+  const problems: string[] = [];
+  if (!sha256Matches) problems.push('Filens kontrollsumma stämmer inte med den som sparades när filen skapades.');
+  try {
+    const check = await verifyMaskedPdf(bytes, { pages: row.page_count, masks: row.output_masks });
+    problems.push(...check.problems);
+  } catch (err) {
+    console.error('[redaction] reverify failed', { id, name: (err as Error)?.name });
+    return fail(500, 'Den maskade filen kunde inte kontrolleras.');
+  }
+  return okResult({ ok: problems.length === 0, checkedAt: new Date().toISOString(), sha256Matches, problems });
+}
+
+export interface RedactionDisclosureInput {
+  request_summary?: unknown;
+  requested_at?: unknown;
+  note?: unknown;
+  /** Lagrum — förifylls ur maskningarna men kan ändras av den som loggar. */
+  secrecy_basis?: unknown;
+}
+
+/**
+ * Loggar utlämnandet av den maskade filen i diariets utlämnandelogg (§ 60).
+ * Utfallet är "Utlämnad med maskning" när filen har maskningar, annars
+ * "Utlämnad". Samma roller som förvaltar diariet (admin/incubator_lead);
+ * skrivningen går genom diariets eget skrivlager. Den som begär ut en
+ * handling har rätt att vara anonym — loggen frågar aldrig efter vem.
+ */
+export async function logRedactionDisclosure(
+  userPb: PocketBase,
+  user: RedactionUser,
+  id: string,
+  input: RedactionDisclosureInput
+): Promise<StoreResult<{ disclosedAt: string; count: number }>> {
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  const row = await loadForUser(su, user, id);
+  if (!row) return fail(404, 'Ärendet hittades inte.');
+  if (row.status !== 'done' || !row.output) {
+    return fail(409, 'Skapa den maskade filen innan utlämnandet loggas.');
+  }
+  const masked = row.output_masks.length > 0;
+  const basis = typeof input.secrecy_basis === 'string' && input.secrecy_basis.trim()
+    ? input.secrecy_basis
+    : redactionBasisText(row.output_masks);
+  const logged = await logDisclosure(actorOf(user), {
+    request_summary: input.request_summary,
+    requested_at: input.requested_at,
+    outcome: masked ? 'partial' : 'released',
+    secrecy_basis: masked ? basis : '',
+    note: input.note
+  });
+  if (!logged.ok) {
+    return fail(logged.code === 'FORBIDDEN' || logged.code === 'FIELD_NOT_WRITABLE' ? 403 : logged.code === 'INVALID_VALUE' ? 400 : 500, logged.error);
+  }
+  const disclosedAt = new Date().toISOString();
+  const count = row.disclosure_count + 1;
+  try {
+    await su.collection(REDACTIONS).update(id, { disclosed_at: disclosedAt, disclosure_count: count });
+  } catch (err) {
+    // Utlämnandet ÄR loggat i diariet; bara markeringen på ärendet saknas.
+    console.error('[redaction] disclosure mark failed', { id, status: statusOf(err) });
+  }
+  await logAgentAction(userPb, {
+    actor: actorOf(user),
+    action_type: 'update',
+    collection: REDACTIONS,
+    record_id: id,
+    field: 'disclosed_at',
+    after_value: { procurement: row.procurement, disclosed: true, masked }
+  });
+  return okResult({ disclosedAt, count });
 }
 
 /** Visningsnamn för användare i samma tenant (aldrig e-postadresser). */

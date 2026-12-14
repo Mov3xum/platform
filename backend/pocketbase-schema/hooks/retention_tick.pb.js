@@ -14,6 +14,7 @@
 //   agent_actions            > 1095  (3 år audit-spår, SOC 2/ISO-bevis; golv 365)
 //   compass_security_events  > 365
 //   web_cache                > 2     (efter fetched_at)
+//   procurement_redactions   > 365 efter senaste ändring (updated), om inte keep = true (§ 71)
 //   rate_limits (reset_at < nu) / app_locks (expires_at < nu) utgångna — om kollektionerna finns
 //
 // Miljövariabler (Coolify på PocketBase-resursen, aldrig i koden):
@@ -27,6 +28,9 @@
 //   MOVEXUM_RETENTION_WEB_CACHE_DAYS             default 2
 //   MOVEXUM_RETENTION_COMPASS_UNLINKED_ATTACHMENTS_DAYS default 2 (okopplade bilagor, § 23.12)
 //   MOVEXUM_RETENTION_EMAIL_EVENTS_DAYS          default 730 (golv 90)
+//   MOVEXUM_RETENTION_REDACTIONS_DAYS            default 365 (golv 30; 0/off = av) — maskningsärenden
+//                                                utan ändring, ej markerade "Behåll" (§ 71). Sätt
+//                                                SAMMA värde på web-appen (den visar datumet).
 // Ogiltiga värden faller tillbaka på default; värden under golvet höjs till
 // golvet (en felskriven env får aldrig radera audit-spåret).
 //
@@ -108,6 +112,16 @@ cronAdd('movexum-retention-tick', '17 3 * * *', () => {
       params: { cut: cutoff(intEnv('MOVEXUM_RETENTION_COMPASS_UNLINKED_ATTACHMENTS_DAYS', 2, 1, 30)) }
     },
     {
+      // Maskning av anbud (§ 71): original, maskningar och maskad fil tas
+      // bort ett år efter senaste ändring om ärendet inte markerats "Behåll".
+      // Posten raderas med sina filer. "0"/"off" stänger av (hanteras nedan).
+      collection: 'procurement_redactions',
+      fields: ['updated', 'keep'],
+      filter: 'keep != true && updated < {:cut}',
+      params: { cut: cutoff(intEnv('MOVEXUM_RETENTION_REDACTIONS_DAYS', 365, 30, 3650)) },
+      disabled: ['0', 'off'].indexOf(($os.getenv('MOVEXUM_RETENTION_REDACTIONS_DAYS') || '').trim().toLowerCase()) !== -1
+    },
+    {
       collection: 'web_cache',
       fields: ['fetched_at'],
       filter: 'fetched_at != "" && fetched_at < {:cut}',
@@ -130,6 +144,7 @@ cronAdd('movexum-retention-tick', '17 3 * * *', () => {
   const summary = [];
   for (let s = 0; s < specs.length; s++) {
     const spec = specs[s];
+    if (spec.disabled) continue;
 
     let collection;
     try {
