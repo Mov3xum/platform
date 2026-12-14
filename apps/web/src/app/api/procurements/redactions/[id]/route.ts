@@ -39,9 +39,10 @@ export async function PUT(request: Request, { params }: Ctx): Promise<Response> 
   const { id } = await params;
   const body = await readJson(request);
   if (!body) return jsonError('Ogiltigt anrop.', 400);
-  const result = await saveRedactionMasks(gate.user, id, body.masks);
+  // `suggestions` skickas bara med när editorn har AI-förslag att spara (§ 71.7).
+  const result = await saveRedactionMasks(gate.user, id, body.masks, 'suggestions' in body ? body.suggestions : undefined);
   if (!result.ok) return jsonError(result.error, result.status);
-  return jsonOk({ count: result.value.masks.length, dropped: result.value.dropped });
+  return jsonOk({ count: result.value.masks.length, dropped: result.value.dropped, suggestions: result.value.suggestions });
 }
 
 export async function POST(request: Request, { params }: Ctx): Promise<Response> {

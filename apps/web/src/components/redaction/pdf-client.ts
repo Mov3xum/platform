@@ -1,7 +1,9 @@
 /**
  * pdf.js i webbläsaren för maskningseditorn (CLAUDE.md § 71).
  *
- * Sidorna ritas lokalt i webbläsaren — originalet lämnar aldrig plattformen.
+ * Sidorna ritas lokalt i webbläsaren — originalfilen lämnar aldrig plattformen.
+ * (Sidornas TEXT skickas till AI-tjänsten bara när användaren själv ber om
+ * förslag, § 71.7.)
  * pdf.js, dess arbetartråd och standardtypsnitten serveras som statiska filer
  * från appens egen origin (`public/pdfjs/`, inga CDN). Biblioteket laddas med
  * webbläsarens egen `import()` och går INTE genom bundlern: serverbygget får
@@ -13,6 +15,7 @@
  * `isEvalSupported: false` krävs av CSP:n.
  */
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import type { RedactionTextItem } from '@platform/shared';
 
 type Pdfjs = typeof import('pdfjs-dist');
 
@@ -171,4 +174,36 @@ export async function findTextOnPage(page: PDFPageProxy, pageNumber: number, ter
     }
   }
   return hits;
+}
+
+/**
+ * Sidans text som stycken med läge (andelar av sidan) — underlaget för
+ * AI-förslagen (§ 71.7). Roterad text får inget läge och räknas i `rotated`;
+ * den läses inte av AI:n och får maskas för hand.
+ */
+export async function readPageTextItems(page: PDFPageProxy): Promise<{ items: RedactionTextItem[]; rotated: number }> {
+  const pdfjs = await loadPdfjs();
+  const viewport = page.getViewport({ scale: 1 });
+  const content = await page.getTextContent();
+  const items: RedactionTextItem[] = [];
+  let rotated = 0;
+  for (const raw of content.items) {
+    if (!('str' in raw)) continue;
+    const item = raw as unknown as TextItemLike;
+    if (!item.str || !item.str.trim()) continue;
+    const tx = pdfjs.Util.transform(viewport.transform, item.transform) as number[];
+    if (Math.abs(tx[1]) > 0.01 || Math.abs(tx[2]) > 0.01 || item.width <= 0) {
+      rotated++;
+      continue;
+    }
+    const fontHeight = Math.hypot(tx[2], tx[3]) || item.height || 10;
+    items.push({
+      str: item.str,
+      x: tx[4] / viewport.width,
+      y: (tx[5] - fontHeight * 0.9) / viewport.height,
+      w: item.width / viewport.width,
+      h: (fontHeight * 1.1) / viewport.height
+    });
+  }
+  return { items, rotated };
 }

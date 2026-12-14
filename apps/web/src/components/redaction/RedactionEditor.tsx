@@ -12,18 +12,37 @@ import {
   REDACTION_DPI_OPTIONS,
   REDACTION_MAX_MASKS,
   REDACTION_MAX_PAGE_PNG_BYTES,
+  REDACTION_SUGGESTION_CATEGORY_LABELS,
+  buildRedactionLines,
+  chunkRedactionLines,
   formatPageRanges,
+  maskFromSuggestion,
   masksForPage,
+  mergeRedactionSuggestions,
+  redactionRectForRange,
   redactionRenderScale,
   summarizeRedactionMasks,
+  summarizeRedactionSuggestions,
+  type RedactionAiFinding,
   type RedactionBasis,
   type RedactionDpi,
-  type RedactionMask
+  type RedactionMask,
+  type RedactionSuggestion,
+  type RedactionSuggestionCategory,
+  type RedactionTextLine
 } from '@platform/shared';
 import { Icon } from '@/components/proto';
 import { MaskLayer, type MaskRect } from './MaskLayer';
 import { PdfPageView } from './PdfPageView';
-import { canvasToPng, findTextOnPage, openPdf, renderPage, type OpenedPdf, type TextHit } from './pdf-client';
+import {
+  canvasToPng,
+  findTextOnPage,
+  openPdf,
+  readPageTextItems,
+  renderPage,
+  type OpenedPdf,
+  type TextHit
+} from './pdf-client';
 import { apiJson, inputClass, btnGhost, btnPrimary, Notice, SidePanel } from './ui';
 
 export interface EditorRedaction {
@@ -31,15 +50,59 @@ export interface EditorRedaction {
   title: string;
   pageCount: number;
   masks: RedactionMask[];
+  /** AI-förslag som väntar eller har avvisats (§ 71.7). */
+  suggestions: RedactionSuggestion[];
+  /** AI-förslag är påslagna i miljön. */
+  aiEnabled: boolean;
+  /** Senaste gången texten skickades till AI-tjänsten (ISO), eller tomt. */
+  aiSuggestedAt: string;
   canManage: boolean;
   sharedWith: string[];
 }
+
+interface Snapshot {
+  masks: RedactionMask[];
+  suggestions: RedactionSuggestion[];
+}
+
+interface AiRun {
+  done: number;
+  total: number;
+  page: number;
+  found: number;
+}
+
+interface AiNote {
+  added: number;
+  unreadable: number[];
+  rotated: number;
+  unplaced: number;
+  cancelled: boolean;
+}
+
+const AI_PARALLEL = 3;
 
 const ZOOMS = [0.75, 1, 1.25, 1.5, 2] as const;
 const MAX_HITS_SHOWN = 150;
 
 function newMaskId(): string {
   return `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function newSuggestionId(): string {
+  return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function swedishTime(iso: string): string {
+  try {
+    return new Date(iso.includes('T') ? iso : iso.replace(' ', 'T')).toLocaleString('sv-SE', {
+      timeZone: 'Europe/Stockholm',
+      dateStyle: 'short',
+      timeStyle: 'short'
+    });
+  } catch {
+    return iso.slice(0, 16);
+  }
 }
 
 function hitCovered(hit: TextHit, masks: readonly RedactionMask[]): boolean {
@@ -77,8 +140,20 @@ export function RedactionEditor({
   const [pdf, setPdf] = useState<OpenedPdf | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [masks, setMasksRaw] = useState<RedactionMask[]>(redaction.masks);
-  const history = useRef<RedactionMask[][]>([]);
+  const [suggestions, setSuggestionsRaw] = useState<RedactionSuggestion[]>(redaction.suggestions);
+  // Förslagen skickas med när de har ändrats här (godkänt, avvisat, nya från AI).
+  const suggestionsTouched = useRef(false);
+  const history = useRef<Snapshot[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null);
+  const [aiRun, setAiRun] = useState<AiRun | null>(null);
+  const [aiNote, setAiNote] = useState<AiNote | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiFrom, setAiFrom] = useState(1);
+  const [aiTo, setAiTo] = useState(redaction.pageCount);
+  const [aiLast, setAiLast] = useState(redaction.aiSuggestedAt);
+  const [showDismissed, setShowDismissed] = useState(false);
+  const cancelAi = useRef(false);
   const [basis, setBasis] = useState<RedactionBasis>(DEFAULT_REDACTION_BASIS);
   const [solid, setSolid] = useState(false);
   // Pekskärm: ett finger rullar sidan tills ritläget slås på.
@@ -107,6 +182,8 @@ export function RedactionEditor({
   const columnRef = useRef<HTMLDivElement>(null);
   const masksRef = useRef(masks);
   masksRef.current = masks;
+  const suggestionsRef = useRef(suggestions);
+  suggestionsRef.current = suggestions;
 
   /* ── Ladda originalet ─────────────────────────────────────────────── */
   useEffect(() => {
@@ -177,13 +254,20 @@ export function RedactionEditor({
 
   /* ── Ändringar med ångra ──────────────────────────────────────────── */
   const snapshot = useCallback(() => {
-    history.current.push(masksRef.current);
+    history.current.push({ masks: masksRef.current, suggestions: suggestionsRef.current });
     if (history.current.length > 80) history.current.shift();
   }, []);
+  /** En ändring = ett ångra-steg. Förslagen följer med när de ändras i samma steg. */
   const commit = useCallback(
-    (next: RedactionMask[]) => {
+    (next: RedactionMask[], nextSuggestions?: RedactionSuggestion[]) => {
       snapshot();
+      masksRef.current = next;
       setMasksRaw(next);
+      if (nextSuggestions) {
+        suggestionsTouched.current = true;
+        suggestionsRef.current = nextSuggestions;
+        setSuggestionsRaw(nextSuggestions);
+      }
       setSaveState('dirty');
     },
     [snapshot]
@@ -191,10 +275,49 @@ export function RedactionEditor({
   const undo = useCallback(() => {
     const prev = history.current.pop();
     if (!prev) return;
-    setMasksRaw(prev);
+    masksRef.current = prev.masks;
+    setMasksRaw(prev.masks);
+    if (prev.suggestions !== suggestionsRef.current) {
+      suggestionsTouched.current = true;
+      suggestionsRef.current = prev.suggestions;
+      setSuggestionsRaw(prev.suggestions);
+    }
     setSelectedId(null);
+    setSelectedSuggestionId(null);
     setSaveState('dirty');
   }, []);
+
+  /* ── AI-förslag: godkänn eller avvisa (§ 71.7) ────────────────────── */
+  const acceptSuggestions = useCallback(
+    (ids: readonly string[], basisOverride?: RedactionBasis) => {
+      const wanted = new Set(ids);
+      const picked = suggestionsRef.current.filter((sg) => wanted.has(sg.id) && sg.status === 'pending');
+      if (picked.length === 0) return;
+      const room = REDACTION_MAX_MASKS - masksRef.current.length;
+      if (picked.length > room) {
+        setError(`Högst ${REDACTION_MAX_MASKS} maskningar per handling.`);
+        return;
+      }
+      const taken = new Set(picked.map((sg) => sg.id));
+      commit(
+        [...masksRef.current, ...picked.map((sg) => maskFromSuggestion(sg, newMaskId(), basisOverride))],
+        suggestionsRef.current.filter((sg) => !taken.has(sg.id))
+      );
+      setSelectedSuggestionId(null);
+    },
+    [commit]
+  );
+  const setSuggestionStatus = useCallback(
+    (ids: readonly string[], status: RedactionSuggestion['status']) => {
+      const wanted = new Set(ids);
+      commit(
+        masksRef.current,
+        suggestionsRef.current.map((sg) => (wanted.has(sg.id) ? { ...sg, status } : sg))
+      );
+      setSelectedSuggestionId(null);
+    },
+    [commit]
+  );
 
   const addMask = useCallback(
     (page: number, rect: MaskRect) => {
@@ -229,6 +352,7 @@ export function RedactionEditor({
         removeMask(selectedId);
       } else if (e.key === 'Escape') {
         setSelectedId(null);
+        setSelectedSuggestionId(null);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         undo();
@@ -245,26 +369,31 @@ export function RedactionEditor({
     const timer = setTimeout(async () => {
       setSaveState('saving');
       const sent = masksRef.current;
-      const res = await apiJson(apiBase, 'PUT', { masks: sent });
+      const sentSuggestions = suggestionsRef.current;
+      const res = await apiJson(
+        apiBase,
+        'PUT',
+        suggestionsTouched.current ? { masks: sent, suggestions: sentSuggestions } : { masks: sent }
+      );
       if (!res.ok) {
         setSaveState('error');
         setError(res.error);
         return;
       }
       // Har något ändrats under tiden sparas det i nästa varv.
-      setSaveState(masksRef.current === sent ? 'saved' : 'dirty');
+      setSaveState(masksRef.current === sent && suggestionsRef.current === sentSuggestions ? 'saved' : 'dirty');
     }, 900);
     return () => clearTimeout(timer);
-  }, [saveState, masks, apiBase, exporting]);
+  }, [saveState, masks, suggestions, apiBase, exporting]);
 
   useEffect(() => {
-    if (saveState === 'saved' && !exporting) return;
+    if (saveState === 'saved' && !exporting && aiRun === null) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [saveState, exporting]);
+  }, [saveState, exporting, aiRun]);
 
   /* ── Sök i texten ─────────────────────────────────────────────────── */
   async function runSearch() {
@@ -301,12 +430,146 @@ export function RedactionEditor({
     commit([...masksRef.current, ...added]);
   }
 
+  /* ── Hämta förslag från AI (§ 71.7) ───────────────────────────────── */
+  async function runAiSuggestions() {
+    if (!pdf || aiRun) return;
+    const from = Math.min(Math.max(1, aiFrom), pdf.doc.numPages);
+    const to = Math.min(Math.max(from, aiTo), pdf.doc.numPages);
+    if (
+      !window.confirm(
+        `Hämta förslag från AI för sidan ${from}–${to}?\n\n` +
+          'Texten på sidorna skickas till Mistral AI (Frankrike, EU). Personnummer skrivs över innan något skickas. ' +
+          'Bilder och skannade sidor läses inte.\n\n' +
+          'Förslagen är inte en sekretessprövning. Ingenting maskas förrän du godkänner det.'
+      )
+    ) {
+      return;
+    }
+    setAiError(null);
+    setAiNote(null);
+    cancelAi.current = false;
+    setAiRun({ done: 0, total: 0, page: from, found: 0 });
+    const lineById = new Map<number, RedactionTextLine>();
+    const unreadable: number[] = [];
+    let rotated = 0;
+    let unplaced = 0;
+    let added = 0;
+    try {
+      const all: RedactionTextLine[] = [];
+      for (let n = from; n <= to; n++) {
+        if (cancelAi.current) break;
+        const page = await pdf.doc.getPage(n);
+        const text = await readPageTextItems(page);
+        rotated += text.rotated;
+        const lines = buildRedactionLines(text.items, n, all.length);
+        if (lines.length === 0) unreadable.push(n);
+        for (const line of lines) {
+          lineById.set(line.id, line);
+          all.push(line);
+        }
+      }
+      const queue = chunkRedactionLines(all).map((lines) => ({ lines, split: false }));
+      let total = queue.length;
+      let done = 0;
+      setAiRun({ done, total, page: from, found: 0 });
+
+      const takeFindings = (findings: RedactionAiFinding[]) => {
+        const incoming: RedactionSuggestion[] = [];
+        for (const f of findings) {
+          const line = lineById.get(f.line);
+          const rect = line ? redactionRectForRange(line, f.start, f.end) : null;
+          if (!line || !rect) {
+            unplaced++;
+            continue;
+          }
+          incoming.push({
+            id: newSuggestionId(),
+            page: line.page,
+            ...rect,
+            basis: f.basis,
+            category: f.category,
+            reason: f.reason,
+            status: 'pending',
+            source: f.source
+          });
+        }
+        if (incoming.length === 0) return;
+        const merged = mergeRedactionSuggestions(suggestionsRef.current, incoming, masksRef.current);
+        if (merged.added === 0) return;
+        added += merged.added;
+        // Ångra-stegen före körningen känner inte till de nya förslagen och
+        // skulle ta bort dem (och AI-anropen de kostade).
+        history.current = [];
+        suggestionsTouched.current = true;
+        suggestionsRef.current = merged.suggestions;
+        setSuggestionsRaw(merged.suggestions);
+        setSaveState('dirty');
+      };
+
+      const runChunk = async (chunk: { lines: RedactionTextLine[]; split: boolean }) => {
+        const body = { lines: chunk.lines.map((l) => ({ id: l.id, page: l.page, text: l.text })) };
+        let lastError = 'AI-tjänsten kunde inte nås.';
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (cancelAi.current) return;
+          const res = await apiJson<{ findings: RedactionAiFinding[]; truncated: boolean }>(`${apiBase}/suggest`, 'POST', body);
+          if (res.ok) {
+            takeFindings(res.data.findings ?? []);
+            // Ett avklippt svar kan sakna förslag i slutet: läs omgången igen i två halvor.
+            if (res.data.truncated && !chunk.split && chunk.lines.length > 1) {
+              const mid = Math.ceil(chunk.lines.length / 2);
+              queue.push({ lines: chunk.lines.slice(0, mid), split: true }, { lines: chunk.lines.slice(mid), split: true });
+              total += 2;
+            }
+            return;
+          }
+          lastError = res.error;
+          if (res.status !== 0 && res.status !== 429 && res.status < 500) break;
+          if (res.status === 503) break;
+          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+        }
+        throw new Error(lastError);
+      };
+
+      const worker = async () => {
+        for (;;) {
+          if (cancelAi.current) return;
+          const chunk = queue.shift();
+          if (!chunk) return;
+          await runChunk(chunk);
+          done++;
+          setAiRun({ done, total, page: chunk.lines[chunk.lines.length - 1].page, found: added });
+        }
+      };
+      // Första omgången ensam: den bokför körningen på servern. Resten parallellt.
+      const first = queue.shift();
+      if (first && !cancelAi.current) {
+        await runChunk(first);
+        done++;
+        setAiRun({ done, total, page: first.lines[first.lines.length - 1].page, found: added });
+      }
+      await Promise.all(Array.from({ length: AI_PARALLEL }, () => worker()));
+      setAiNote({ added, unreadable, rotated, unplaced, cancelled: cancelAi.current });
+      if (!cancelAi.current) setAiLast(new Date().toISOString());
+    } catch (err) {
+      cancelAi.current = true;
+      setAiError(err instanceof Error ? err.message : 'Förslagen kunde inte hämtas.');
+      if (added > 0) setAiNote({ added, unreadable, rotated, unplaced, cancelled: true });
+    } finally {
+      setAiRun(null);
+    }
+  }
+
   /* ── Skapa den maskade filen ──────────────────────────────────────── */
   async function createMaskedFile() {
     if (!pdf) return;
+    const waiting = suggestionsRef.current.filter((sg) => sg.status === 'pending').length;
     if (
       !window.confirm(
-        `Skapa den maskade filen med ${masks.length} maskningar på ${new Set(masks.map((m) => m.page)).size} sidor?\n\nDu kan öppna ärendet för ändring efteråt.`
+        `Skapa den maskade filen med ${masks.length} maskningar på ${new Set(masks.map((m) => m.page)).size} sidor?\n\n` +
+          (waiting > 0
+            ? `${waiting} förslag från AI är inte godkända och maskas INTE. Bara det du har godkänt eller ritat själv maskas.\n\n`
+            : '') +
+          'Du kan öppna ärendet för ändring efteråt.'
       )
     ) {
       return;
@@ -389,6 +652,29 @@ export function RedactionEditor({
 
   const summary = useMemo(() => summarizeRedactionMasks(masks), [masks]);
   const selected = masks.find((m) => m.id === selectedId) ?? null;
+  const pendingSuggestions = useMemo(() => suggestions.filter((sg) => sg.status === 'pending'), [suggestions]);
+  const dismissedSuggestions = useMemo(() => suggestions.filter((sg) => sg.status === 'dismissed'), [suggestions]);
+  const suggestionSummary = useMemo(() => summarizeRedactionSuggestions(suggestions), [suggestions]);
+  const selectedSuggestion = pendingSuggestions.find((sg) => sg.id === selectedSuggestionId) ?? null;
+  const suggestionsByPage = useMemo(() => {
+    const map = new Map<number, RedactionSuggestion[]>();
+    for (const sg of pendingSuggestions) {
+      const list = map.get(sg.page) ?? [];
+      list.push(sg);
+      map.set(sg.page, list);
+    }
+    return map;
+  }, [pendingSuggestions]);
+  const showSuggestion = useCallback(
+    (sg: RedactionSuggestion) => {
+      setSelectedId(null);
+      setSelectedSuggestionId(sg.id);
+      goToPage(sg.page);
+    },
+    [goToPage]
+  );
+  const idsInCategory = (category: RedactionSuggestionCategory) =>
+    pendingSuggestions.filter((sg) => sg.category === category).map((sg) => sg.id);
   const hitsByPage = useMemo(() => {
     const map = new Map<number, TextHit[]>();
     for (const h of hits ?? []) {
@@ -483,6 +769,11 @@ export function RedactionEditor({
                       <MaskLayer
                         masks={masksForPage(masks, n)}
                         hits={solid ? [] : hitsByPage.get(n) ?? []}
+                        suggestions={solid ? [] : suggestionsByPage.get(n) ?? []}
+                        selectedSuggestionId={selectedSuggestionId}
+                        onSelectSuggestion={setSelectedSuggestionId}
+                        onAcceptSuggestion={(sid) => acceptSuggestions([sid])}
+                        onDismissSuggestion={(sid) => setSuggestionStatus([sid], 'dismissed')}
                         selectedId={selectedId}
                         solid={solid}
                         readOnly={exporting}
@@ -543,9 +834,233 @@ export function RedactionEditor({
                 </option>
               ))}
             </select>
+            {selected.origin && (
+              <p className="mt-2 text-xs text-foreground-subtle">
+                {selected.origin === 'ai' ? 'Från ett AI-förslag som du har godkänt.' : 'Från plattformens mönsterregel, godkänd av dig.'}
+              </p>
+            )}
             <button type="button" className={`${btnGhost} mt-2`} onClick={() => removeMask(selected.id)}>
               <Icon name="trash" size={12} /> Ta bort rutan
             </button>
+          </SidePanel>
+        )}
+
+        {selectedSuggestion && (
+          <SidePanel title={`Valt förslag · sidan ${selectedSuggestion.page}`}>
+            <p className="text-sm text-foreground">
+              <span className="font-semibold">{REDACTION_SUGGESTION_CATEGORY_LABELS[selectedSuggestion.category]}</span>
+              {selectedSuggestion.reason ? ` — ${selectedSuggestion.reason}` : ''}
+            </p>
+            <p className="mt-1 text-xs text-foreground-subtle">
+              {selectedSuggestion.source === 'pattern'
+                ? 'Hittat av plattformens mönsterregel (ingen AI).'
+                : 'Förslag från AI. Kontrollera det mot sidan.'}
+            </p>
+            <label className="mt-2 block text-xs font-semibold text-foreground-muted">
+              Lagrum om du maskar
+              <select
+                value={selectedSuggestion.basis}
+                onChange={(e) =>
+                  commit(
+                    masksRef.current,
+                    suggestionsRef.current.map((sg) =>
+                      sg.id === selectedSuggestion.id ? { ...sg, basis: e.target.value as RedactionBasis } : sg
+                    )
+                  )
+                }
+                className={`${inputClass} mt-1`}
+              >
+                {REDACTION_BASES.map((b) => (
+                  <option key={b} value={b}>
+                    {REDACTION_BASIS_LABELS[b]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className={btnPrimary} onClick={() => acceptSuggestions([selectedSuggestion.id])}>
+                Maska
+              </button>
+              <button type="button" className={btnGhost} onClick={() => setSuggestionStatus([selectedSuggestion.id], 'dismissed')}>
+                Avvisa
+              </button>
+            </div>
+          </SidePanel>
+        )}
+
+        {(redaction.aiEnabled || suggestions.length > 0) && (
+          <SidePanel title={`Förslag från AI${suggestionSummary.pending > 0 ? ` · ${suggestionSummary.pending}` : ''}`}>
+            {redaction.aiEnabled && (
+              <>
+                <p className="text-xs text-foreground-muted">
+                  Mistral (EU) läser texten och föreslår vad som kan behöva maskas. Du avgör: inget maskas förrän du godkänner det.
+                </p>
+                <div className="mt-2 flex flex-wrap items-end gap-2 text-xs text-foreground-muted">
+                  <label>
+                    Från sida
+                    <input
+                      type="number"
+                      min={1}
+                      max={redaction.pageCount}
+                      value={aiFrom}
+                      onChange={(e) => setAiFrom(Math.min(redaction.pageCount, Math.max(1, Number(e.target.value) || 1)))}
+                      className={`${inputClass} mt-1 w-20 py-1`}
+                      disabled={aiRun !== null}
+                    />
+                  </label>
+                  <label>
+                    Till sida
+                    <input
+                      type="number"
+                      min={1}
+                      max={redaction.pageCount}
+                      value={aiTo}
+                      onChange={(e) => setAiTo(Math.min(redaction.pageCount, Math.max(1, Number(e.target.value) || 1)))}
+                      className={`${inputClass} mt-1 w-20 py-1`}
+                      disabled={aiRun !== null}
+                    />
+                  </label>
+                  <button type="button" className={btnGhost} onClick={runAiSuggestions} disabled={!pdf || aiRun !== null || exporting}>
+                    <Icon name="sparkle" size={12} /> {aiRun ? 'Hämtar…' : 'Hämta förslag'}
+                  </button>
+                </div>
+              </>
+            )}
+            {aiRun && (
+              <div className="mt-3" aria-live="polite">
+                <p className="text-xs text-foreground-muted">
+                  {aiRun.total === 0
+                    ? 'Läser texten på sidorna…'
+                    : `Del ${Math.min(aiRun.done + 1, aiRun.total)} av ${aiRun.total} · sidan ${aiRun.page} · ${aiRun.found} förslag`}
+                </p>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-canvas-muted">
+                  <div
+                    className="h-full bg-brand transition-all"
+                    style={{ width: `${aiRun.total === 0 ? 4 : Math.round((aiRun.done / aiRun.total) * 100)}%` }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className={`${btnGhost} mt-2`}
+                  onClick={() => {
+                    cancelAi.current = true;
+                  }}
+                >
+                  Avbryt
+                </button>
+              </div>
+            )}
+            {aiError && (
+              <div className="mt-2">
+                <Notice kind="error">{aiError}</Notice>
+              </div>
+            )}
+            {aiNote && !aiRun && (
+              <div className="mt-2 space-y-1 text-xs text-foreground-muted">
+                <p>
+                  {aiNote.cancelled ? 'Avbrutet. ' : 'Klart. '}
+                  {aiNote.added === 0 ? 'Inga nya förslag.' : `${aiNote.added} nya förslag.`}
+                </p>
+                {aiNote.unreadable.length > 0 && (
+                  <p className="text-movexum-morkorange">
+                    Ingen läsbar text på s. {formatPageRanges(aiNote.unreadable)} (skannade sidor eller bilder). De är inte lästa — gå igenom dem själv.
+                  </p>
+                )}
+                {aiNote.rotated > 0 && <p>{aiNote.rotated} textstycken är roterade och lästes inte.</p>}
+                {aiNote.unplaced > 0 && <p>{aiNote.unplaced} förslag gick inte att placera på sidan.</p>}
+              </div>
+            )}
+
+            {suggestionSummary.pending > 0 && (
+              <ul className="mt-3 space-y-2 text-sm">
+                {suggestionSummary.byCategory.map((group) => (
+                  <li key={group.category} className="rounded-xl border border-default p-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">{group.label}</span>
+                      <span className="mx-tnum text-foreground-muted">{group.pending}</span>
+                      <span className="flex-1" />
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-link hover:underline"
+                        onClick={() => {
+                          if (window.confirm(`Maska alla ${group.pending} förslag i kategorin ${group.label}?`)) {
+                            acceptSuggestions(idsInCategory(group.category));
+                          }
+                        }}
+                      >
+                        Maska alla
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs text-foreground-muted hover:underline"
+                        onClick={() => setSuggestionStatus(idsInCategory(group.category), 'dismissed')}
+                      >
+                        Avvisa alla
+                      </button>
+                    </div>
+                    <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-xs">
+                      {pendingSuggestions
+                        .filter((sg) => sg.category === group.category)
+                        .slice(0, MAX_HITS_SHOWN)
+                        .map((sg) => (
+                          <li key={sg.id} className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              className={`min-w-0 flex-1 truncate text-left hover:underline ${
+                                sg.id === selectedSuggestionId ? 'font-semibold text-foreground' : 'text-foreground-muted'
+                              }`}
+                              onClick={() => showSuggestion(sg)}
+                            >
+                              <span className="mx-tnum font-semibold text-foreground">s. {sg.page}</span>{' '}
+                              {sg.reason || (sg.source === 'pattern' ? 'Mönsterregel' : 'Förslag')}
+                            </button>
+                            <button type="button" className="font-semibold text-link hover:underline" onClick={() => acceptSuggestions([sg.id])}>
+                              Maska
+                            </button>
+                            <button
+                              type="button"
+                              className="text-foreground-subtle hover:underline"
+                              onClick={() => setSuggestionStatus([sg.id], 'dismissed')}
+                              aria-label="Avvisa förslaget"
+                            >
+                              Avvisa
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {dismissedSuggestions.length > 0 && (
+              <div className="mt-2 text-xs text-foreground-subtle">
+                <button type="button" className="hover:underline" onClick={() => setShowDismissed((v) => !v)} aria-expanded={showDismissed}>
+                  {dismissedSuggestions.length} avvisade {showDismissed ? '▾' : '▸'}
+                </button>
+                {showDismissed && (
+                  <div className="mt-1 flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      className="text-link hover:underline"
+                      onClick={() => setSuggestionStatus(dismissedSuggestions.map((sg) => sg.id), 'pending')}
+                    >
+                      Ta fram dem igen
+                    </button>
+                    <button
+                      type="button"
+                      className="hover:underline"
+                      onClick={() => commit(masksRef.current, suggestionsRef.current.filter((sg) => sg.status !== 'dismissed'))}
+                    >
+                      Glöm dem
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            <p className="mt-3 text-xs text-foreground-subtle">
+              Genererat av AI – kontrollera varje förslag. AI:n kan missa uppgifter; det som inte föreslagits kan ändå vara sekretess.
+              {aiLast ? ` Senast hämtat ${swedishTime(aiLast)}.` : ''}
+            </p>
           </SidePanel>
         )}
 
@@ -633,7 +1148,12 @@ export function RedactionEditor({
               ))}
             </select>
           </label>
-          <button type="button" className={`${btnPrimary} mt-3 w-full justify-center`} onClick={createMaskedFile} disabled={!pdf || exporting}>
+          {suggestionSummary.pending > 0 && (
+            <p className="mt-2 text-xs text-movexum-morkorange">
+              {suggestionSummary.pending} förslag från AI är inte godkända. De maskas inte.
+            </p>
+          )}
+          <button type="button" className={`${btnPrimary} mt-3 w-full justify-center`} onClick={createMaskedFile} disabled={!pdf || exporting || aiRun !== null}>
             <Icon name="shield" size={14} /> Skapa maskad fil
           </button>
         </SidePanel>

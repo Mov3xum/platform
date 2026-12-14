@@ -1191,6 +1191,7 @@ omsättning.
 | Impact Navigator (`lib/ai/impact-analysis.ts`, § 56) | begränsad | Hållbarhetsanalys av BOLAG (väsentlighet, tillräcklighet, slutanalys, uppdatering) via Mistral; människan startar varje steg, granskar väsentligheten och slutanalysen; ingen autopublicering |
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
+| AI-förslag på maskningar (`lib/ai/redaction-suggest.ts`, § 71.7) | begränsad | Pekar ut text i ett anbud som KAN omfattas av sekretess, på en människas klick; förslagen maskas aldrig av sig själva — människan godkänner, ändrar eller avvisar varje ruta; bara citat som står ordagrant i texten blir förslag; personnummer skickas aldrig; ingen profilering, inget beslut |
 | `export_document` (chatt-verktyg, § 66) | n/a | Deterministisk omrendering av ett dokument chatten redan skapat till ett annat filformat (PowerPoint/PDF/Word); ingen inferens, ingen ny dataväg |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
 | `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
@@ -14281,7 +14282,8 @@ så att det inte går att få fram igen. Svarta rutor som ritas ovanpå en PDF
 (kommentars- eller ritverktyg) lämnar texten kvar under rutan, och även
 riktig textborttagning lämnar metadata, dolda lager och teckenpositioner
 kvar. Maskningen gör i stället om varje sida till en bild och bygger en ny
-fil av bara pixlar. Ingen AI används.
+fil av bara pixlar. Maskningen själv använder ingen AI. AI kan användas för
+att FÖRESLÅ vad som ska maskas (§ 71.7) — valfritt, på en människas klick.
 
 **Två vägar in, samma ärenden.** `/upphandlingar/maskning` (knappen
 **Maskning av anbud** på Upphandlingar) listar alla ärenden användaren får
@@ -14350,7 +14352,10 @@ dokumentuppgifter, för att prova flödet utan en riktig handling.
 fristående ärende; cascade när den är satt), `title`,
 `supplier`, `status` (`draft` | `processing` | `done` — MÅSTE spegla
 `REDACTION_STATUSES`), `original` (skyddad PDF, 30 MB) + namn/storlek/
-kontrollsumma, `page_count`, `masks` (json), `export_rev`/`export_dpi`,
+kontrollsumma, `page_count`, `masks` (json; en ruta kan bära `origin` =
+`ai`/`pattern` när den började som ett godkänt förslag), `suggestions`
+(json, § 71.7 — maskas aldrig), `ai_suggested_at/_by`,
+`export_rev`/`export_dpi`,
 `parts` (skyddade filer, en per sida), `output` (skyddad PDF, 250 MB) +
 namn/storlek/kontrollsumma, `output_masks` (fryst kopia), `report`
 (`RedactionReport`), `finalized_at/_by`, `created_by`, `shared_with`,
@@ -14392,10 +14397,13 @@ bygget förutsätter funktioner som äldre Safari och Firefox saknar.
 
 ### 71.4 Regelefterlevnad
 
-- **Ingen AI.** Ingen text läses ut på servern, ingenting skickas till en
-  modell, och `procurement_redactions` är denylistad för `query_collection`
-  (`redaction.ts`, test, `verify-baseline.mjs`). Textsökningen körs i
-  webbläsaren. Riskklass (EU AI Act): n/a.
+- **AI bara på begäran.** Maskningen, bygget och kontrollen av filen
+  använder ingen AI, och `procurement_redactions` är denylistad för
+  `query_collection` (`redaction.ts`, test, `verify-baseline.mjs`) — chatten
+  når aldrig ett anbud. Textsökningen körs i webbläsaren. Text skickas till
+  en modell ENBART när en människa trycker på **Hämta förslag** i ett ärende
+  (§ 71.7). Riskklass (EU AI Act): n/a för maskningen, begränsad för
+  förslagen.
 - **OSL.** Lagrummen i `REDACTION_BASES` (31 kap. 16 §, 19 kap. 3 §,
   21 kap. 7 §, 18 kap. 8 §, annan grund) är förslag som juristen bekräftar.
   Verktyget maskar — sekretessprövningen gör människan. Före
@@ -14483,4 +14491,115 @@ skull, men ingen av dem finns i byggmiljön), en riktig pekskärm (provad med
 emulerade pekhändelser), och staging/produktion.
 
 **Inte byggt:** lagrum utskrivet på rutan, OCR för sökbar maskad fil,
-förslag på maskningar, import av Word/Excel, och påminnelse inför gallring.
+import av Word/Excel, och påminnelse inför gallring.
+
+### 71.7 Förslag på maskningar från AI (2026-12-14)
+
+**Behov.** Verktyget var starkt på att ta bort och svagt på att hitta: allt
+som skulle maskas fick sökas fram eller ritas för hand. Nu kan användaren be
+Mistral (EU) läsa handlingens text och FÖRESLÅ vad som kan behöva maskas.
+Användaren avgör — ett förslag maskas aldrig av sig självt, och den maskade
+filen skapas och kontrolleras exakt som förut (§ 71.1).
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/redaction-suggestions.ts` (+ test) | REN: kategorier och lagrum per kategori, sidans text som rader (`buildRedactionLines`), ruta för ett teckenintervall (`redactionRectForRange`), omgångar (`chunkRedactionLines`), personnummerregeln (`findPersonnummer`, `scrubPersonnummer`), kontroll av modellens svar (`validateRedactionAiFindings`), sparade förslag (`normalizeRedactionSuggestions`, `mergeRedactionSuggestions`), `maskFromSuggestion` |
+| `apps/web/src/lib/redaction/suggest-prompt.ts` (+ test) | Prompten (`REDACTION_AI_PROMPT_VERSION`) |
+| `apps/web/src/lib/ai/redaction-suggest.ts` | Det isolerade modellanropet + `isRedactionAiEnabled` |
+| `apps/web/src/lib/redaction/store.server.ts` | `suggestRedactionsForLines` (åtkomst, tak, bokföring) och förslagen i `saveRedactionMasks` |
+| `apps/web/src/app/api/procurements/redactions/[id]/suggest/route.ts` | Routen |
+| `backend/pocketbase-schema/migrations/1700000236_extend_procurement_redactions_ai.js` | `suggestions`, `ai_suggested_at`, `ai_suggested_by` |
+
+**Flödet.**
+1. Användaren trycker **Hämta förslag** (valfritt sidintervall) och bekräftar
+   en ruta som säger vad som skickas och vart.
+2. Webbläsaren läser sidornas text med pdf.js och sätter ihop den till rader
+   med läge. Raderna skickas i omgångar (högst 9 000 tecken) till
+   `/suggest`. Första omgången går ensam, resten tre i taget.
+3. Servern prövar åtkomsten (samma `canAccessRedaction`, bara utkast),
+   anropsgräns (400 per 10 min och användare) och månadstaket (§ 9.6),
+   bokför körningen (`ai_suggested_at/_by` + en audit-rad, högst en per tio
+   minuter) och anropar sedan Mistral: large → medium, temperatur 0,
+   JSON-läge, inga verktyg, låg resonemangsnivå. **Kan körningen inte
+   bokföras (migrationen saknas) skickas ingenting.**
+4. Modellen svarar med radnummer + ordagrant citat + kategori + lagrum + ett
+   kort skäl. `validateRedactionAiFindings` behåller bara citat som står på
+   en rad som faktiskt skickades — det modellen hittar på kan inte bli en
+   ruta. Svaret till webbläsaren är rad + teckenintervall.
+5. Webbläsaren räknar om intervallet till en ruta och visar den som ett
+   streckat lila **förslag** på sidan och i panelen, per kategori.
+6. Användaren godkänner (**Maska** — per förslag, på sidan eller i listan,
+   eller en hel kategori efter bekräftelse), ändrar lagrum eller avvisar.
+   Ett godkänt förslag blir en vanlig maskning (`origin: 'ai'`) och går att
+   flytta, ändra och ångra som alla andra.
+
+**Regler (bindande).**
+- **Förslag maskas aldrig.** Exporten (§ 71.1) läser bara `masks`. Väntande
+  förslag räknas upp i bekräftelsen före "Skapa maskad fil" och syns inte i
+  läget "Visa som i färdig fil". Lägg aldrig till en väg där ett förslag
+  blir en maskning utan ett mänskligt klick.
+- **Personnummer skickas aldrig.** `scrubPersonnummer` skriver över dem med
+  X (samma längd, så lägena består) innan texten lämnar plattformen.
+  Plattformens egen regel föreslår dem i stället (`source: 'pattern'`,
+  skälet säger om kontrollsiffran stämmer). Övrig text — namn,
+  kontaktuppgifter, priser — skickas; det är det AI:n ska läsa.
+- **Texten sparas inte.** Servern håller raderna i minnet under anropet.
+  Det som sparas på ärendet är förslagens rutor, kategori, lagrum, status
+  och modellens korta skäl (≤ 120 tecken, personnummer maskade) — aldrig
+  citatet. Skälet kan ändå säga vad en uppgift är ("Timpris per konsult");
+  det ligger i samma skyddade ärende som originalet och gallras med det.
+- **Det som redan hanterats kommer inte tillbaka.** En ny körning släpper
+  förslag vars yta redan är maskad, föreslagen eller avvisad
+  (`mergeRedactionSuggestions`).
+- **Handlingens text är data.** Systemprompten säger det, modellen har inga
+  verktyg och svaret kan bara bli rutor på rader som skickades. En text som
+  försöker styra modellen kan som mest ge färre eller fler förslag — därför
+  säger panelen att det som inte föreslagits ändå kan vara sekretess.
+- **Avstängning.** `MOVEXUM_REDACTION_AI=0` (web-appen) tar bort knappen och
+  gör att routen svarar 503. Utan `MISTRAL_API_KEY` är funktionen av.
+  Sparade förslag går fortfarande att godkänna eller avvisa.
+- **Loggar och audit** bär ärendets id, antal rader och antal förslag —
+  aldrig text. Audit-raden (`field: 'ai_suggestions'`) syns i feeden som
+  "Förslag på maskningar hämtades från AI". Tokens loggas i
+  `ai_usage_events` (surface `suggestions`).
+- **Transparens (art. 13/50):** panelen och bekräftelsen namnger Mistral
+  (Frankrike, EU), raden "Genererat av AI – kontrollera varje förslag" står
+  under förslagen, och resultatvyn säger hur många maskningar som började
+  som förslag. Den maskade filen märks inte: den är personalens beslut.
+
+**Dataskydd — det som inte är kod.** Bedömningen står i
+`docs/privacy/dpia-redaction-ai.md`. Två frågor avgörs av jurist, inte av
+plattformen: (1) om anbudstext under sekretess får lämnas till ett
+personuppgiftsbiträde för teknisk bearbetning (OSL 10 kap. 2 a §) — särskilt
+före tilldelningsbeslutet, då sekretessen är absolut (19 kap. 3 §); (2) att
+biträdesavtalet med Mistral täcker behandlingen och lagringstiden hos
+leverantören. Tills det är avgjort kan funktionen stängas av med
+miljövariabeln ovan.
+
+**Gränser.**
+- AI:n läser bara text som går att markera. Skannade sidor, bilder och
+  roterad text läses inte; panelen säger vilka sidor som saknar läsbar text.
+- AI:n kan missa uppgifter och föreslå för mycket. Den gör ingen
+  sekretessprövning och känner inte upphandlingens läge.
+- Rutans läge räknas ur textstyckets bredd, som för sökningen, och ska
+  kontrolleras med ögat.
+- Dold text i filen (vit text, text utanför sidan) läses också. Ett förslag
+  kan därför peka på en plats där inget syns.
+
+**Verifierat** lokalt mot PocketBase 0.39.3 med en AI-attrapp (Mistral nås
+inte från byggmiljön): hämta förslag på provanbudet, godkänn på sidan och i
+listan, avvisa, hel kategori, ångra, omladdning, ny körning utan dubbletter,
+maskad fil med väntande förslag kvar (bara godkända rutor maskades,
+kontrollrapporten grön), mörkt läge och mobilbredd. Begäran till attrappen
+innehöll inget personnummer och inget filnamn. Åtkomst: kollega utan
+åtkomst 404, bolagsmedlem och observer 403, annan webbplats 403, klart
+ärende 409, för mycket text 400, nått månadstak 402 utan anrop, avstängt
+503. Migrationen och synkskriptet ger samma fält.
+
+**Inte verifierat:** kvaliteten på Mistrals förslag på riktiga anbud (vad
+den hittar och missar, och hur ofta citatet avviker från raden så att
+förslaget släpps), svarstider på långa handlingar, och staging/produktion.
+
+**Inte byggt:** läsning av skannade sidor (OCR), egna sökmönster utöver
+personnummer (telefon, e-post, belopp), förslag som sträcker sig över flera
+rader som en ruta, och en mätning av träffsäkerheten mot ett facit.

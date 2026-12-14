@@ -76,6 +76,12 @@ export interface RedactionMask {
   w: number;
   h: number;
   basis: RedactionBasis;
+  /**
+   * Varifrån rutan kom: ett AI-förslag eller plattformens mönsterregel som en
+   * människa godkänt (§ 71.7). Saknas = ritad eller sökt fram för hand.
+   * Påverkar inte hur rutan maskas.
+   */
+  origin?: 'ai' | 'pattern';
 }
 
 export interface PixelRect {
@@ -171,7 +177,8 @@ export function normalizeRedactionMasks(
       y: round6(y0),
       w: round6(x1 - x0),
       h: round6(y1 - y0),
-      basis: isRedactionBasis(raw.basis) ? raw.basis : DEFAULT_REDACTION_BASIS
+      basis: isRedactionBasis(raw.basis) ? raw.basis : DEFAULT_REDACTION_BASIS,
+      ...(raw.origin === 'ai' || raw.origin === 'pattern' ? { origin: raw.origin } : {})
     });
   }
   masks.sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x);

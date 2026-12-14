@@ -17,6 +17,7 @@ import {
   type RedactionRow
 } from '@/lib/redaction/store.server';
 import { RedactionEditor } from '@/components/redaction/RedactionEditor';
+import { isRedactionAiEnabled } from '@/lib/ai/redaction-suggest';
 import { RedactionResult } from '@/components/redaction/RedactionResult';
 import { ProcessingNotice } from '@/components/redaction/ProcessingNotice';
 import type { RedactionListItem } from '@/components/redaction/RedactionList';
@@ -41,7 +42,8 @@ export function RedactionSafetyFacts(): ReactNode {
         <li>Den maskade filen byggs från noll och består bara av bilder av sidorna. Ingen text, inga lager och ingen del av originalfilen följer med.</li>
         <li>Servern målar över de maskerade ytorna i bildens pixlar innan filen skapas. Det som låg under en ruta finns inte i filen.</li>
         <li>Den färdiga filen kontrolleras innan den sparas: ingen läsbar text, inga bilagor eller kommentarer, och varje maskerad yta helsvart. Går kontrollen inte igenom sparas ingen fil.</li>
-        <li>Originalen ligger som skyddade filer. De syns bara för ledningen, den som lade upp handlingen och de kollegor som fått åtkomst, och de skickas aldrig till AI.</li>
+        <li>Originalen ligger som skyddade filer. De syns bara för ledningen, den som lade upp handlingen och de kollegor som fått åtkomst.</li>
+        <li>AI används bara om du själv trycker på Hämta förslag i ett ärende. Då skickas sidornas text till Mistral (EU), med personnummer överskrivna. Förslagen maskas inte förrän du godkänner dem, och den maskade filen skapas och kontrolleras på samma sätt med eller utan AI.</li>
         <li>Den maskade filen går inte att söka eller markera text i. Word- och Excel-filer sparas som PDF innan de läggs upp.</li>
       </ul>
     </details>
@@ -138,6 +140,9 @@ export async function RedactionCaseView({
             title: row.title,
             pageCount: row.page_count,
             masks: row.masks,
+            suggestions: row.suggestions,
+            aiEnabled: isRedactionAiEnabled(),
+            aiSuggestedAt: row.ai_suggested_at ?? '',
             canManage,
             sharedWith: row.shared_with
           }}
