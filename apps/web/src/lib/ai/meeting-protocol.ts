@@ -1,8 +1,10 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
 import { MistralError, callMistral, type MistralMessage } from './mistral';
+import { shouldTryNextModel } from './loop-guards';
 import { logAiUsage } from './usage';
 import { assertWithinAiBudget, AiBudgetExceededError } from './budget.server';
+import { mapWithConcurrency } from '@/lib/read-scaling';
 
 /**
  * Protokoll + turindelning för mötesläget (CLAUDE.md § 34, Fas 2).
@@ -29,6 +31,9 @@ const PROTOCOL_MODELS = ['mistral-medium-latest', 'mistral-small-latest'];
 // ryms med god marginal; svaret är cappat av MAX_TOKENS=4000 i mistral.ts.
 const CHUNK_CHARS = 60_000;
 const MAX_CHUNKS = 6; // ≈ 360k tecken ≈ ett 3 h-möte — hård kostnadsgräns (§ 10)
+// Delarna sammanfattas samtidigt: ett möte på tre timmar är fyra–fem delar,
+// och i tur och ordning kunde de ta längre tid än panelen väntar (§ 34.7).
+const CHUNK_CONCURRENCY = 3;
 
 // Turindelning producerar ungefär lika mycket text ut som in, och utdata är
 // cappat till 4000 tokens (~14k tecken) per anrop → små chunkar + hårt tak.
@@ -101,7 +106,7 @@ interface AiWho {
   tenant: string;
 }
 
-/** Kör en isolerad tvåstegskedja (medium → small vid 429) och loggar tokens. */
+/** Kör en isolerad tvåstegskedja (medium → small vid 429/5xx/tidsgräns) och loggar tokens. */
 async function runIsolated(
   pb: PocketBase,
   who: AiWho,
@@ -123,8 +128,12 @@ async function runIsolated(
       return res.text.trim();
     } catch (err) {
       lastErr = err;
-      // Bara kapacitet (429) motiverar modellbyte — request-/auth-fel gör inte det.
-      if (!(err instanceof MistralError) || err.status !== 429) throw err;
+      // Kapacitet (429), fel hos tjänsten (5xx), tidsgräns och nätverksfel
+      // motiverar modellbyte — request-/auth-fel (4xx) gör inte det. Ett långt
+      // möte ger en lång prompt, och en tidsgräns på första modellen gav förut
+      // inget protokoll alls.
+      if (!(err instanceof MistralError)) throw err;
+      if (!(shouldTryNextModel(err.status) || err.status === 0)) throw err;
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('AI-anropet misslyckades.');
@@ -136,6 +145,7 @@ function friendlyAiError(err: unknown): string {
   }
   if (err instanceof MistralError) {
     if (err.status === 429) return 'AI-tjänsten är tillfälligt överbelastad. Försök igen om en stund.';
+    if (err.status === 504) return 'AI-tjänsten svarade inte i tid. Försök igen om en stund.';
     if (err.status === 401 || err.status === 403) return 'AI-tjänsten är inte korrekt konfigurerad — kontakta administratören.';
   }
   return 'Kunde inte generera protokollet just nu — försök igen, eller spara transkriptet som det är.';
@@ -195,8 +205,7 @@ export async function generateMeetingProtocol(
     if (clean.length > CHUNK_CHARS) {
       const parts = chunk(clean, CHUNK_CHARS).slice(0, MAX_CHUNKS);
       const truncated = clean.length > MAX_CHUNKS * CHUNK_CHARS;
-      const summaries: string[] = [];
-      for (let i = 0; i < parts.length; i++) {
+      const summaries = await mapWithConcurrency(parts, CHUNK_CONCURRENCY, async (part, i) => {
         const summary = await runIsolated(
           pb,
           who,
@@ -204,13 +213,13 @@ export async function generateMeetingProtocol(
             { role: 'system', content: CHUNK_SYSTEM_PROMPT },
             {
               role: 'user',
-              content: `MÖTESTRANSKRIPT, del ${i + 1} av ${parts.length} (data):\n\n${parts[i]}`
+              content: `MÖTESTRANSKRIPT, del ${i + 1} av ${parts.length} (data):\n\n${part}`
             }
           ],
           900
         );
-        summaries.push(`Del ${i + 1}: ${summary}`);
-      }
+        return `Del ${i + 1}: ${summary}`;
+      });
       basis =
         'Delsammanfattningar av ett långt möte (i kronologisk ordning):\n\n' +
         summaries.join('\n\n') +

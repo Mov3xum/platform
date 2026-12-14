@@ -29,8 +29,11 @@ import {
   type EmailIndex
 } from '@/lib/app-integrations/providers/outlook_calendar/match';
 import {
+  LEGACY_MEETING_TRANSCRIPT_CHARS,
   MAX_MEETING_ACTION_ITEMS,
   MAX_MEETING_NOTE_CHARS,
+  MAX_MEETING_TRANSCRIPT_CHARS,
+  capMeetingTranscript,
   MAX_MEETING_PEOPLE,
   MAX_MEETING_TITLE,
   MEETING_KIND_LABELS,
@@ -62,6 +65,7 @@ import { createTask } from '@/lib/core/write/tasks';
 import type { Actor } from '@/lib/core/write/types';
 import { LockTimeoutError, withDistributedLock } from '@/lib/distributed-lock';
 import { indexUserFile } from '@/lib/ai/rag';
+import { RAG_MAX_USER_FILE_CHARS } from '@/lib/user-files-index.server';
 import { logIndexUsage } from '@/lib/ai/usage';
 import type PocketBase from 'pocketbase';
 import { getSuperuserPbOrNull } from '@/lib/integrations/credentials';
@@ -637,6 +641,20 @@ export async function saveMeetingToStartupAction(
   }
 }
 
+/** Varningen när transkriptets slut inte rymdes — visas alltid för coachen. */
+function transcriptCutWarning(dropped: number): string {
+  return (
+    `Transkriptet var för långt för att sparas helt — de sista ${dropped.toLocaleString('sv-SE')} ` +
+    'tecknen saknas i det sparade mötet. Protokollet är sparat i sin helhet.'
+  );
+}
+
+/** Avvisade PocketBase just det här fältet (valideringsfel)? */
+function pbFieldRejected(err: unknown, field: string): boolean {
+  const data = (err as { response?: { data?: Record<string, unknown> } } | null)?.response?.data;
+  return Boolean(data && typeof data === 'object' && field in data);
+}
+
 async function saveMeetingUnlocked(
   meetingId: string,
   input: SaveMeetingInput
@@ -653,13 +671,22 @@ async function saveMeetingUnlocked(
     const kind = normalizeMeetingKind(row.kind);
     const counterpart = normalizeMeetingCounterpart(row.counterpart);
 
-    const protocol = sanitizePersonnummer(String(input.protocolText || '').trim());
-    const transcript = input.includeTranscript
+    const protocol = sanitizePersonnummer(String(input.protocolText || '').trim()).slice(
+      0,
+      MAX_MEETING_NOTE_CHARS
+    );
+    // Transkriptet kapas aldrig tyst (§ 34.7): taket rymmer ett möte på tre
+    // timmar, och skulle något ändå kapas får coachen veta det — råtexten
+    // töms när mötet sparats.
+    const fullTranscript = input.includeTranscript
       ? sanitizePersonnummer(
           String(input.transcriptText ?? '').trim() ||
             assembleMeetingTranscript(row.segments, { timestamps: true })
         )
       : '';
+    const capped = capMeetingTranscript(fullTranscript, MAX_MEETING_TRANSCRIPT_CHARS);
+    const transcript = capped.text;
+    let transcriptWarning = capped.cut ? transcriptCutWarning(capped.dropped) : undefined;
     const participants = normalizeMeetingParticipants(
       input.participants ?? row.participants
     ).map((n) => sanitizePersonnummer(n));
@@ -686,7 +713,8 @@ async function saveMeetingUnlocked(
       if (protocol) md.push(protocol);
       if (transcript) md.push(`## Transkript (AI-transkriberat, Voxtral)\n\n${transcript}`);
       md.push('_Genererat med stöd av AI (Voxtral/Mistral, EU) – verifierat av coach före sparande._');
-      const content = md.join('\n\n').slice(0, MAX_MEETING_NOTE_CHARS);
+      // Protokoll och transkript har redan sina egna tak — filen kapas inte.
+      const content = md.join('\n\n');
       const bytes = new TextEncoder().encode(content);
       const filename = meetingProtocolFilename({ kind, counterpart, title, dateIso });
 
@@ -717,12 +745,15 @@ async function saveMeetingUnlocked(
       // aldrig stoppa sparandet (filen finns; chatten indexerar den när den
       // läses via `read_my_file`).
       try {
-        await pb.collection('user_files').update(file.id, { extracted_text: content });
+        // Sökindexet har ett eget tak (fältet rymmer 320 000 tecken); filen
+        // själv är hel.
+        const searchable = content.slice(0, RAG_MAX_USER_FILE_CHARS);
+        await pb.collection('user_files').update(file.id, { extracted_text: searchable });
         const idx = await indexUserFile(pb, {
           tenant: user.tenant,
           owner: user.id,
           sourceId: file.id,
-          text: content
+          text: searchable
         });
         void logIndexUsage(pb, { tenant: user.tenant, userId: user.id }, idx.usage);
       } catch {
@@ -753,7 +784,9 @@ async function saveMeetingUnlocked(
         meetingId: archived.ok ? row.id : undefined,
         tasksCreated: tasks.created,
         warning:
-          [archived.warning, actionTaskWarning(tasks.failed)].filter(Boolean).join(' ') || undefined
+          [transcriptWarning, archived.warning, actionTaskWarning(tasks.failed)]
+            .filter(Boolean)
+            .join(' ') || undefined
       };
     }
 
@@ -773,24 +806,48 @@ async function saveMeetingUnlocked(
     const header =
       `Mötesanteckning${title ? ` — ${title}` : ''} (${dateLabel}` +
       `${durationLabel ? `, ${durationLabel}` : ''})`;
-    const body = [header, protocol, disclaimer].filter(Boolean).join('\n\n').slice(0, MAX_MEETING_NOTE_CHARS);
-    const transcriptField = transcript.slice(0, MAX_MEETING_NOTE_CHARS);
+    const body = [header, protocol, disclaimer].filter(Boolean).join('\n\n');
+    let transcriptField = transcript;
 
-    let note: { id: string; transcript?: unknown };
-    try {
-      note = await writeWithFallback(pb, (client) =>
+    const createNote = (transcriptText: string) =>
+      writeWithFallback(pb, (client) =>
         client.collection('notes').create<{ id: string; transcript?: unknown }>({
           startup: startupId,
           author: user.id,
           body,
-          transcript: transcriptField,
+          transcript: transcriptText,
           confidential: Boolean(input.confidential)
         })
       );
+
+    let note: { id: string; transcript?: unknown };
+    try {
+      note = await createNote(transcriptField);
     } catch (err) {
-      return {
-        error: err instanceof Error ? err.message : 'Kunde inte spara anteckningen.'
-      };
+      // Ett schema från före migration 1700000235 rymmer 150 000 tecken i
+      // fältet och avvisar ett längre transkript. Spara då det som ryms och
+      // säg det — hellre än att ett långt möte inte går att spara alls.
+      if (
+        transcriptField.length > LEGACY_MEETING_TRANSCRIPT_CHARS &&
+        pbFieldRejected(err, 'transcript')
+      ) {
+        const legacy = capMeetingTranscript(transcriptField, LEGACY_MEETING_TRANSCRIPT_CHARS);
+        try {
+          note = await createNote(legacy.text);
+        } catch (retryErr) {
+          return {
+            error: retryErr instanceof Error ? retryErr.message : 'Kunde inte spara anteckningen.'
+          };
+        }
+        transcriptField = legacy.text;
+        transcriptWarning =
+          `${transcriptCutWarning(fullTranscript.length - legacy.text.length)} ` +
+          'Databasen rymmer bara 150 000 tecken i fältet (kör migration 1700000235).';
+      } else {
+        return {
+          error: err instanceof Error ? err.message : 'Kunde inte spara anteckningen.'
+        };
+      }
     }
 
     // Schemadrift (§ 24.4): utan `notes.transcript` släpper PB fältet tyst —
@@ -805,8 +862,7 @@ async function saveMeetingUnlocked(
         disclaimer
       ]
         .filter(Boolean)
-        .join('\n\n')
-        .slice(0, MAX_MEETING_NOTE_CHARS);
+        .join('\n\n');
       try {
         await writeWithFallback(pb, (client) =>
           client.collection('notes').update(note.id, { body: legacyBody })
@@ -869,8 +925,9 @@ async function saveMeetingUnlocked(
       meetingId: archived.ok ? row.id : undefined,
       tasksCreated: tasks.created,
       warning:
-        [warning, archived.warning, actionTaskWarning(tasks.failed)].filter(Boolean).join(' ') ||
-        undefined
+        [transcriptWarning, warning, archived.warning, actionTaskWarning(tasks.failed)]
+          .filter(Boolean)
+          .join(' ') || undefined
     };
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Kunde inte spara mötet.' };

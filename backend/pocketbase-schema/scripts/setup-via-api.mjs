@@ -1023,8 +1023,10 @@ await ensureCollection({
     { name: 'author', type: 'relation', required: true, collectionId: usersId, cascadeDelete: false, minSelect: 1, maxSelect: 1 },
     { name: 'body', type: 'editor', required: true },
     { name: 'confidential', type: 'bool', required: false },
-    // Mötesanteckningens transkript (§ 34.6, migration 1700000226).
-    { name: 'transcript', type: 'text', required: false, max: 150000 }
+    // Mötesanteckningens transkript (§ 34.6, migration 1700000226). Taket
+    // rymmer ett möte på tre timmar (§ 34.7, migration 1700000235) och MÅSTE
+    // vara ≥ MAX_MEETING_TRANSCRIPT_CHARS i packages/shared/src/meeting.ts.
+    { name: 'transcript', type: 'text', required: false, max: 300000 }
   ],
   indexes: [
     'CREATE INDEX idx_notes_startup ON notes (startup)',
@@ -3815,6 +3817,26 @@ await patchCollection('user_files', [
   { name: 'spec_rev', type: 'number', required: false, min: 0, onlyInt: true },
   { name: 'spec_history', type: 'json', required: false, maxSize: 5000000 }
 ]);
+
+// Migration 1700000226: Mina möten (§ 34.6). Fälten saknades här, så en
+// instans vars schema kommer från det här skriptet (§ 63) kunde inte lägga ett
+// sparat möte i Mina möten: PB släppte fälten tyst, appen såg att `saved_at`
+// inte fastnade och raderade mötesraden. Ligger efter `user_files` och `notes`
+// eftersom länkfälten pekar dit.
+await patchCollection('meeting_transcripts', [
+  { name: 'participants', type: 'json', required: false, maxSize: 8000 },
+  { name: 'summary', type: 'text', required: false, max: 20000 },
+  { name: 'saved_at', type: 'date', required: false },
+  { name: 'duration_seconds', type: 'number', required: false, min: 0 },
+  { name: 'saved_note', type: 'relation', required: false, collectionId: 'notes_collection', cascadeDelete: true, maxSelect: 1 },
+  { name: 'saved_file', type: 'relation', required: false, collectionId: 'user_files_collection', cascadeDelete: true, maxSelect: 1 }
+]);
+
+// Migration 1700000235: `notes.transcript` rymmer ett möte på tre timmar
+// (§ 34.7). ensureCollection lägger bara till saknade fält, så taket på ett
+// fält som redan finns höjs här.
+await patchCollection('notes', [], { transcript: { max: 300000 } });
+
 
 // Migration 1700000118: org_knowledge — tenant-bred kunskapsbas.
 await ensureCollection({

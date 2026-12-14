@@ -61,8 +61,36 @@ export const MEETING_STALE_DAYS = 7;
 
 export const MAX_MEETING_TITLE = 200;
 
-/** Tak på sammanlagd transkript-text som får sparas i en anteckning. */
+/** Tak på anteckningens text (rubrik + protokoll) på bolagskortet. */
 export const MAX_MEETING_NOTE_CHARS = 120_000;
+
+/**
+ * Tak på transkriptet som sparas (`notes.transcript` resp. mötesfilen). Ett
+ * möte på tre timmar (`MAX_MEETING_SECONDS`) i högt taltempo ger drygt
+ * 200 000 tecken med tidsstämplar — taket ligger över det, så ett helt möte
+ * ryms. MÅSTE vara ≤ fältets max i schemat (migration 1700000235).
+ */
+export const MAX_MEETING_TRANSCRIPT_CHARS = 300_000;
+
+/** Fältets max före migration 1700000235 — reserv mot ett äldre schema. */
+export const LEGACY_MEETING_TRANSCRIPT_CHARS = 150_000;
+
+/**
+ * Kapar ett transkript vid `max` tecken — vid en radbrytning när en finns
+ * nära — och säger om något kapades. Anroparen MÅSTE visa `cut` för
+ * användaren: ett transkript får aldrig kortas tyst (råtranskriptet töms när
+ * mötet sparats).
+ */
+export function capMeetingTranscript(
+  text: string,
+  max: number = MAX_MEETING_TRANSCRIPT_CHARS
+): { text: string; cut: boolean; dropped: number } {
+  if (text.length <= max) return { text, cut: false, dropped: 0 };
+  const hard = text.slice(0, max);
+  const br = hard.lastIndexOf('\n');
+  const kept = (br > max * 0.9 ? hard.slice(0, br) : hard).trimEnd();
+  return { text: kept, cut: true, dropped: text.length - kept.length };
+}
 
 /**
  * Samtyckestexten coachen bekräftar INNAN inspelningen startar (GDPR art. 7 +
@@ -276,6 +304,106 @@ export function normalizeMeetingSegments(raw: unknown): MeetingSegment[] {
     byIndex.set(index, seg);
   }
   return Array.from(byIndex.values()).sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Tar mötet emot avsnitt? Under inspelningen, och även efter att mötet
+ * avslutats: ett avsnitt som fortfarande transkriberades när coachen gick
+ * till granskningen ska inte gå förlorat. Ett sparat eller kastat möte tar
+ * aldrig emot något (råtranskriptet är då tömt).
+ */
+export function meetingAcceptsSegments(status: string): boolean {
+  return status === 'recording' || status === 'ended';
+}
+
+/**
+ * Lägger ETT avsnitt till mötets lista. Anropas med listan som den ser ut
+ * JUST NU i databasen — aldrig med en kopia som lästes före transkriberingen.
+ * Två anrop som överlappar (ett långsamt avsnitt och nästa, eller ett nytt
+ * försök) får annars det senare att skriva över det förra med en gammal lista.
+ */
+export function mergeMeetingSegment(existing: unknown, segment: MeetingSegment): MeetingSegment[] {
+  const current = normalizeMeetingSegments(existing);
+  return normalizeMeetingSegments([...current.filter((s) => s.index !== segment.index), segment]);
+}
+
+/**
+ * Hur inspelningen gick, räknat i webbläsaren och skickat när mötet avslutas.
+ * Bara antal, sekunder och serverns eget felbesked — aldrig text ur mötet.
+ * Skrivs i serverloggen så att ett möte som blev tomt går att förklara i
+ * efterhand.
+ */
+export interface MeetingClientStats {
+  /** Avsnitt som spelades in. */
+  recorded: number;
+  /** Avsnitt som servern tagit emot. */
+  uploaded: number;
+  /** Avsnitt som inte gick att transkribera. */
+  failed: number;
+  /** Avsnitt som fortfarande väntade när mötet avslutades. */
+  pending: number;
+  /** Tysta avsnitt (ingen ljudnivå). */
+  silent: number;
+  /** Avsnitt med ljud men utan tolkbar text. */
+  emptyWithAudio: number;
+  /** Mötets längd enligt klockan. */
+  seconds: number;
+  /** Coachen gick till granskningen utan att vänta in kön. */
+  skippedWait: boolean;
+  /** Senaste felbeskedet från uppladdningen. */
+  lastError?: string;
+}
+
+export function normalizeMeetingClientStats(raw: unknown): MeetingClientStats | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  const count = (value: unknown, max: number): number => {
+    const n = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.min(max, Math.floor(n)) : 0;
+  };
+  const stats: MeetingClientStats = {
+    recorded: count(rec.recorded, MAX_MEETING_SEGMENTS),
+    uploaded: count(rec.uploaded, MAX_MEETING_SEGMENTS),
+    failed: count(rec.failed, MAX_MEETING_SEGMENTS),
+    pending: count(rec.pending, MAX_MEETING_SEGMENTS),
+    silent: count(rec.silent, MAX_MEETING_SEGMENTS),
+    emptyWithAudio: count(rec.emptyWithAudio, MAX_MEETING_SEGMENTS),
+    seconds: count(rec.seconds, MAX_MEETING_SECONDS + 3600),
+    skippedWait: rec.skippedWait === true
+  };
+  if (typeof rec.lastError === 'string' && rec.lastError.trim()) {
+    // Felbeskedet kommer från vår egen server, men det skickas via klienten:
+    // siffror och adresser tas bort innan det hamnar i loggen.
+    stats.lastError = rec.lastError
+      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[e-post]')
+      .replace(/\d{6,}/g, '[nummer]')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
+  }
+  return stats;
+}
+
+/**
+ * Besked till coachen när ett anrop om mötet inte gick fram. Mötet ligger
+ * kvar på servern i alla de här fallen — det ska beskedet säga, annars ser
+ * det ut som att allt gick förlorat.
+ */
+export function describeMeetingRequestFailure(
+  cause: 'network' | 'timeout' | 'http',
+  status = 0
+): string {
+  const kept = ' Mötet och det som hunnit transkriberas finns kvar.';
+  if (cause === 'timeout') return `Servern svarade inte i tid.${kept} Försök igen.`;
+  if (cause === 'network') {
+    return `Ingen kontakt med servern — kontrollera uppkopplingen.${kept} Försök igen.`;
+  }
+  if (status === 401) {
+    return `Du är inte längre inloggad.${kept} Logga in i en annan flik och försök igen här.`;
+  }
+  if (status === 403) return 'Åtkomst nekad.';
+  if (status === 429) return `För många anrop just nu.${kept} Vänta en stund och försök igen.`;
+  return `Servern svarade med ett fel (${status}).${kept} Försök igen.`;
 }
 
 /** Ett sekundvärde (0..max, avrundat till tiondelar), annars undefined. */
