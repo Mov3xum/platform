@@ -1,7 +1,13 @@
 'use client';
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { REDACTION_BASIS_LABELS, REDACTION_MIN_SIZE, type RedactionMask } from '@platform/shared';
+import {
+  REDACTION_BASIS_LABELS,
+  REDACTION_MIN_SIZE,
+  REDACTION_SUGGESTION_CATEGORY_LABELS,
+  type RedactionMask,
+  type RedactionSuggestion
+} from '@platform/shared';
 import type { TextHit } from './pdf-client';
 
 export interface MaskRect {
@@ -39,6 +45,11 @@ const HANDLES = [
 export function MaskLayer({
   masks,
   hits,
+  suggestions = [],
+  selectedSuggestionId = null,
+  onSelectSuggestion,
+  onAcceptSuggestion,
+  onDismissSuggestion,
   selectedId,
   solid,
   readOnly,
@@ -50,6 +61,15 @@ export function MaskLayer({
 }: {
   masks: RedactionMask[];
   hits: TextHit[];
+  /**
+   * AI-förslag som väntar på ställningstagande (§ 71.7). De ritas streckade
+   * och maskas aldrig — bara en godkänd ruta blir en maskning.
+   */
+  suggestions?: RedactionSuggestion[];
+  selectedSuggestionId?: string | null;
+  onSelectSuggestion?: (id: string | null) => void;
+  onAcceptSuggestion?: (id: string) => void;
+  onDismissSuggestion?: (id: string) => void;
   selectedId: string | null;
   /** Visa rutorna helsvarta, som i den färdiga filen. */
   solid: boolean;
@@ -77,6 +97,15 @@ export function MaskLayer({
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (readOnly || e.button !== 0) return;
     const target = e.target as HTMLElement;
+    // Ett förslag väljs med ett klick — det flyttas inte och startar ingen ny ruta.
+    const suggestionEl = target.closest<HTMLElement>('[data-suggestion]');
+    if (suggestionEl) {
+      if (!target.closest('button')) {
+        onSelect(null);
+        onSelectSuggestion?.(suggestionEl.dataset.suggestion ?? null);
+      }
+      return;
+    }
     const maskEl = target.closest<HTMLElement>('[data-mask]');
     const maskId = maskEl?.dataset.mask ?? null;
     const handle = target.dataset.handle ?? null;
@@ -84,6 +113,7 @@ export function MaskLayer({
     if (maskId) {
       const m = masks.find((x) => x.id === maskId);
       if (!m) return;
+      onSelectSuggestion?.(null);
       onSelect(maskId);
       if (handle) {
         // Storleksändring = rita om rutan från det motsatta hörnet.
@@ -97,6 +127,7 @@ export function MaskLayer({
       // Pekskärm: dra på sidan rullar dokumentet om inte ritläget är på.
       if (e.pointerType === 'touch' && !touchDraw) return;
       onSelect(null);
+      onSelectSuggestion?.(null);
       dragRef.current = { mode: 'draw', ax: p.x, ay: p.y };
       setDraft({ x: p.x, y: p.y, w: 0, h: 0 });
     }
@@ -160,6 +191,40 @@ export function MaskLayer({
           />
         ) : null
       )}
+      {suggestions.map((sg) => {
+        const selected = sg.id === selectedSuggestionId;
+        const label = REDACTION_SUGGESTION_CATEGORY_LABELS[sg.category];
+        return (
+          <div
+            key={sg.id}
+            data-suggestion={sg.id}
+            className={`absolute cursor-pointer touch-none border-2 border-dashed border-movexum-lila ${
+              selected ? 'bg-movexum-lila/30' : 'bg-movexum-lila/15'
+            }`}
+            style={{ left: pct(sg.x), top: pct(sg.y), width: pct(sg.w), height: pct(sg.h) }}
+            title={`Förslag: ${label}${sg.reason ? ` — ${sg.reason}` : ''}`}
+          >
+            {selected && !readOnly && (
+              <span className="absolute -top-8 left-0 z-10 flex items-center gap-1 whitespace-nowrap rounded-lg border border-default bg-surface p-1 text-[11px] font-semibold shadow-md shadow-movexum-svart/10">
+                <button
+                  type="button"
+                  className="rounded-md bg-brand px-2 py-0.5 text-brand-foreground hover:bg-brand-hover"
+                  onClick={() => onAcceptSuggestion?.(sg.id)}
+                >
+                  Maska
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md px-2 py-0.5 text-foreground-muted hover:bg-canvas-muted"
+                  onClick={() => onDismissSuggestion?.(sg.id)}
+                >
+                  Avvisa
+                </button>
+              </span>
+            )}
+          </div>
+        );
+      })}
       {masks.map((m) => {
         const selected = m.id === selectedId;
         return (

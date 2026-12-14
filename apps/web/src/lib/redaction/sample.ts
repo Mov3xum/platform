@@ -35,7 +35,10 @@ export async function buildSampleTenderPdf(): Promise<Uint8Array> {
     [
       'HEMLIGT Totalpris: 4 200 000 kr exkl. moms',
       'HEMLIGT Timpris seniorkonsult: 1 450 kr',
-      'HEMLIGT Kontaktperson: Anna Exempel, 070-000 00 00'
+      'HEMLIGT Kontaktperson: Anna Exempel, 070-000 00 00',
+      // Påhittat nummer med ogiltig kontrollsiffra — visar att personnummer
+      // skrivs över innan text skickas till AI (§ 71.7).
+      'HEMLIGT Konsult: Karin Exempel, personnummer 19850101-0000'
     ],
     [
       'HEMLIGT Referenskund: Exempelkunden AB, kontakt Bo Referens',

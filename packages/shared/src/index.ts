@@ -2062,3 +2062,4 @@ export * from './howspace';
 export * from './records-register';
 export * from './comm-portal';
 export * from './tender-redaction';
+export * from './redaction-suggestions';

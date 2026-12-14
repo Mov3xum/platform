@@ -187,6 +187,7 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
 
   const report = redaction.report;
   const summary = summarizeRedactionMasks(redaction.masks);
+  const fromAi = redaction.masks.filter((m) => m.origin).length;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -300,6 +301,12 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
                 </li>
               ))}
             </ul>
+          )}
+          {fromAi > 0 && (
+            <p className="mt-2 text-xs text-foreground-muted">
+              {fromAi} av {summary.total} maskningar började som förslag från AI eller plattformens mönsterregel och godkändes av en
+              människa.
+            </p>
           )}
           <p className="mt-2 text-xs text-foreground-subtle">Underlag för beslutet om utlämnande.</p>
         </SidePanel>

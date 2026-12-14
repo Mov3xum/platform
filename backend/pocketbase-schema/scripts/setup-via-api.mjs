@@ -4509,7 +4509,12 @@ await ensureCollection({
       { name: 'keep', type: 'bool', required: false },
       { name: 'disclosed_at', type: 'date', required: false },
       { name: 'disclosure_count', type: 'number', required: false, min: 0, onlyInt: true },
-      { name: 'shared_with', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 20 }
+      { name: 'shared_with', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 20 },
+      // Migration 1700000236 (§ 71.7): AI-förslag som väntar eller avvisats
+      // (maskas aldrig), och när/av vem texten skickades till AI-tjänsten.
+      { name: 'suggestions', type: 'json', required: false, maxSize: 2000000 },
+      { name: 'ai_suggested_at', type: 'date', required: false },
+      user('ai_suggested_by')
     ],
     indexes: [
       'CREATE INDEX idx_procurement_redactions_tenant ON procurement_redactions (tenant)',

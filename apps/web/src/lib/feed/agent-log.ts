@@ -1061,6 +1061,14 @@ function mapRow(
       if (field === 'disclosed_at') {
         return { title: 'Utlämnandet av en maskad handling loggades i diariet', href, icon: 'shield' };
       }
+      if (field === 'ai_suggestions') {
+        return {
+          title: 'Förslag på maskningar hämtades från AI',
+          detail: 'Texten skickades till Mistral (EU) · förslagen granskas av en människa',
+          href,
+          icon: 'sparkle'
+        };
+      }
       return { title: 'Ett maskningsärende öppnades för ändring', href, icon: 'shield' };
     }
 

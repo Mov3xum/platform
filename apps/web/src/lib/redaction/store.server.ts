@@ -17,10 +17,14 @@ import {
   normalizeRedactionMasks,
   normalizeRedactionReport,
   normalizeRedactionStatus,
+  normalizeRedactionSuggestions,
+  parseRedactionAiLines,
   redactionBasisText,
   resolveRedactionRetentionDays,
+  type RedactionAiFinding,
   type RedactionMask,
   type RedactionReport,
+  type RedactionSuggestion,
   type RedactionStatus,
   type RedactionViewer,
   type Role
@@ -31,6 +35,10 @@ import { withDistributedLock } from '@/lib/distributed-lock';
 import { logAgentAction } from '@/lib/core/write/audit';
 import { logDisclosure } from '@/lib/core/write/register';
 import type { Actor } from '@/lib/core/write/types';
+import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
+import { AiBudgetExceededError, assertWithinAiBudget } from '@/lib/ai/budget.server';
+import { logAiUsage } from '@/lib/ai/usage';
+import { isRedactionAiEnabled, suggestRedactionFindings } from '@/lib/ai/redaction-suggest';
 import {
   RasterError,
   burnRects,
@@ -73,6 +81,8 @@ export const REDACTIONS = 'procurement_redactions';
 
 export const REDACTION_MIGRATION_HINT =
   'Maskningen saknas i databasen — kör migration 1700000235 (eller workflowen "Sync PocketBase").';
+export const REDACTION_AI_MIGRATION_HINT =
+  'AI-förslagen kan inte sparas — kör migration 1700000236 (eller workflowen "Sync PocketBase").';
 const NO_SUPERUSER =
   'Servern kan inte hantera maskningen: POCKETBASE_SUPERUSER_EMAIL/PASSWORD saknas på web-appen.';
 
@@ -107,6 +117,11 @@ export interface RedactionRow {
   /** Senaste utlämnandet som loggats i diariet från ärendet. */
   disclosed_at?: string;
   disclosure_count: number;
+  /** AI-förslag som väntar på ställningstagande eller har avvisats (§ 71.7). Maskas aldrig. */
+  suggestions: RedactionSuggestion[];
+  /** Senaste gången handlingens text skickades till AI-tjänsten för förslag. */
+  ai_suggested_at?: string;
+  ai_suggested_by?: string;
   created?: string;
   updated?: string;
 }
@@ -172,6 +187,9 @@ function toRow(raw: Record<string, unknown>): RedactionRow {
     keep: raw.keep === true,
     disclosed_at: str(raw.disclosed_at),
     disclosure_count: Number(raw.disclosure_count) || 0,
+    suggestions: normalizeRedactionSuggestions(raw.suggestions, pageCount).suggestions,
+    ai_suggested_at: str(raw.ai_suggested_at),
+    ai_suggested_by: str(raw.ai_suggested_by),
     created: str(raw.created),
     updated: str(raw.updated)
   };
@@ -413,12 +431,17 @@ export async function createRedaction(
   }
 }
 
-/** Sparar maskningarna i ett pågående ärende. */
+/**
+ * Sparar maskningarna i ett pågående ärende — och, när de skickas med,
+ * AI-förslagen (väntande och avvisade). Att godkänna ett förslag är att spara
+ * en maskning och ta bort förslaget i samma skrivning.
+ */
 export async function saveRedactionMasks(
   user: RedactionUser,
   id: string,
-  masksInput: unknown
-): Promise<StoreResult<{ masks: RedactionMask[]; dropped: number }>> {
+  masksInput: unknown,
+  suggestionsInput?: unknown
+): Promise<StoreResult<{ masks: RedactionMask[]; dropped: number; suggestions: number | null }>> {
   const su = await superuser();
   if (!su) return fail(503, NO_SUPERUSER);
   const row = await loadForUser(su, user, id);
@@ -426,13 +449,114 @@ export async function saveRedactionMasks(
   if (row.status === 'processing') return fail(409, 'En maskad fil skapas just nu. Vänta tills den är klar eller avbryt.');
   if (row.status !== 'draft') return fail(409, 'Ärendet har redan en maskad fil. Öppna det för ändring först.');
   const { masks, dropped } = normalizeRedactionMasks(masksInput, row.page_count);
+  const patch: Record<string, unknown> = { masks };
+  let suggestionCount: number | null = null;
+  if (suggestionsInput !== undefined) {
+    const { suggestions } = normalizeRedactionSuggestions(suggestionsInput, row.page_count);
+    patch.suggestions = suggestions;
+    suggestionCount = suggestions.length;
+  }
   try {
-    await su.collection(REDACTIONS).update(id, { masks });
-    return okResult({ masks, dropped });
+    await su.collection(REDACTIONS).update(id, patch);
+    return okResult({ masks, dropped, suggestions: suggestionCount });
   } catch (err) {
     console.error('[redaction] save masks failed', { id, status: statusOf(err) });
     return fail(500, 'Kunde inte spara maskningarna.');
   }
+}
+
+// ─── AI-förslag (§ 71.7) ──────────────────────────────────────────────────
+
+const AI_RATE_MAX = 400;
+const AI_RATE_WINDOW_MS = 10 * 60 * 1000;
+/** En ny körning bokförs (audit + tidsstämpel) när den förra är äldre än så här. */
+const AI_RUN_GAP_MS = 10 * 60 * 1000;
+
+export interface RedactionSuggestResult {
+  findings: RedactionAiFinding[];
+  rejected: number;
+  truncated: boolean;
+}
+
+/**
+ * Ber AI-tjänsten om förslag för en omgång av handlingens text. Texten kommer
+ * från webbläsaren (som redan har originalet öppet), skickas vidare med
+ * personnummer överskrivna och sparas INTE. Svaret är rad + teckenintervall;
+ * webbläsaren räknar om det till rutor och sparar dem som förslag. Ingenting
+ * maskas här.
+ */
+export async function suggestRedactionsForLines(
+  userPb: PocketBase,
+  user: RedactionUser,
+  id: string,
+  linesInput: unknown
+): Promise<StoreResult<RedactionSuggestResult>> {
+  if (!isRedactionAiEnabled()) return fail(503, 'AI-förslag är inte påslagna i den här miljön.');
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  const row = await loadForUser(su, user, id);
+  if (!row) return fail(404, 'Ärendet hittades inte.');
+  if (row.status !== 'draft') return fail(409, 'Ärendet har redan en maskad fil. Öppna det för ändring först.');
+  const lines = parseRedactionAiLines(linesInput, row.page_count);
+  if (!lines) return fail(400, 'Texten gick inte att ta emot. Ladda om sidan och försök igen.');
+  if (lines.length === 0) return okResult({ findings: [], rejected: 0, truncated: false });
+
+  const rateKey = `redaction-ai:${user.id}`;
+  const limited = await checkRateLimit(rateKey, AI_RATE_MAX);
+  if (limited.blocked) return fail(429, 'För många AI-anrop just nu. Vänta en stund och fortsätt sedan.');
+  await recordFailure(rateKey, AI_RATE_WINDOW_MS);
+
+  try {
+    await assertWithinAiBudget(userPb, user.tenant);
+  } catch (err) {
+    if (err instanceof AiBudgetExceededError) return fail(402, err.message);
+    throw err;
+  }
+
+  // Bokför körningen innan texten lämnar plattformen. Kan tidsstämpeln inte
+  // sparas (migrationen saknas) skickas ingenting.
+  const last = row.ai_suggested_at ? Date.parse(row.ai_suggested_at.replace(' ', 'T')) : NaN;
+  if (Number.isNaN(last) || Date.now() - last > AI_RUN_GAP_MS) {
+    try {
+      const saved = await su
+        .collection(REDACTIONS)
+        .update<Record<string, unknown>>(id, { ai_suggested_at: new Date().toISOString(), ai_suggested_by: user.id });
+      if (!saved.ai_suggested_at) return fail(503, REDACTION_AI_MIGRATION_HINT);
+    } catch (err) {
+      console.error('[redaction] ai stamp failed', { id, status: statusOf(err) });
+      return fail(500, 'Kunde inte starta AI-förslagen.');
+    }
+    await logAgentAction(userPb, {
+      actor: actorOf(user),
+      action_type: 'update',
+      collection: REDACTIONS,
+      record_id: id,
+      field: 'ai_suggestions',
+      after_value: { procurement: row.procurement, provider: 'mistral', pages: row.page_count }
+    });
+  }
+
+  const outcome = await suggestRedactionFindings(lines);
+  if (outcome.usage.tokensIn > 0 || outcome.usage.tokensOut > 0) {
+    await logAiUsage(userPb, {
+      tenant: user.tenant,
+      userId: user.id,
+      surface: 'suggestions',
+      model: outcome.model,
+      tokensIn: outcome.usage.tokensIn,
+      tokensOut: outcome.usage.tokensOut
+    });
+  }
+  console.info('[redaction-ai] chunk', {
+    id,
+    lines: lines.length,
+    findings: outcome.findings.length,
+    rejected: outcome.rejected,
+    truncated: outcome.truncated,
+    ok: !outcome.error
+  });
+  if (outcome.error) return fail(outcome.error.status, outcome.error.message);
+  return okResult({ findings: outcome.findings, rejected: outcome.rejected, truncated: outcome.truncated });
 }
 
 /** Startar skapandet av den maskade filen: låser maskningarna och ger exportens nyckel. */
