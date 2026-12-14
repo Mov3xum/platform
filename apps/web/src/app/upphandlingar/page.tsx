@@ -6,7 +6,7 @@ import { PageShell } from '@/components/PageShell';
 import { Icon } from '@/components/proto';
 import { listCalloffs, listProcurements, todayKey } from '@/lib/procurements/data';
 import { syncAllProcurementFollowups } from '@/lib/procurements/followups';
-import { summarizeProcurement, type Role } from '@platform/shared';
+import { canCreateRedaction, summarizeProcurement, type Role } from '@platform/shared';
 import { AlertChip, ExcellenceChip, Notice, StatusChip, btnGhost, btnPrimary, fmtDate } from './ui';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +23,7 @@ export default async function UpphandlingarPage({
   const sp = await searchParams;
   const onlyExcellence = sp.excellens === '1';
   const canEdit = hasRole(user.roles, STAFF_ROLES);
+  const canMask = canCreateRedaction(user.roles);
   const pb = await getServerPb();
 
   // Lazy synk (§ 39.2): reglerna tickar mot klockan även om ingen rört
@@ -64,6 +65,11 @@ export default async function UpphandlingarPage({
           <Link href={onlyExcellence ? '/upphandlingar' : '/upphandlingar?excellens=1'} className={btnGhost}>
             {onlyExcellence ? 'Visa alla' : 'Bara excellens'}
           </Link>
+          {canMask && (
+            <Link href="/upphandlingar/maskning" className={btnGhost}>
+              <Icon name="shield" size={13} /> Maskning av anbud
+            </Link>
+          )}
           <Link href="/upphandlingar/regler" className={btnGhost}>
             <Icon name="gear" size={13} /> Uppföljningsregler
           </Link>

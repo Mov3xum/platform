@@ -101,6 +101,10 @@ export const COLLECTION_DENYLIST: ReadonlySet<string> = new Set<string>([
   // personer i löptext som fältmaskning per fältNAMN inte fångar). Når AI
   // enbart via den isolerade utläsningen vid uppladdning — aldrig rått.
   'procurement_documents',
+  // Maskning av anbud (§ 71, migration 1700000235): originalen är andra
+  // bolags anbud under sekretess, och maskningarnas lägen pekar ut var det
+  // hemliga står. Ingenting ur kollektionen får nå en modell.
+  'procurement_redactions',
   // Stödcheckar (§ 46): `activities[].participants` är personnamn (PII) och
   // utlåtanden/beslut är fritext om bolaget — når AI bara via den kurerade
   // sammanfattningen, aldrig rått. Bilagor och revisioner (signeringsbevis) likaså.
