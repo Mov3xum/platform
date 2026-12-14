@@ -18,13 +18,27 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; s
 export async function apiJson<T = Record<string, unknown>>(
   url: string,
   method: 'POST' | 'PUT' | 'DELETE',
-  body?: unknown
+  body?: unknown,
+  opts: { signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<ApiResult<T>> {
+  // Egen tidsgräns: ett anrop som aldrig får svar ska inte låsa gränssnittet.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = opts.timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, opts.timeoutMs)
+    : null;
+  const onAbort = () => controller.abort();
+  opts.signal?.addEventListener('abort', onAbort, { once: true });
+  if (opts.signal?.aborted) controller.abort();
   try {
     const res = await fetch(url, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal
     });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
@@ -37,7 +51,12 @@ export async function apiJson<T = Record<string, unknown>>(
     }
     return { ok: true, data: data as T };
   } catch {
+    if (opts.signal?.aborted) return { ok: false, status: 499, error: 'Avbrutet.' };
+    if (timedOut) return { ok: false, status: 504, error: 'Servern svarade inte i tid.' };
     return { ok: false, status: 0, error: 'Servern gick inte att nå. Kontrollera anslutningen och försök igen.' };
+  } finally {
+    if (timer) clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', onAbort);
   }
 }
 

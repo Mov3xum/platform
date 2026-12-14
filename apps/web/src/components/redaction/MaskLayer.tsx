@@ -57,7 +57,8 @@ export function MaskLayer({
   onSelect,
   onCreate,
   onBegin,
-  onUpdate
+  onUpdate,
+  onRemove
 }: {
   masks: RedactionMask[];
   hits: TextHit[];
@@ -84,6 +85,8 @@ export function MaskLayer({
   /** Anropas en gång innan en flytt eller storleksändring börjar (ångra-steg). */
   onBegin: () => void;
   onUpdate: (id: string, rect: MaskRect) => void;
+  /** Tar bort en ruta (knappen på den valda rutan). */
+  onRemove?: (id: string) => void;
 }) {
   const layerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -107,6 +110,8 @@ export function MaskLayer({
       return;
     }
     const maskEl = target.closest<HTMLElement>('[data-mask]');
+    // Knappen på en vald ruta (Ta bort) sköter sig själv — den startar ingen flytt.
+    if (maskEl && target.closest('button')) return;
     const maskId = maskEl?.dataset.mask ?? null;
     const handle = target.dataset.handle ?? null;
     const p = pos(e);
@@ -240,6 +245,21 @@ export function MaskLayer({
             {!solid && m.w > 0.12 && m.h > 0.018 && (
               <span className="pointer-events-none absolute left-1 top-0.5 truncate text-[10px] font-semibold text-movexum-vit">
                 {REDACTION_BASIS_LABELS[m.basis]}
+              </span>
+            )}
+            {selected && !readOnly && onRemove && (
+              <span
+                className={`absolute left-0 z-10 flex whitespace-nowrap rounded-lg border border-default bg-surface p-1 text-[11px] font-semibold shadow-md shadow-movexum-svart/10 ${
+                  m.y < 0.05 ? 'top-full mt-1' : '-top-8'
+                }`}
+              >
+                <button
+                  type="button"
+                  className="rounded-md px-2 py-0.5 text-movexum-morkorange hover:bg-movexum-pastell-orange dark:text-movexum-orange dark:hover:bg-movexum-morkorange/30"
+                  onClick={() => onRemove(m.id)}
+                >
+                  Ta bort
+                </button>
               </span>
             )}
             {selected &&

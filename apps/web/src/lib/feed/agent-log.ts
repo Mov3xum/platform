@@ -1061,6 +1061,21 @@ function mapRow(
       if (field === 'disclosed_at') {
         return { title: 'Utlämnandet av en maskad handling loggades i diariet', href, icon: 'shield' };
       }
+      if (field === 'ai_assistant') {
+        return {
+          title: 'Maskningsassistenten användes med ärendets underlag',
+          detail: 'Text ur handlingen eller sekretessbegäran skickades till Mistral (EU) · inget sparas av samtalet',
+          href,
+          icon: 'sparkle'
+        };
+      }
+      if (field === 'claims') {
+        return {
+          title: after.removed === true ? 'Ett underlag från anbudsgivaren togs bort ur ett maskningsärende' : 'Anbudsgivarens sekretessbegäran lades till i ett maskningsärende',
+          href,
+          icon: 'shield'
+        };
+      }
       if (field === 'ai_suggestions') {
         return {
           title: 'Förslag på maskningar hämtades från AI',

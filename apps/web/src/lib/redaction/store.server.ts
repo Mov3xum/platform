@@ -2,6 +2,10 @@ import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
 import type PocketBase from 'pocketbase';
 import {
+  REDACTION_BASIS_LABELS,
+  REDACTION_CLAIM_ASSISTANT_CHARS,
+  REDACTION_CLAIM_SUGGEST_CHARS,
+  REDACTION_MAX_CLAIMS,
   REDACTION_MAX_ORIGINAL_BYTES,
   REDACTION_MAX_OUTPUT_BYTES,
   REDACTION_MAX_PAGES,
@@ -9,19 +13,31 @@ import {
   canAccessRedaction,
   canCreateRedaction,
   canManageRedaction,
+  cleanAssistantSelection,
+  cleanClaimText,
   cleanRedactionText,
   isRedactionDpi,
   isRedactionExpired,
   maskedFilename,
   masksForPage,
+  normalizeRedactionClaims,
   normalizeRedactionMasks,
   normalizeRedactionReport,
   normalizeRedactionStatus,
   normalizeRedactionSuggestions,
+  parseAssistantMessages,
+  parseAssistantPages,
   parseRedactionAiLines,
   redactionBasisText,
+  redactionClaimView,
+  redactionClaimsText,
+  summarizeRedactionMasks,
+  summarizeRedactionSuggestions,
   resolveRedactionRetentionDays,
+  type AssistantAnswer,
   type RedactionAiFinding,
+  type RedactionClaim,
+  type RedactionClaimView,
   type RedactionMask,
   type RedactionReport,
   type RedactionSuggestion,
@@ -39,6 +55,7 @@ import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 import { AiBudgetExceededError, assertWithinAiBudget } from '@/lib/ai/budget.server';
 import { logAiUsage } from '@/lib/ai/usage';
 import { isRedactionAiEnabled, suggestRedactionFindings } from '@/lib/ai/redaction-suggest';
+import { askRedactionAssistant } from '@/lib/ai/redaction-assistant';
 import {
   RasterError,
   burnRects,
@@ -83,6 +100,8 @@ export const REDACTION_MIGRATION_HINT =
   'Maskningen saknas i databasen — kör migration 1700000235 (eller workflowen "Sync PocketBase").';
 export const REDACTION_AI_MIGRATION_HINT =
   'AI-förslagen kan inte sparas — kör migration 1700000236 (eller workflowen "Sync PocketBase").';
+export const REDACTION_ASSISTANT_MIGRATION_HINT =
+  'Underlaget kan inte sparas — kör migration 1700000237 (eller workflowen "Sync PocketBase").';
 const NO_SUPERUSER =
   'Servern kan inte hantera maskningen: POCKETBASE_SUPERUSER_EMAIL/PASSWORD saknas på web-appen.';
 
@@ -122,6 +141,10 @@ export interface RedactionRow {
   /** Senaste gången handlingens text skickades till AI-tjänsten för förslag. */
   ai_suggested_at?: string;
   ai_suggested_by?: string;
+  /** Anbudsgivarens sekretessbegäran som utläst text (§ 71.9). */
+  claims: RedactionClaim[];
+  /** Senaste gången handlingens text eller begäran skickades till AI via assistenten. */
+  ai_assistant_at?: string;
   created?: string;
   updated?: string;
 }
@@ -190,6 +213,8 @@ function toRow(raw: Record<string, unknown>): RedactionRow {
     suggestions: normalizeRedactionSuggestions(raw.suggestions, pageCount).suggestions,
     ai_suggested_at: str(raw.ai_suggested_at),
     ai_suggested_by: str(raw.ai_suggested_by),
+    claims: normalizeRedactionClaims(raw.claims),
+    ai_assistant_at: str(raw.ai_assistant_at),
     created: str(raw.created),
     updated: str(raw.updated)
   };
@@ -489,7 +514,8 @@ export async function suggestRedactionsForLines(
   userPb: PocketBase,
   user: RedactionUser,
   id: string,
-  linesInput: unknown
+  linesInput: unknown,
+  opts: { signal?: AbortSignal } = {}
 ): Promise<StoreResult<RedactionSuggestResult>> {
   if (!isRedactionAiEnabled()) return fail(503, 'AI-förslag är inte påslagna i den här miljön.');
   const su = await superuser();
@@ -536,7 +562,11 @@ export async function suggestRedactionsForLines(
     });
   }
 
-  const outcome = await suggestRedactionFindings(lines);
+  const startedAt = Date.now();
+  const outcome = await suggestRedactionFindings(lines, {
+    claimsText: redactionClaimsText(row.claims, REDACTION_CLAIM_SUGGEST_CHARS),
+    signal: opts.signal
+  });
   if (outcome.usage.tokensIn > 0 || outcome.usage.tokensOut > 0) {
     await logAiUsage(userPb, {
       tenant: user.tenant,
@@ -553,10 +583,212 @@ export async function suggestRedactionsForLines(
     findings: outcome.findings.length,
     rejected: outcome.rejected,
     truncated: outcome.truncated,
+    // Tid och modell: underlag när förslagen går långsamt (incident 2026-12-14).
+    ms: Date.now() - startedAt,
+    model: outcome.model,
+    status: outcome.error?.status ?? 200,
     ok: !outcome.error
   });
   if (outcome.error) return fail(outcome.error.status, outcome.error.message);
   return okResult({ findings: outcome.findings, rejected: outcome.rejected, truncated: outcome.truncated });
+}
+
+// ─── Anbudsgivarens sekretessbegäran (§ 71.9) ─────────────────────────────
+
+/**
+ * Lägger ett underlag från anbudsgivaren på ärendet. Texten är redan utläst
+ * (fil eller inklistrad); här skrivs personnummer över, texten kapas och
+ * sparas. Filen själv sparas inte.
+ */
+export async function addRedactionClaim(
+  userPb: PocketBase,
+  user: RedactionUser,
+  id: string,
+  input: { name: string; text: string }
+): Promise<StoreResult<{ claims: RedactionClaimView[]; truncated: boolean }>> {
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  const { text, truncated } = cleanClaimText(input.text);
+  if (text.length < 10) return fail(400, 'Underlaget innehåller ingen läsbar text.');
+  return withDistributedLock(`redaction:${id}`, async () => {
+    const row = await loadForUser(su, user, id);
+    if (!row) return fail(404, 'Ärendet hittades inte.');
+    if (row.claims.length >= REDACTION_MAX_CLAIMS) {
+      return fail(400, `Högst ${REDACTION_MAX_CLAIMS} underlag per ärende. Ta bort ett först.`);
+    }
+    const claim: RedactionClaim = {
+      id: randomBytes(8).toString('hex'),
+      name: cleanRedactionText(input.name, 160) || 'Underlag',
+      chars: text.length,
+      truncated,
+      text,
+      added_at: new Date().toISOString(),
+      added_by: user.id
+    };
+    const next = [...row.claims, claim];
+    try {
+      const saved = await su.collection(REDACTIONS).update<Record<string, unknown>>(id, { claims: next });
+      if (normalizeRedactionClaims(saved.claims).length !== next.length) return fail(503, REDACTION_ASSISTANT_MIGRATION_HINT);
+    } catch (err) {
+      console.error('[redaction] claim save failed', { id, status: statusOf(err) });
+      return fail(500, 'Kunde inte spara underlaget.');
+    }
+    await logAgentAction(userPb, {
+      actor: actorOf(user),
+      action_type: 'update',
+      collection: REDACTIONS,
+      record_id: id,
+      field: 'claims',
+      after_value: { procurement: row.procurement, count: next.length, chars: claim.chars }
+    });
+    return okResult({ claims: next.map(redactionClaimView), truncated });
+  });
+}
+
+export async function removeRedactionClaim(
+  userPb: PocketBase,
+  user: RedactionUser,
+  id: string,
+  claimId: string
+): Promise<StoreResult<{ claims: RedactionClaimView[] }>> {
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  return withDistributedLock(`redaction:${id}`, async () => {
+    const row = await loadForUser(su, user, id);
+    if (!row) return fail(404, 'Ärendet hittades inte.');
+    const next = row.claims.filter((c) => c.id !== claimId);
+    if (next.length === row.claims.length) return okResult({ claims: row.claims.map(redactionClaimView) });
+    try {
+      await su.collection(REDACTIONS).update(id, { claims: next });
+    } catch (err) {
+      console.error('[redaction] claim remove failed', { id, status: statusOf(err) });
+      return fail(500, 'Kunde inte ta bort underlaget.');
+    }
+    await logAgentAction(userPb, {
+      actor: actorOf(user),
+      action_type: 'update',
+      collection: REDACTIONS,
+      record_id: id,
+      field: 'claims',
+      after_value: { procurement: row.procurement, count: next.length, removed: true }
+    });
+    return okResult({ claims: next.map(redactionClaimView) });
+  });
+}
+
+// ─── Maskningsassistenten (§ 71.8) ────────────────────────────────────────
+
+const ASSISTANT_RATE_MAX = 60;
+const ASSISTANT_RATE_WINDOW_MS = 10 * 60 * 1000;
+
+/** Läget i ärendet som assistenten får veta — antal och lagrum, aldrig innehåll. */
+function caseSummaryFor(row: RedactionRow): string {
+  const masks = summarizeRedactionMasks(row.masks);
+  const sg = summarizeRedactionSuggestions(row.suggestions);
+  const parts: string[] = [];
+  parts.push(
+    masks.total === 0
+      ? 'Inga maskningar är gjorda än.'
+      : `Maskningar hittills: ${masks.byBasis.map((b) => `${b.count} st med ${REDACTION_BASIS_LABELS[b.basis]}`).join(', ')}.`
+  );
+  if (sg.pending > 0) parts.push(`${sg.pending} AI-förslag väntar på ställningstagande.`);
+  if (row.status === 'done') parts.push('En maskad fil är skapad för ärendet.');
+  return parts.join(' ');
+}
+
+/**
+ * En fråga till maskningsassistenten. Handlingens text följer bara med när
+ * klienten skickar den (handläggaren har slagit på läsningen); då, och när
+ * ärendet har en sekretessbegäran, bokförs körningen INNAN något skickas.
+ * Ingenting av frågan, svaret eller texten sparas.
+ */
+export async function askRedactionAssistantForCase(
+  userPb: PocketBase,
+  user: RedactionUser,
+  id: string,
+  body: { messages?: unknown; pages?: unknown; currentPage?: unknown; selection?: unknown },
+  opts: { signal?: AbortSignal; onStep?: (label: string) => void } = {}
+): Promise<StoreResult<AssistantAnswer>> {
+  if (!isRedactionAiEnabled()) return fail(503, 'Assistenten är inte påslagen i den här miljön.');
+  const su = await superuser();
+  if (!su) return fail(503, NO_SUPERUSER);
+  const row = await loadForUser(su, user, id);
+  if (!row) return fail(404, 'Ärendet hittades inte.');
+  const messages = parseAssistantMessages(body.messages);
+  if (!messages) return fail(400, 'Frågan gick inte att ta emot.');
+  const pages = parseAssistantPages(body.pages, row.page_count);
+  if (!pages) return fail(400, 'Handlingens text gick inte att ta emot. Ladda om sidan och försök igen.');
+
+  const rateKey = `redaction-assistant:${user.id}`;
+  const limited = await checkRateLimit(rateKey, ASSISTANT_RATE_MAX);
+  if (limited.blocked) return fail(429, 'För många frågor just nu. Vänta en stund och fortsätt sedan.');
+  await recordFailure(rateKey, ASSISTANT_RATE_WINDOW_MS);
+
+  try {
+    await assertWithinAiBudget(userPb, user.tenant);
+  } catch (err) {
+    if (err instanceof AiBudgetExceededError) return fail(402, err.message);
+    throw err;
+  }
+
+  const claimsText = redactionClaimsText(row.claims, REDACTION_CLAIM_ASSISTANT_CHARS);
+  const sendsCaseText = pages.length > 0 || claimsText.length > 0 || cleanAssistantSelection(body.selection).length > 0;
+  if (sendsCaseText) {
+    const last = row.ai_assistant_at ? Date.parse(row.ai_assistant_at.replace(' ', 'T')) : NaN;
+    if (Number.isNaN(last) || Date.now() - last > AI_RUN_GAP_MS) {
+      try {
+        const saved = await su
+          .collection(REDACTIONS)
+          .update<Record<string, unknown>>(id, { ai_assistant_at: new Date().toISOString() });
+        if (!saved.ai_assistant_at) return fail(503, REDACTION_ASSISTANT_MIGRATION_HINT);
+      } catch (err) {
+        console.error('[redaction] assistant stamp failed', { id, status: statusOf(err) });
+        return fail(500, 'Kunde inte starta assistenten.');
+      }
+      await logAgentAction(userPb, {
+        actor: actorOf(user),
+        action_type: 'update',
+        collection: REDACTIONS,
+        record_id: id,
+        field: 'ai_assistant',
+        after_value: { procurement: row.procurement, provider: 'mistral', document: pages.length > 0, claims: row.claims.length }
+      });
+    }
+  }
+
+  const currentPage = Math.min(Math.max(1, Math.round(Number(body.currentPage) || 1)), Math.max(1, row.page_count));
+  const outcome = await askRedactionAssistant(
+    messages,
+    {
+      pageCount: row.page_count,
+      currentPage,
+      pages,
+      selection: cleanAssistantSelection(body.selection),
+      claimsText,
+      caseSummary: caseSummaryFor(row)
+    },
+    opts
+  );
+  if (outcome.usage.tokensIn > 0 || outcome.usage.tokensOut > 0) {
+    await logAiUsage(userPb, {
+      tenant: user.tenant,
+      userId: user.id,
+      surface: 'suggestions',
+      model: outcome.model,
+      tokensIn: outcome.usage.tokensIn,
+      tokensOut: outcome.usage.tokensOut
+    });
+  }
+  console.info('[redaction-assistant] turn', {
+    id,
+    messages: messages.length,
+    pages: pages.length,
+    sources: outcome.value?.sources.length ?? 0,
+    missing: outcome.value?.missing.length ?? 0,
+    ok: outcome.ok
+  });
+  if (!outcome.ok || !outcome.value) return fail(outcome.error?.status ?? 502, outcome.error?.message ?? 'Assistenten svarade inte.');
+  return okResult(outcome.value);
 }
 
 /** Startar skapandet av den maskade filen: låser maskningarna och ger exportens nyckel. */

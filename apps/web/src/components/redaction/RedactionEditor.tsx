@@ -25,6 +25,7 @@ import {
   summarizeRedactionSuggestions,
   type RedactionAiFinding,
   type RedactionBasis,
+  type RedactionClaimView,
   type RedactionDpi,
   type RedactionMask,
   type RedactionSuggestion,
@@ -44,6 +45,11 @@ import {
   type TextHit
 } from './pdf-client';
 import { apiJson, inputClass, btnGhost, btnPrimary, Notice, SidePanel } from './ui';
+import { SplitHandle } from '@/components/SplitHandle';
+import { parseStoredSplit, type SplitLimits } from '@/lib/split-pane';
+import { MaskListPanel } from './MaskListPanel';
+import { ClaimsPanel } from './ClaimsPanel';
+import { AssistantPanel } from './AssistantPanel';
 
 export interface EditorRedaction {
   id: string;
@@ -56,6 +62,10 @@ export interface EditorRedaction {
   aiEnabled: boolean;
   /** Senaste gången texten skickades till AI-tjänsten (ISO), eller tomt. */
   aiSuggestedAt: string;
+  /** Anbudsgivarens sekretessbegäran (§ 71.9) — aldrig hela texten, bara en början. */
+  claims: RedactionClaimView[];
+  /** Lagtextens version som assistenten svarar ur (§ 71.8). */
+  lawVersion: string;
   canManage: boolean;
   sharedWith: string[];
 }
@@ -70,6 +80,10 @@ interface AiRun {
   total: number;
   page: number;
   found: number;
+  /** Omgångar som just nu väntar på svar. */
+  active: number;
+  /** En rad om läget när något dröjer ("AI-tjänsten är upptagen, försöker igen"). */
+  waiting: string;
 }
 
 interface AiNote {
@@ -80,7 +94,15 @@ interface AiNote {
   cancelled: boolean;
 }
 
-const AI_PARALLEL = 3;
+// Två omgångar åt gången: fler ger oftare "överbelastad" hos AI-tjänsten.
+const AI_PARALLEL = 2;
+/** Så länge väntar webbläsaren på EN omgång innan den försöker igen. */
+const AI_REQUEST_TIMEOUT_MS = 135_000;
+
+/** Dokumentet | panelen: båda ska gå att använda på sin minsta bredd (§ 71.10). */
+const MASK_SPLIT: SplitLimits = { minFirst: 360, minSecond: 320 };
+const MASK_SPLIT_KEY = 'movexum-mask-split';
+const MASK_SPLIT_DEFAULT_CSS = 'calc(100% - 392px)';
 
 const ZOOMS = [0.75, 1, 1.25, 1.5, 2] as const;
 const MAX_HITS_SHOWN = 150;
@@ -154,6 +176,14 @@ export function RedactionEditor({
   const [aiLast, setAiLast] = useState(redaction.aiSuggestedAt);
   const [showDismissed, setShowDismissed] = useState(false);
   const cancelAi = useRef(false);
+  const aiAbort = useRef<AbortController | null>(null);
+  const [aiSeconds, setAiSeconds] = useState(0);
+  const [tab, setTab] = useState<'mask' | 'assistant'>('mask');
+  const [claims, setClaims] = useState<RedactionClaimView[]>(redaction.claims);
+  // Dokumentets andel av bredden (dragbar avdelare) och helskärm.
+  const [split, setSplit] = useState<number | null>(null);
+  const [full, setFull] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
   const [basis, setBasis] = useState<RedactionBasis>(DEFAULT_REDACTION_BASIS);
   const [solid, setSolid] = useState(false);
   // Pekskärm: ett finger rullar sidan tills ritläget slås på.
@@ -213,13 +243,65 @@ export function RedactionEditor({
   useEffect(() => {
     const el = columnRef.current;
     if (!el) return;
-    const measure = () => setColumnWidth(Math.max(280, Math.min(el.clientWidth - 24, 980)));
+    const measure = () => setColumnWidth(Math.max(280, Math.min(el.clientWidth - 24, 1800)));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
   const pageWidth = Math.round(columnWidth * zoom);
+
+  /* ── Delad yta: dokumentet | panelen (§ 71.10) ────────────────────── */
+  useEffect(() => {
+    try {
+      setSplit(parseStoredSplit(window.localStorage.getItem(MASK_SPLIT_KEY)));
+    } catch {
+      /* ingen lagring — standardbredden gäller */
+    }
+  }, []);
+  const commitSplit = useCallback((fraction: number | null) => {
+    setSplit(fraction);
+    try {
+      if (fraction === null) window.localStorage.removeItem(MASK_SPLIT_KEY);
+      else window.localStorage.setItem(MASK_SPLIT_KEY, fraction.toFixed(4));
+    } catch {
+      /* bekvämlighet, ingen datakälla */
+    }
+  }, []);
+  // Helskärm: Esc lämnar, och sidan bakom ska inte rulla.
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFull(false);
+    };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [full]);
+
+  /* ── Sidornas text (delas av AI-förslagen och assistenten) ────────── */
+  const pageLines = useRef(new Map<number, { lines: RedactionTextLine[]; rotated: number }>());
+  const readPageLines = useCallback(
+    async (n: number): Promise<{ lines: RedactionTextLine[]; rotated: number }> => {
+      const cached = pageLines.current.get(n);
+      if (cached) return cached;
+      if (!pdf) return { lines: [], rotated: 0 };
+      const page = await pdf.doc.getPage(n);
+      const text = await readPageTextItems(page);
+      const entry = { lines: buildRedactionLines(text.items, n, 0), rotated: text.rotated };
+      pageLines.current.set(n, entry);
+      return entry;
+    },
+    [pdf]
+  );
+  const getPageText = useCallback(
+    async (n: number) => (await readPageLines(n)).lines.map((l) => l.text).join('\n'),
+    [readPageLines]
+  );
 
   /* ── Aktuell sida ─────────────────────────────────────────────────── */
   useEffect(() => {
@@ -343,6 +425,57 @@ export function RedactionEditor({
     [commit]
   );
 
+  /** Tar bort flera rutor i ETT ångra-steg (listan: en sida, alla). */
+  const removeMasks = useCallback(
+    (ids: readonly string[]) => {
+      if (ids.length === 0) return;
+      const gone = new Set(ids);
+      commit(masksRef.current.filter((m) => !gone.has(m.id)));
+      setSelectedId((cur) => (cur && gone.has(cur) ? null : cur));
+    },
+    [commit]
+  );
+  const showMask = useCallback(
+    (m: RedactionMask) => {
+      setSelectedSuggestionId(null);
+      setSelectedId(m.id);
+      goToPage(m.page);
+    },
+    [goToPage]
+  );
+  /** Ungefär den text som ligger under en ruta (tom för bilder och skannade sidor). */
+  const getBoxText = useCallback(
+    async (box: { page: number; x: number; y: number; w: number; h: number }): Promise<string> => {
+      const { lines } = await readPageLines(box.page);
+      const out: string[] = [];
+      for (const l of lines) {
+        const cy = l.y + l.h / 2;
+        if (cy < box.y || cy > box.y + box.h) continue;
+        let piece = '';
+        for (const sg of l.segs) {
+          const from = Math.max(box.x, sg.x);
+          const to = Math.min(box.x + box.w, sg.x + sg.w);
+          if (to <= from || sg.w <= 0) continue;
+          const len = sg.end - sg.start;
+          const a = sg.start + Math.floor(((from - sg.x) / sg.w) * len);
+          const b = sg.start + Math.ceil(((to - sg.x) / sg.w) * len);
+          piece += l.text.slice(a, b);
+        }
+        if (piece.trim()) out.push(piece.trim());
+      }
+      return out.join('\n');
+    },
+    [readPageLines]
+  );
+  /** Texten under den valda rutan eller det valda förslaget — för assistentens fråga. */
+  const getSelectionText = useCallback(async (): Promise<string> => {
+    const box =
+      masksRef.current.find((m) => m.id === selectedId) ??
+      suggestionsRef.current.find((sg) => sg.id === selectedSuggestionId) ??
+      null;
+    return box ? getBoxText(box) : '';
+  }, [getBoxText, selectedId, selectedSuggestionId]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -448,30 +581,38 @@ export function RedactionEditor({
     setAiError(null);
     setAiNote(null);
     cancelAi.current = false;
-    setAiRun({ done: 0, total: 0, page: from, found: 0 });
+    const abort = new AbortController();
+    aiAbort.current = abort;
+    let done = 0;
+    let total = 0;
+    let active = 0;
+    let lastPage = from;
+    let waiting = '';
+    let timeouts = 0;
+    const report = () => setAiRun({ done, total, page: lastPage, found: added, active, waiting });
     const lineById = new Map<number, RedactionTextLine>();
     const unreadable: number[] = [];
     let rotated = 0;
     let unplaced = 0;
     let added = 0;
+    report();
     try {
       const all: RedactionTextLine[] = [];
       for (let n = from; n <= to; n++) {
         if (cancelAi.current) break;
-        const page = await pdf.doc.getPage(n);
-        const text = await readPageTextItems(page);
+        const text = await readPageLines(n);
         rotated += text.rotated;
-        const lines = buildRedactionLines(text.items, n, all.length);
-        if (lines.length === 0) unreadable.push(n);
-        for (const line of lines) {
+        if (text.lines.length === 0) unreadable.push(n);
+        // Löpnummer som är unika i hela körningen — det modellen pekar på.
+        for (const cached of text.lines) {
+          const line = { ...cached, id: all.length };
           lineById.set(line.id, line);
           all.push(line);
         }
       }
       const queue = chunkRedactionLines(all).map((lines) => ({ lines, split: false }));
-      let total = queue.length;
-      let done = 0;
-      setAiRun({ done, total, page: from, found: 0 });
+      total = queue.length;
+      report();
 
       const takeFindings = (findings: RedactionAiFinding[]) => {
         const incoming: RedactionSuggestion[] = [];
@@ -506,13 +647,19 @@ export function RedactionEditor({
         setSaveState('dirty');
       };
 
-      const runChunk = async (chunk: { lines: RedactionTextLine[]; split: boolean }) => {
+      // Svarar true när omgången är läst; false när den delades i två nya (eller avbröts).
+      const runChunk = async (chunk: { lines: RedactionTextLine[]; split: boolean }): Promise<boolean> => {
         const body = { lines: chunk.lines.map((l) => ({ id: l.id, page: l.page, text: l.text })) };
         let lastError = 'AI-tjänsten kunde inte nås.';
         for (let attempt = 0; attempt < 3; attempt++) {
-          if (cancelAi.current) return;
-          const res = await apiJson<{ findings: RedactionAiFinding[]; truncated: boolean }>(`${apiBase}/suggest`, 'POST', body);
+          if (cancelAi.current) return false;
+          const res = await apiJson<{ findings: RedactionAiFinding[]; truncated: boolean }>(`${apiBase}/suggest`, 'POST', body, {
+            signal: abort.signal,
+            timeoutMs: AI_REQUEST_TIMEOUT_MS
+          });
+          if (cancelAi.current) return false;
           if (res.ok) {
+            waiting = '';
             takeFindings(res.data.findings ?? []);
             // Ett avklippt svar kan sakna förslag i slutet: läs omgången igen i två halvor.
             if (res.data.truncated && !chunk.split && chunk.lines.length > 1) {
@@ -520,12 +667,35 @@ export function RedactionEditor({
               queue.push({ lines: chunk.lines.slice(0, mid), split: true }, { lines: chunk.lines.slice(mid), split: true });
               total += 2;
             }
-            return;
+            return true;
           }
           lastError = res.error;
           if (res.status !== 0 && res.status !== 429 && res.status < 500) break;
           if (res.status === 503) break;
-          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+          if (res.status === 504) {
+            // Andra gången AI-tjänsten inte svarar i tid: sluta, i stället för att vänta om och om igen.
+            timeouts++;
+            if (timeouts >= 2 || chunk.split || chunk.lines.length <= 8) {
+              lastError = 'AI-tjänsten svarar inte just nu. Försök igen om en stund — du kan maska för hand under tiden.';
+              break;
+            }
+            // Första gången: dela omgången i två mindre och försök med dem.
+            const mid = Math.ceil(chunk.lines.length / 2);
+            queue.push({ lines: chunk.lines.slice(0, mid), split: true }, { lines: chunk.lines.slice(mid), split: true });
+            total += 1;
+            waiting = 'AI-tjänsten svarade inte i tid. Delar upp texten i mindre bitar.';
+            report();
+            return false;
+          }
+          if (attempt < 2) {
+            const wait = (res.status === 429 ? 8000 : 3000) * (attempt + 1);
+            waiting =
+              res.status === 429
+                ? `AI-tjänsten är upptagen. Försöker igen om ${Math.round(wait / 1000)} s.`
+                : `${res.error} Försöker igen om ${Math.round(wait / 1000)} s.`;
+            report();
+            await new Promise((r) => setTimeout(r, wait));
+          }
         }
         throw new Error(lastError);
       };
@@ -535,29 +705,69 @@ export function RedactionEditor({
           if (cancelAi.current) return;
           const chunk = queue.shift();
           if (!chunk) return;
-          await runChunk(chunk);
-          done++;
-          setAiRun({ done, total, page: chunk.lines[chunk.lines.length - 1].page, found: added });
+          active++;
+          report();
+          let read = false;
+          try {
+            read = await runChunk(chunk);
+          } finally {
+            active--;
+          }
+          if (cancelAi.current) return;
+          if (read) {
+            done++;
+            lastPage = Math.max(lastPage, chunk.lines[chunk.lines.length - 1].page);
+          }
+          report();
         }
       };
       // Första omgången ensam: den bokför körningen på servern. Resten parallellt.
       const first = queue.shift();
       if (first && !cancelAi.current) {
-        await runChunk(first);
-        done++;
-        setAiRun({ done, total, page: first.lines[first.lines.length - 1].page, found: added });
+        active = 1;
+        report();
+        let read = false;
+        try {
+          read = await runChunk(first);
+        } finally {
+          active = 0;
+        }
+        if (!cancelAi.current) {
+          if (read) {
+            done++;
+            lastPage = first.lines[first.lines.length - 1].page;
+          }
+          report();
+        }
       }
       await Promise.all(Array.from({ length: AI_PARALLEL }, () => worker()));
       setAiNote({ added, unreadable, rotated, unplaced, cancelled: cancelAi.current });
       if (!cancelAi.current) setAiLast(new Date().toISOString());
     } catch (err) {
       cancelAi.current = true;
-      setAiError(err instanceof Error ? err.message : 'Förslagen kunde inte hämtas.');
+      abort.abort();
+      setAiError(
+        `${err instanceof Error ? err.message : 'Förslagen kunde inte hämtas.'} ${done} av ${total} delar hann läsas — välj Hämta förslag igen för resten.`
+      );
       if (added > 0) setAiNote({ added, unreadable, rotated, unplaced, cancelled: true });
     } finally {
+      aiAbort.current = null;
       setAiRun(null);
     }
   }
+  /** Avbryter direkt — även anrop som väntar på svar. */
+  function stopAiSuggestions() {
+    cancelAi.current = true;
+    aiAbort.current?.abort();
+  }
+  const aiRunning = aiRun !== null;
+  useEffect(() => {
+    if (!aiRunning) return;
+    setAiSeconds(0);
+    const timer = setInterval(() => setAiSeconds((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [aiRunning]);
+  useEffect(() => () => aiAbort.current?.abort(), []);
 
   /* ── Skapa den maskade filen ──────────────────────────────────────── */
   async function createMaskedFile() {
@@ -687,10 +897,23 @@ export function RedactionEditor({
 
   if (loadError) return <Notice kind="error">{loadError}</Notice>;
 
+  const splitStyle = {
+    '--mx-mask-doc-w': split === null ? MASK_SPLIT_DEFAULT_CSS : `${(split * 100).toFixed(3)}%`
+  } as React.CSSProperties;
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="min-w-0">
-        <div className="sticky -top-4 z-10 mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-default bg-surface px-3 py-2 text-sm shadow-sm shadow-movexum-svart/5 lg:-top-[22px]">
+    <div
+      ref={splitRef}
+      style={splitStyle}
+      data-fullscreen={full ? 'true' : undefined}
+      className={`lg:flex lg:items-start ${full ? 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3 lg:overflow-hidden' : ''}`}
+    >
+      <div className={`min-w-0 lg:w-[var(--mx-mask-doc-w)] lg:shrink-0 lg:pr-3 ${full ? 'lg:h-full lg:overflow-y-auto' : ''}`}>
+        <div
+          className={`sticky z-10 mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-default bg-surface px-3 py-2 text-sm shadow-sm shadow-movexum-svart/5 ${
+            full ? 'top-0' : '-top-4 lg:-top-[22px]'
+          }`}
+        >
           <label className="flex items-center gap-2 text-foreground-muted">
             Sida
             <input
@@ -734,6 +957,22 @@ export function RedactionEditor({
             </button>
           )}
           <span className="flex-1" />
+          <button
+            type="button"
+            className={`${btnGhost} lg:hidden`}
+            onClick={() => document.getElementById('mask-panel')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
+          >
+            <Icon name="chevdown" size={12} /> Verktyg och assistent
+          </button>
+          <button
+            type="button"
+            className={btnGhost}
+            onClick={() => setFull((v) => !v)}
+            aria-pressed={full}
+            title={full ? 'Lämna helskärm (Esc)' : 'Visa dokumentet och panelen i helskärm'}
+          >
+            <Icon name={full ? 'close' : 'expand'} size={12} /> {full ? 'Lämna helskärm' : 'Helskärm'}
+          </button>
           <button type="button" className={btnGhost} onClick={undo} disabled={history.current.length === 0}>
             <Icon name="rotate-ccw" size={12} /> Ångra
           </button>
@@ -782,6 +1021,7 @@ export function RedactionEditor({
                         onCreate={(rect) => addMask(n, rect)}
                         onBegin={snapshot}
                         onUpdate={updateMask}
+                        onRemove={removeMask}
                       />
                     </PdfPageView>
                   </div>
@@ -792,7 +1032,63 @@ export function RedactionEditor({
         </div>
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+      <SplitHandle
+        containerRef={splitRef}
+        cssVar="--mx-mask-doc-w"
+        value={split}
+        limits={MASK_SPLIT}
+        onCommit={commitSplit}
+        label="Ändra bredden på dokumentet"
+        className={`hidden lg:block lg:self-stretch ${full ? '' : 'lg:sticky lg:top-4 lg:h-[calc(100dvh-7rem)]'}`}
+      />
+
+      <aside
+        id="mask-panel"
+        className={`scroll-mt-4 mt-4 flex min-w-0 flex-col gap-3 lg:mt-0 lg:min-w-[320px] lg:flex-1 lg:pl-3 ${
+          full ? 'lg:h-full' : 'lg:sticky lg:top-4 lg:h-[calc(100dvh-7rem)] lg:self-start'
+        }`}
+      >
+        <div role="tablist" aria-label="Panel" className="flex shrink-0 gap-1 rounded-2xl border border-default bg-surface p-1 text-sm">
+          {(
+            [
+              { id: 'mask', label: 'Maskning', count: masks.length + pendingSuggestions.length },
+              { id: 'assistant', label: 'Assistent', count: 0 }
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={`flex-1 rounded-xl px-3 py-1.5 font-semibold transition-colors ${
+                tab === t.id ? 'bg-brand text-brand-foreground' : 'text-foreground-muted hover:bg-canvas-muted'
+              }`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.id === 'assistant' && <Icon name="message" size={12} className="mr-1 inline" />}
+              {t.label}
+              {t.count > 0 && <span className="mx-tnum ml-1 font-normal opacity-80">{t.count}</span>}
+            </button>
+          ))}
+        </div>
+
+        {/* Assistenten ligger kvar monterad så att samtalet finns kvar när man byter flik. */}
+        <div className={tab === 'assistant' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+          <AssistantPanel
+            apiBase={apiBase}
+            pageCount={redaction.pageCount}
+            currentPage={currentPage}
+            claimsCount={claims.length}
+            lawVersion={redaction.lawVersion}
+            enabled={redaction.aiEnabled}
+            hasSelection={Boolean(selectedId || selectedSuggestionId)}
+            getPageText={getPageText}
+            getSelectionText={getSelectionText}
+            onGoToPage={goToPage}
+          />
+        </div>
+
+        <div className={tab === 'mask' ? 'min-h-0 space-y-4 lg:flex-1 lg:overflow-y-auto lg:pr-1' : 'hidden'}>
         {error && (
           <Notice kind="error">
             {error}
@@ -888,6 +1184,8 @@ export function RedactionEditor({
           </SidePanel>
         )}
 
+        <ClaimsPanel apiBase={apiBase} claims={claims} aiEnabled={redaction.aiEnabled} onChange={setClaims} />
+
         {(redaction.aiEnabled || suggestions.length > 0) && (
           <SidePanel title={`Förslag från AI${suggestionSummary.pending > 0 ? ` · ${suggestionSummary.pending}` : ''}`}>
             {redaction.aiEnabled && (
@@ -931,21 +1229,22 @@ export function RedactionEditor({
                 <p className="text-xs text-foreground-muted">
                   {aiRun.total === 0
                     ? 'Läser texten på sidorna…'
-                    : `Del ${Math.min(aiRun.done + 1, aiRun.total)} av ${aiRun.total} · sidan ${aiRun.page} · ${aiRun.found} förslag`}
+                    : `${aiRun.done} av ${aiRun.total} delar klara · ${aiRun.found} nya förslag`}
+                  <span className="mx-tnum"> · {aiSeconds} s</span>
                 </p>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-canvas-muted">
                   <div
-                    className="h-full bg-brand transition-all"
-                    style={{ width: `${aiRun.total === 0 ? 4 : Math.round((aiRun.done / aiRun.total) * 100)}%` }}
+                    className={`h-full bg-brand transition-all ${aiRun.active > 0 ? 'animate-pulse' : ''}`}
+                    style={{ width: `${aiRun.total === 0 ? 4 : Math.max(4, Math.round((aiRun.done / aiRun.total) * 100))}%` }}
                   />
                 </div>
-                <button
-                  type="button"
-                  className={`${btnGhost} mt-2`}
-                  onClick={() => {
-                    cancelAi.current = true;
-                  }}
-                >
+                <p className="mt-1 text-[11px] text-foreground-subtle">
+                  {aiRun.waiting ||
+                    (aiRun.active > 0
+                      ? `Väntar på svar från Mistral för ${aiRun.active} ${aiRun.active === 1 ? 'del' : 'delar'}. En del kan ta upp till en minut.`
+                      : '')}
+                </p>
+                <button type="button" className={`${btnGhost} mt-2`} onClick={stopAiSuggestions}>
                   Avbryt
                 </button>
               </div>
@@ -1120,22 +1419,7 @@ export function RedactionEditor({
           )}
         </SidePanel>
 
-        <SidePanel title={`Maskningar · ${summary.total}`}>
-          {summary.total === 0 ? (
-            <p className="text-sm text-foreground-subtle">Inga maskningar än.</p>
-          ) : (
-            <ul className="space-y-1 text-sm">
-              {summary.byBasis.map((b) => (
-                <li key={b.basis}>
-                  <span className="font-semibold text-foreground">{b.label}</span>{' '}
-                  <span className="text-foreground-muted mx-tnum">
-                    {b.count} st · s. {formatPageRanges(b.pages)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </SidePanel>
+        <MaskListPanel masks={masks} selectedId={selectedId} disabled={exporting} describe={pdf ? getBoxText : undefined} onShow={showMask} onRemove={removeMasks} />
 
         <SidePanel title="Skapa maskad fil">
           <label className="block text-xs font-semibold text-foreground-muted">
@@ -1178,6 +1462,7 @@ export function RedactionEditor({
             {shareState && <p className="mt-2 text-xs text-foreground-subtle">{shareState}</p>}
           </SidePanel>
         )}
+        </div>
       </aside>
 
       {progress && (
