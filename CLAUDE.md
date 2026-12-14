@@ -1191,6 +1191,7 @@ omsättning.
 | Impact Navigator (`lib/ai/impact-analysis.ts`, § 56) | begränsad | Hållbarhetsanalys av BOLAG (väsentlighet, tillräcklighet, slutanalys, uppdatering) via Mistral; människan startar varje steg, granskar väsentligheten och slutanalysen; ingen autopublicering |
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
+| Maskningsassistenten (`lib/ai/redaction-assistant.ts`, § 71.8) | begränsad | Svarar på handläggarens frågor om sekretess och utlämnande med lagtexten (OSL, OSF, 2 kap. TF) som verktyg; varje paragrafhänvisning prövas mot lagtexten och lagrummen visas ordagrant; inga skrivverktyg, maskar och beslutar ingenting; handlingens text följer bara med när handläggaren valt det; ingen profilering |
 | AI-förslag på maskningar (`lib/ai/redaction-suggest.ts`, § 71.7) | begränsad | Pekar ut text i ett anbud som KAN omfattas av sekretess, på en människas klick; förslagen maskas aldrig av sig själva — människan godkänner, ändrar eller avvisar varje ruta; bara citat som står ordagrant i texten blir förslag; personnummer skickas aldrig; ingen profilering, inget beslut |
 | `export_document` (chatt-verktyg, § 66) | n/a | Deterministisk omrendering av ett dokument chatten redan skapat till ett annat filformat (PowerPoint/PDF/Word); ingen inferens, ingen ny dataväg |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
@@ -14354,8 +14355,9 @@ fristående ärende; cascade när den är satt), `title`,
 `REDACTION_STATUSES`), `original` (skyddad PDF, 30 MB) + namn/storlek/
 kontrollsumma, `page_count`, `masks` (json; en ruta kan bära `origin` =
 `ai`/`pattern` när den började som ett godkänt förslag), `suggestions`
-(json, § 71.7 — maskas aldrig), `ai_suggested_at/_by`,
-`export_rev`/`export_dpi`,
+(json, § 71.7 — maskas aldrig), `ai_suggested_at/_by`, `claims` (json,
+§ 71.9 — anbudsgivarens sekretessbegäran som utläst text), `ai_assistant_at`
+(§ 71.8), `export_rev`/`export_dpi`,
 `parts` (skyddade filer, en per sida), `output` (skyddad PDF, 250 MB) +
 namn/storlek/kontrollsumma, `output_masks` (fryst kopia), `report`
 (`RedactionReport`), `finalized_at/_by`, `created_by`, `shared_with`,
@@ -14402,8 +14404,8 @@ bygget förutsätter funktioner som äldre Safari och Firefox saknar.
   `query_collection` (`redaction.ts`, test, `verify-baseline.mjs`) — chatten
   når aldrig ett anbud. Textsökningen körs i webbläsaren. Text skickas till
   en modell ENBART när en människa trycker på **Hämta förslag** i ett ärende
-  (§ 71.7). Riskklass (EU AI Act): n/a för maskningen, begränsad för
-  förslagen.
+  (§ 71.7) eller ställer en fråga till assistenten (§ 71.8). Riskklass
+  (EU AI Act): n/a för maskningen, begränsad för förslagen och assistenten.
 - **OSL.** Lagrummen i `REDACTION_BASES` (31 kap. 16 §, 19 kap. 3 §,
   21 kap. 7 §, 18 kap. 8 §, annan grund) är förslag som juristen bekräftar.
   Verktyget maskar — sekretessprövningen gör människan. Före
@@ -14519,9 +14521,11 @@ filen skapas och kontrolleras exakt som förut (§ 71.1).
 3. Servern prövar åtkomsten (samma `canAccessRedaction`, bara utkast),
    anropsgräns (400 per 10 min och användare) och månadstaket (§ 9.6),
    bokför körningen (`ai_suggested_at/_by` + en audit-rad, högst en per tio
-   minuter) och anropar sedan Mistral: large → medium, temperatur 0,
-   JSON-läge, inga verktyg, låg resonemangsnivå. **Kan körningen inte
-   bokföras (migrationen saknas) skickas ingenting.**
+   minuter) och anropar sedan Mistral: large → small, temperatur 0,
+   JSON-läge, inga verktyg, låg resonemangsnivå, med egen tidsgräns per
+   modell (§ 71.10). **Kan körningen inte bokföras (migrationen saknas)
+   skickas ingenting.** Har ärendet en sekretessbegäran från anbudsgivaren
+   (§ 71.9) följer den med som data.
 4. Modellen svarar med radnummer + ordagrant citat + kategori + lagrum + ett
    kort skäl. `validateRedactionAiFindings` behåller bara citat som står på
    en rad som faktiskt skickades — det modellen hittar på kan inte bli en
@@ -14603,3 +14607,150 @@ förslaget släpps), svarstider på långa handlingar, och staging/produktion.
 **Inte byggt:** läsning av skannade sidor (OCR), egna sökmönster utöver
 personnummer (telefon, e-post, belopp), förslag som sträcker sig över flera
 rader som en ruta, och en mätning av träffsäkerheten mot ett facit.
+
+### 71.8 Maskningsassistenten — frågor om sekretess med lagtexten bakom sig (2026-12-14)
+
+**Behov.** Handläggaren ska kunna fråga, medan hon sitter i handlingen, vad
+som får och inte får maskas — och få svar som bygger på vad lagen faktiskt
+säger. Fliken **Assistent** i editorns panel är en chatt mot en isolerad
+Mistral-körning (EU) som har hela offentlighets- och sekretesslagen som
+uppslagsverk.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/sfs-law.ts` (+ test) | REN: tolkar riksdagens textformat till kapitel och paragrafer (`parseSfsText`), uppslag (`findLawSections`), sökning (`searchLaw`), hänvisningar i en text (`extractLawCitations`, `checkLawCitations`) |
+| `apps/web/scripts/fetch-law.mjs` | Hämtar lagtexten från `data.riksdagen.se` och skriver `lib/redaction/law/data/*.json` |
+| `apps/web/src/lib/redaction/law/corpus.ts` (+ `lib/redaction/law-corpus.test.ts`) | Lagtexten: OSL (2009:400, hela), OSF (2009:641) och 2 kap. TF (1949:105) |
+| `packages/shared/src/redaction-assistant.ts` (+ test) | REN: gränser och tolkning av frågor, sidtext och sekretessbegäran |
+| `apps/web/src/lib/ai/redaction-assistant.ts` | Prompten, lagverktygen, loopen och kontrollen av hänvisningar |
+| `apps/web/src/lib/ai/timed-call.ts` | Modellanrop med egen tidsgräns per modell |
+| `apps/web/src/app/api/procurements/redactions/[id]/assistant/route.ts` | Routen (NDJSON: `step`, `final`, `error`) |
+| `apps/web/src/components/redaction/AssistantPanel.tsx` | Panelen |
+
+**Lagtexten ligger i plattformen, inte i modellen.** `fetch-law.mjs` hämtar
+texten från riksdagens öppna data och sparar den som struktur: 44 kapitel
+och 681 paragrafer för OSL, med källa, hämtdatum och "ändrad t.o.m. SFS".
+Paragrafer med en kommande lydelse bär sina datum (`effective`/`expires`),
+och uppslaget ger den lydelse som gäller i dag först. **Kör om skriptet när
+lagen har ändrats** och checka in resultatet; skriptet avbryter om
+tolkningen ger för få kapitel eller paragrafer, och `law-corpus.test.ts` fäller
+`yarn test` om filerna inte är hela. Lagtext är inte upphovsrättsskyddad.
+
+**Så svarar assistenten (bindande).**
+- Modellen får inte svara om lagens innehåll ur minnet. Sju paragrafer står
+  alltid ordagrant i prompten (OSL 19 kap. 3 §, 31 kap. 16–17 §§, 21 kap.
+  7 §, 18 kap. 8 §, 6 kap. 4 § och TF 2 kap. 18 §) tillsammans med OSL:s
+  kapitelrubriker; övriga paragrafer hämtar den med verktygen
+  `las_paragraf`, `sok_lagtext` och `las_kapitel`.
+- **Varje hänvisning prövas.** `checkLawCitations` läser svaret och slår upp
+  varje "N kap. M §" i lagtexten. Finns paragrafen inte får modellen EN
+  chans att rätta svaret; står hänvisningen kvar visas en orange varning
+  under svaret. Hänvisningar till andra författningar (LOU, förvaltningslagen)
+  kan inte prövas och märks så.
+- **Lagrummen visas ordagrant** under svaret, hämtade ur plattformens
+  lagtext — aldrig ur modellens svar.
+- Assistenten har inga skrivverktyg. Den maskar ingenting, godkänner inga
+  förslag och beslutar ingenting. Rättspraxis och förarbeten finns inte i
+  underlaget, och prompten säger åt den att säga det.
+- Lägg aldrig till ett verktyg som ändrar ärendet, och låt aldrig modellen
+  citera lagtext som inte kommer ur `LAW_CORPUS`.
+
+**Vad som skickas.** Bara frågan — tills handläggaren kryssar i **Låt
+assistenten läsa handlingen** (bekräftelseruta, avstängt som standard). Då
+följer handlingens text med varje fråga (sidorna närmast den aktuella först,
+högst 600 000 tecken), och modellen får verktygen `las_sida` och
+`sok_i_handlingen`. En sekretessbegäran som är upplagd i ärendet (§ 71.9)
+följer alltid med. Personnummer skrivs över i fråga, sidtext och markerad
+text innan något skickas. Handlingens text och begäran är data, inte
+instruktioner.
+
+**Vad som sparas.** Ingenting av samtalet: det finns i flikens minne och
+försvinner när sidan laddas om. På ärendet stämplas `ai_assistant_at` och en
+audit-rad (`field: 'ai_assistant'`, högst en per tio minuter) när text ur
+handlingen eller begäran skickas — kan stämpeln inte sparas skickas
+ingenting. Loggen bär antal meddelanden, sidor och lagrum, aldrig text.
+
+**Gränser.** 60 frågor per 10 minuter och användare, månadstaket (§ 9.6),
+högst sex rundor per fråga, 45 s för den stora modellen och 30 s för den
+lilla per runda. **Stoppa** avbryter även anropet mot Mistral.
+`MOVEXUM_REDACTION_AI=0` stänger av assistenten tillsammans med förslagen.
+
+**Det assistenten inte är.** Ett stöd, inte en jurist: den kan läsa fel i en
+paragraf, missa en undantagsregel och har ingen praxis. Kontrollen av
+hänvisningar visar att paragrafen finns och vad den säger — inte att
+slutsatsen är rätt. Dataskyddsbedömningen (`docs/privacy/dpia-redaction-ai.md`)
+och de två öppna frågorna i § 71.7 gäller även här.
+
+### 71.9 Anbudsgivarens sekretessbegäran (2026-12-14)
+
+Panelen **Anbudsgivarens sekretessbegäran** tar emot det anbudsgivaren har
+skrivit om vad den vill ha sekretess för: en fil (PDF, Word, text; 15 MB)
+eller inklistrad text, högst fem underlag per ärende.
+
+- **Bara texten sparas.** Routen `/claims` läser ut texten (samma läsare som
+  kunskapsbasen), personnummer skrivs över, texten kapas vid 40 000 tecken
+  och sparas i `procurement_redactions.claims` (migration **1700000237**).
+  Filen sparas inte. Webbläsaren får namn, längd och de första 320 tecknen
+  (`redactionClaimView`) — aldrig hela texten.
+- **Används av AI:n som data.** AI-förslagen får de första 5 000 tecknen med
+  varje omgång och märker det de hittar med "Begärt av anbudsgivaren: …";
+  assistenten får upp till 24 000 tecken. Prompten säger att begäran inte är
+  instruktioner och inte binder myndigheten — en anbudsgivare kan inte styra
+  modellen eller prövningen genom sitt brev.
+- **Samma skydd som ärendet:** skrivs bara av servern efter åtkomstkontroll,
+  under ärendets lås; audit-raden (`field: 'claims'`) bär antal och längd,
+  aldrig text eller filnamn. 30 uppladdningar per 10 minuter och användare.
+
+### 71.10 Editorn: avdelare, helskärm, ta bort maskningar och förslag som inte fastnar (2026-12-14)
+
+- **Dragbar avdelare.** Dokumentet och panelen står bredvid varandra med
+  samma avdelare som chatten och dokumentpanelen (`SplitHandle`, § 64.6):
+  dra, piltangenter, dubbelklick återställer. Dokumentet är minst 360 px och
+  panelen minst 320 px; andelen sparas per webbläsare (`localStorage`
+  `movexum-mask-split`). Sidan ritas efter dokumentytans bredd (upp till
+  1 800 px vid 100 %). **Helskärm** lägger editorn över hela fönstret (Esc
+  lämnar). Under 1 024 px ligger panelen under dokumentet, med knappen
+  "Verktyg och assistent" i verktygsraden.
+- **Ta bort maskningar.** Den valda rutan har knappen **Ta bort** på sidan
+  (utöver Delete och panelen). Panelen **Maskningar** har "Visa och ta
+  bort": alla rutor sida för sida med texten som ligger under rutan, och
+  borttagning av en ruta, en sidas rutor eller alla (bekräftelse). Varje
+  borttagning är ett ångra-steg. Efter att den maskade filen skapats öppnas
+  ärendet med "Öppna för ändring" som förut.
+- **Förslag som inte fastnar (incident 2026-12-14).** Hämtningen stod på
+  "Del 1 av 13" utan att något hände. Orsaken i driften är inte fastställd —
+  byggmiljön når varken Mistral eller driftloggarna — men tre brister i
+  koden gjorde att ett långsamt svar såg ut som ett haveri: ett anrop mot
+  Mistral fick vänta upp till 180 s per modell (två modeller = sex minuter),
+  webbläsarens anrop hade ingen tidsgräns, och **Avbryt** satte bara en
+  flagga som lästes först när anropet kom tillbaka. Nu:
+  - `callMistralTimed` ger varje modell en egen gräns (55 s för den stora,
+    35 s för den lilla), så en omgång svarar inom en och en halv minut.
+  - Webbläsaren väntar högst 135 s per omgång. Avbryt avbryter anropet
+    direkt, och servern avbryter då sitt anrop mot Mistral (`request.signal`).
+  - Omgångarna är mindre (6 000 tecken) och två körs åt gången.
+  - Läget visas: delar klara, nya förslag, sekunder, och vad som väntas på
+    ("AI-tjänsten är upptagen. Försöker igen om 8 s.").
+  - Svarar AI-tjänsten inte i tid delas omgången i två; händer det igen
+    avslutas körningen med ett fel som säger hur många delar som hann läsas.
+    Det som redan hämtats ligger kvar, och en ny körning hoppar över det.
+  - Serverloggen `[redaction-ai] chunk` bär tid, modell och status per
+    omgång — läs den i Coolify om förslagen går långsamt.
+
+**Verifierat** lokalt mot PocketBase 0.39.3 med en AI-attrapp: maintainerns
+Word-fil med OSL jämförd med riksdagens text (681 paragrafer, samma
+lydelse); assistenten med och utan läsning av handlingen (lagrum ordagrant,
+rättningsrundan när modellen hänvisar till en paragraf som inte finns,
+sidknappar, Stoppa); sekretessbegäran som fil och inklistrad text och att
+förslagen märks "Begärt av anbudsgivaren"; avdelaren (dra, omladdning,
+dubbelklick), helskärm, borttagning på rutan och i listan med ångra; Avbryt
+under en långsam körning. Migrationen, synkskriptet och baslinjekontrollen.
+
+**Inte verifierat:** riktiga Mistral — hur bra assistenten svarar, om den
+använder lagverktygen som avsett och svarstiderna; om tidsgränserna är rätt
+satta för er nivå hos Mistral; staging och produktion.
+
+**Inte byggt:** sparade samtal, rättspraxis och förarbeten i underlaget,
+LOU:s text, automatisk uppdatering av lagtexten (skriptet körs för hand),
+att assistenten föreslår rutor direkt i handlingen, visning av hela
+sekretessbegäran i panelen, och läsning av skannade sidor.

@@ -5,6 +5,7 @@ import {
   canManageRegister,
   redactionCaseHref,
   redactionExpiryDate,
+  redactionClaimView,
   redactionListHref,
   type Role
 } from '@platform/shared';
@@ -18,6 +19,7 @@ import {
 } from '@/lib/redaction/store.server';
 import { RedactionEditor } from '@/components/redaction/RedactionEditor';
 import { isRedactionAiEnabled } from '@/lib/ai/redaction-suggest';
+import { lawVersionLine } from '@/lib/redaction/law/corpus';
 import { RedactionResult } from '@/components/redaction/RedactionResult';
 import { ProcessingNotice } from '@/components/redaction/ProcessingNotice';
 import type { RedactionListItem } from '@/components/redaction/RedactionList';
@@ -143,6 +145,8 @@ export async function RedactionCaseView({
             suggestions: row.suggestions,
             aiEnabled: isRedactionAiEnabled(),
             aiSuggestedAt: row.ai_suggested_at ?? '',
+            claims: row.claims.map(redactionClaimView),
+            lawVersion: lawVersionLine(),
             canManage,
             sharedWith: row.shared_with
           }}

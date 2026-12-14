@@ -2063,3 +2063,5 @@ export * from './records-register';
 export * from './comm-portal';
 export * from './tender-redaction';
 export * from './redaction-suggestions';
+export * from './redaction-assistant';
+export * from './sfs-law';

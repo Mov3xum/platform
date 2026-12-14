@@ -10,7 +10,8 @@ import {
   type RedactionAiFinding,
   type RedactionAiLine
 } from '@platform/shared';
-import { callMistralWithFallback, MistralError } from './mistral';
+import { ABORTED_STATUS, MistralError } from './mistral';
+import { callMistralTimed } from './timed-call';
 import { ensureModelCatalog } from './model-catalog.server';
 import { modelForTier } from './models';
 import { REDACTION_AI_SYSTEM_PROMPT, buildRedactionAiUserPrompt } from '@/lib/redaction/suggest-prompt';
@@ -18,8 +19,8 @@ import { REDACTION_AI_SYSTEM_PROMPT, buildRedactionAiUserPrompt } from '@/lib/re
 // ─────────────────────────────────────────────────────────────────────────────
 // AI-förslag på maskningar i ett anbud (CLAUDE.md § 71.7).
 //
-// En isolerad Mistral-körning (EU; large → medium vid överbelastning, temp 0,
-// JSON-läge, inga verktyg) får en omgång av handlingens text, rad för rad,
+// En isolerad Mistral-körning (EU; large → small när den stora inte svarar inom
+// 55 s eller är överbelastad, temp 0, JSON-läge, inga verktyg) får en omgång av handlingens text, rad för rad,
 // och pekar ut rad + ordagrant citat. Svaret kontrolleras av
 // `validateRedactionAiFindings`: bara citat som faktiskt står på en skickad
 // rad blir förslag. Modellen skriver aldrig till databasen och beslutar
@@ -50,19 +51,31 @@ export function isRedactionAiEnabled(): boolean {
   return Boolean(process.env['MISTRAL_API_KEY']?.trim());
 }
 
-export async function suggestRedactionFindings(lines: readonly RedactionAiLine[]): Promise<RedactionSuggestOutcome> {
+/**
+ * Så länge får varje modell på sig innan nästa tar över (§ 71.7): den stora
+ * 55 s, den lilla 35 s. En omgång svarar alltså — med förslag eller ett fel —
+ * inom en och en halv minut.
+ */
+const ATTEMPT_MS = [55_000, 35_000] as const;
+
+export async function suggestRedactionFindings(
+  lines: readonly RedactionAiLine[],
+  opts: { claimsText?: string; signal?: AbortSignal } = {}
+): Promise<RedactionSuggestOutcome> {
   // Plattformens egen regel körs alltid — även om modellen inte svarar.
   const pattern = personnummerFindings(lines);
   await ensureModelCatalog();
-  const models = [...new Set([modelForTier('large'), modelForTier('medium')])];
+  // Stor modell först; svarar den inte i tid tar den lilla över (snabbare, enklare).
+  const models = [...new Set([modelForTier('large'), modelForTier('small')])];
   try {
-    const res = await callMistralWithFallback(
+    const res = await callMistralTimed(
       models,
       [
         { role: 'system', content: REDACTION_AI_SYSTEM_PROMPT },
-        { role: 'user', content: buildRedactionAiUserPrompt(lines) }
+        { role: 'user', content: buildRedactionAiUserPrompt(lines, opts.claimsText) }
       ],
-      { temperature: 0, maxTokens: MAX_TOKENS, responseFormat: 'json_object', reasoningEffort: 'low' }
+      { temperature: 0, maxTokens: MAX_TOKENS, responseFormat: 'json_object', reasoningEffort: 'low' },
+      { attemptMs: ATTEMPT_MS, signal: opts.signal }
     );
     const usage = { tokensIn: res.usage.prompt_tokens ?? 0, tokensOut: res.usage.completion_tokens ?? 0 };
     const parsed = parseModelJson(res.text);
@@ -102,7 +115,7 @@ export async function suggestRedactionFindings(lines: readonly RedactionAiLine[]
       truncated: false,
       model: models[0],
       usage: { tokensIn: 0, tokensOut: 0 },
-      error: { status: status === 429 ? 429 : status === 0 ? 503 : 502, message }
+      error: { status: status === 429 ? 429 : status === 0 ? 503 : status === 504 ? 504 : status === ABORTED_STATUS ? 499 : 502, message }
     };
   }
 }

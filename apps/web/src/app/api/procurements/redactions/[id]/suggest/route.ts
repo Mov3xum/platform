@@ -10,7 +10,7 @@ import { suggestRedactionsForLines } from '@/lib/redaction/store.server';
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 200;
+export const maxDuration = 150;
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -26,7 +26,8 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
     body = null;
   }
   if (!body) return jsonError('Ogiltigt anrop.', 400);
-  const result = await suggestRedactionsForLines(await getServerPb(), gate.user, id, body.lines);
+  // Avbryter användaren (eller stänger fliken) avbryts även anropet mot AI-tjänsten.
+  const result = await suggestRedactionsForLines(await getServerPb(), gate.user, id, body.lines, { signal: request.signal });
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ ...result.value });
 }

@@ -60,3 +60,32 @@ från vilken leverantör.
    sparar leverantören text som skickas till API:t?
 3. Ska funktionen vara påslagen för alla som får maska, eller bara för
    ledningen?
+
+---
+
+## Tillägg 2026-12-14: assistenten och anbudsgivarens sekretessbegäran
+
+Två behandlingar har tillkommit (CLAUDE.md § 71.8–71.9). Bedömningen ovan
+gäller dem med följande tillägg.
+
+| Aspekt | Assistenten | Sekretessbegäran |
+| --- | --- | --- |
+| Uppgifter | Handläggarens fråga. Handlingens text bara när handläggaren har kryssat i "Låt assistenten läsa handlingen". Sekretessbegäran när en är upplagd. | Anbudsgivarens brev eller bilaga om vad den vill ha sekretess för: kan innehålla namn och kontaktuppgifter. |
+| Vem startar | Handläggaren ställer en fråga. Läsningen av handlingen är avstängd som standard och slås på efter en ruta som säger vad som skickas. | Handläggaren laddar upp eller klistrar in. |
+| Lagring hos oss | Inget av samtalet sparas. En tidsstämpel och en loggrad sparas när text ur ärendet skickas. | Den utlästa texten (högst 40 000 tecken per underlag, fem underlag), med personnummer överskrivna. Filen sparas inte. Gallras med ärendet. |
+| Till Mistral | Frågan, de senaste turerna i samtalet, sidornas text när läsningen är på, och begäran. Personnummer överskrivna. | De första 5 000 tecknen med varje omgång AI-förslag, upp till 24 000 tecken per fråga till assistenten. |
+| Svar | Lagtexten som svaret bygger på hämtas ur plattformens egen kopia (riksdagens öppna data), inte ur modellen. Varje paragrafhänvisning prövas mot den. | — |
+
+**Nya risker och åtgärder**
+
+| Risk | Åtgärd |
+| --- | --- |
+| Assistenten ger ett felaktigt juridiskt svar som handläggaren litar på | Lagrummen visas ordagrant ur lagtexten; hänvisningar till paragrafer som inte finns flaggas; assistenten säger att den inte beslutar och inte har praxis; texten under varje svar säger att det ska kontrolleras. Risken finns kvar: en riktig paragraf kan tolkas fel. |
+| Mer text lämnar plattformen än vid förslagen (hela handlingen per fråga) | Avstängt som standard, uttryckligt val med bekräftelse, bokförs på ärendet. Utan valet skickas bara frågan och begäran. |
+| Anbudsgivaren försöker styra modellen genom sin begäran | Begäran märks som data i prompten; modellen har inga skrivverktyg; förslagen kan bara bli rutor på text som står i handlingen. |
+| Lagtexten är inaktuell | Versionen ("ändrad t.o.m. SFS …" och hämtdatum) står under varje svar. Texten uppdateras för hand med ett skript. |
+
+**Öppna frågor** — de två ovan (OSL 10 kap. 2 a § och biträdesavtalet) gäller
+även assistenten och är skarpare här, eftersom hela handlingen kan följa med
+en fråga. En tredje: vem som ansvarar för att lagtexten uppdateras när OSL
+ändras.

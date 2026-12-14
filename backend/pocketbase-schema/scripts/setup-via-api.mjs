@@ -4514,7 +4514,10 @@ await ensureCollection({
       // (maskas aldrig), och när/av vem texten skickades till AI-tjänsten.
       { name: 'suggestions', type: 'json', required: false, maxSize: 2000000 },
       { name: 'ai_suggested_at', type: 'date', required: false },
-      user('ai_suggested_by')
+      user('ai_suggested_by'),
+      // § 71.8–71.9 (migration 1700000237): sekretessbegäran + assistenten.
+      { name: 'claims', type: 'json', required: false, maxSize: 1000000 },
+      { name: 'ai_assistant_at', type: 'date', required: false }
     ],
     indexes: [
       'CREATE INDEX idx_procurement_redactions_tenant ON procurement_redactions (tenant)',

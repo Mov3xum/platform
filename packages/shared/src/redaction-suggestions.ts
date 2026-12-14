@@ -70,8 +70,13 @@ export function isRedactionSuggestionCategory(value: unknown): value is Redactio
 /** Sparade förslag per ärende (väntande + avvisade). */
 export const REDACTION_MAX_SUGGESTIONS = 3000;
 /** Tecken text per anrop till modellen. */
-export const REDACTION_AI_MAX_CHARS = 9000;
-export const REDACTION_AI_MAX_LINES = 320;
+// Mindre omgångar ger snabbare svar och tätare besked om läget (incident 2026-12-14).
+export const REDACTION_AI_MAX_CHARS = 6000;
+export const REDACTION_AI_MAX_LINES = 240;
+// Servern tar emot den äldre, större omgången också: en flik som laddades före
+// en deploy skickar 9 000 tecken och ska inte få fel.
+export const REDACTION_AI_ACCEPT_CHARS = 9000;
+export const REDACTION_AI_ACCEPT_LINES = 320;
 export const REDACTION_AI_MAX_LINE_CHARS = 500;
 export const REDACTION_AI_REASON_MAX = 120;
 
@@ -429,7 +434,7 @@ export function scrubPersonnummer(text: string): string {
 
 /** Tar emot raderna från webbläsaren. `null` = anropet är ogiltigt eller för stort. */
 export function parseRedactionAiLines(input: unknown, pageCount: number): RedactionAiLine[] | null {
-  if (!Array.isArray(input) || input.length === 0 || input.length > REDACTION_AI_MAX_LINES) return null;
+  if (!Array.isArray(input) || input.length === 0 || input.length > REDACTION_AI_ACCEPT_LINES) return null;
   const lines: RedactionAiLine[] = [];
   const seen = new Set<number>();
   let chars = 0;
@@ -449,7 +454,7 @@ export function parseRedactionAiLines(input: unknown, pageCount: number): Redact
     lines.push({ id, page, text });
   }
   // Marginal över klientens omgångsstorlek: en omgång får inte avvisas för en rads skull.
-  if (chars > REDACTION_AI_MAX_CHARS + REDACTION_AI_MAX_LINE_CHARS + 8) return null;
+  if (chars > REDACTION_AI_ACCEPT_CHARS + REDACTION_AI_MAX_LINE_CHARS + 8) return null;
   return lines;
 }
 
