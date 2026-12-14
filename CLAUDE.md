@@ -7200,7 +7200,7 @@ sex ställen där ett långt möte kunde sluta så, och alla är rättade:
   operation i routen. Routen anropar samma funktioner som förut
   (`lib/actions/meetings.ts`), så roll, ägare och tenant prövas på samma
   ställe; den kräver Movexum-personal, avvisar anrop från andra webbplatser,
-  kapar kroppen (600 000 tecken) och har ett tak på 30 AI-körningar per 10
+  kapar kroppen (1 000 000 tecken) och har ett tak på 30 AI-körningar per 10
   minuter och användare för protokoll och turindelning.
 - **Inget anrop i panelen får kasta eller sakna tidsgräns.** `meetingApi`
   svarar alltid med ett objekt; ett fel står i `error` och säger att mötet
@@ -7230,6 +7230,44 @@ migration 1700000226" och hamnade bara i Mina möten som "Tidigare sparat".
 Fälten läggs nu till av synken och krävs av `verify-baseline.mjs`
 (`REQUIRED_APP_FIELDS`). Kollektionen har alltså en definition i synken,
 tvärtemot vad § 34.2 säger.
+
+**Möten på två–tre timmar (2026-12-14).** Transkriptet kapades tyst vid
+120 000 tecken när mötet sparades (`MAX_MEETING_NOTE_CHARS` användes för
+både anteckningens text och transkriptet). Ett möte på drygt två timmar ger
+mer än så med tidsstämplar, så slutet försvann — och råtexten töms när mötet
+sparats. Nu gäller:
+
+- **Transkriptet har ett eget tak**, `MAX_MEETING_TRANSCRIPT_CHARS` =
+  300 000 tecken. Det rymmer den längsta inspelningen (3 timmar,
+  `MAX_MEETING_SECONDS`) i högt taltempo — ett test bygger ett sådant möte och
+  låser att det ryms. `notes.transcript` rymmer lika mycket (migration
+  **1700000235**, höjt från 150 000; speglat i `setup-via-api.mjs` med
+  `patchCollection('notes', [], { transcript: { max } })` eftersom
+  `ensureCollection` inte ändrar ett fält som finns). `verify-baseline.mjs`
+  fäller deployen om fältet rymmer mindre än appen skriver
+  (`REQUIRED_TEXT_MAX`). Höj aldrig konstanten utan fältet.
+- **Ett transkript kortas aldrig tyst.** `capMeetingTranscript` säger om
+  något kapats, och sparandet svarar då med en varning som anger hur många
+  tecken som saknas. Avvisar databasen fältet (schema från före migrationen)
+  sparas det som ryms, med samma varning och migrationens nummer. Routen
+  kapar inte transkriptet; gränsen är kroppens storlek.
+- **Mötesfilen (internt/externt möte) kapas inte.** Protokoll och transkript
+  har var sitt tak; sökindexet får de första 300 000 tecknen (fältet
+  `user_files.extracted_text` rymmer 320 000 — förut misslyckades
+  indexeringen tyst för en längre fil).
+- **Protokollets delar sammanfattas samtidigt** (tre åt gången,
+  `CHUNK_CONCURRENCY`). Ett möte på tre timmar är fyra–fem modellanrop, och i
+  tur och ordning kunde de ta längre tid än panelen väntar (280 s).
+- **Gränser som står kvar:** inspelningen avslutas av sig själv efter 3
+  timmar. "Dela upp i repliker" tar högst 40 000 tecken (ungefär 40 minuter)
+  och säger det för ett längre möte.
+
+Provat lokalt med möten på 2 och 3 timmar inlagda direkt i databasen (80
+respektive 120 avsnitt, 138 000 och 207 000 tecken): sparade i sin helhet på
+bolagskortet och som fil, synliga i Mina möten, och mot det äldre schemat
+med varningen. Granskningen i panelen öppnar och sparar tretimmarsmötet.
+**Inte provat:** en riktig inspelning på två timmar, och protokollet för ett
+så långt möte mot Mistral.
 
 **Ett möte som ser ut att ha försvunnit** ligger kvar på servern i 7 dagar
 om det inte kastats: öppna Chatt, där står "Oavslutat möte" med **Återuppta**.

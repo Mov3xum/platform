@@ -1585,6 +1585,13 @@ const REQUIRED_APP_FIELDS = [
  * select-värde med 400 — utan värdet nedan svarar "publicera bara till
  * bolagen" (§ 37.2, migration 1700000171) med "audience: Invalid value".
  */
+// Textfält där appen skriver längre text än PB:s standardtak. `min` MÅSTE
+// spegla konstanten i koden (notes.transcript ↔ MAX_MEETING_TRANSCRIPT_CHARS i
+// packages/shared/src/meeting.ts, § 34.7).
+const REQUIRED_TEXT_MAX = [
+  { collection: 'notes', field: 'transcript', min: 300000, migration: '1700000235' }
+];
+
 const REQUIRED_SELECT_VALUES = [
   { collection: 'org_posts', field: 'audience', values: ['staff', 'all', 'startups'], migration: '1700000171' },
   { collection: 'goal_indicators', field: 'source', values: ['computed', 'manual', 'survey', 'activities'], migration: '1700000196' },
@@ -1648,6 +1655,23 @@ function verifyAppWritableFields(collections) {
       );
     }
     ok(`select "${collection}.${field}" har appens värden (${values.join(', ')})`);
+  }
+
+  for (const { collection, field, min, migration } of REQUIRED_TEXT_MAX) {
+    const col = byName.get(collection);
+    if (!col) continue;
+    const colFields = col.fields || col.schema || [];
+    const textField = colFields.find((f) => f.name === field);
+    if (!textField) continue; // fångas av REQUIRED_APP_FIELDS
+    // PB: max 0/saknat = standardtaket 5 000 tecken.
+    const max = Number(textField.max) > 0 ? Number(textField.max) : 5000;
+    if (max < min) {
+      fail(
+        `Textfältet "${collection}.${field}" rymmer ${max} tecken men appen skriver upp till ${min}.\n` +
+          `PocketBase avvisar längre text med 400. Kör migration ${migration} eller setup-via-api.mjs.`
+      );
+    }
+    ok(`textfältet "${collection}.${field}" rymmer appens längsta text (${min} tecken)`);
   }
 
   for (const { collection, fields, migration } of MUST_NOT_BE_REQUIRED) {

@@ -36,8 +36,9 @@ export const maxDuration = 300;
 
 const STAFF_ROLES: Role[] = ['admin', 'incubator_lead', 'coach', 'mentor'];
 const ID_RE = /^[a-z0-9]{1,30}$/i;
-// Transkriptet (≤ 120 000 tecken) och protokollet följer med när mötet sparas.
-const MAX_BODY_CHARS = 600_000;
+// Transkriptet (upp till 300 000 tecken för ett möte på tre timmar) och
+// protokollet följer med när mötet sparas.
+const MAX_BODY_CHARS = 1_000_000;
 
 // AI-stegen kostar: ett tak per användare utöver månadstaket (§ 9.6).
 const AI_WINDOW_MS = 10 * 60 * 1000;
@@ -157,8 +158,9 @@ export async function POST(
             confidential: body.confidential === true,
             includeTranscript: body.includeTranscript !== false,
             protocolText: text(body.protocolText, 60_000),
-            transcriptText:
-              typeof body.transcriptText === 'string' ? body.transcriptText.slice(0, 200_000) : undefined,
+            // Kapas inte här: sparfunktionen har taket och SÄGER när något
+            // inte rymdes (ett transkript får aldrig kortas tyst, § 34.7).
+            transcriptText: typeof body.transcriptText === 'string' ? body.transcriptText : undefined,
             participants: textList(body.participants, 20, 120),
             actionItems: textList(body.actionItems, 20, 800)
           })

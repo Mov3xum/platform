@@ -61,8 +61,36 @@ export const MEETING_STALE_DAYS = 7;
 
 export const MAX_MEETING_TITLE = 200;
 
-/** Tak på sammanlagd transkript-text som får sparas i en anteckning. */
+/** Tak på anteckningens text (rubrik + protokoll) på bolagskortet. */
 export const MAX_MEETING_NOTE_CHARS = 120_000;
+
+/**
+ * Tak på transkriptet som sparas (`notes.transcript` resp. mötesfilen). Ett
+ * möte på tre timmar (`MAX_MEETING_SECONDS`) i högt taltempo ger drygt
+ * 200 000 tecken med tidsstämplar — taket ligger över det, så ett helt möte
+ * ryms. MÅSTE vara ≤ fältets max i schemat (migration 1700000235).
+ */
+export const MAX_MEETING_TRANSCRIPT_CHARS = 300_000;
+
+/** Fältets max före migration 1700000235 — reserv mot ett äldre schema. */
+export const LEGACY_MEETING_TRANSCRIPT_CHARS = 150_000;
+
+/**
+ * Kapar ett transkript vid `max` tecken — vid en radbrytning när en finns
+ * nära — och säger om något kapades. Anroparen MÅSTE visa `cut` för
+ * användaren: ett transkript får aldrig kortas tyst (råtranskriptet töms när
+ * mötet sparats).
+ */
+export function capMeetingTranscript(
+  text: string,
+  max: number = MAX_MEETING_TRANSCRIPT_CHARS
+): { text: string; cut: boolean; dropped: number } {
+  if (text.length <= max) return { text, cut: false, dropped: 0 };
+  const hard = text.slice(0, max);
+  const br = hard.lastIndexOf('\n');
+  const kept = (br > max * 0.9 ? hard.slice(0, br) : hard).trimEnd();
+  return { text: kept, cut: true, dropped: text.length - kept.length };
+}
 
 /**
  * Samtyckestexten coachen bekräftar INNAN inspelningen startar (GDPR art. 7 +

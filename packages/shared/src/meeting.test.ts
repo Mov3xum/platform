@@ -612,3 +612,45 @@ test('describeMeetingRequestFailure: säger att mötet finns kvar', () => {
   assert.match(describeMeetingRequestFailure('http', 401), /inloggad/);
   assert.match(describeMeetingRequestFailure('http', 502), /502/);
 });
+
+// ── Långa möten: transkriptet ryms och kapas aldrig tyst ───────────────────
+import {
+  MAX_MEETING_SECONDS as MAX_SECONDS_FOR_CAP,
+  MAX_MEETING_TRANSCRIPT_CHARS,
+  LEGACY_MEETING_TRANSCRIPT_CHARS,
+  capMeetingTranscript
+} from './meeting';
+
+test('ett möte på tre timmar i högt taltempo ryms under transkripttaket', () => {
+  // 90 s per avsnitt, 170 ord/minut ≈ 255 ord ≈ 1 700 tecken per avsnitt.
+  const perSegment = 'ord '.repeat(425).trim(); // 1 699 tecken
+  const count = MAX_SECONDS_FOR_CAP / 90;
+  const segments = Array.from({ length: count }, (_, i) => ({
+    index: i,
+    text: perSegment,
+    start: i * 90,
+    duration: 90
+  }));
+  const transcript = assembleMeetingTranscript(segments, { timestamps: true });
+  assert.ok(transcript.length > LEGACY_MEETING_TRANSCRIPT_CHARS, 'större än det gamla taket');
+  assert.ok(transcript.length < MAX_MEETING_TRANSCRIPT_CHARS, `ryms: ${transcript.length}`);
+  assert.equal(capMeetingTranscript(transcript).cut, false);
+});
+
+test('capMeetingTranscript säger när något kapats och kapar vid en radbrytning', () => {
+  const short = capMeetingTranscript('hej', 10);
+  assert.deepEqual(short, { text: 'hej', cut: false, dropped: 0 });
+
+  const lines = Array.from({ length: 30 }, (_, i) => `rad ${String(i).padStart(2, '0')} med text`).join('\n');
+  const capped = capMeetingTranscript(lines, 200);
+  assert.equal(capped.cut, true);
+  assert.ok(capped.text.length <= 200);
+  assert.ok(lines.startsWith(capped.text));
+  assert.ok(capped.text.endsWith('text'), 'slutar på en hel rad');
+  assert.equal(capped.dropped, lines.length - capped.text.length);
+
+  // Utan radbrytning nära taket: hård kapning, fortfarande flaggad.
+  const solid = capMeetingTranscript('x'.repeat(500), 100);
+  assert.equal(solid.cut, true);
+  assert.equal(solid.text.length, 100);
+});
