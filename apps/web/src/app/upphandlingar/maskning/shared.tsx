@@ -146,6 +146,7 @@ export async function RedactionCaseView({
             aiEnabled: isRedactionAiEnabled(),
             aiSuggestedAt: row.ai_suggested_at ?? '',
             claims: row.claims.map(redactionClaimView),
+            instructions: row.instructions,
             lawVersion: lawVersionLine(),
             canManage,
             sharedWith: row.shared_with

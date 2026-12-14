@@ -1069,6 +1069,16 @@ function mapRow(
           icon: 'sparkle'
         };
       }
+      if (field === 'instructions') {
+        return {
+          title:
+            after.cleared === true
+              ? 'Instruktionerna till AI:n togs bort ur ett maskningsärende'
+              : 'Instruktioner till AI:n sparades i ett maskningsärende',
+          href,
+          icon: 'pencil'
+        };
+      }
       if (field === 'claims') {
         return {
           title: after.removed === true ? 'Ett underlag från anbudsgivaren togs bort ur ett maskningsärende' : 'Anbudsgivarens sekretessbegäran lades till i ett maskningsärende',

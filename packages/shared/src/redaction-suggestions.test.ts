@@ -247,3 +247,45 @@ test('miljövariabeln som stänger av AI-förslagen', () => {
   for (const v of ['0', 'off', 'FALSE', ' Off ']) assert.equal(redactionAiDisabledByEnv(v), true);
   for (const v of [undefined, null, '', '1', 'on']) assert.equal(redactionAiDisabledByEnv(v), false);
 });
+
+test('indirekta uppgifter: flaggan följer med från modellens svar till det sparade förslaget', () => {
+  const lines = [
+    { id: 0, page: 1, text: 'Uppdrag åt en av landets tre största lastbilstillverkare, 2023.' },
+    { id: 1, page: 1, text: 'Timpris: 1 450 kr' }
+  ];
+  const { findings, rejected } = validateRedactionAiFindings(
+    {
+      suggestions: [
+        {
+          line: 0,
+          quote: 'en av landets tre största lastbilstillverkare',
+          category: 'referens',
+          basis: 'osl_31_16',
+          reason: 'Enligt instruktion: kunden går att känna igen på bransch och storlek',
+          indirect: true
+        },
+        { line: 1, quote: '1 450 kr', category: 'pris', basis: 'osl_31_16', reason: 'Timpris', indirect: 'ja' },
+        // En indirekt uppgift måste också stå ordagrant på raden.
+        { line: 0, quote: 'Scania', category: 'referens', basis: 'osl_31_16', reason: 'Kundens namn', indirect: true }
+      ]
+    },
+    lines
+  );
+  assert.equal(rejected, 1);
+  assert.equal(findings.length, 2);
+  assert.equal(findings[0].indirect, true);
+  assert.ok(findings[0].reason.startsWith('Enligt instruktion:'));
+  assert.equal('indirect' in findings[1], false, 'bara true räknas');
+
+  const { suggestions } = normalizeRedactionSuggestions(
+    [
+      { id: 'a', page: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.02, category: 'referens', basis: 'osl_31_16', reason: 'Kund', source: 'ai', indirect: true },
+      { id: 'b', page: 1, x: 0.1, y: 0.2, w: 0.3, h: 0.02, category: 'pris', basis: 'osl_31_16', reason: 'Pris', source: 'ai', indirect: 1 },
+      { id: 'c', page: 1, x: 0.1, y: 0.3, w: 0.3, h: 0.02, category: 'personuppgift', basis: 'osl_21_7', reason: 'Personnummer', source: 'pattern', indirect: true }
+    ],
+    3
+  );
+  assert.equal(suggestions.find((s) => s.id === 'a')?.indirect, true);
+  assert.equal(suggestions.find((s) => s.id === 'b')?.indirect, undefined);
+  assert.equal(suggestions.find((s) => s.id === 'c')?.indirect, undefined, 'mönsterregeln är aldrig indirekt');
+});

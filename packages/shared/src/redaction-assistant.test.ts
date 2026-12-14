@@ -4,16 +4,20 @@ import {
   ASSISTANT_MAX_DOC_CHARS,
   ASSISTANT_MAX_MESSAGES,
   REDACTION_CLAIM_MAX_CHARS,
+  REDACTION_INSTRUCTIONS_MAX_CHARS,
+  REDACTION_INSTRUCTION_EXAMPLES,
   REDACTION_MAX_CLAIMS,
   cleanAssistantSelection,
   cleanClaimText,
+  cleanRedactionInstructions,
   isClaimFilename,
   normalizeRedactionClaims,
   parseAssistantMessages,
   parseAssistantPages,
   redactionClaimView,
   redactionClaimsText,
-  searchAssistantPages
+  searchAssistantPages,
+  withInstructionExample
 } from './redaction-assistant.ts';
 
 test('cleanClaimText skriver över personnummer, städar och kapar', () => {
@@ -105,4 +109,31 @@ test('cleanAssistantSelection och searchAssistantPages', () => {
   assert.deepEqual(searchAssistantPages(pages, 'timpris konsult').map((h) => h.page), [1]);
   assert.deepEqual(searchAssistantPages(pages, 'finns inte'), []);
   assert.deepEqual(searchAssistantPages(pages, ' '), []);
+});
+
+test('instruktioner till AI:n: personnummer skrivs över, radbrytningar består, texten kapas', () => {
+  const res = cleanRedactionInstructions('Föreslå alla timpriser.\r\n\r\n\r\n\r\nMaska allt om 19850101-1236.\u0000  \n');
+  assert.equal(res.truncated, false);
+  assert.ok(!res.text.includes('19850101'));
+  assert.ok(!res.text.includes('\u0000'));
+  assert.equal(res.text.split('\n').length, 3, 'tomma rader slås ihop till en');
+  const long = cleanRedactionInstructions('a'.repeat(REDACTION_INSTRUCTIONS_MAX_CHARS + 500));
+  assert.equal(long.truncated, true);
+  assert.equal(long.text.length, REDACTION_INSTRUCTIONS_MAX_CHARS);
+  assert.deepEqual(cleanRedactionInstructions(42), { text: '', truncated: false });
+  assert.deepEqual(cleanRedactionInstructions('   \n  '), { text: '', truncated: false });
+});
+
+test('exempelraderna: ryms, är unika och läggs till en gång', () => {
+  assert.ok(REDACTION_INSTRUCTION_EXAMPLES.length >= 4);
+  const all = REDACTION_INSTRUCTION_EXAMPLES.map((e) => e.text).join('\n');
+  assert.ok(all.length < REDACTION_INSTRUCTIONS_MAX_CHARS, 'alla exempel ska rymmas samtidigt');
+  assert.equal(new Set(REDACTION_INSTRUCTION_EXAMPLES.map((e) => e.label)).size, REDACTION_INSTRUCTION_EXAMPLES.length);
+  // Minst ett exempel gäller uppgifter som inte står rakt ut.
+  assert.ok(REDACTION_INSTRUCTION_EXAMPLES.some((e) => /känna igen|räkna fram|indirekt/.test(e.text)));
+  const first = REDACTION_INSTRUCTION_EXAMPLES[0].text;
+  const once = withInstructionExample('', first);
+  assert.equal(once, first);
+  assert.equal(withInstructionExample(once, first), once);
+  assert.equal(withInstructionExample('Egen rad.\n\n', first), `Egen rad.\n${first}`);
 });

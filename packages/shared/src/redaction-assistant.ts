@@ -1,9 +1,70 @@
-// Maskningsassistenten och anbudsgivarens sekretessbegäran (CLAUDE.md § 71.8–71.9).
+// Maskningsassistenten, anbudsgivarens sekretessbegäran och handläggarens
+// instruktioner till AI:n (CLAUDE.md § 71.8–71.9, § 71.11).
 // Ren modul: gränser, tolkning av det klienten skickar och det som sparas på
 // ärendet. Ingen IO. Enhetstestad.
 
 import { cleanRedactionText } from './tender-redaction';
 import { scrubPersonnummer } from './redaction-suggestions';
+
+/* ── Handläggarens instruktioner till AI:n (§ 71.11) ───────────────────── */
+
+/** Instruktioner per ärende. Följer med varje omgång AI-förslag och varje fråga till assistenten. */
+export const REDACTION_INSTRUCTIONS_MAX_CHARS = 4_000;
+
+/**
+ * Tvättar instruktionerna: styrtecken bort, radbrytningar kvar, personnummer
+ * överskrivna, kapat vid taket. Samma funktion när texten sparas, läses och
+ * skickas — klienten är aldrig gränsen.
+ */
+export function cleanRedactionInstructions(value: unknown): { text: string; truncated: boolean } {
+  const raw = typeof value === 'string' ? value : '';
+  const tidy = scrubPersonnummer(raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ''))
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return tidy.length > REDACTION_INSTRUCTIONS_MAX_CHARS
+    ? { text: tidy.slice(0, REDACTION_INSTRUCTIONS_MAX_CHARS), truncated: true }
+    : { text: tidy, truncated: false };
+}
+
+/**
+ * Färdiga rader att utgå från. Flera av dem gäller uppgifter som inte står
+ * rakt ut i texten — det är där en instruktion gör störst skillnad.
+ */
+export const REDACTION_INSTRUCTION_EXAMPLES: ReadonlyArray<{ label: string; text: string }> = [
+  {
+    label: 'Priser per enhet',
+    text: 'Föreslå alla timpriser, priser per enhet, rabatter och påslag. Totalt anbudspris ska inte föreslås.'
+  },
+  {
+    label: 'Det som går att räkna fram',
+    text: 'Föreslå även tal som gör att ett pris eller en marginal går att räkna fram, till exempel en summa tillsammans med antal timmar.'
+  },
+  {
+    label: 'Offererade personer',
+    text: 'Föreslå namn, cv-uppgifter och kontaktuppgifter för offererade konsulter, och beskrivningar som gör att en person går att känna igen utan att namnet står med.'
+  },
+  {
+    label: 'Kunder som går att känna igen',
+    text: 'Föreslå kunder och referensuppdrag även när kunden inte nämns vid namn men går att känna igen på bransch, ort, årtal eller uppdragets storlek.'
+  },
+  {
+    label: 'Samarbetspartner',
+    text: 'Föreslå uppgifter som visar vilka underleverantörer, system eller samarbetspartner anbudsgivaren använder, även när det bara framgår indirekt.'
+  },
+  {
+    label: 'Föreslå inte',
+    text: 'Föreslå inte uppgifter som redan är offentliga, till exempel företagens adresser och organisationsnummer.'
+  }
+];
+
+/** Lägger en exempelrad sist i instruktionerna, en gång. */
+export function withInstructionExample(current: string, example: string): string {
+  const base = current.replace(/\s+$/, '');
+  if (base.includes(example)) return current;
+  return base ? `${base}\n${example}` : example;
+}
 
 /* ── Anbudsgivarens sekretessbegäran ──────────────────────────────────── */
 

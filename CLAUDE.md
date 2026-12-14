@@ -1192,7 +1192,7 @@ omsättning.
 | Export Lab (`lib/ai/export-analysis.ts`, § 58) | begränsad | Internationaliseringsanalys av BOLAG (exportprofil & marknadsurval, informationsgap, exportplan, uppdatering) via Mistral, byggd på namngivna forskningsramverk och bolagets KTH IRL; människan startar varje steg, granskar marknaderna och planen; ingen autopublicering; regelverk/tull/kultur ska verifieras |
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
 | Maskningsassistenten (`lib/ai/redaction-assistant.ts`, § 71.8) | begränsad | Svarar på handläggarens frågor om sekretess och utlämnande med lagtexten (OSL, OSF, 2 kap. TF) som verktyg; varje paragrafhänvisning prövas mot lagtexten och lagrummen visas ordagrant; inga skrivverktyg, maskar och beslutar ingenting; handlingens text följer bara med när handläggaren valt det; ingen profilering |
-| AI-förslag på maskningar (`lib/ai/redaction-suggest.ts`, § 71.7) | begränsad | Pekar ut text i ett anbud som KAN omfattas av sekretess, på en människas klick; förslagen maskas aldrig av sig själva — människan godkänner, ändrar eller avvisar varje ruta; bara citat som står ordagrant i texten blir förslag; personnummer skickas aldrig; ingen profilering, inget beslut |
+| AI-förslag på maskningar (`lib/ai/redaction-suggest.ts`, § 71.7) | begränsad | Pekar ut text i ett anbud som KAN omfattas av sekretess, på en människas klick; förslagen maskas aldrig av sig själva — människan godkänner, ändrar eller avvisar varje ruta; bara citat som står ordagrant i texten blir förslag; personnummer skickas aldrig; handläggarens egna instruktioner (§ 71.11) styr vad som föreslås, aldrig formen eller kontrollen; ingen profilering, inget beslut |
 | `export_document` (chatt-verktyg, § 66) | n/a | Deterministisk omrendering av ett dokument chatten redan skapat till ett annat filformat (PowerPoint/PDF/Word); ingen inferens, ingen ny dataväg |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
 | `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
@@ -14357,7 +14357,7 @@ kontrollsumma, `page_count`, `masks` (json; en ruta kan bära `origin` =
 `ai`/`pattern` när den började som ett godkänt förslag), `suggestions`
 (json, § 71.7 — maskas aldrig), `ai_suggested_at/_by`, `claims` (json,
 § 71.9 — anbudsgivarens sekretessbegäran som utläst text), `ai_assistant_at`
-(§ 71.8), `export_rev`/`export_dpi`,
+(§ 71.8), `instructions` (text, § 71.11 — handläggarens instruktioner till AI:n), `export_rev`/`export_dpi`,
 `parts` (skyddade filer, en per sida), `output` (skyddad PDF, 250 MB) +
 namn/storlek/kontrollsumma, `output_masks` (fryst kopia), `report`
 (`RedactionReport`), `finalized_at/_by`, `created_by`, `shared_with`,
@@ -14754,3 +14754,94 @@ satta för er nivå hos Mistral; staging och produktion.
 LOU:s text, automatisk uppdatering av lagtexten (skriptet körs för hand),
 att assistenten föreslår rutor direkt i handlingen, visning av hela
 sekretessbegäran i panelen, och läsning av skannade sidor.
+
+### 71.11 Instruktioner till AI:n — vad som ska föreslås i ärendet (2026-12-14)
+
+**Behov.** Handläggaren ska kunna säga vad AI:n ska ta hänsyn till i ett
+ärende, till exempel vilka sorters uppgifter den föreslår — också uppgifter
+som inte står rakt ut i texten.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/redaction-assistant.ts` (+ test) | REN: `cleanRedactionInstructions` (tvätt, tak 4 000 tecken), exempelraderna (`REDACTION_INSTRUCTION_EXAMPLES`), `withInstructionExample` |
+| `apps/web/src/lib/redaction/suggest-prompt.ts` (+ test) | `buildRedactionAiSystemPrompt(instructions)` — förslagens prompt |
+| `apps/web/src/lib/ai/redaction-assistant.ts` | Assistentens prompt och kontextblock |
+| `apps/web/src/lib/redaction/store.server.ts` | `saveRedactionInstructions` |
+| `apps/web/src/app/api/procurements/redactions/[id]/instructions/route.ts` | Routen (PUT) |
+| `apps/web/src/components/redaction/InstructionsPanel.tsx` | Panelen i editorn |
+| `backend/pocketbase-schema/migrations/1700000238_extend_procurement_redactions_instructions.js` | `procurement_redactions.instructions` |
+
+- **Ett textfält per ärende.** Panelen **Instruktioner till AI:n** (fliken
+  Maskning, ovanför förslagen) tar fri text, en instruktion per rad, högst
+  4 000 tecken. Knappen Exempel lägger till färdiga rader. Texten sparas på
+  ärendet (`instructions`) och följer med varje omgång AI-förslag och varje
+  fråga till assistenten. Fliken Assistent säger om ärendet har instruktioner
+  och länkar till panelen.
+- **Instruktionerna maskar ingenting.** De ändrar vad AI:n FÖRESLÅR. Varje
+  förslag godkänns, ändras eller avvisas av en människa som förut (§ 71.7).
+- **Fast ordning i förslagens prompt** (§ 23.14-mönstret): fast inledning →
+  handläggarens instruktioner → fasta regler sist. Instruktionerna kan lägga
+  till det som ska föreslås (även sådant som normalt är offentligt) och säga
+  vad som inte ska föreslås. De kan inte ändra svarets form, kravet att
+  citatet står ordagrant på raden eller att handlingens text är data.
+  `validateRedactionAiFindings` gäller oförändrat: en instruktion kan aldrig
+  ge en ruta på text som inte står i handlingen. Ett förslag som bygger på en
+  instruktion får ett skäl som börjar med "Enligt instruktion:".
+- **Indirekta uppgifter.** Förslagens prompt ber alltid modellen leta efter
+  text som röjer något utan att det står rakt ut: en kund eller person som
+  går att känna igen utan namn, tal som gör att ett pris går att räkna fram,
+  beskrivningar som visar arbetssätt eller samarbetspartner. Sådana förslag
+  bär `indirect: true` (på `RedactionAiFinding` och `RedactionSuggestion`),
+  skälet säger vad som röjs, och listan märker dem **Indirekt**. Det valda
+  förslaget säger att kopplingen ska kontrolleras. Instruktionerna kan
+  beskriva en sorts uppgift utan exempel; modellen ska då leta efter allt som
+  passar beskrivningen.
+- **Assistenten** får instruktionerna i ärendets kontext och utgår från dem,
+  men de ändrar inte vad lagen säger: saknar en instruktion stöd i en
+  sekretessbestämmelse ska assistenten säga det och ange lagrummet.
+- **Osparat sparas först.** "Hämta förslag" och en fråga till assistenten
+  sparar det som står i rutan innan något skickas (`saveRef`/`beforeAsk`).
+  Går det inte att spara skickas ingenting.
+- **Skrivväg:** `saveRedactionInstructions` under ärendets lås — samma
+  åtkomst som ärendet (`canAccessRedaction`), bara utkast, texten tvättas på
+  servern (styrtecken bort, personnummer överskrivna, kapad) och läses
+  tillbaka; saknas fältet svarar routen 503 och namnger migrationen.
+  Audit-raden (`field: 'instructions'`) bär antal tecken, aldrig text.
+  60 sparningar per 10 minuter och användare.
+- **Egen standard.** "Spara som min standard" lägger texten i webbläsarens
+  `localStorage` (`movexum-mask-instructions`) och "Hämta min standard" fyller
+  rutan i ett annat ärende. Bekvämlighet per webbläsare, ingen datakälla.
+- **Det som redan hanterats kommer inte tillbaka.** Nya instruktioner gäller
+  nästa körning. Det som redan är maskat, föreslaget eller avvisat föreslås
+  inte igen (`mergeRedactionSuggestions`); panelen säger det.
+- **Dataskydd.** Instruktionerna är handläggarens egen text och skickas till
+  Mistral (EU) med förslagen och frågorna. Panelen ber om inga
+  personuppgifter, och personnummer skrivs över innan texten sparas eller
+  skickas. Texten ligger i det skyddade ärendet och gallras med det.
+  Riskklassen är oförändrad (begränsad).
+
+**Gränser.**
+- Förslagen görs rad för rad och i omgångar om högst 6 000 tecken. En
+  uppgift som bara går att räkna fram ur två rader långt ifrån varandra, eller
+  ur två olika sidor, hittas inte.
+- Ett indirekt förslag är en bedömning. AI:n kan se samband som inte finns
+  och missa sådana som finns; bara handläggaren vet vad som redan är känt om
+  anbudsgivaren.
+- En instruktion som ber AI:n föreslå mer ger fler förslag att gå igenom.
+
+**Verifierat** lokalt mot PocketBase 0.39.3 med en AI-attrapp: skriva och
+spara instruktioner, exempelrader, omladdning, personnummer överskrivet,
+instruktionerna i förslagens och assistentens anrop (fasta regler efter
+blocket), indirekt förslag i listan och på det valda förslaget, osparad text
+som sparas före körningen, egen standard, mörkt läge och mobilbredd.
+Åtkomst: kollega utan åtkomst 404, bolagsmedlem och observer 403, annan
+webbplats 403, direkt skrivning mot PocketBase med användartoken 403.
+
+**Inte verifierat:** hur väl Mistral följer instruktionerna och hur många
+indirekta förslag den ger på ett riktigt anbud — för många gör listan svår att
+gå igenom, för få gör funktionen tom.
+
+**Inte byggt:** instruktioner som gäller alla ärenden i organisationen (bara
+per ärende och egen standard per webbläsare), att assistenten skriver om
+instruktionerna åt handläggaren, filter på indirekta förslag, och förslag som
+bygger på flera rader tillsammans.

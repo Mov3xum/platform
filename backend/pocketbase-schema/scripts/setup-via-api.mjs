@@ -4517,7 +4517,9 @@ await ensureCollection({
       user('ai_suggested_by'),
       // § 71.8–71.9 (migration 1700000237): sekretessbegäran + assistenten.
       { name: 'claims', type: 'json', required: false, maxSize: 1000000 },
-      { name: 'ai_assistant_at', type: 'date', required: false }
+      { name: 'ai_assistant_at', type: 'date', required: false },
+      // § 71.11 (migration 1700000238): handläggarens instruktioner till AI:n.
+      { name: 'instructions', type: 'text', required: false, max: 5000 }
     ],
     indexes: [
       'CREATE INDEX idx_procurement_redactions_tenant ON procurement_redactions (tenant)',

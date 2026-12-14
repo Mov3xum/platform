@@ -98,6 +98,11 @@ export interface RedactionSuggestion {
   status: RedactionSuggestionStatus;
   /** `pattern` = hittat av plattformens egen mönsterregel (personnummer), inte av AI. */
   source: 'ai' | 'pattern';
+  /**
+   * Uppgiften står inte rakt ut: texten röjer något indirekt (en kund som går
+   * att känna igen, ett pris som går att räkna fram). Skälet säger vad.
+   */
+  indirect?: boolean;
 }
 
 function clamp01(n: number): number {
@@ -166,7 +171,8 @@ export function normalizeRedactionSuggestions(
       category,
       reason: cleanRedactionText(raw.reason, REDACTION_AI_REASON_MAX),
       status: raw.status === 'dismissed' ? 'dismissed' : 'pending',
-      source: raw.source === 'pattern' ? 'pattern' : 'ai'
+      source: raw.source === 'pattern' ? 'pattern' : 'ai',
+      ...(raw.indirect === true && raw.source !== 'pattern' ? { indirect: true } : {})
     });
   }
   suggestions.sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x);
@@ -469,6 +475,8 @@ export interface RedactionAiFinding {
   basis: RedactionBasis;
   reason: string;
   source: 'ai' | 'pattern';
+  /** Modellen bedömer att texten röjer något indirekt (§ 71.11). */
+  indirect?: boolean;
 }
 
 /** Text → jämförbar form (gemener, blanksteg ihopslagna) med karta tillbaka till originalets lägen. */
@@ -547,11 +555,21 @@ export function validateRedactionAiFindings(
     const category = isRedactionSuggestionCategory(r.category) ? r.category : 'annat';
     const basis = isRedactionBasis(r.basis) ? r.basis : REDACTION_SUGGESTION_DEFAULT_BASIS[category];
     const reason = cleanRedactionText(r.reason, REDACTION_AI_REASON_MAX);
+    const indirect = r.indirect === true;
     for (const range of ranges) {
       const key = `${line.id}:${range.start}:${range.end}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      findings.push({ line: line.id, start: range.start, end: range.end, category, basis, reason, source: 'ai' });
+      findings.push({
+        line: line.id,
+        start: range.start,
+        end: range.end,
+        category,
+        basis,
+        reason,
+        source: 'ai',
+        ...(indirect ? { indirect: true } : {})
+      });
     }
   }
   return { findings, rejected };
