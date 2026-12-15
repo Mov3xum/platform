@@ -263,12 +263,12 @@ export default function VoiceInputButton({ onTranscript, disabled, onError }: Pr
         <button
           type="button"
           onClick={stopRecording}
-          className="inline-flex items-center gap-1.5 rounded-full bg-movexum-lila px-3 py-1 text-[12px] font-medium text-movexum-vit transition hover:bg-movexum-morklila"
+          className="inline-flex items-center gap-1.5 rounded-full h-8 bg-foreground px-3.5 text-[13px] font-medium text-foreground-inverse transition hover:opacity-85"
           title="Stoppa inspelningen och transkribera"
           aria-label="Stoppa inspelningen och transkribera"
         >
           <span
-            className="inline-block h-2 w-2 animate-pulse rounded-full bg-movexum-vit"
+            className="inline-block h-2 w-2 animate-pulse rounded-full bg-movexum-orange"
             aria-hidden="true"
           />
           Spelar in {formatVoiceDuration(seconds)}
@@ -276,7 +276,7 @@ export default function VoiceInputButton({ onTranscript, disabled, onError }: Pr
         <button
           type="button"
           onClick={cancelRecording}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground"
           title="Avbryt inspelningen"
           aria-label="Avbryt inspelningen"
         >
@@ -297,7 +297,7 @@ export default function VoiceInputButton({ onTranscript, disabled, onError }: Pr
           ? 'Transkriberar…'
           : `Tala i stället för att skriva (Voxtral, Mistral EU · max ${Math.round(MAX_VOICE_SECONDS / 60)} min). Texten hamnar i rutan så du kan läsa igenom innan du skickar.`
       }
-      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
     >
       {phase === 'transcribing' ? (
         <span

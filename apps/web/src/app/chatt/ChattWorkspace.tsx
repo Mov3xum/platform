@@ -51,6 +51,8 @@ import type { Role } from '@platform/shared';
 
 interface Props {
   greeting: string;
+  /** Vad användaren döpt chatten till (§ 73). */
+  assistantName: string;
   agents: DashboardAgent[];
   connectors: DashboardConnector[];
   activities: DashboardActivity[];
@@ -247,6 +249,7 @@ function toUiMessages(messages: ToolRunMessage[]): UiMessage[] {
 
 export default function ChattWorkspace({
   greeting,
+  assistantName,
   agents,
   connectors,
   activities,
@@ -1182,6 +1185,7 @@ export default function ChattWorkspace({
         )}
         <DashboardChat
           greeting={greeting}
+          assistantName={assistantName}
           agents={agents}
           connectors={connectors}
           activities={activities}

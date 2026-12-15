@@ -46,38 +46,40 @@ export default async function PersonalPage() {
     <HrShell access={access}>
       <div className="space-y-6">
         {/* Hälsning och snabbval */}
-        <section className="overflow-hidden rounded-3xl bg-movexum-morkbla p-6 text-movexum-vit sm:p-8 dark:border dark:border-default">
+        <section className="pb-2">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] opacity-70">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">
                 {formatDateKey(view.today, { weekday: true })}
               </p>
-              <h2 className="mt-2 font-heading text-3xl font-semibold sm:text-4xl">Hej {firstName}</h2>
-              <p className="mt-2 max-w-xl text-[15px] leading-relaxed opacity-85">
+              <h2 className="mt-3 font-heading text-[34px] font-bold leading-[1.05] tracking-[-0.02em] text-foreground sm:text-[44px]">
+                Hej {firstName}.
+              </h2>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-foreground-muted">
                 {view.ongoing
                   ? `Du är anmäld som frånvarande sedan ${formatDateKey(view.ongoing.start, { year: false })}.`
                   : todoTotal > 0
                     ? `${todoTotal} ${todoTotal === 1 ? 'sak väntar' : 'saker väntar'} på dig. De är markerade på korten nedan.`
                     : 'Här har du din anställning på ett ställe: ledighet, friskvård, dokument och det som väntar på dig.'}
               </p>
-              <div className="mt-4 flex flex-wrap gap-2 text-[12px] font-semibold">
+              <div className="mt-4 flex flex-wrap gap-2 text-[12px] font-medium">
                 {view.me.inRegister && (
-                  <span className="rounded-full bg-movexum-vit/15 px-3 py-1">{view.me.employmentLabel}</span>
+                  <span className="rounded-full border border-default px-3 py-1 text-foreground-muted">{view.me.employmentLabel}</span>
                 )}
                 {view.me.startDate && (
-                  <span className="rounded-full bg-movexum-vit/15 px-3 py-1">
+                  <span className="rounded-full border border-default px-3 py-1 text-foreground-muted">
                     Anställd sedan {formatDateKey(view.me.startDate)}
                   </span>
                 )}
                 {view.me.managerName && (
-                  <span className="rounded-full bg-movexum-vit/15 px-3 py-1">Chef: {view.me.managerName}</span>
+                  <span className="rounded-full border border-default px-3 py-1 text-foreground-muted">Chef: {view.me.managerName}</span>
                 )}
-                {view.access.isHr && <span className="rounded-full bg-movexum-vit/15 px-3 py-1">HR-ansvarig</span>}
+                {view.access.isHr && <span className="rounded-full border border-default px-3 py-1 text-foreground-muted">HR-ansvarig</span>}
               </div>
             </div>
             {view.me.inRegister && (
               <div className="flex flex-wrap gap-2">
-                <QuickAction href="/personal/ledighet?ny=semester" icon="palm" label="Ansök om semester" />
+                <QuickAction href="/personal/ledighet?ny=semester" icon="palm" label="Ansök om semester" primary />
                 <QuickAction href="/personal/ledighet?ny=sjuk" icon="heart" label="Sjukanmäl dig" />
                 {view.me.benefits && <QuickAction href="/personal/friskvard?ny=1" icon="receipt" label="Lämna in kvitto" />}
               </div>
@@ -202,9 +204,9 @@ export default async function PersonalPage() {
         )}
 
         {/* Delarna */}
-        <div>
-          <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">Allt under Personal</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <div className="pt-4">
+          <h2 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">Allt under Personal</h2>
+          <div className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {parts.map((part) => (
               <PartCard
                 key={part.key}
@@ -224,13 +226,17 @@ export default async function PersonalPage() {
   );
 }
 
-function QuickAction({ href, icon, label }: { href: string; icon: string; label: string }) {
+function QuickAction({ href, icon, label, primary = false }: { href: string; icon: string; label: string; primary?: boolean }) {
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-2 rounded-xl bg-movexum-vit px-4 py-2.5 text-sm font-semibold text-movexum-morkbla transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
+      className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+        primary
+          ? 'bg-foreground text-foreground-inverse hover:opacity-85'
+          : 'border border-default text-foreground hover:border-strong'
+      }`}
     >
-      <Icon name={icon} size={16} stroke={1.8} />
+      <Icon name={icon} size={15} stroke={1.8} />
       {label}
     </Link>
   );

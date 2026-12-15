@@ -39,6 +39,7 @@ import { isChatWebSearchEnabled } from './web-search-parse';
 import { logAiUsage } from './usage';
 import type { Actor } from '@/lib/core/write';
 import {
+  chatAssistantIdentityLine,
   selectTurnSources,
   type AgentActionReceipt,
   type AiUsageSurface,
@@ -494,7 +495,15 @@ export async function summarizeThreadHistory(
  */
 export async function runStaffChatTurn(
   pb: PocketBase,
-  user: { id: string; tenant: string; tenantName?: string; roles: string[]; name: string },
+  user: {
+    id: string;
+    tenant: string;
+    tenantName?: string;
+    roles: string[];
+    name: string;
+    /** Vad användaren döpt chatten till (§ 73). */
+    assistantName?: string;
+  },
   opts: RunStaffChatTurnOptions
 ): Promise<{ ok: true; result: StaffTurnResult } | { ok: false; error: string }> {
   let collections: Awaited<ReturnType<typeof getExposedCollections>> = [];
@@ -552,6 +561,7 @@ export async function runStaffChatTurn(
 
   const today = new Date().toISOString().slice(0, 10);
   const identityBlock =
+    `${chatAssistantIdentityLine(user.assistantName)}\n` +
     `Användare: ${user.name} (roller: ${user.roles.join(', ')}). ` +
     `Tenant: ${user.tenantName ?? user.tenant}. Dagens datum: ${today}.`;
 

@@ -10,22 +10,27 @@ import { Icon } from '@/components/proto/Icon';
 
 export type HrTone = 'blue' | 'purple' | 'green' | 'yellow' | 'orange' | 'ink';
 
+/**
+ * Uttrycket är svart, vitt och grått med EN accent (brand) — samma som
+ * chatten och dokumenten. `tone` finns kvar i API:t men färgar inte längre
+ * ikoner och kort: färg betyder status (chips, notiser), aldrig dekoration.
+ */
 export const HR_TONE_TILE: Record<HrTone, string> = {
-  blue: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
-  purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila',
-  green: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/70 dark:text-movexum-pastell-gron',
-  yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-gul',
-  orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/70 dark:text-movexum-pastell-orange',
+  blue: 'bg-canvas-muted text-foreground',
+  purple: 'bg-canvas-muted text-foreground',
+  green: 'bg-canvas-muted text-foreground',
+  yellow: 'bg-canvas-muted text-foreground',
+  orange: 'bg-canvas-muted text-foreground',
   ink: 'bg-canvas-muted text-foreground'
 };
 
-/** Färgen som mätare och staplar ritas i (CSS-variabel, följer inte temat). */
+/** Färgen som mätare och staplar ritas i — en accent för alla. */
 export const HR_TONE_VAR: Record<HrTone, string> = {
-  blue: 'var(--movexum-bla)',
-  purple: 'var(--movexum-lila)',
-  green: 'var(--movexum-gron)',
-  yellow: 'var(--movexum-gul)',
-  orange: 'var(--movexum-orange)',
+  blue: 'var(--color-brand)',
+  purple: 'var(--color-brand)',
+  green: 'var(--color-brand)',
+  yellow: 'var(--color-brand)',
+  orange: 'var(--color-brand)',
   ink: 'var(--color-brand)'
 };
 
@@ -40,7 +45,7 @@ export const BTN_DANGER =
 export const INPUT =
   'w-full rounded-xl border border-default bg-surface px-3 py-2.5 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:opacity-60';
 export const LABEL = 'mb-1.5 block text-xs font-semibold text-foreground-muted';
-export const CARD = 'rounded-2xl border border-default bg-surface shadow-sm shadow-movexum-svart/5';
+export const CARD = 'rounded-[20px] border border-default bg-surface';
 
 export function IconTile({
   icon,
@@ -51,8 +56,8 @@ export function IconTile({
   tone?: HrTone;
   size?: 'sm' | 'md' | 'lg';
 }) {
-  const box = size === 'lg' ? 'h-14 w-14 rounded-2xl' : size === 'sm' ? 'h-8 w-8 rounded-lg' : 'h-11 w-11 rounded-xl';
-  const px = size === 'lg' ? 26 : size === 'sm' ? 16 : 21;
+  const box = size === 'lg' ? 'h-11 w-11 rounded-full' : size === 'sm' ? 'h-8 w-8 rounded-full' : 'h-10 w-10 rounded-full';
+  const px = size === 'lg' ? 20 : size === 'sm' ? 15 : 18;
   return (
     <span className={`inline-flex shrink-0 items-center justify-center ${box} ${HR_TONE_TILE[tone]}`} aria-hidden>
       <Icon name={icon} size={px} stroke={1.7} />
@@ -104,7 +109,7 @@ export function Ring({
   size?: number;
   children: ReactNode;
 }) {
-  const stroke = 9;
+  const stroke = 6;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
@@ -163,8 +168,9 @@ const CHIP: Record<ChipTone, string> = {
   green: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/70 dark:text-movexum-pastell-gron',
   yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-gul',
   orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/70 dark:text-movexum-pastell-orange',
-  blue: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
-  purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila'
+  // Blått och lila är inga statusfärger (§ 2.3) — de visas neutralt.
+  blue: 'bg-canvas-muted text-foreground',
+  purple: 'bg-canvas-muted text-foreground'
 };
 
 export function StatusChip({ tone = 'neutral', children }: { tone?: ChipTone; children: ReactNode }) {
@@ -208,7 +214,7 @@ export function Notice({
     tone === 'orange'
       ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/50 dark:text-movexum-pastell-orange'
       : tone === 'blue'
-        ? 'border-movexum-bla/30 bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/30 dark:text-movexum-pastell-bla'
+        ? 'border-default bg-canvas-subtle text-foreground-muted [&_strong]:text-foreground'
         : tone === 'green'
           ? 'border-movexum-gron/40 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/60 dark:text-movexum-pastell-gron'
           : 'border-movexum-gul/60 bg-movexum-pastell-gul text-movexum-morkorange dark:bg-movexum-morkgul/20 dark:text-movexum-gul';
@@ -238,28 +244,31 @@ export function PartCard({
   status?: ReactNode;
   badge?: number;
 }) {
+  void tone;
   return (
     <Link
       href={href}
-      className={`${CARD} group relative flex flex-col p-5 transition hover:-translate-y-0.5 hover:border-strong hover:shadow-md hover:shadow-movexum-svart/10 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila`}
+      className="group relative flex flex-col border-t border-default py-5 pr-2 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
     >
-      <div className="flex items-start justify-between gap-3">
-        <IconTile icon={icon} tone={tone} size="lg" />
+      <div className="flex items-center justify-between gap-3">
+        <Icon name={icon} size={20} stroke={1.6} className="text-foreground-muted transition group-hover:text-foreground" />
         {badge ? (
-          <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold tabular-nums text-brand-foreground">
+          <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-foreground px-2 py-0.5 text-[11px] font-bold tabular-nums text-foreground-inverse">
             {badge}
           </span>
         ) : (
           <Icon
             name="arrow"
-            size={16}
-            className="mt-1 text-foreground-subtle opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100"
+            size={15}
+            className="text-foreground-subtle opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100"
           />
         )}
       </div>
-      <h3 className="mt-4 text-[15px] font-semibold text-foreground">{title}</h3>
-      <p className="mt-1 text-[13px] leading-snug text-foreground-muted">{text}</p>
-      {status && <div className="mt-auto pt-4 text-[12px] font-semibold text-foreground">{status}</div>}
+      <h3 className="mt-3 font-heading text-[17px] font-semibold tracking-tight text-foreground group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">
+        {title}
+      </h3>
+      <p className="mt-1 text-[13.5px] leading-snug text-foreground-muted">{text}</p>
+      {status && <div className="mt-auto pt-3 text-[12.5px] font-medium text-foreground">{status}</div>}
     </Link>
   );
 }
@@ -274,7 +283,7 @@ export function PersonBadge({ name, size = 36 }: { name: string; size?: number }
     .join('');
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-movexum-pastell-lila font-semibold text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila"
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-canvas-muted font-semibold text-foreground"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
       aria-hidden
     >

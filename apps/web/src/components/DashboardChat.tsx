@@ -13,6 +13,11 @@ import type {
   MeetingRequestRef,
   WebSearchSourceRef
 } from '@platform/shared';
+import {
+  CHAT_ASSISTANT_NAME_MAX,
+  DEFAULT_CHAT_ASSISTANT_NAME,
+  validateChatAssistantName
+} from '@platform/shared';
 import { Icon } from '@/components/proto/Icon';
 import { liveStatusLine } from '@/lib/live-status';
 import VoiceInputButton from '@/components/VoiceInputButton';
@@ -158,6 +163,124 @@ function menuRoom(el: HTMLElement): { above: number; below: number } {
 }
 
 /**
+ * Chattens namnbricka (§ 73): svart bricka med namnet. Ett klick gör den till
+ * ett textfält — Enter eller klick utanför sparar, Esc ångrar. Tomt namn ger
+ * standardnamnet. Sparas på användarposten via route-handlern.
+ */
+function AssistantNameChip({ name, onRenamed }: { name: string; onRenamed: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  async function save() {
+    if (saving) return;
+    const res = validateChatAssistantName(draft);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    const next = res.name || DEFAULT_CHAT_ASSISTANT_NAME;
+    if (next === name) {
+      setEditing(false);
+      setError(null);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const r = await fetch('/api/chat/assistant-name', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: res.name })
+      });
+      const body = (await r.json().catch(() => ({}))) as { name?: string; error?: string };
+      if (!r.ok || !body.name) {
+        setError(body.error || 'Namnet kunde inte sparas.');
+        return;
+      }
+      onRenamed(body.name);
+      setEditing(false);
+    } catch {
+      setError('Namnet kunde inte sparas. Kontrollera anslutningen.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <div className="flex flex-col items-start gap-1.5">
+        <span className="inline-flex h-9 items-center gap-2 rounded-full bg-foreground pl-3.5 pr-1.5 text-foreground-inverse shadow-sm shadow-movexum-svart/20">
+          <Icon name="sparkle" size={13} />
+          <input
+            ref={inputRef}
+            value={draft}
+            maxLength={CHAT_ASSISTANT_NAME_MAX}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void save();
+              } else if (e.key === 'Escape') {
+                setDraft(name);
+                setError(null);
+                setEditing(false);
+              }
+            }}
+            onBlur={() => void save()}
+            disabled={saving}
+            aria-label="Chattens namn"
+            placeholder={DEFAULT_CHAT_ASSISTANT_NAME}
+            className="w-[9.5rem] bg-transparent text-[14px] font-semibold text-foreground-inverse placeholder:text-foreground-inverse/50 focus:outline-none"
+          />
+          <span className="rounded-full bg-foreground-inverse/15 px-2 py-0.5 text-[10.5px] font-medium">
+            {saving ? 'Sparar…' : 'Enter'}
+          </span>
+        </span>
+        {error ? (
+          <span className="text-[12px] text-movexum-morkorange dark:text-movexum-orange">{error}</span>
+        ) : (
+          <span className="text-[12px] text-foreground-subtle">Döp din chatt. Lämna tomt för {DEFAULT_CHAT_ASSISTANT_NAME}.</span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setDraft(name);
+        setEditing(true);
+      }}
+      className="group inline-flex h-9 items-center gap-2 self-start rounded-full bg-foreground px-3.5 text-[14px] font-semibold text-foreground-inverse shadow-sm shadow-movexum-svart/20 transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+      title="Döp om din chatt"
+      aria-label={`Chattens namn: ${name}. Klicka för att döpa om.`}
+    >
+      <Icon name="sparkle" size={13} />
+      {name}
+      <Icon name="pencil" size={11} className="-mr-0.5 opacity-0 transition group-hover:opacity-70 group-focus-visible:opacity-70" />
+    </button>
+  );
+}
+
+// Chippen i skrivrutan: en form, två lägen. Av = tunn kontur i grått; på =
+// svart med vit text (i mörkt läge omvänt). Inga pastellfärger — samma
+// uttryck som chattens namnbricka.
+const CHIP_BASE =
+  'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+const CHIP_OFF = 'border border-default text-foreground-muted hover:border-strong hover:text-foreground';
+const CHIP_ON = 'border border-foreground bg-foreground text-foreground-inverse';
+const ICON_BTN =
+  'inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40';
+
+/**
  * Modellväljare i komposern (§ 9.9). "Auto" låter `model-router` välja efter
  * frågans komplexitet; ett uttryckligt val blir startmodell (kedjan faller
  * ändå över vid kapacitetstak). `models` kommer från servern och följer
@@ -224,7 +347,22 @@ function ModelPicker({
   }
 
   const optionBase =
-    'flex w-full items-start gap-3 px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-40';
+    'group flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40';
+
+  // Markeringen är en ring som fylls — samma uttryck som chattens övriga
+  // val: svart, vitt och grått, ingen färg som inte betyder något.
+  function Dot({ on }: { on: boolean }) {
+    return (
+      <span
+        aria-hidden
+        className={`mt-[3px] flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
+          on ? 'border-foreground bg-foreground' : 'border-strong group-hover:border-foreground-muted'
+        }`}
+      >
+        {on && <span className="h-1.5 w-1.5 rounded-full bg-surface" />}
+      </span>
+    );
+  }
 
   return (
     <div ref={rootRef} className="relative">
@@ -233,19 +371,15 @@ function ModelPicker({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition ${
-          current
-            ? 'bg-movexum-pastell-lila text-movexum-morklila'
-            : 'border border-default text-foreground-subtle hover:border-strong hover:text-foreground'
-        }`}
+        className={`${CHIP_BASE} ${open || current ? CHIP_ON : CHIP_OFF}`}
         title={
           current
             ? `Modell: ${current.label} — ${current.recommendation}`
             : `Modell: Auto — ${AUTO_MODEL_RECOMMENDATION}`
         }
       >
-        <Icon name="zap" size={12} />
-        {current ? current.label : 'Auto'}
+        <Icon name="zap" size={13} />
+        <span className="min-w-[2.5rem] text-left">{current ? current.label : 'Auto'}</span>
         <Icon name="chevdown" size={10} className={`transition ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -254,14 +388,17 @@ function ModelPicker({
           role="listbox"
           aria-label="Välj AI-modell"
           style={{ maxHeight: layout.maxHeight }}
-          className={`absolute left-0 z-20 flex w-[300px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-default bg-surface shadow-lg shadow-movexum-svart/10 ${
+          className={`mx-pop-in absolute left-0 z-20 flex w-[320px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[20px] border border-default bg-surface shadow-2xl shadow-movexum-svart/15 ${
             layout.below ? 'top-full mt-2' : 'bottom-full mb-2'
           }`}
         >
-          <p className="shrink-0 border-b border-default px-3 pb-1.5 pt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-foreground-subtle">
-            Modell för nästa svar
-          </p>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
+          <div className="shrink-0 px-4 pb-2 pt-3.5">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground-subtle">
+              Modell
+            </p>
+            <p className="mt-0.5 font-heading text-[15px] font-semibold text-foreground">Vem svarar härnäst?</p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
             <button
               type="button"
               role="option"
@@ -269,23 +406,18 @@ function ModelPicker({
               onClick={() => pick('')}
               className={`${optionBase} ${!current ? 'bg-canvas-muted' : 'hover:bg-canvas-subtle'}`}
             >
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-lila text-movexum-morklila">
-                <Icon name="sparkle" size={12} />
-              </span>
+              <Dot on={!current} />
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                <span className="flex items-baseline gap-2 text-[13.5px] font-semibold text-foreground">
                   Auto
-                  <span className="rounded-full bg-movexum-pastell-gron px-1.5 py-px text-[10px] font-semibold text-movexum-morkgron">
-                    Rekommenderas
-                  </span>
+                  <span className="text-[11px] font-medium text-foreground-subtle">Rekommenderas</span>
                 </span>
-                <span className="block text-[11.5px] leading-snug text-foreground-subtle">
+                <span className="block text-[12px] leading-snug text-foreground-subtle">
                   {AUTO_MODEL_RECOMMENDATION}
                 </span>
               </span>
-              {!current && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
             </button>
-            <div className="my-1 border-t border-default" />
+            <div className="mx-3 my-1 border-t border-default" />
             {models.map((m) => {
               const selected = m.id === value;
               const noVision = hasImages && !m.supportsVision;
@@ -308,40 +440,37 @@ function ModelPicker({
                         : undefined
                   }
                 >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-bla text-movexum-djupbla">
-                    <Icon name="bolt" size={12} />
-                  </span>
+                  <Dot on={selected} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-medium text-foreground">
-                      {m.label}
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[13.5px] font-semibold text-foreground">{m.label}</span>
                       {m.priceKnown && (
                         <span
-                          className="text-[10.5px] font-semibold tracking-wide text-foreground-subtle"
+                          className="flex shrink-0 items-center gap-[3px]"
                           title={`Kostnadsnivå ${tier} av 3 · ${price}`}
+                          aria-label={`Kostnadsnivå ${tier} av 3`}
                         >
-                          {'€'.repeat(tier)}
-                          <span className="opacity-30">{'€'.repeat(3 - tier)}</span>
-                        </span>
-                      )}
-                      {m.supportsVision && (
-                        <span className="rounded-full bg-movexum-pastell-bla px-1.5 py-px text-[10px] font-semibold text-movexum-djupbla">
-                          Bilder
+                          {[1, 2, 3].map((i) => (
+                            <span
+                              key={i}
+                              className={`h-1.5 w-1.5 rounded-full ${i <= tier ? 'bg-foreground' : 'bg-foreground/15'}`}
+                            />
+                          ))}
                         </span>
                       )}
                     </span>
-                    <span className="block text-[11.5px] leading-snug text-foreground-subtle">
+                    <span className="block text-[12px] leading-snug text-foreground-subtle">
                       {noVision ? 'Stödjer inte bilder.' : m.recommendation}
+                      {m.supportsVision && !noVision ? ' · Läser bilder' : ''}
                     </span>
                   </span>
-                  {selected && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
                 </button>
               );
             })}
-            <p className="mt-1 border-t border-default px-3 pb-1.5 pt-2 text-[10.5px] leading-snug text-foreground-subtle">
-              Listan följer Mistrals aktuella modeller och uppdateras automatiskt. Allt körs hos
-              Mistral (EU). Är modellen överbelastad faller chatten över till nästa.
-            </p>
           </div>
+          <p className="shrink-0 border-t border-default px-4 py-2.5 text-[11px] leading-snug text-foreground-subtle">
+            Följer Mistrals aktuella modeller (EU). Är en modell överbelastad tar nästa över.
+          </p>
         </div>
       )}
     </div>
@@ -752,6 +881,8 @@ interface Props {
   /** Inloggad användares roller — styr vilka delar hjälp-guiden visar (§ 33.3). */
   userRoles?: Role[];
   greeting?: string;
+  /** Vad användaren döpt chatten till (§ 73). */
+  assistantName?: string;
   /** Förifylld text i rutan (länk `?q=`, § 62). Skickas aldrig automatiskt. */
   initialInput?: string;
   // Kontrollerade props (ChattWorkspace äger tillståndet)
@@ -838,6 +969,7 @@ export default function DashboardChat({
   activities = [],
   userRoles = [],
   greeting,
+  assistantName: initialAssistantName = DEFAULT_CHAT_ASSISTANT_NAME,
   initialInput = '',
   messages,
   isPending,
@@ -871,6 +1003,8 @@ export default function DashboardChat({
   onFeedback
 }: Props) {
   const [input, setInput] = useState(initialInput);
+  // Chattens namn (§ 73) — ändras direkt i startvyn.
+  const [assistantName, setAssistantName] = useState(initialAssistantName);
   // Hjälp-guiden ("Vad kan chatten göra?") — rollspecifik, § 33.3.
   const [showGuide, setShowGuide] = useState(false);
   // Skrivtips för den valda agenten (§ 62.7): hopfällda tills användaren
@@ -1139,7 +1273,7 @@ export default function DashboardChat({
         setIsDraggingFiles(false);
         void addFiles(e.dataTransfer.files);
       }}
-      className={`rounded-2xl border bg-surface px-4 py-3 shadow-sm shadow-movexum-svart/5 transition focus-within:border-strong focus-within:ring-2 focus-within:ring-movexum-pastell-lila dark:focus-within:ring-movexum-morklila ${
+      className={`rounded-[22px] border bg-surface px-5 pb-3 pt-4 shadow-xl shadow-movexum-svart/[0.06] transition focus-within:border-strong focus-within:shadow-movexum-svart/10 focus-within:ring-4 focus-within:ring-movexum-pastell-lila/40 dark:focus-within:ring-movexum-morklila/40 ${
         isDraggingFiles ? 'border-brand ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'border-default'
       }`}
     >
@@ -1193,7 +1327,7 @@ export default function DashboardChat({
             ? 'Skriv ett meddelande — det köas och körs när det pågående svaret är klart…'
             : activeAgent
               ? `Fråga ${activeAgent.name}…`
-              : 'Fråga om portföljen, ett bolag eller en aktivitet…'
+              : `Fråga ${assistantName} om portföljen, ett bolag eller en aktivitet…`
         }
         rows={1}
         className="block w-full resize-none bg-transparent text-[15px] leading-6 text-foreground placeholder:text-foreground-subtle focus:outline-none disabled:opacity-50"
@@ -1248,7 +1382,7 @@ export default function DashboardChat({
         </div>
       )}
 
-      <div className="mt-2 flex items-center justify-between gap-2">
+      <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <VoiceInputButton
             disabled={isProcessingFiles}
@@ -1259,7 +1393,7 @@ export default function DashboardChat({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isProcessingFiles || attachments.length >= MAX_ATTACHMENTS}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            className={ICON_BTN}
             title={`Bifoga fil (PDF, Word, PowerPoint, Excel, text, CSV eller bild · max ${MAX_ATTACHMENTS} filer · 10 MB/fil). Du kan också dra in filer eller klistra in en skärmdump.`}
             aria-label="Bifoga fil"
           >
@@ -1272,7 +1406,7 @@ export default function DashboardChat({
             type="button"
             onClick={() => imageInputRef.current?.click()}
             disabled={attachments.length >= MAX_ATTACHMENTS}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            className={ICON_BTN}
             title={`Bifoga bild (JPG, PNG, WebP, HEIC m.fl. · max ${MAX_ATTACHMENTS} bilagor · 10 MB/fil)`}
             aria-label="Bifoga bild"
           >
@@ -1291,7 +1425,7 @@ export default function DashboardChat({
             <button
               type="button"
               onClick={onOpenMeeting}
-              className="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-[12px] font-medium text-foreground-subtle transition hover:border-strong hover:text-foreground"
+              className={`${CHIP_BASE} ${CHIP_OFF}`}
               title="Mötesläge: spela in ett möte, få allt transkriberat live och spara protokollet på ett bolagskort"
             >
               <Icon name="mic" size={12} />
@@ -1304,11 +1438,7 @@ export default function DashboardChat({
               role="switch"
               aria-checked={showAssistants}
               onClick={() => setShowAssistants((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition ${
-                showAssistants
-                  ? 'bg-movexum-pastell-gron text-movexum-morkgron'
-                  : 'border border-default text-foreground-subtle hover:border-strong hover:text-foreground'
-              }`}
+              className={`${CHIP_BASE} ${showAssistants ? CHIP_ON : CHIP_OFF}`}
               title="Visa assistenter — fördefinierade AI-agenter du kan starta en chatt med"
             >
               <Icon name="bot" size={12} />
@@ -1321,11 +1451,7 @@ export default function DashboardChat({
               aria-expanded={showTips}
               aria-controls="chat-prompt-tips"
               onClick={() => setTipsOpen(!showTips)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition ${
-                showTips
-                  ? 'bg-canvas-muted text-foreground'
-                  : 'border border-default text-foreground-subtle hover:border-strong hover:text-foreground'
-              }`}
+              className={`${CHIP_BASE} ${showTips ? CHIP_ON : CHIP_OFF}`}
               title="Vad din fråga bör innehålla — för den här mallen"
             >
               <Icon name="pencil" size={12} />
@@ -1335,7 +1461,7 @@ export default function DashboardChat({
           <button
             type="button"
             onClick={() => setShowGuide(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-[12px] text-foreground-subtle transition hover:border-strong hover:text-foreground"
+            className={`${CHIP_BASE} ${CHIP_OFF}`}
             title="Vad kan chatten göra? Öppna guiden med exempel för din roll"
           >
             <Icon name="help" size={12} />
@@ -1348,7 +1474,7 @@ export default function DashboardChat({
           disabled={!canSubmit}
           aria-label={willQueue ? 'Köa meddelande' : 'Skicka'}
           title={willQueue ? 'Köa meddelande (körs när pågående svar är klart)' : 'Skicka'}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground text-foreground-inverse shadow-sm shadow-movexum-svart/20 transition hover:opacity-85 disabled:cursor-not-allowed disabled:bg-foreground-subtle disabled:opacity-50 disabled:shadow-none"
         >
           <Icon name={willQueue ? 'plus' : 'arrow'} size={16} />
         </button>
@@ -1864,17 +1990,20 @@ export default function DashboardChat({
       )}
       {!isActive ? (
         <div className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto py-10">
-          <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col px-6">
+          <div className="mx-auto my-auto flex w-full max-w-[760px] flex-col px-6">
+            <AssistantNameChip name={assistantName} onRenamed={setAssistantName} />
             {greeting && (
-              <h1 className="font-heading text-[28px] font-semibold tracking-tight text-foreground md:text-[34px]">
+              <h1 className="mt-5 font-heading text-[32px] font-bold leading-[1.05] tracking-[-0.02em] text-foreground md:text-[46px]">
                 {greeting}
               </h1>
             )}
-            <p className="mt-2 text-[14px] text-foreground-subtle">Vad kan jag hjälpa dig med idag?</p>
+            <p className="mt-3 text-[15px] text-foreground-subtle md:text-[16px]">
+              {assistantName} här. Vad kan jag hjälpa dig med idag?
+            </p>
             <button
               type="button"
               onClick={() => setShowGuide(true)}
-              className="mt-2 inline-flex items-center gap-1.5 self-start text-[13px] text-link transition hover:underline"
+              className="mt-2 inline-flex items-center gap-1.5 self-start text-[13px] text-foreground-muted transition hover:text-foreground"
             >
               <Icon name="help" size={13} />
               Vad kan chatten göra? Se guiden med exempel

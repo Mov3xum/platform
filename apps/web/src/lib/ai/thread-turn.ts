@@ -53,6 +53,8 @@ export interface ThreadTurnUser {
   tenantName?: string;
   roles: string[];
   name: string;
+  /** Vad användaren döpt chatten till (§ 73). */
+  assistantName?: string;
 }
 
 export interface ThreadTurnOptions {
