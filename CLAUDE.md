@@ -11099,6 +11099,17 @@ källan av sanning för flikar och sökvägar är `apps/web/src/lib/startup-tabs
   `intellectual_property`-rader), Arbetstid, Handlingsplan, Globala målen,
   Mätetal och länk-sektionen Dokument, samt den dubblerade
   verktygslistan och `StartupDetailDashboard`.
+- **Hitta ett bolag (2026-12).** Bolagsväljaren i sidmenyn ("Välj bolag") är
+  borttagen — med den en bolagsläsning per sidladdning i `AppShell`. Bolag
+  hittas under **Startups**: `StartupFinder` (`app/startups/StartupFinder.tsx`)
+  överst på `/startups` söker direkt i hela portföljen på namn, fas eller
+  status (utan hänsyn till versaler och å/ä/ö), `/` sätter markören i fältet,
+  pil upp/ned bläddrar och Enter öppnar bolagskortet. Underlaget är samma
+  läsning som portföljstatistiken (`id,name,phase,status`, användarens token —
+  en bolagsmedlem ser bara sina bolag); är den kapad eller misslyckad säger
+  sökningen att den inte täcker hela portföljen. Ren logik i
+  `lib/startup-finder.ts` (enhetstestad). Lägg inte tillbaka en bolagsväljare
+  i sidmenyn.
 
 ### 52.2 KTH Innovation Readiness Level
 
