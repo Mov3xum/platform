@@ -4,7 +4,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import PocketBase from 'pocketbase';
-import { resolveUserModules, type Role } from '@platform/shared';
+import { chatAssistantName, resolveUserModules, type Role } from '@platform/shared';
 import {
   ROLE_VIEW_COOKIE,
   canSwitchRoles,
@@ -40,6 +40,8 @@ export interface SessionUser {
   tenantLogoDarkUrl?: string;
   /** Effektiv allow-lista över moduler i sidofältet (§ 36.3). */
   enabledModules: string[];
+  /** Vad personen döpt sin chatt till (§ 73); standardnamnet när inget valts. */
+  assistantName: string;
   /**
    * Rollväxlaren (§ 72). Satt bara för den som får växla roll — en
    * administratör. När `active` är satt bär `roles`, `linkedStartups` och
@@ -245,6 +247,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     tenantLogoLightUrl,
     tenantLogoDarkUrl,
     enabledModules,
+    assistantName: chatAssistantName(m.chat_assistant_name),
     ...(maySwitchRoles(m)
       ? {
           roleSwitch: {

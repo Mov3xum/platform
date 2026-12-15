@@ -852,7 +852,9 @@ await patchUsersCollection([
   // Migration 1700000179: när kompetensprofilen senast sparades (inaktuell-påminnelse).
   { name: 'competence_updated_at', type: 'date', required: false },
   // Migration 1700000223 (§ 61): organisationen användaren företräder (SPARK:s delningslänk).
-  { name: 'organization', type: 'text', required: false, max: 120 }
+  { name: 'organization', type: 'text', required: false, max: 120 },
+  // Migration 1700000241 (§ 73): vad personen döpt sin chatt till.
+  { name: 'chat_assistant_name', type: 'text', required: false, max: 40 }
 ]);
 
 // Migration 1700000179 (§ 29.7): missions.needed_tags på befintliga installs.

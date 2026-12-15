@@ -1586,7 +1586,7 @@ const REQUIRED_APP_FIELDS = [
   { collection: 'goal_indicators', fields: ['target_text'] },
   // Kompetens-hashtags (§ 29.7, migration 1700000178): utan fälten "sparas"
   // taggar/nivåer tyst bort från Min profil och teammatchningen ser bara områden.
-  { collection: 'users', fields: ['competence_tags', 'development_interests', 'competence_updated_at'] },
+  { collection: 'users', fields: ['competence_tags', 'development_interests', 'competence_updated_at', 'chat_assistant_name'] },
   // Meriter ur avslutade team (§ 29.7, migration 1700000179): utan fältet
   // tappas behovet på nya team tyst och meriterna blir alltid 0.
   { collection: 'missions', fields: ['needed_tags'] },

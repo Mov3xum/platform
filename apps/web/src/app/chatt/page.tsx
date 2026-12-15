@@ -173,6 +173,7 @@ export default async function ChattPage({
     <PageShell title="" scroll={false} noPad>
       <ChattWorkspace
         greeting={hello}
+        assistantName={user.assistantName}
         agents={agents}
         connectors={connectors}
         activities={activities}

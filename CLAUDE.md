@@ -15383,3 +15383,60 @@ Verifierat mot PocketBase 0.39.3 lokalt i Chromium: alla sju roller,
 tillbaka till admin, bolagsmedlem med valt bolag, en coach ser ingen knapp
 och får 404 från routen, mörkt läge och mobilbredd utan sidscroll.
 **Inte verifierat:** staging/produktion.
+
+---
+
+## 73. Chattens namn, modellväljaren och ett lugnare formspråk (2026-12)
+
+**Behov.** Var och en ska kunna döpa sin chatt (förslaget i Movexums film:
+"Saga"), och chatten och Personal-modulen ska ha filmens uttryck — svart,
+vitt och grått med en accent, i stället för många färger.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/chat-assistant.ts` (+ test) | REN: standardnamnet (`Saga`), tvätt (`validateChatAssistantName`), raden i systemprompten (`chatAssistantIdentityLine`) |
+| `backend/pocketbase-schema/migrations/1700000241_extend_users_chat_assistant_name.js` | `users.chat_assistant_name` (text ≤ 40) |
+| `apps/web/src/app/api/chat/assistant-name/route.ts` | POST: spara namnet på den egna användarposten |
+| `apps/web/src/components/DashboardChat.tsx` | Namnbrickan (`AssistantNameChip`), startvyn, chippen och modellväljaren |
+| `apps/web/src/components/hr/{ui,HrNav}.tsx`, `app/personal/page.tsx` | Personal-modulens byggstenar och översikt |
+
+**Chattens namn.**
+- Startvyn visar en svart bricka med namnet. Ett klick gör den till ett
+  textfält; Enter eller klick utanför sparar, Esc ångrar, tomt = standardnamnet.
+  Namnet står även i rubrikraden ("Saga här …") och i skrivrutan
+  ("Fråga Saga om …"), och modellen får raden "Du heter Saga …" i
+  systemprompten (`runStaffChatTurn`, via `SessionUser.assistantName`).
+- Tvätten är samma i klient, route och motor: högst 32 tecken, bara bokstäver,
+  siffror, mellanslag, bindestreck, punkt och apostrof, inga styrtecken och
+  inget personnummer. Namnet kan därför inte bära instruktioner till modellen.
+- Sparas med användarens egen token (`users.updateRule` = egen post; fältet
+  omfattas inte av fältlåset § 10.3). Route handler, inte server action
+  (§ 17.8). 30 ändringar per 10 minuter. Saknas fältet (migrationen inte
+  körd) svarar routen 503 och namnger migrationen (§ 24.4). Speglat i
+  `setup-via-api.mjs`, asserterat i `verify-baseline.mjs`.
+- Ger ingen behörighet. Ingen personuppgift om någon annan; når inte
+  AI-kontexten utöver raden ovan. Riskklass oförändrad.
+
+**Formspråket (bindande för nya chatt- och Personal-ytor).**
+- **Chippen i skrivrutan** har en form och två lägen (`CHIP_BASE`/`CHIP_OFF`/
+  `CHIP_ON`): tunn grå kontur, eller svart med vit text när de är påslagna.
+  Inga pastellfärger. Skicka-knappen är svart (grå när den inte går att
+  använda).
+- **Modellväljaren**: en meny med rubriken "Vem svarar härnäst?", en fylld
+  ring för valet, kostnaden som tre prickar och bildstöd som text. Inga
+  färgade ikonrutor eller etiketter.
+- **Personal**: textflikar med en linje under den aktiva (ingen rad med
+  ikonknappar och synlig rullningslist), hälsningen som stor typografi i
+  stället för en mörkblå platta, delarna som en lista med hårlinjer i stället
+  för färgade kort. `tone` på ikoner och kort färgar inte längre (API:t är
+  kvar); mätare och kalenderstaplar ritas i brand. Färg betyder status —
+  grönt, gult och orange i chips och notiser — aldrig dekoration.
+
+**Verifierat** lokalt mot PocketBase 0.39.3 (synk + baseline) i Chromium:
+startvyn, byte av namn och omladdning, modellväljaren och Personal-översikten.
+**Inte verifierat:** att Mistral faktiskt presenterar sig med namnet, mörkt
+läge på alla Personal-undersidor, och Higgsfield-filmen själv (den fanns inte
+bland de senaste genereringarna — designen bygger på skärmbilden).
+
+**Inte byggt:** namnbyte från Mitt konto, eget namn per agent, och samma
+genomgång av övriga moduler med många färger.
