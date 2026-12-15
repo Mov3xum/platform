@@ -1502,7 +1502,8 @@ const REQUIRED_APP_FIELDS = [
   { collection: 'compass_questions', fields: ['topic'] },
   // Önskemål & buggar (§ 49, migration 1700000208): testare + återkoppling —
   // utan fälten "pekas testaren ut" tyst bort och återkopplingen försvinner.
-  { collection: 'feedback_items', fields: ['tester', 'test_note', 'tested_at'] },
+  // attachments = migration 1700000239 (utan fältet tappas uppladdade bilagor tyst).
+  { collection: 'feedback_items', fields: ['tester', 'test_note', 'tested_at', 'attachments'] },
   // Årshjul (§ 30): day = migration 1700000138, tags/responsible = 1700000139.
   // day = 1700000138, tags/responsible = 1700000139, end_* = 1700000141.
   { collection: 'annual_wheel_items', fields: ['day', 'tags', 'responsible', 'end_month', 'end_day'] },

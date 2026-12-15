@@ -80,7 +80,7 @@ export function OmvarldFeed({
               <span
                 aria-hidden
                 className={`h-1.5 w-1.5 rounded-full ${
-                  !s.ok ? 'bg-movexum-orange' : s.stale ? 'bg-movexum-gul' : 'bg-movexum-gron'
+                  !s.ok ? 'bg-movexum-orange' : s.stale ? 'bg-[var(--color-chart-context)]' : 'bg-brand'
                 }`}
               />
               {s.label}
@@ -102,7 +102,7 @@ export function OmvarldFeed({
               <a href={item.link} target="_blank" rel="noopener noreferrer" className="group block">
                 <span
                   aria-hidden
-                  className="absolute -left-[25px] top-[6px] h-[9px] w-[9px] rounded-full bg-movexum-bla ring-4 ring-canvas"
+                  className="absolute -left-[25px] top-[6px] h-[9px] w-[9px] rounded-full bg-brand ring-4 ring-surface"
                 />
                 <span className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.12em] text-foreground-subtle">
                   <span className="truncate">{item.source}</span>
@@ -139,7 +139,7 @@ export function OmvarldFeed({
                 <span
                   aria-hidden
                   className={`h-1.5 w-1.5 rounded-full ${
-                    !s.ok ? 'bg-movexum-orange' : s.stale ? 'bg-movexum-gul' : 'bg-movexum-gron'
+                    !s.ok ? 'bg-movexum-orange' : s.stale ? 'bg-[var(--color-chart-context)]' : 'bg-brand'
                   }`}
                 />
                 <span className="text-[12.5px] font-semibold text-foreground">{s.label}</span>
@@ -150,7 +150,7 @@ export function OmvarldFeed({
               </div>
               <p className="mt-1 text-[11.5px] leading-relaxed text-foreground-muted">{s.description}</p>
               {!s.ok && s.error ? (
-                <p className="mt-1 text-[11px] text-movexum-morkorange">Svarar inte just nu: {s.error}</p>
+                <p className="mt-1 text-[11px] text-movexum-morkorange dark:text-movexum-orange">Svarar inte just nu: {s.error}</p>
               ) : null}
             </li>
           ))}
@@ -165,7 +165,7 @@ export function OmvarldFeed({
           </>
         ) : null}
         {down.length > 0 ? (
-          <span className="text-movexum-morkorange" title={down.map((s) => `${s.label}: ${s.error ?? 'nere'}`).join('\n')}>
+          <span className="text-movexum-morkorange dark:text-movexum-orange" title={down.map((s) => `${s.label}: ${s.error ?? 'nere'}`).join('\n')}>
             Svarar inte: {down.map((s) => s.label).join(', ')}.{' '}
           </span>
         ) : null}

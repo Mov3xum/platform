@@ -9,6 +9,7 @@ import {
 } from '@platform/shared';
 import type { CompassQuestion, NextModuleLink } from '@/lib/compass/types';
 import { QuestionInput, readAttribution } from './QuestionInput';
+import { QuestionHelp } from './QuestionHelp';
 import { NextModuleCta } from './NextModuleCta';
 import { ContactPreferencePicker } from './ContactPreferencePicker';
 import { ContactSection } from './ContactSection';
@@ -229,11 +230,7 @@ export function ModuleWizard({
             <div>
               {q.topic && <div className="mx-qtopic">{q.topic}</div>}
               <div className="mx-qprompt">{q.prompt}</div>
-              {q.help_text && (
-                <div className="mx-t-13 mx-muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
-                  {q.help_text}
-                </div>
-              )}
+              <QuestionHelp text={q.help_text} />
             </div>
 
             {/* Input */}

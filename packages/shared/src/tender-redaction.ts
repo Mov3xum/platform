@@ -345,6 +345,12 @@ export interface RedactionReport {
   hasXmpMetadata: boolean;
   /** Varje sida består av exakt en bild och inget annat. */
   imagesOnly: boolean;
+  /**
+   * PDF-revisioner i den färdiga filen. Ska vara 1: fler betyder att filen
+   * sparats som tillägg och att tidigare innehåll kan ligga kvar. 0 = rapporten
+   * skapades innan revisionerna kontrollerades (§ 71.12).
+   */
+  revisions: number;
   dpi: number;
   outputBytes: number;
   originalSha256: string;
@@ -372,6 +378,7 @@ export function normalizeRedactionReport(value: unknown): RedactionReport | null
     hasForms: r.hasForms === true,
     hasXmpMetadata: r.hasXmpMetadata === true,
     imagesOnly: r.imagesOnly === true,
+    revisions: num('revisions'),
     dpi: num('dpi'),
     outputBytes: num('outputBytes'),
     originalSha256: str('originalSha256'),
@@ -379,6 +386,24 @@ export function normalizeRedactionReport(value: unknown): RedactionReport | null
     checkedAt: str('checkedAt'),
     ok: r.ok === true
   };
+}
+
+/**
+ * Antal avslutningar (`%%EOF`) i en PDF:s byte — i praktiken antalet
+ * revisioner. Används när en nedladdad fil jämförs med den som skapades här
+ * (§ 71.12): en fil som öppnats och sparats i ett annat program har ofta två.
+ * Serverns kontroll av den maskade filen är strängare (pdf-structure.ts).
+ */
+export function countPdfEndMarkers(bytes: Uint8Array): number {
+  // "%%EOF"
+  let count = 0;
+  for (let i = 0; i + 4 < bytes.length; i++) {
+    if (bytes[i] === 0x25 && bytes[i + 1] === 0x25 && bytes[i + 2] === 0x45 && bytes[i + 3] === 0x4f && bytes[i + 4] === 0x46) {
+      count++;
+      i += 4;
+    }
+  }
+  return count;
 }
 
 // ─── Sökvägar ─────────────────────────────────────────────────────────────

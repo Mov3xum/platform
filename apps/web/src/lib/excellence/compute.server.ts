@@ -51,7 +51,17 @@ async function loadRequestSummaries(pb: PocketBase, user: AssessmentViewer, star
 export function refreshPlatformInContext(ctx: AssessmentContext, platform: PlatformStartupFacts): AssessmentContext {
   return {
     ...ctx,
-    subject: { ...ctx.subject, startupId: platform.id, name: ctx.subject.name ?? platform.name },
+    subject: {
+      ...ctx.subject,
+      startupId: platform.id,
+      name: ctx.subject.name ?? platform.name,
+      // Sparade data: bolagskortets adress läses färskt. Registerläget
+      // behåller registrets adress och faller bara tillbaka på bolagskortets.
+      address:
+        ctx.mode === 'saved'
+          ? platform.address
+          : (ctx.subject.address ?? (ctx.subject.visitingAddress ? undefined : platform.address))
+    },
     input: { ...ctx.input, deMinimis: platform.deMinimis, irl: platform.irl, meetsExcellenceFlag: platform.meetsExcellence },
     platformFounders: platform.founders
   };

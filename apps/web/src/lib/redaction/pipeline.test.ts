@@ -199,6 +199,9 @@ test('den färdiga filen: bara bilder, ingen text, maskningarna svarta', async (
   assert.equal(check.unmaskedPixels, 0);
   assert.equal(check.attachments, 0);
   assert.equal(check.hasXmpMetadata, false);
+  // En enda revision: filen är skriven i sin helhet, inget tidigare innehåll.
+  assert.equal(check.revisions, 1);
+  assert.equal(check.structureOk, true);
 
   // Filen innehåller inget av det som låg under maskningen på sidan 2 —
   // sidan är helsvart, och strängen "movexum-wordmark" e.d. finns inte.
@@ -242,5 +245,6 @@ test('provanbudet: påhittad fil med det som brukar läcka, och kontrollen under
   assert.ok(check.textChars > 100);
   assert.ok(check.annotations > 0);
   assert.ok(check.attachments > 0);
+  assert.equal(check.structureOk, false);
   assert.equal(SAMPLE_REDACTION_SEARCH_TERM, 'HEMLIGT');
 });

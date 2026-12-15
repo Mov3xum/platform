@@ -56,6 +56,11 @@ verifieras genom att köra förhandsgranskningen mot sandboxen.
    controlTypes[code,text]]`) så att även nästlade fält kan stämmas av.
    Grunddata (`overview/2.0`) bär bl.a. `email`, `phoneNumber` och
    `topDirectorName` — de läses medvetet INTE (PII, § 11.4).
+   **Bolagets adress** läses ur grunddata (CLAUDE.md § 51.13) och visas under
+   Grunddata. Fältnamnen är inte verifierade: står "adress saknas i svaret"
+   bland noteringarna fast nyckellistan visar adressfält, lägg namnet i
+   `normalizeRoaringAddress` (`ADDRESS_*_KEYS` eller de platta listorna) med
+   ett fixtur-test.
 5. **Rätta mappningen** om en not säger att något saknas fast fältet finns
    i nyckellistan: lägg till namnet i kandidatlistan i
    `apps/web/src/lib/integrations/providers/roaring/normalize.ts`

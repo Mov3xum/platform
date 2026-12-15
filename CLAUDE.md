@@ -215,6 +215,9 @@ exponerar två sorters tokens:
 | `--color-brand`         | Mörkblå `#002c40`              | Ljusblå `#4fc4ea`              |
 | `--color-brand-foreground` | Vit `#ffffff`               | Mörkblå `#002c40`              |
 | `--color-link`          | Djupblå `#005470`              | Ljusblå `#4fc4ea`              |
+| `--color-chart-seq-1…4` (ordnad skala: toner av brand-färgen 38/58/78/100 %, diagram § 37.7) | `#9eafb6` → `#6b8590` → `#385a6a` → `#002c40` (ljust → mörkt) | `#214b59` → `#2f6f85` → `#3e98b5` → `#4fc4ea` (mörkt → ljust) |
+| `--color-chart-context` (jämförelseserie, "ej startad") | `#a8a8a8` | `#5d6269` |
+| `--color-chart-grid` (rutnät i diagram) | `#ececec` | `#1c2026` |
 
 ### 3.3 Tailwind utility-klasser
 
@@ -1931,7 +1934,7 @@ med i uppslag och bedömning (§ 51.7, utökat i § 51.11):**
 "Testa mot org-nr" och Bedömning excellens (skärm, PDF, ärende, körningens
 underlag); `writer.ts` bygger raden utan fältet, så det når aldrig
 `startup_ownership` eller AI. Personnummer används bara inne i Roaring-
-handlern för sökningen av ägarnas andra bolag (§ 51.11) och lagras aldrig. Personnummer, födelsedatum och adress läses aldrig (`controlBasisCategory`: shares/
+handlern för sökningen av ägarnas andra bolag (§ 51.11) och lagras aldrig. Personnummer, födelsedatum och personers adress läses aldrig — bolagets egen registrerade adress läses ur grunddata (§ 51.13) (`controlBasisCategory`: shares/
 votes/board/agreement/other — leverantörens fritext kan bära namn och når
 aldrig databasen). En ägarrad utan giltigt org-nr för **juridisk** person
 (saknat, ogiltigt eller personnummer-derivat = enskild firma) behandlas
@@ -4835,6 +4838,38 @@ Varje fråga kan få en liten rubrik ovanför frågetexten, t.ex.
   `q.<id>.topic`.
 - Ingen PII, ingen ny dataväg; riskklass n/a.
 
+### 23.17 Större textrutor, delfrågor per rad och frivillig organisation (2026-12-15)
+
+Tre justeringar efter synpunkter från dem som fyller i idébeskrivningen.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/components/compass/AutoGrowTextarea.tsx` | Textruta som växer med innehållet |
+| `packages/shared/src/compass-help-text.ts` (+ test) | REN: `helpTextLines` — hjälptexten som rader |
+| `apps/web/src/components/compass/QuestionHelp.tsx` | Visar hjälptexten, en rad per delfråga |
+
+- **Textrutor som växer.** Fritextfrågor (`long_text`) börjar på 220 px och
+  växer med texten, så den som skriver ser hela sitt svar utan att scrolla
+  inne i rutan. Samma sak för Övrig information och Övriga teammedlemmar i
+  "Dina uppgifter". Höjden räknas av CSS (`.mx-autogrow`: en osynlig kopia av
+  texten i samma rutnätscell som textrutan), inte av skript — sidan hoppar
+  inte när man skriver. Typografi och mått sätts på omslaget så att kopian
+  och textrutan bryter raderna likadant; ändra dem där, aldrig bara på
+  textrutan. Texten är 15 px (16 px på mobil, annars zoomar iOS).
+- **Delfrågor en per rad.** Hjälptexten under en fråga visas rad för rad
+  (`helpTextLines`): egna radbrytningar gäller; saknas de och texten har
+  minst två frågor bryts raden efter varje frågetecken som följs av en ny
+  mening. Fältet Hjälptext i modul-admin är flerradigt (var en enradig ruta
+  som inte kunde bära radbrytningar). Gäller formulär, quiz och chattens
+  avslutssteg, även den engelska versionen.
+- **Organisation kan inte krävas.** De flesta som beskriver en idé har inget
+  företag. Fältet heter "Företag eller organisation" med hjälptexten "Om du
+  har ett — lämna annars tomt" och är märkt `neverRequired`: steg 4 erbjuder
+  bara Visas inte / Frivillig, och ett sparat "Obligatorisk" (eller den äldre
+  flaggan `require_organization`) läses som frivilligt — i formuläret och i
+  serverns kontroll. Ingen datamigration behövs.
+- Ingen ny dataväg, inga nya fält; riskklass n/a.
+
 ---
 
 ## 24. AI-sorterat filarkiv — ämnes-/bolagsmappar (/filer)
@@ -7548,12 +7583,18 @@ roll**:
 `/hem` (modul `hem`, titel **Dashboard**, först i "Översikt"-railen) är den
 sida personalen landar på efter inloggning (`/` och `/dashboard` redirectar
 dit; PWA:ns `start_url` pekar dit). En ren `startup_member` redirectas
-oförändrat till `/min-oversikt` (§ 22). **Uttryck (2026-09): en redaktionell
-förstasida, inte en dashboard** — inga kort, inga boxar; allt flyter inline
-på canvasen med hårlinjer, och typskalan är **samma som chatten** (hälsning
-28/34 px, sektionsrubriker 16 px, brödtext 13 px).
+oförändrat till `/min-oversikt` (§ 22).
 `components/home/HomeFrontPage.tsx` äger layouten; `app/hem/page.tsx` äger
-all IO och skickar färdig data:
+all IO och skickar färdig data.
+
+**Sidan gjordes om 2026-12 till en dashboard med kort och interaktiva diagram
+— § 37.7 beskriver layouten som gäller.** Punkterna 1–4 nedan beskriver den
+tidigare redaktionella förstasidan (2026-09: inga kort, siffer-rad,
+sidospalt). Det som står kvar därifrån är innehållet i delarna: kalenderns
+tidslinje och kategori-synligheten (p. 2), avdelningarna Anslagstavla ·
+Internutbildningar (p. 3) och listorna Bolagsnytt och Omvärld (p. 4, § 37.4).
+Siffer-raden (p. 1), kalenderns fönster som länk med sidladdning och
+sidospalten finns inte längre:
 
 1. **Masthead** — folio-rad (datum · ISO-vecka · "Översikt") under en
    ink-linje och hälsningen i Sora. (Den dekorativa årsringen och
@@ -7883,6 +7924,146 @@ renderarens delmängd:
 - **Riskklass (EU AI Act):** n/a — ren redigerings-/presentationsfunktion,
   ingen AI-inferens. Emoji-/mediadata når aldrig AI-kontexten annat än som
   brödtext i `org_posts.body` (redan läsbar via `query_collection`, § 37.5).
+
+### 37.7 Dashboarden — nyckeltal, diagram och paneler (2026-12)
+
+**Behov.** Översikt ska visa hur verksamheten går med den data plattformen
+själv skapar — inflöde, fasbyten, portfölj, årshjul, mål, aktivitet — som
+interaktiva diagram, tillsammans med nyhetsflödena och de kommande dagarna.
+Sidan är nu en dashboard med kort (ersätter den boxlösa förstasidan från
+2026-09).
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/home-insights.ts` (+ `.test.ts`) | REN: dagliga serier (`buildDailySeries`, `sumSeriesRange`), perioder med jämförelse (`bucketSeries`, `trendTotals`), pulskartan (`buildPulseGrid`), målens läge (`summarizeGoalsForHome`), axelsteg (`niceScale`) |
+| `apps/web/src/lib/metrics/registry.ts` | `computeMetricDailySeries` — ett periodiskt nyckeltal som daglig serie (§ 41) |
+| `apps/web/src/lib/home/insights.server.ts` | ENDA läsvägen för diagrammens underlag (`loadHomeInsights`) |
+| `apps/web/src/lib/home/types.ts` | Typerna som går mellan server och klient |
+| `apps/web/src/components/home/insights/HomeInsights.tsx` | Klient: periodväljare, nyckeltal, trenddiagram, panelerna |
+| `…/insights/{TrendChart,PulseHeatmap,PortfolioPanel,WheelPanel,GoalsPanel,Panel}.tsx`, `chart-utils.ts` | Diagrammen och kortet (`Panel`, `Segmented`) |
+| `apps/web/src/components/home/{MyDay,HomeCalendar}.tsx` | Min dag; kalendern med fönsterval i webbläsaren |
+
+**Layouten, uppifrån och ned** (kort: `.mx-dash-card` i `prototype.css`):
+
+1. **Hälsning** med datum, dagens läge i korta led ("2 saker på agendan idag ·
+   1 försenad uppgift · 2 nya leads idag") och **periodväljaren**
+   30 dagar · 90 dagar · 12 månader (standard 90 dagar; valet sparas per
+   webbläsare i `localStorage` `movexum-home-period`).
+2. **Nyckeltal** i en rad: Aktiva bolag · Nya leads · Gått vidare · Mål i fas
+   · Mina uppgifter · På agendan. Leads och Gått vidare har gnistlinje och
+   förändring mot perioden före. Varje ruta länkar till sin vy.
+3. **Trenddiagram** (Inflöde · Gått vidare) bredvid **Min dag** (dagens
+   agenda och mina närmaste uppgifter, försenade först).
+4. **Kalendern** — tidslinjen ur § 37.1 p. 2. Servern läser alltid 30 dagar;
+   fönstret 7 · 14 · månad byts i webbläsaren. `?dagar=` anger bara
+   startvärdet.
+5. **Portföljen per programsteg** · **årshjulet i enkel form** · **målens
+   läge**.
+6. **Pulskartan** — aktiviteter kring bolagen per dag, en ruta per dag.
+7. **Nyhetsflödena**: Från Movexum (§ 37.1 p. 3), Bolagsnytt och Omvärld
+   (§ 37.4).
+
+**Regler (bindande):**
+
+- **Periodväljaren styr allt under sig och räknar i webbläsaren.** Servern
+  läser dagliga serier (`DailySeries`, 765 dagar = 12 månader + samma månader
+  året före) en gång; nyckeltal och diagram räknas om ur dem utan nya anrop.
+  Ett filter per diagram läggs aldrig till — numren ska stämma med varandra.
+- **Diagrammets summa är nyckeltalets värde.** Serierna läses ur
+  metrikregistret (`computeMetricDailySeries`) med samma urval som
+  periodvärdet (§ 41). Lägg aldrig en egen räkning i en komponent.
+- **Perioderna** (`bucketSeries`): 30 dagar = 30 dagshinkar; 90 dagar = 13
+  rullande sjudagarsfönster som slutar idag; 12 månader = kalendermånader,
+  där innevarande månad är märkt "hittills", ritas streckad med öppen
+  slutpunkt och jämförs med lika många dagar i samma månad året före.
+- **Ärliga värden.** En källa som inte kan läsas ger `null` — panelen visas
+  inte och en rad längst ned i diagramdelen säger vad som saknas. Ett kapat
+  underlag (`complete: false`) sägs ut som nedre gräns. En tom organisation
+  får tomma lägen med en väg vidare, aldrig påhittade tal.
+- **Paneler följer modulerna** användaren når (`canAccessModuleForUser`,
+  samma kurering som sidmenyn): leads kräver Marknadsverktyg, portfölj/
+  fasbyten/puls kräver Startups, mål kräver Måluppföljning, uppgifter Mina
+  uppgifter, årshjulskortet Årshjul, kalendern Årshjul eller Events. Raden fylls av de paneler som
+  finns kvar. RLS (§ 21) är den hårda gränsen — allt läses med användarens
+  token.
+- **Målens läge** räknar bara ÖVERGRIPANDE mål (inte personliga) och visar
+  det senaste kvartalet som har minst en rapporterad status — i början av
+  ett kvartal har ingen hunnit rapportera.
+- **Portföljen** räknas på aktiva bolag. **IRL visas inte på Översikt**
+  (beslut av maintainer 2026-12-15) — varken som eget kort eller per
+  programsteg; bedömningarna läses inte för sidan. IRL finns på
+  bolagskortet (§ 52.2) och i portföljöversikten (`/startups`).
+- **Årshjulet i enkel form** (`WheelPanel`): tolv månader i en ring, januari
+  överst och året medurs som i `/arshjul`. Varje månad tonas efter hur många
+  poster som pågår i den (en period räknas i varje månad den löper,
+  `monthsForAnnualWheelItem`), en visare markerar idag och månaden under
+  pekaren läses av i mitten. Inga kategorier, band eller listor — det som
+  händer härnäst står i Min dag och kalendern. Kategorier som inte visas på
+  Översikt (§ 37.1 p. 2) räknas inte. Ett klick öppnar `/arshjul`.
+- **Pulskartan** räknar rader i `activities` per dag (bara `created` hämtas)
+  och visar så många veckor som ryms med läsbara rutor: ett år på bred
+  skärm, färre på en telefon. Rubrik och summor gäller de veckor som visas.
+
+**Diagrammen** (inline-SVG, inga beroenden):
+
+- Linjen är mjuk men monoton (`smoothPath`) — den går aldrig under noll eller
+  över en datapunkt. Perioden i `--color-brand`, perioden före i
+  `--color-chart-context`. Text bär aldrig seriens färg.
+- **Avläsning:** hårkors som följer pekaren och snäpper till närmaste punkt;
+  piltangenter när diagrammet har fokus. Knappen bredvid lägesväljaren visar
+  samma värden som **tabell** — avläsningen är aldrig enda vägen till ett tal.
+- **Programstegen** är en ordnad kedja och ritas i EN nyans
+  (`--color-chart-seq-1…4`, § 3.2 — toner av brand-färgen), validerad som
+  ordinalskala i båda lägena. Lägg inte in faspalettens sju färger här.
+- **Två accenter på hela sidan (beslut av maintainer 2026-12-15).**
+  Brand-blått bär all data och allt som går bra; orange bär det som kräver
+  uppmärksamhet (försenad uppgift, mål i risk, nedgång mot perioden före,
+  källa som inte svarar). Allt annat är svart, vitt och grått. Grönt, gult,
+  lila och ljusblått används inte på Översikt — inte heller i kalendern
+  (event i brand, årshjulet neutralt), nyhetslistornas prickar eller
+  anslagstavlans etiketter. Målens läge är därmed ett medvetet avsteg från
+  § 2.3:s statusfärger: klar = brand, i fas = ljusare brand, risk = orange,
+  försenad = ljusare orange, ej startad = grå, ej rapporterad = kontur.
+  Färgen står aldrig ensam — varje status har namn och antal bredvid.
+  Lägg inte in en tredje färg i en ny panel.
+- Inga cirkel- eller munkdiagram, inga dubbla y-axlar, inget tal på varje
+  punkt.
+- Ny panel ⇒ `Panel` + samma tokens. Ny serie i trenddiagrammet ⇒ ett
+  periodiskt nyckeltal i registret med en rad i `SERIES_COMPUTERS`.
+
+**Följdrättningar:** `TimeAgo` skriver tooltipens tid i svensk tid (servern
+och webbläsaren skrev olika klockslag, vilket gav en hydreringsvarning på
+varje sida med komponenten). Omvärldens felrad går att läsa i mörkt läge.
+En server-renderad nod som skickas som prop till en klientkomponent ska
+ligga i ett eget element (`<div>{slot}</div>`), inte direkt bland
+syskonen — annars varnar React om saknad `key`.
+
+**Regelefterlevnad.** Ingen AI-inferens → riskklass n/a. Inga nya
+kollektioner, fält eller migrationer. Bara räknare och etiketter lämnar
+servern — inga rader; uppgifternas rubriker i Min dag är användarens egna.
+Art. 9-aggregatet (`women_led_share`) visas inte på sidan. Inga nya fält i
+`lib/ai/context.ts`.
+
+**Skalning.** Leads läses som `created` (500 per sida, tak 8 000 rader,
+nyast först — taket kapar de äldsta dagarna och sägs ut), aktiviteter på
+samma sätt (tak 8 000), fashistoriken en gång per sidladdning (delas med
+registrets övriga mått), portföljen som `id,phase,status` (tak 5 000).
+
+**Verifierat** lokalt mot PocketBase 0.39.3 med påhittade exempelbolag:
+ljust och mörkt läge, 1 280–1 680 px och 390 px (ingen sidscroll),
+perioderna 90 dagar och 12 månader, båda serierna, avläsning med hårkors,
+årshjulskortet och en organisation utan data. Typkontroll, lint, tester och
+produktionsbygge går igenom. **Inte verifierat:** perioden 30 dagar, tabellvyn
+och det ackumulerade läget i webbläsaren (hinkarna är enhetstestade),
+Omvärld i den nya uppställningen (testmiljön når inte nyhetskällorna),
+tangentbordsnavigering i diagrammen, riktiga datamängder,
+Safari och Firefox, och pekskärm (hårkorset följer fingret via
+pekhändelser men är inte provat på en telefon).
+
+**Inte byggt:** egen ordning eller egna paneler per person, export av
+diagram som bild, kapital till bolagen som nyckeltal (kräver en enhet för
+kronor i registret, § 41), fasbyten per fas, och en tidsserie för pulsen
+längre än ett år.
 
 ## 38. Svensk tid i kalender & events (Europe/Stockholm)
 
@@ -8219,6 +8400,16 @@ programansvarig-cockpiten och rapporterna konsumerar **samma** definition och
   får inte användas som tenant-mål.
 - **Perioder** är ISO-datum, `from` inklusive och `to` exklusive.
   `trailingPeriods` inkluderar dagens datum.
+- **Dagliga serier (2026-12, § 37.7).** `computeMetricDailySeries(key, ctx,
+  days)` ger ett periodiskt nyckeltal som antal per dag (`DailySeries`) med
+  SAMMA urval som periodvärdet, så summan över en period är samma tal.
+  Finns för `leads_in_period` och `phase_advances` (`SERIES_METRIC_KEYS`).
+  Läsfel ger `null`, aldrig en nollserie.
+- **`phase_advances`** ("Bolag som gått vidare", 2026-12): inträden i Boost
+  Chamber, inkubation, prescale, acceleration eller alumni under perioden
+  (`phaseAdvanceDays`, ren + enhetstestad). Ett bolag som byter fas två
+  gånger räknas två gånger. Fashistorikens läsning tar därför även med
+  `prescale`.
 
 ### 41.3 Regelefterlevnad
 
@@ -9600,7 +9791,7 @@ inloggade är ledning.
 | `backend/pocketbase-schema/migrations/1700000176_create_feedback_items.js` | Collection `feedback_items` |
 | `backend/pocketbase-schema/migrations/1700000177_backfill_enabled_modules_onskemal.js` | Backfill av `users.enabled_modules` (§ 36.3-läxan — annars saknas sidan i sidmenyn för redan sparade listor) |
 | `apps/web/src/lib/feedback/data.ts` | Enda läsvägen (`listFeedbackItems`, fail-soft med `error`/`truncated`) |
-| `apps/web/src/lib/actions/onskemal.ts` | Server actions: skapa/redigera/radera kort, svara, klarmarkera/återöppna (RBAC + audit). **OBS:** `lib/actions/feedback.ts` är AI-svarens 👍/👎 (§ 9.10) — en annan sak |
+| `apps/web/src/lib/actions/onskemal.ts` | Server actions: redigera/radera kort, svara, flytta, testa (RBAC + audit). Nya kort skapas via route-handlern, § 49.3. **OBS:** `lib/actions/feedback.ts` är AI-svarens 👍/👎 (§ 9.10) — en annan sak |
 | `apps/web/src/app/onskemal/{page,FeedbackBoard}.tsx` | Sidan + tavlan (client) |
 
 ### 49.2 Datamodell & regler
@@ -9679,8 +9870,8 @@ inloggade är ledning.
   inget skrivverktyg. Riskklass (EU AI Act): n/a — ingen AI-inferens.
 - **§ 21-isolering:** list/view staff/observer-only; en ren `startup_member`
   ser varken modulen (inte i `MEMBER_RAIL`) eller kollektionen.
-- **Migrationer** 1700000176–177 och 1700000208 är nya, oföränderliga
-  filnummer.
+- **Migrationer** 1700000176–177, 1700000208 och 1700000239 (bilagor,
+  § 49.3) är nya, oföränderliga filnummer.
 - **Sidmenyn är låst av test (2026-10).** Modulen försvann ur railen när
   två grenar ändrade samma `System`-rad i `RAIL_GROUPS` och sammanslagningen
   tog den andra versionen — sidan fanns kvar på `/onskemal` (och all data i
@@ -9691,6 +9882,97 @@ inloggade är ledning.
   pekar på moduler som finns och att `onskemal` ligger i System-gruppen. Lägg
   aldrig till ett id i rail-lös-listan för att tysta testet när en meny-rad
   råkat försvinna i en merge.
+
+### 49.3 Bilagor, mejl vid nytt kort och kopiera kortets text (2026-12)
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/feedback.ts` (+ test) | REN: bilageregler (`validateFeedbackAttachment(s)`, typer per filändelse, namn till och från PocketBase) och kortet som text (`feedbackPromptText`) |
+| `backend/pocketbase-schema/migrations/1700000239_extend_feedback_items_attachments.js` | `feedback_items.attachments` (skyddat filfält) |
+| `apps/web/src/lib/feedback/write.server.ts` | Delad skrivväg: `createFeedbackCard`, `addFeedbackAttachments`, `removeFeedbackAttachment` + hjälparna som server-actionerna använder |
+| `apps/web/src/lib/feedback/http.server.ts` | Grinden för routes under `/api/onskemal` |
+| `apps/web/src/app/api/onskemal/route.ts` | POST: nytt kort, med eller utan bilagor |
+| `apps/web/src/app/api/onskemal/[id]/attachments/route.ts` | POST: lägg till bilagor · DELETE `?name=`: ta bort en |
+| `apps/web/src/app/api/onskemal/[id]/attachments/[filename]/route.ts` | GET: en bilaga (`?thumb=1` = miniatyr) |
+| `apps/web/src/lib/feedback-notify.ts` (+ test), `lib/feedback/notify.server.ts`, `lib/email.ts` (`sendFeedbackNotification`) | Mejlet om ett nytt kort |
+| `apps/web/src/lib/copy-text.ts` | Text till urklipp, med reserv utan https |
+
+**Bilagor.** Ett kort kan ha högst 6 filer à 25 MB: bilder (PNG, JPG, WEBP,
+GIF), PDF, Word, Excel, PowerPoint, text (txt, log, md, csv, json) och film
+(mp4, webm, mov). Ingen SVG eller HTML.
+- **Nytt kort skapas via `POST /api/onskemal`** (formulärdata med `files`),
+  inte via en server action: bilagor ryms inte i en action, och ett formulär
+  som legat öppet över en deploy går att skicka (§ 17.8). Kort och bilagor
+  sparas i samma skrivning. `createFeedbackAction` är borttagen.
+- **På ett befintligt kort** läggs filer till med Bifoga fil, gem-knappen
+  eller dra-och-släpp (`FileDropZone`, § 69) och tas bort med krysset. Rätten
+  är densamma som att ändra kortet (`canEditFeedback`: den som skrev kortet
+  tills det är klart, eller ledningen) och prövas i skrivvägen.
+- **Filändelsen avgör typen** (`feedbackAttachmentMime`) — i formuläret, på
+  servern och när filen serveras. PocketBase läser dessutom filens innehåll;
+  en fil vars innehåll inte stämmer avvisas med ett svenskt besked och laddas
+  inte upp en gång till via superusern.
+- **Filnamn.** Namnet görs om till ASCII innan det skickas till PocketBase
+  (`feedbackAttachmentUploadName`: "Skärmbild 1.png" → "Skarmbild 1.png").
+  PocketBase lagrar `<namn>_<10 slumptecken>.<ändelse>`; kortet visar namnet
+  utan slumpdelen (`feedbackAttachmentLabel`).
+- **Filfältet är skyddat** (`protected`). Filerna hämtas bara genom
+  `/api/onskemal/<id>/attachments/<fil>`, som kräver inloggning, modulen, att
+  kortet ligger i den egna tenanten och att filen är en av kortets bilagor.
+  Bilder visas i webbläsaren, allt annat laddas ned; typen sätts ur
+  filändelsen och svaret bär `nosniff`. Direkt mot PocketBase utan fil-token
+  ger 404.
+- **Schema-drift (§ 24.4):** efter varje skrivning räknas de sparade
+  bilagorna. Saknas fältet svarar uppladdningen 503 och ett nytt kort sparas
+  med en varning — båda namnger migration 1700000239. Speglat i
+  `setup-via-api.mjs` (def + `patchCollection`), asserterat i
+  `verify-baseline.mjs` (`REQUIRED_APP_FIELDS`).
+- **Audit:** `agent_actions` bär antal bilagor (`field: 'attachments'`),
+  aldrig filnamn → feeden "Bilaga tillagd/borttagen".
+- **GDPR § 5:** en skärmbild ur plattformen kan visa personuppgifter.
+  Formuläret ber användaren beskära bilden; filerna ligger bakom samma
+  åtkomst som kortet (personal och observer i tenanten), mejlas aldrig och
+  raderas med kortet. Chattens `query_collection` ser filnamnen på kortet men
+  aldrig innehållet.
+
+**Mejl vid nytt kort.** När ett kort läggs upp skickas ett mejl (Resend)
+till den som förvaltar plattformen: typ, sida, vem som lade upp det
+(visningsnamn), beskrivningen, antal bilagor och en länk till kortet.
+- Mottagare: `MOVEXUM_FEEDBACK_EMAIL` på web-appen (en eller flera adresser,
+  komma mellan; `off` stänger av). Tomt eller oläsbart värde ger
+  standardadressen `FEEDBACK_NOTIFY_DEFAULT` i `lib/feedback-notify.ts`.
+- Den som lade upp kortet får inget mejl om sitt eget kort.
+- Best-effort: kortet sparas även om mejlet inte går fram. Utan
+  `RESEND_API_KEY` skickas inget (en rad i loggen). Loggen bär aldrig adresser
+  eller kortets text. Länken kräver `APP_URL`/`NEXT_PUBLIC_APP_URL`.
+- Mejlet går för alla tenants till samma mottagare — backloggen är
+  plattformens egen.
+
+**Kopiera kortets text.** Ledningen (admin/incubator_lead) har knappen
+Kopiera text på varje kort (en ikon på tavlans kompakta kort). Den lägger
+kortet i urklipp som text: typ och rubrik, sida med sökväg, status,
+beskrivning, ledningens svar, testarens återkoppling, bilagornas namn och
+länken till kortet (`feedbackPromptText`). Inga namn på personer följer med —
+texten är tänkt att klistras in i ett AI-verktyg utanför plattformen.
+Bilagorna följer inte med; de laddas ned från kortet.
+
+**Verifierat** mot PocketBase 0.39.3 lokalt, i utvecklingsläge och i
+produktionsbygge, med e-posttjänsten ersatt av en attrapp: nytt kort med
+bilagor som coach, mejlet (mottagare, ämne, innehåll), fel filtyp och fel
+filinnehåll avvisas, lägg till via filväljare, gem-knapp och dra-och-släpp,
+ta bort, å/ä/ö i filnamn, miniatyrer, nedladdning, admin kopierar texten,
+annan kollega nekas (403), utloggad nekas, admins eget kort ger inget mejl,
+mörkt läge och mobil utan sidscroll. Migrationen och synkskriptet ger samma
+fält; baslinjekontrollen passerar.
+
+**Inte verifierat:** ett riktigt mejl via Resend, filer nära 25 MB genom
+Coolifys proxy, och Safari.
+
+**Inte byggt:** bilagor på ledningens svar och på testarens återkoppling,
+förhandsvisning av PDF och film i kortet, mejl vid andra händelser än nytt
+kort, och val av mottagare i gränssnittet.
+
+---
 
 ## 50. Notifikationssystemet — katalog, inställningar per person & klockan
 
@@ -10729,6 +11011,60 @@ bolagsblock** — Ja/Nej/Okänt på varje punkt ska gå att läsa rakt av.
   koncernbolag), `OwnerEngagements`, `ThresholdsTable`, `FoundersTable`,
   `IrlTable`, `VerdictSummary`, `RegistryEvidence`, `ReportNav`. Ingen ny
   dataväg, inga nya fält, samma actions och samma skrivväg; riskklass n/a.
+
+### 51.13 Bolagets adress i bedömningen (2026-12-15)
+
+**Behov (controllern).** Adressen till det screenade bolaget saknades i
+bedömningens huvud, också för ett bolag som inte är upplagt i plattformen.
+
+- **Källa:** grunddata (datadelen `basic` — inget extra anrop, ingen extra
+  kostnad). `normalizeRoaringAddress` (`providers/roaring/normalize.ts`) läser
+  postadress och besöksadress ur både platt form (`address`, `coAddress`,
+  `zipCode`, `town`, `visitStreet`, `visitZipCode`, `visitTown`) och
+  objektform (`postalAddress{…}`, `visitingAddress{…}`). **Fältnamnen i
+  overview 2.0 är inte verifierade** (roaring.io nås inte från byggmiljön):
+  kan adressen inte tolkas noteras "adress saknas i svaret", och noten med
+  svarets fältnycklar (Underlag från registret) visar vilket namn som ska
+  läggas i kandidatlistan. Bolagsverket ger postadressen
+  (`postadressOrganisation.postadress`).
+- **Form:** `RegistryAddress` (`company-registry/address.ts`, ren +
+  enhetstestad: `cleanRegistryAddress`, `formatRegistryAddress`,
+  `registryAddressLines`) — c/o, gatuadress/box, postnummer ("803 20"),
+  postort. En ensam postort räknas inte som adress. `RegistryCompany.address`
+  / `visitingAddress`; `ExcellenceAssessmentSubject.address` /
+  `visitingAddress`.
+- **Visas** under bolagets rad i bedömningens huvud, i PDF:ns rubrik och i
+  "Testa mot org-nr". Besöksadressen visas bara när den skiljer sig från
+  postadressen. Bara det screenade bolaget — inte koncernbolagen.
+- **Sparade data / reserv:** läget "Bedöm sparade data" visar bolagskortets
+  adress (`startups.street_address`/`postal_code`/`city`, läst färskt vid
+  varje omräkning); i registerläget används bolagskortets bara när registret
+  inte gav någon.
+- **Skrivs inte till bolagskortet.** `writer.ts` skriver bara
+  `RegistryStartupPatch`; adressen följer med till skärmen, PDF:n och
+  ärendets underlag (`screening_cases.context` / `startup_screenings.context`,
+  tvättad om av `parseAssessmentContext`). Ett ärende som skapades före
+  ändringen får REGISTRETS adress vid nästa "Hämta på nytt"; för ett
+  portföljbolag visas bolagskortets adress redan när ärendet öppnas.
+- **GDPR § 5:** ett bolags registrerade adress är en publik registeruppgift
+  om en juridisk person. **Enskild firma** (adressen = innehavarens
+  hemadress) läses aldrig: normaliserarna, handler-fabriken
+  (`restrictToParts`), `parseAssessmentContext` (underlag från klienten) och
+  läsningen av bolagskortet släpper den — bolagskortets adress visas bara
+  när kortet har ett org-nr som inte är ett personnummer. Handels- och
+  kommanditbolag är juridiska personer och visas, även om den registrerade
+  adressen i praktiken kan vara en delägares. I "Testa mot org-nr" följer
+  adressen med i webbläsarkonsolens diagnostik, som resten av det tolkade
+  svaret (§ 51.11). c/o-raden
+  kan bära ett personnamn — den är en del av bolagets registrerade adress och
+  visas som den står. Personers adresser (verklig huvudman,
+  `topDirector…`, `companyHolder`) läses inte (fixturtest). Adressen når inte
+  AI: kollektionerna med underlaget är denylistade, och
+  `startups.street_address`/`postal_code` är oförändrat svartlistade i
+  `lib/ai/context.ts`. Riskklass n/a (ingen AI).
+- **Inte byggt:** adress per koncernbolag, och att synken skriver registrets
+  adress till bolagskortet (skulle skriva över en adress som lagts in för
+  hand).
 
 ## 52. Bolagskortet — flikar & KTH Innovation Readiness Level (2026-10)
 
@@ -14307,6 +14643,7 @@ dokumentuppgifter, för att prova flödet utan en riktig handling.
 | `apps/web/src/lib/redaction/raster.ts` | REN: PNG → RGB (egen avkodare med tak), övermålning (`burnRects`), pixelkontroll, mellanlagrad sida |
 | `apps/web/src/lib/redaction/pdf-build.ts` | Bygger PDF:en: en rå bild per sida, inget annat |
 | `apps/web/src/lib/redaction/pdf-verify.ts` | Läser den FÄRDIGA filen med pdf.js och kontrollerar den |
+| `apps/web/src/lib/redaction/pdf-structure.ts` (+ test) | REN: läser den färdiga filens råa byte utan bibliotek — en revision, inga okända objekt (§ 71.12) |
 | `apps/web/src/lib/redaction/store.server.ts` | ENDA läs- och skrivvägen (åtkomst, export, kontroll, audit) |
 | `apps/web/src/lib/redaction/http.server.ts` + `app/api/procurements/redactions/**` | Route-handlers: lägg upp, maskningar, sidor, export, filer |
 | `apps/web/src/lib/redaction/sample.ts` | Det påhittade provanbudet |
@@ -14342,6 +14679,8 @@ dokumentuppgifter, för att prova flödet utan en riktig handling.
    0 tecken läsbar text, inga kommentarer, bilagor, skript, bokmärken,
    formulär eller XMP-metadata, inga dokumentuppgifter utöver hur filen
    skapats, och att VARJE maskerad yta är helsvart i bildens avkodade pixlar.
+   Sist läses filens råa byte utan bibliotek (`inspectMaskedPdfStructure`,
+   § 71.12): filen ska ha EN revision och inga andra objekt än sidbilderna.
    Dessförinnan kontrolleras de mellanlagrade sidornas pixlar på samma sätt.
    **Går någon kontroll inte igenom sparas ingen fil** — ärendet går tillbaka
    till redigering och felet visas.
@@ -14467,6 +14806,12 @@ bygget förutsätter funktioner som äldre Safari och Firefox saknar.
 - **Bara PDF.** Word- och Excel-filer sparas som PDF innan de läggs upp.
 - **Sidorna ritas av webbläsaren.** Servern kontrollerar maskningen, inte
   att sidan ritats rätt — därför visas den färdiga filen för granskning.
+- **Nästan osynlig text som inte maskats finns kvar i bilden.** Text i en
+  färg mycket nära bakgrunden (t.ex. ljusgrå på vitt) syns inte för ögat men
+  ligger kvar som små skillnader i pixlarna och går att få fram genom att
+  höja kontrasten (provat 2026-12-15). Helt vit text på vitt lämnar inget
+  spår. Sökningen och AI-förslagen läser även sådan text; den som inte söker
+  ser den inte.
 
 ### 71.6 Verifierat och inte byggt
 

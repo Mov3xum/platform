@@ -16,6 +16,7 @@ import {
   validateContactAttachment
 } from '@platform/shared';
 import { useCompassLocale } from './locale';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
 
 interface Props {
   config: ContactSectionConfig;
@@ -144,9 +145,9 @@ export function ContactSection({
           return (
             <label className="mx-label" key={key}>
               {label}
-              <textarea
-                className="mx-textarea"
-                style={{ marginTop: 4, minHeight: 96 }}
+              <AutoGrowTextarea
+                style={{ marginTop: 4 }}
+                minHeight={140}
                 value={value}
                 maxLength={meta.max}
                 onChange={(e) => onChange(key, e.target.value)}
@@ -159,9 +160,9 @@ export function ContactSection({
           return (
             <label className="mx-label" key={key}>
               {label}
-              <textarea
-                className="mx-textarea"
-                style={{ marginTop: 4, minHeight: 72 }}
+              <AutoGrowTextarea
+                style={{ marginTop: 4 }}
+                minHeight={96}
                 value={value}
                 maxLength={meta.max}
                 placeholder={t.teamPlaceholder}

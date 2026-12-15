@@ -802,6 +802,47 @@ select.mx-input {
   resize: vertical;
 }
 
+/* Textruta som växer med innehållet (AutoGrowTextarea). Omslaget är ett
+   rutnät: en osynlig kopia av texten (::after) och textrutan ligger i samma
+   cell. Kopian ger cellen dess höjd och textrutan fyller den — ingen
+   scrollning inne i rutan. Typografi och mått sätts på omslaget så att kopian
+   och textrutan alltid bryter raderna likadant. */
+.mx-autogrow {
+  display: grid;
+  min-width: 0;
+  font-family: var(--mx-ui);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.mx-autogrow::after,
+.mx-autogrow > .mx-textarea {
+  grid-area: 1 / 1 / 2 / 2;
+  min-width: 0;
+  min-height: var(--mx-autogrow-min, 120px);
+  padding: 12px 14px;
+  border-width: 1px;
+  border-style: solid;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.mx-autogrow::after {
+  /* Avslutande blanksteg: en tom sista rad ska också ge höjd. */
+  content: attr(data-value) ' ';
+  visibility: hidden;
+  border-color: transparent;
+  pointer-events: none;
+}
+.mx-autogrow > .mx-textarea {
+  resize: none;
+  overflow: hidden;
+}
+
 .mx-input::placeholder,
 .mx-textarea::placeholder { color: var(--mx-muted-2); }
 
@@ -1475,6 +1516,14 @@ select.mx-input:focus {
   color: var(--mx-ink);
   text-wrap: balance;
 }
+/* Hjälptext under frågan — en delfråga per rad. */
+.mx-qhelp {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.mx-qhelp[data-compact] { gap: 3px; margin-top: 4px; }
 .mx-qchoices { display: grid; gap: 10px; }
 .mx-qchoice {
   position: relative;
@@ -2208,6 +2257,8 @@ body.mx-rail-locked {
   select {
     font-size: 16px;
   }
+  /* Den växande textrutan ärver storleken från sitt omslag. */
+  .mx-autogrow { font-size: 16px; }
 
   /* Buttons: hit-target ≥ 40px */
   .mx-btn {
@@ -4371,4 +4422,40 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 @media (prefers-reduced-motion: reduce) {
   .mx-torg-card, .mx-torg-detail { transition: none; animation: none; }
   .mx-torg-card:hover { transform: none; }
+}
+
+/* ============================================================
+   Översikt — dashboardens kort och diagram (CLAUDE.md § 37.7)
+   ============================================================ */
+.mx-dash-card {
+  border-radius: 20px;
+  border: 1px solid var(--color-border-default);
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+  box-shadow: var(--mx-sh-1);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.dark .mx-dash-card {
+  background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.025) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.7);
+}
+
+/* Linjen ritas in från vänster, ytan tonar in efter den. */
+@keyframes mx-dash-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes mx-dash-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.mx-dash-draw {
+  stroke-dasharray: 1;
+  animation: mx-dash-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mx-dash-fade {
+  animation: mx-dash-fade 0.6s ease 0.25s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-dash-draw, .mx-dash-fade { animation: none; }
 }

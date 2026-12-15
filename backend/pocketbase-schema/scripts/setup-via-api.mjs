@@ -4989,6 +4989,36 @@ await ensureCollection({
   ]);
 }
 
+// Migration 1700000239: bilagor på korten (§ 49). Skyddat filfält — serveras
+// bara genom appens egen väg. MÅSTE spegla FEEDBACK_ATTACHMENT_MIMES i
+// packages/shared/src/feedback.ts.
+const FEEDBACK_ATTACHMENTS_FIELD = {
+  name: 'attachments',
+  type: 'file',
+  required: false,
+  maxSelect: 6,
+  maxSize: 26214400,
+  protected: true,
+  mimeTypes: [
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif',
+    'application/pdf',
+    'text/plain',
+    'text/markdown',
+    'text/csv',
+    'application/json',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime'
+  ],
+  thumbs: ['480x0']
+};
+
 // Migration 1700000176: feedback_items — Önskemål & buggar (§ 49). Intern
 // backlog med kort (bugg/ny funktion/ändring/fråga) per del av plattformen.
 // list/view staff/observer-only; createRule roll-lös (§ 21.3); update/delete:
@@ -5018,7 +5048,9 @@ await ensureCollection({
     // Migration 1700000208: testare + återkoppling.
     { name: 'tester', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 1 },
     { name: 'test_note', type: 'text', required: false, max: 2000 },
-    { name: 'tested_at', type: 'date', required: false }
+    { name: 'tested_at', type: 'date', required: false },
+    // Migration 1700000239: bilagor.
+    FEEDBACK_ATTACHMENTS_FIELD
   ],
   indexes: [
     'CREATE INDEX idx_feedback_items_tenant ON feedback_items (tenant)',
@@ -5042,7 +5074,9 @@ await patchCollection(
   [
     { name: 'tester', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 1 },
     { name: 'test_note', type: 'text', required: false, max: 2000 },
-    { name: 'tested_at', type: 'date', required: false }
+    { name: 'tested_at', type: 'date', required: false },
+    // Migration 1700000239: bilagor.
+    FEEDBACK_ATTACHMENTS_FIELD
   ],
   { status: { values: ['open', 'answered', 'in_progress', 'awaiting_feedback', 'done'] } }
 );

@@ -1085,6 +1085,7 @@ export async function completeRedactionExport(
         hasForms: check.hasForms,
         hasXmpMetadata: check.hasXmpMetadata,
         imagesOnly: check.imagesOnly,
+        revisions: check.revisions,
         dpi: row.export_dpi ?? 0,
         outputBytes: pdf.length,
         originalSha256: row.original_sha256 ?? '',
@@ -1240,12 +1241,13 @@ export async function setRedactionKeep(
 /**
  * Kontrollerar den SPARADE maskade filen på nytt: kontrollsumman mot den som
  * räknades när filen skapades, och samma kontroll av filens innehåll som då
- * (bara bilder, ingen text, varje maskerad yta svart). Ändrar ingenting.
+ * (bara bilder, ingen text, varje maskerad yta svart, en enda PDF-revision).
+ * Ändrar ingenting.
  */
 export async function reverifyRedaction(
   user: RedactionUser,
   id: string
-): Promise<StoreResult<{ ok: boolean; checkedAt: string; sha256Matches: boolean; problems: string[] }>> {
+): Promise<StoreResult<{ ok: boolean; checkedAt: string; sha256Matches: boolean; revisions: number; problems: string[] }>> {
   const su = await superuser();
   if (!su) return fail(503, NO_SUPERUSER);
   const row = await loadForUser(su, user, id);
@@ -1263,14 +1265,16 @@ export async function reverifyRedaction(
   const sha256Matches = Boolean(row.output_sha256) && sha256(bytes) === row.output_sha256;
   const problems: string[] = [];
   if (!sha256Matches) problems.push('Filens kontrollsumma stämmer inte med den som sparades när filen skapades.');
+  let revisions = 0;
   try {
     const check = await verifyMaskedPdf(bytes, { pages: row.page_count, masks: row.output_masks });
     problems.push(...check.problems);
+    revisions = check.revisions;
   } catch (err) {
     console.error('[redaction] reverify failed', { id, name: (err as Error)?.name });
     return fail(500, 'Den maskade filen kunde inte kontrolleras.');
   }
-  return okResult({ ok: problems.length === 0, checkedAt: new Date().toISOString(), sha256Matches, problems });
+  return okResult({ ok: problems.length === 0, checkedAt: new Date().toISOString(), sha256Matches, revisions, problems });
 }
 
 export interface RedactionDisclosureInput {

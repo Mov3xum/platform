@@ -54,9 +54,9 @@ interface Props {
 const KIND_TONE: Record<OrgPostKind, string> = {
   news: 'text-brand',
   notice: 'text-foreground-muted',
-  instruction: 'text-movexum-lila dark:text-movexum-ljuslila',
-  celebration: 'text-movexum-morkgul',
-  training: 'text-movexum-gron dark:text-movexum-ljusgron'
+  instruction: 'text-foreground-muted',
+  celebration: 'text-brand',
+  training: 'text-brand'
 };
 
 const KIND_ICON: Record<OrgPostKind, string> = {
@@ -180,12 +180,12 @@ export function OrgPostList({
   const badges = (post: BoardPost) => (
     <>
       {post.pinned && (
-        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-movexum-morkgul">
+        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground-muted">
           <Icon name="star" size={10} fill="currentColor" /> Fäst
         </span>
       )}
       {post.scheduled && (
-        <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-movexum-morkgul">Schemalagt</span>
+        <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground-muted">Schemalagt</span>
       )}
       {post.audience === 'all' && (
         <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground-subtle" title="Visas för teamet och för bolagen">
@@ -194,7 +194,7 @@ export function OrgPostList({
       )}
       {post.audience === 'startups' && (
         <span
-          className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-movexum-lila dark:text-movexum-ljuslila"
+          className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground-muted"
           title="Riktat bara till bolagen — visas för bolagsmedlemmarna på Mitt bolag. Teamet ser det här som avsändare."
         >
           Bara bolagen
