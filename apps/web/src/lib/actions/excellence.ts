@@ -224,7 +224,8 @@ export async function assessExcellenceAction(
         registeredAt: platform.registeredAt,
         kommun: platform.kommun,
         industri: platform.industri,
-        bolagStatus: platform.bolagStatus
+        bolagStatus: platform.bolagStatus,
+        address: platform.address
       },
       input: {
         subject,
@@ -300,7 +301,11 @@ export async function assessExcellenceAction(
       registeredAt: c.startup.company_registered_at,
       kommun: c.startup.kommun,
       industri: c.startup.industri,
-      bolagStatus: c.startup.bolag_status
+      bolagStatus: c.startup.bolag_status,
+      // Registrets adress; saknas den (grunddata inte vald, eller inte i
+      // svaret) visas bolagskortets när bolaget finns i plattformen.
+      address: c.address ?? (c.visitingAddress ? undefined : platform?.address),
+      visitingAddress: c.visitingAddress
     },
     input: {
       subject,

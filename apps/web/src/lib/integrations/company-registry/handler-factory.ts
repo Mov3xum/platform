@@ -120,6 +120,9 @@ function restrictToParts(company: RegistryCompany, requested: RegistryPartId[]):
     ownership: company.ownership.filter((e) => (e.part ? own.includes(e.part) : own.length > 0)),
     group: fetched.includes('group_structure') ? company.group : undefined,
     sni: fetched.includes('basic') ? company.sni : undefined,
+    // Enskild firma: adressen är innehavarens hemadress och släpps alltid.
+    address: fetched.includes('basic') && !company.isPersonal ? company.address : undefined,
+    visitingAddress: fetched.includes('basic') && !company.isPersonal ? company.visitingAddress : undefined,
     ownerEngagements: fetched.includes('owner_engagements') ? company.ownerEngagements : undefined,
     fetchedParts: fetched
   };

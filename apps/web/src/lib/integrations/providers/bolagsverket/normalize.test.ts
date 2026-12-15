@@ -15,7 +15,7 @@ const response = {
       organisationsform: { kod: 'AB', klartext: 'Aktiebolag' },
       organisationsdatum: { registreringsdatum: '2026-02-17' },
       naringsgrenOrganisation: { sni: [{ kod: '62010', klartext: 'Dataprogrammering' }] },
-      postadressOrganisation: { postadress: { postort: 'GÄVLE', postnummer: '80320' } },
+      postadressOrganisation: { postadress: { utdelningsadress: 'Storgatan 1', coAdress: 'c/o Exempel AB', postort: 'GÄVLE', postnummer: '80320' } },
       sate: { kommun: { kod: '2180', klartext: 'Gävle' } }
     }
   ]
@@ -33,6 +33,9 @@ test('Bolagsverket → grunddata på bolagskortet', () => {
   assert.deepEqual(c.financials, []);
   assert.deepEqual(c.ownership, []);
   assert.deepEqual(c.notes, []);
+  assert.deepEqual(c.address, { co: 'Exempel AB', street: 'Storgatan 1', postalCode: '803 20', city: 'Gävle' });
+  // Enskild firma: adressen är innehavarens hemadress och läses aldrig in.
+  assert.equal(normalizeBolagsverketCompany('8501011234', response, true).address, undefined);
 });
 
 test('avregistrerad organisation → status avregistrerat / konkurs', () => {

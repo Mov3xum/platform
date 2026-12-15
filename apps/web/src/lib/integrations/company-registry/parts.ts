@@ -41,7 +41,7 @@ export interface RegistryPartMeta {
 export const REGISTRY_PART_META: Record<RegistryPartId, RegistryPartMeta> = {
   basic: {
     label: 'Grunddata',
-    description: 'Bolagsform, kommun, bransch, status och registreringsdatum till bolagskortet.',
+    description: 'Bolagsform, kommun, bransch, status och registreringsdatum till bolagskortet. Adressen visas i uppslaget och i Bedömning excellens.',
     writes: 'startup'
   },
   financials: {

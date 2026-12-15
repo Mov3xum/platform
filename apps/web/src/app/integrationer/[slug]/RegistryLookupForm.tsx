@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useEffect } from 'react';
+import { registryAddressLines } from '@/lib/integrations/company-registry/address';
 import { logRegistryDiagnostics } from '@/lib/integrations/company-registry/console-diagnostics';
 import {
   previewRegistryLookupAction,
@@ -178,6 +179,15 @@ export function RegistryLookupForm({ providerSlug, providerName, registryParts, 
                   ))}
                 </p>
               )}
+              {registryAddressLines(c.address, c.visitingAddress).map((l, i, all) => (
+                <p key={l.label} className="mt-2 text-[12.5px] text-foreground">
+                  <span className="font-semibold text-foreground-subtle">{l.label}: </span>
+                  <span className="mx-tnum">{l.text}</span>
+                  {i === all.length - 1 && (
+                    <span className="text-foreground-subtle"> — visas i Bedömning excellens, skrivs inte till bolagskortet.</span>
+                  )}
+                </p>
+              ))}
               {c.isPersonal && (
                 <p className="mt-2 text-xs text-foreground-muted">
                   Enskild firma — org-nr är ett personnummer och exkluderas ur AI-kontexten.

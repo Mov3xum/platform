@@ -18,6 +18,7 @@ import {
 import { escFilter } from '@/lib/pb-filter';
 import { PB_COLLECTIONS } from '@/lib/pocketbase-collections';
 import { getHandler, listCompanyRegistrySlugs } from '@/lib/integrations/registry';
+import { cleanRegistryAddress, type RegistryAddress } from '@/lib/integrations/company-registry/address';
 import { isPersonalOrgNr, normalizeOrgNr } from '@/lib/integrations/company-registry/orgnr';
 import type { RegistryPartId } from '@/lib/integrations/company-registry/parts';
 import { resolveRegistryPricing } from '@/lib/integrations/company-registry/pricing.server';
@@ -54,6 +55,8 @@ export interface PlatformStartupFacts {
   registeredAt?: string;
   kommun?: string;
   industri?: string;
+  /** Adressen på bolagskortet (`street_address`/`postal_code`/`city`) — aldrig för enskild firma. */
+  address?: RegistryAddress;
   irl: ScreeningIrl | null;
   meetsExcellence: boolean;
   /** Grundare i teamet (visningsnamn + andel) — staff-UI, aldrig AI-kontext. */
@@ -190,7 +193,7 @@ export async function loadPlatformStartupFacts(
   try {
     s = await pb.collection('startups').getOne(startupId, {
       fields:
-        'id,tenant,name,org_nr,bolagsform,bolag_status,company_registered_at,kommun,industri,irl_level,meets_excellence_criteria,screening_facts'
+        'id,tenant,name,org_nr,bolagsform,bolag_status,company_registered_at,kommun,industri,street_address,postal_code,city,irl_level,meets_excellence_criteria,screening_facts'
     });
   } catch {
     return null;
@@ -295,6 +298,12 @@ export async function loadPlatformStartupFacts(
     registeredAt: str(s.company_registered_at)?.slice(0, 10),
     kommun: str(s.kommun),
     industri: str(s.industri),
+    address:
+      // Bara när org-nr finns och visar en juridisk person: utan org-nr går en
+      // enskild firma (adressen = innehavarens hemadress) inte att utesluta.
+      !orgNr || isPersonalOrgNr(orgNr) || /enskild/i.test(str(s.bolagsform) ?? '')
+        ? undefined
+        : cleanRegistryAddress({ street: s.street_address, postalCode: s.postal_code, city: s.city }),
     irl,
     meetsExcellence: s.meets_excellence_criteria === true,
     founders,

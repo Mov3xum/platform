@@ -15,6 +15,8 @@ import {
   type ScreeningSni
 } from '@platform/shared';
 // Relativa importer: modulen är ren och körs i Node-testrunnern (ingen `@/`-alias där).
+import { cleanRegistryAddress } from '../integrations/company-registry/address';
+import { isPersonalOrgNr } from '../integrations/company-registry/orgnr';
 import { REGISTRY_PART_IDS, type RegistryPartId } from '../integrations/company-registry/parts';
 import type { RegistryCostEstimate } from '../integrations/company-registry/pricing';
 import type { ExcellenceAssessmentSubject } from './types';
@@ -411,6 +413,16 @@ export function parseAssessmentContext(json: string): AssessmentContext | null {
   }
   const reg = isoDay(subjectRaw.registeredAt);
   if (reg) subject.registeredAt = reg;
+  // Adressen tvättas om fält för fält (okända nycklar släpps, text kapas).
+  // Enskild firma: adressen är innehavarens hemadress och släpps alltid —
+  // samma regel som normaliserarna, även när underlaget kommer från klienten.
+  const personal = (subjectOrg !== '' && isPersonalOrgNr(subjectOrg)) || /enskild/i.test(subject.bolagsform ?? '');
+  if (!personal) {
+    const address = cleanRegistryAddress(subjectRaw.address);
+    if (address) subject.address = address;
+    const visitingAddress = cleanRegistryAddress(subjectRaw.visitingAddress);
+    if (visitingAddress) subject.visitingAddress = visitingAddress;
+  }
 
   return {
     mode: o.mode === 'register' ? 'register' : 'saved',

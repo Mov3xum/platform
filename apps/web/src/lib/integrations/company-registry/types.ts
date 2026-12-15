@@ -10,9 +10,12 @@
  * (`person_name`, § 51.11 — ägarbilden ska gå att läsa i bedömningen) men
  * ALDRIG personnummer, födelsedatum eller adress. Personnumret används bara
  * inne i Roaring-handlern för att söka personens andra bolag och lämnar den
- * aldrig.
+ * aldrig. BOLAGETS registrerade adress (`address`/`visitingAddress`, juridiska
+ * personer) följer med för visning i uppslag och bedömning — aldrig en enskild
+ * firmas (innehavarens hemadress), och den skrivs inte till bolagskortet.
  */
 
+import type { RegistryAddress } from './address';
 import type { RegistryPartId } from './parts';
 
 export type RegistrySource = 'roaring' | 'bolagsverket' | 'allabolag';
@@ -176,6 +179,14 @@ export interface RegistryCompany {
   group?: RegistryGroupMember[];
   /** Bolagets SNI-koder (huvudsaklig först) — bara när grunddata hämtades. */
   sni?: RegistrySni[];
+  /**
+   * Bolagets registrerade postadress — bara när grunddata hämtades och bolaget
+   * är en juridisk person. Visas i förhandsgranskningen och i Bedömning
+   * excellens; skrivs inte till `startups` (`writer.ts`).
+   */
+  address?: RegistryAddress;
+  /** Besöksadressen när registret bär en egen. Samma regler som `address`. */
+  visitingAddress?: RegistryAddress;
   /** Ägarnas andra bolag (bara när datadelen `owner_engagements` hämtades, § 51.11). */
   ownerEngagements?: RegistryOwnerEngagement[];
   /**
