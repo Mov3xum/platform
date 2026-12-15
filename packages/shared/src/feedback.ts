@@ -109,6 +109,7 @@ export const FEEDBACK_AREAS: readonly FeedbackArea[] = [
   { id: 'events', module: 'events', label: 'Events', route: '/inflode/events' },
   { id: 'community', module: 'community', label: 'Community', route: '/inflode/community' },
   { id: 'education', module: 'education', label: 'Utbildning & workshops', route: '/education' },
+  { id: 'personal', module: 'personal', label: 'Personal', route: '/personal' },
   { id: 'rapporter', module: 'rapporter', label: 'Rapportering', route: '/rapporter' },
   { id: 'agenter', module: 'agenter', label: 'AI-agenter (verktygslådan)', route: '/toolbox' },
   { id: 'kunskapsbas', module: 'kunskapsbas', label: 'Kunskapsbas', route: '/kunskapsbas' },

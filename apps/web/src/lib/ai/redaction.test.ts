@@ -37,6 +37,18 @@ test('denylist håller ute auth-, credential- och privat-innehåll-kollektioner'
     'notification_preferences', // notisinställningar per användare (§50)
     'procurement_documents', // fritext ur uppladdade upphandlingsunderlag (§39.3)
     'procurement_redactions', // anbud under sekretess + var maskningarna ligger (§71)
+    // Personal (§72): uppgifter om anställda, sjukfrånvaro är hälsouppgift.
+    'hr_settings',
+    'employee_records',
+    'absence_requests',
+    'wellness_claims',
+    'hr_policies',
+    'hr_policy_acks',
+    'hr_checklists',
+    'hr_checklist_runs',
+    'hr_documents',
+    'work_env_reports',
+    'hr_reviews',
     'support_check_applications', // insatsernas deltagarfält = personnamn; utlåtanden/beslut (§46)
     'support_check_revisions', // signeringsbevis (§46)
     'support_check_comments', // kompletteringspunkter (§46)

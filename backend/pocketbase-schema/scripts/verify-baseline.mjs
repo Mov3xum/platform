@@ -222,6 +222,18 @@ async function verifyCollectionsExist() {
     'comm_resources',
     // Maskning av anbud (§ 71, migration 1700000235).
     'procurement_redactions',
+    // Personal (§ 72, migration 1700000239) — all personaldata, bara servern läser och skriver.
+    'hr_settings',
+    'employee_records',
+    'absence_requests',
+    'wellness_claims',
+    'hr_policies',
+    'hr_policy_acks',
+    'hr_checklists',
+    'hr_checklist_runs',
+    'hr_documents',
+    'work_env_reports',
+    'hr_reviews',
     // SPARK – energimatchning (§ 61, migration 1700000221).
     'spark_actors',
     'spark_interviews',
@@ -833,7 +845,7 @@ const MUST_SCOPE_CROSS_TENANT = [
 // Diariet (§ 60): ingen användartoken får ändra eller ta bort en post.
 // Maskning av anbud (§ 71): original, mellanlagrade sidor och maskad fil får
 // aldrig kunna bytas ut via API:t.
-const MUST_BE_IMMUTABLE = ['agreement_signatures', 'tool_versions', 'support_check_revisions', 'ai_usage_monthly', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions', 'procurement_redactions'];
+const MUST_BE_IMMUTABLE = ['agreement_signatures', 'tool_versions', 'support_check_revisions', 'ai_usage_monthly', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions', 'procurement_redactions', 'hr_settings', 'employee_records', 'absence_requests', 'wellness_claims', 'hr_policies', 'hr_policy_acks', 'hr_checklists', 'hr_checklist_runs', 'hr_documents', 'work_env_reports', 'hr_reviews'];
 
 // Migration 1700000175: update/delete på compass-barnkollektionerna måste bära
 // samma förälder-tenant-join som list/view (en coach kunde annars ändra en
@@ -880,7 +892,23 @@ function verifySuperuserOnlyCollections(collections) {
   ok('Delat skalningstillstånd (rate_limits, app_locks) är superuser-only (§ 21.8)');
 }
 
+// Personal (§ 72, migration 1700000239): uppgifter om anställda, där
+// sjukfrånvaro är en hälsouppgift. INGEN regel får vara satt — inte heller
+// list/view — så att ingen användartoken (inte ens en admins) kan läsa
+// personaldata via API:t. Lagret prövar åtkomsten och läser med superusern.
+const MUST_BE_SERVER_ONLY = ['hr_settings', 'employee_records', 'absence_requests', 'wellness_claims', 'hr_policies', 'hr_policy_acks', 'hr_checklists', 'hr_checklist_runs', 'hr_documents', 'work_env_reports', 'hr_reviews'];
+
 function verifyImmutableCollections(collections) {
+  for (const name of MUST_BE_SERVER_ONLY) {
+    const col = collections.get(name);
+    if (!col) continue;
+    for (const ruleName of ['listRule', 'viewRule', 'createRule', 'updateRule', 'deleteRule']) {
+      const rule = col[ruleName];
+      if (rule !== null && rule !== undefined) {
+        fail(`Personaldata: ${name}.${ruleName} måste vara null (bara servern läser och skriver), är \`${String(rule)}\`.`);
+      }
+    }
+  }
   for (const name of MUST_BE_IMMUTABLE) {
     const col = collections.get(name);
     if (!col) continue; // kollektion saknas i denna instans — hoppa
@@ -903,7 +931,7 @@ function verifyImmutableCollections(collections) {
 // ingen användarsession, och ett intresse får aldrig förfalskas av ett bolag.
 // Användaraktivitet (§ 57, migration 1700000209): bara servern skriver raderna
 // (en användare ska inte kunna PATCH:a sin egen eller någon annans aktivitet).
-const MUST_BE_SERVER_CREATE_ONLY = ['notifications', 'student_profiles', 'talent_interests', 'user_activity', 'compass_lead_attachments', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions', 'procurement_redactions'];
+const MUST_BE_SERVER_CREATE_ONLY = ['notifications', 'student_profiles', 'talent_interests', 'user_activity', 'compass_lead_attachments', 'record_types', 'register_cases', 'register_entries', 'register_disclosures', 'archive_profiles', 'archive_versions', 'procurement_redactions', 'hr_settings', 'employee_records', 'absence_requests', 'wellness_claims', 'hr_policies', 'hr_policy_acks', 'hr_checklists', 'hr_checklist_runs', 'hr_documents', 'work_env_reports', 'hr_reviews'];
 const MUST_BE_OWNER_ONLY = ['notifications', 'notification_preferences'];
 
 function verifyNotificationRules(collections) {
@@ -1052,7 +1080,10 @@ const AI_DENYLIST = new Set([
   'compass_lead_attachments',
   'register_entries', 'register_disclosures',
   'user_activity', 'chat_feedback',
-  'procurement_redactions'
+  'procurement_redactions',
+  // Personal (§ 72): uppgifter om anställda, sjukfrånvaro är hälsouppgift.
+  'hr_settings', 'employee_records', 'absence_requests', 'wellness_claims', 'hr_policies', 'hr_policy_acks',
+  'hr_checklists', 'hr_checklist_runs', 'hr_documents', 'work_env_reports', 'hr_reviews'
 ]);
 
 // PII-stavningar som substring-maskern INTE redan fångar. Förankrade till `_`

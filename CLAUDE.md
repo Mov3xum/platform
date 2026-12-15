@@ -541,7 +541,9 @@ uppfyller Movexums "ingen Vercel, EU-suveränitet"-policy.
     målstyrningen får bara det k-anonyma aggregatet),
     `notifications`/`notification_preferences` (privata notiser och
     notisinställningar, § 50) och `startup_screenings`/`screening_requests`
-    (statsstödsbedömningar + kompletteringssvar med grundaruppgifter, § 51.6).
+    (statsstödsbedömningar + kompletteringssvar med grundaruppgifter, § 51.6),
+    samt personalmodulens elva kollektioner (`hr_*`, `employee_records`,
+    `absence_requests`, `wellness_claims`, `work_env_reports` — § 72).
 
   Allt annat — CRM (`contacts`), compass-inflöde (`compass_*`), de minimis
   (`de_minimis_*`), avtal/signeringsbevis (`agreement_signatures`),
@@ -1196,6 +1198,7 @@ omsättning.
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
 | Maskningsassistenten (`lib/ai/redaction-assistant.ts`, § 71.8) | begränsad | Svarar på handläggarens frågor om sekretess och utlämnande med lagtexten (OSL, OSF, 2 kap. TF) som verktyg; varje paragrafhänvisning prövas mot lagtexten och lagrummen visas ordagrant; inga skrivverktyg, maskar och beslutar ingenting; handlingens text följer bara med när handläggaren valt det; ingen profilering |
 | AI-förslag på maskningar (`lib/ai/redaction-suggest.ts`, § 71.7) | begränsad | Pekar ut text i ett anbud som KAN omfattas av sekretess, på en människas klick; förslagen maskas aldrig av sig själva — människan godkänner, ändrar eller avvisar varje ruta; bara citat som står ordagrant i texten blir förslag; personnummer skickas aldrig; handläggarens egna instruktioner (§ 71.11) styr vad som föreslås, aldrig formen eller kontrollen; ingen profilering, inget beslut |
+| `my_hr_balance` (chatt-verktyg, § 72.7) | n/a | Deterministisk läsning av den inloggades egna semester- och friskvårdssaldo; aldrig andra personers uppgifter, aldrig sjukfrånvaro; ingen bedömning av medarbetare |
 | `export_document` (chatt-verktyg, § 66) | n/a | Deterministisk omrendering av ett dokument chatten redan skapat till ett annat filformat (PowerPoint/PDF/Word); ingen inferens, ingen ny dataväg |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
 | `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
@@ -15191,74 +15194,232 @@ per ärende och egen standard per webbläsare), att assistenten skriver om
 instruktionerna åt handläggaren, filter på indirekta förslag, och förslag som
 bygger på flera rader tillsammans.
 
-### 71.12 En enda revision — strukturkontroll och jämförelse av nedladdad fil (2026-12-15)
+---
 
-**Frågan.** En extern AI-granskning av en maskad fil svarade att filen
-"innehåller två PDF-revisioner" och att tidigare innehåll kunde följa med. En
-PDF som sparas inkrementellt (Acrobat, Edge, vissa diarie- och
-signeringssystem) får ändringen tillagd sist; den äldre revisionen ligger
-kvar i filen. Maskningen skriver filen i sin helhet från noll
-(`buildMaskedPdf`), så filen som skapas här har en revision — men det
-kontrollerades inte uttryckligen, och det gick inte att visa för den som
-frågade.
+## 72. Personal — HR för Movexums egen personal (2026-12)
+
+`/personal` (modul `personal`, "Översikt"-railen; admin/incubator_lead/coach/
+mentor) samlar det personalen behöver för sin egen anställning och det chefer
+och HR behöver för att hantera den: ledighet och frånvaro, friskvård,
+policyer, personaldokument med signering, introduktion och avslut,
+arbetsmiljörapporter, medarbetarsamtal och löneunderlag. Förebilden är Hailey
+HR. **Inte med:** lön (plattformen räknar aldrig lön — den lämnar ett
+underlag), rekrytering, BankID och tidrapportering.
+
+Översikten (`/personal`) är ett kort per del med ikon, lägesrad och en siffra
+för det som väntar på den inloggade.
+
+| Del | Sida | Vem |
+|---|---|---|
+| Ledighet och frånvaro | `/personal/ledighet` | alla |
+| Friskvård | `/personal/friskvard` | alla (inte konsulter) |
+| Vilka är borta | `/personal/team` | alla |
+| Policyer och handbok | `/personal/policyer` | alla; HR ändrar |
+| Mina dokument | `/personal/dokument` | alla; HR laddar upp |
+| Introduktion och avslut | `/personal/introduktion` | alla; HR och chef startar |
+| Arbetsmiljö | `/personal/arbetsmiljo` | alla rapporterar; HR och ledning hanterar |
+| Medarbetarsamtal | `/personal/samtal` | medarbetare och chef |
+| Att godkänna | `/personal/godkann` | chef, HR (ledning som sista utväg) |
+| Personalregister | `/personal/register`, `/import` | HR (chef ser sina medarbetare) |
+| Löneunderlag | `/personal/loneunderlag` | HR |
+| Inställningar | `/personal/installningar` | ledning och HR |
 
 | Fil | Syfte |
 |-----|-------|
-| `apps/web/src/lib/redaction/pdf-structure.ts` (+ test) | REN: `inspectMaskedPdfStructure(bytes, pages)` |
-| `packages/shared/src/tender-redaction.ts` | `RedactionReport.revisions`, `countPdfEndMarkers` |
-| `apps/web/src/components/redaction/RedactionResult.tsx` | Raden om revisioner och "Jämför en fil" |
+| `packages/shared/src/hr-calendar.ts` | REN: datumnycklar, svenska helgdagar, arbetsdagar (semesterlagen 9 §) |
+| `packages/shared/src/hr.ts` (+ test) | REN: roller, inställningar, register, semesterår och saldo, frånvaro, friskvård, vem som beslutar |
+| `packages/shared/src/hr-flows.ts` (+ test) | REN: policyer, checklistor, dokument och signatur, arbetsmiljö |
+| `packages/shared/src/hr-reviews.ts`, `hr-payroll.ts` | REN: medarbetarsamtal (vad varje part får se), löneunderlag (rader och CSV) |
+| `packages/shared/src/hr-import.ts` (+ test) | REN: import av personalregistret från Excel/CSV |
+| `backend/pocketbase-schema/migrations/1700000239_create_hr.js` | De elva kollektionerna |
+| `…/1700000240_backfill_enabled_modules_personal.js` | Modulen i sparade sidmenyer (§ 36.3) |
+| `apps/web/src/lib/hr/core.server.ts` | Lagrets kärna: `loadHrContext`, åtkomst, audit, notiser, register, inställningar |
+| `apps/web/src/lib/hr/{absence,wellness,flows,reviews,import}.server.ts` | Skriv- och läsvägar per del |
+| `apps/web/src/lib/hr/{views,flow-views}.server.ts` | Det sidorna får — aldrig mer än vyn behöver |
+| `apps/web/src/lib/hr/chat.server.ts` | Chattens väg till den inloggades egna saldon |
+| `apps/web/src/app/api/personal/{[op],upload,file/[kind]/[id],loneunderlag}` | Route-handlers (inga server actions, § 17.8) |
+| `apps/web/src/components/hr/*`, `app/personal/**` | Byggstenar (kort, ikonrutor, mätare) och sidor |
 
-- **Strukturkontrollen** går igenom den färdiga filens byte från början till
-  slut, utan PDF-bibliotek: filhuvud, sedan objekt efter objekt (längden
-  läses ur varje objekt, så ingen byte hoppas över), sedan EN avslutning
-  (`startxref … %%EOF`) och därefter ingenting. Varje objekt ska vara en
-  sidbild (en per sida, bara bildens egna egenskaper), en sidas
-  ritinstruktion (`q … cm /Im Do Q` och inget annat), objektförteckningen
-  (bara namnen i `ALLOWED_NAMES`: sidträd och uppgifter om hur filen
-  skapats) eller innehållsförteckningen (en, utan `/Prev`). Fler
-  avslutningar, data efter avslutningen, ett objekt som ingen sida pekar
-  på eller ett okänt namn är fel. Kontrollen körs i `verifyMaskedPdf` — alltså
-  både när filen skapas (ingen fil sparas om den faller) och i
-  **Kontrollera filen på nytt**.
-- **Bygget** tar bort pdf-libs tomma platshållare (`/Font`, `/ExtGState`,
-  `/Annots`) från sidorna. De innehöll ingenting, men en granskare som läser
-  objekten ska inte hitta något som ser ut som typsnitt eller kommentarer.
-  Filer skapade före ändringen har platshållarna kvar; strukturkontrollen
-  godtar dem när de är tomma.
-- **Rapporten** bär `revisions` (0 = rapporten skapades före kontrollen).
-  Resultatvyn visar "Filen har en enda PDF-revision …"; för äldre ärenden
-  står det i svaret från Kontrollera filen på nytt.
-- **Jämför en fil.** Resultatvyn tar en fil från datorn (välj eller släpp),
-  räknar SHA-256 i webbläsaren och jämför med kontrollsumman som sparades
-  när filen skapades. Filen skickas ingenstans. Identisk ⇒ kontrollen i
-  ärendet gäller filen. Annars ⇒ filen har ändrats efter nedladdningen eller
-  är en annan fil; har den flera `%%EOF` sägs det. Kräver https
-  (`crypto.subtle`).
-- **Vad en andra revision kan innehålla.** En fil som laddats ned härifrån
-  och sedan sparats om i ett annat program får en andra revision. Den första
-  revisionen är då den maskade filen själv (sidbilder) — originalets
-  innehåll har aldrig funnits i filen. Filen är ändå inte längre den som
-  kontrollerats: lämna ut filen som laddas ned från ärendet.
-- Ingen ny dataväg, inga nya fält i PocketBase, ingen migration
-  (`revisions` ligger i rapportens json). Riskklass n/a (ingen AI).
+### 72.1 Åtkomst — bara servern läser och skriver (bindande)
 
-**Verifierat** lokalt mot PocketBase 0.39.3: ett original med TVÅ revisioner
-(den första med ett pris som tagits bort i den andra), dold text, kommentar,
-bilaga och dokumentuppgifter lades upp, maskades och laddades ned i appen.
-Den nedladdade filen: en `%%EOF`, en `startxref`, ingen `/Prev`, inga byte
-efter avslutningen, en revision enligt PyMuPDF; 14 objekt (3 bilder, 3
-ritinstruktioner, sidträd, uppgifter, förteckningar). Ingen av 28 sökta
-uppgifter gick att få ut ur råa byte, uppackade strömmar (även alla
-zlib-strömmar som går att hitta i filen), pypdf, PyMuPDF, `pdftotext`,
-`pdfimages`, `pdfinfo` eller `pdfdetach`, i fyra teckenkodningar och som
-hex; ur originalet gick alla 28 att få ut. Maskerade ytor helsvarta enligt
-MuPDF:s avkodning. En omsparad kopia (inkrementell) underkänns av
-strukturkontrollen och av jämförelsen.
+- **Alla fem API-regler är null på alla elva kollektionerna** (`hr_settings`,
+  `employee_records`, `absence_requests`, `wellness_claims`, `hr_policies`,
+  `hr_policy_acks`, `hr_checklists`, `hr_checklist_runs`, `hr_documents`,
+  `work_env_reports`, `hr_reviews`). Ingen användartoken kan läsa eller skriva
+  personaldata direkt mot PocketBase — inte heller en admin
+  (`MUST_BE_SERVER_ONLY` i `verify-baseline.mjs`). Lagret läser och skriver
+  med den cachade superusern EFTER att åtkomsten prövats i koden. Utan
+  `POCKETBASE_SUPERUSER_*` på web-appen går modulen inte att öppna (tydligt
+  besked).
+- **Tre kretsar:** personen själv, närmaste chef (`employee_records.manager`)
+  och utpekad HR-ansvarig (`hr_settings.hr_managers`, högst 10).
+  **Rollen admin ger ingen åtkomst till personaldata.** Ledningen
+  (admin/incubator_lead) utser HR-ansvariga och ändrar inställningar, och
+  beslutar om ledighet bara när personen saknar både chef och HR. Ingen
+  beslutar om sitt eget ärende.
+- **Vad varje krets ser:**
 
-**Inte verifierat:** filen som den externa granskningen gällde (den finns
-inte i byggmiljön) — jämför den i ärendet. Microsoft- och Adobe-program som
-läsare av filen.
+  | Uppgift | Personen | Chefen | HR | Kollegor |
+  |---|---|---|---|---|
+  | Ledighet och frånvaro | allt eget | sina medarbetares | allt | bara "borta" + datum (aldrig typ) |
+  | Friskvårdskvitton och belopp | egna | nej | allt | nej |
+  | Personaldokument | egna | nej | allt | nej |
+  | Checklistor | egna | sina medarbetares | allt | nej |
+  | Arbetsmiljörapporter | egna (inte anonyma) | — | allt (även ledningen) | nej |
+  | Medarbetarsamtal, innehåll | eget (inte chefens anteckningar) | sina samtal (förberedelsen först när den delats) | **nej** — bara att och när | nej |
+  | Löneunderlag | nej | nej | ja | nej |
 
-**Inte byggt:** en vy som höjer kontrasten så att nästan osynlig text syns
-vid granskningen (§ 71.5), och kontroll av en uppladdad fil mot
-strukturkontrollen (jämförelsen räknar bara kontrollsumma och avslutningar).
+- **Sjukfrånvaro är hälsodata (art. 9).** Typen av frånvaro står aldrig i
+  notiser, audit-rader, loggar eller vyn "Vilka är borta". Diagnoser,
+  läkarintyg och personnummer lagras inte; fritext personnummer-saneras.
+  Löneunderlaget innehåller typen (lönen kräver det) och får bara tas ut av
+  HR; varje nedladdning loggas.
+- **Alla elva kollektionerna är denylistade för AI** (`redaction.ts` + test +
+  `verify-baseline.mjs`). Chatten når bara den inloggades egna saldon via
+  `my_hr_balance` (§ 72.7).
+- **Routes:** `requireHrContext` kräver inloggning och modulen, avvisar anrop
+  från andra webbplatser och har en gräns på 240 skrivningar per 5 minuter
+  och användare. Filer lämnas som bilaga med `no-store`, `nosniff` och
+  sandbox-CSP.
+- **Audit** (`agent_actions`) bär id, status och antal — aldrig namn, typ av
+  frånvaro, datum, belopp eller text. Raderna visas inte i aktivitetsloggen
+  (kollektionerna är inte mappade i `feed/agent-log.ts`, och ska inte bli det).
+
+### 72.2 Ledighet, frånvaro och friskvård
+
+- **Arbetsdagar** räknas enligt semesterlagen 9 §: inte lördag, söndag,
+  helgdag, midsommarafton, julafton eller nyårsafton (`countWorkdays`).
+- **Semesterår** är kalenderår eller 1 april–31 mars (inställning).
+  Dagar per år: personens värde, annars organisationens standard (25 =
+  lagens minimum). Sparade dagar anges per person och år i registret.
+  En ansökan får inte gå över två semesterår — dela den i två.
+- **Typer:** semester, tjänstledighet, föräldraledighet och annan ledighet
+  kräver beslut. Sjukfrånvaro och VAB gäller direkt och kan lämnas utan
+  slutdatum; personen avslutar den själv. Från dag 8 påminner sidan om
+  läkarintyg (sjuklönelagen 8 §) — intyget lämnas till HR utanför plattformen.
+- **Beslut:** chefen, annars HR, annars ledningen (`absenceDeciders`). HR
+  eller chef kan lägga in frånvaro åt en person; den gäller då direkt.
+  Krockar med egen ledighet avvisas. Ett saldo som inte räcker ger en
+  varning, inget stopp.
+- **Friskvård:** belopp per år sätts av HR (osatt = inga kvitton kan lämnas
+  in). Kvitto som PDF eller bild, högst 10 MB (ingen SVG). HR beslutar; chefen
+  ser inget. Beloppet prövas mot saldot igen under lås när kvittot godkänns.
+  Skatteverkets gräns för skattefritt bidrag (5 000 kr) visas som upplysning.
+
+### 72.3 Policyer, dokument och checklistor
+
+- **Policyer** har version. HR skriver texten (rubriker, listor, fetstil —
+  renderas via `lib/safe-html`), kan kräva bekräftelse och kan ge ut en ny
+  version som alla bekräftar på nytt (`hr_policy_acks`, unik per policy,
+  person och version). HR ser hur många som bekräftat och vilka som saknas.
+- **Personaldokument** laddas upp av HR till en person (PDF, Word eller
+  bild; 25 MB; PDF krävs för signering). **Signering** följer avtalens
+  modell (§ 19): namnteckning, avsiktstext, tid, filens SHA-256 och hash av
+  IP-adressen. Filen hämtas på nytt och hashen räknas om före varje signatur;
+  avviker den vägras signeringen. Medarbetaren signerar sitt eget dokument,
+  HR signerar för arbetsgivaren (aldrig sitt eget). Ett signerat dokument kan
+  inte tas bort. Plattformen läser inte dokumentens text.
+- **Introduktion och avslut** är checklistor ur mallar. Två mallar läggs upp
+  första gången HR öppnar sidan (bara efter en lyckad tom läsning) och ändras
+  fritt. Varje punkt har en ansvarig (medarbetaren, chefen eller HR) och en
+  dag räknad från första respektive sista arbetsdagen. HR eller chefen startar
+  en checklista; punkterna kopieras då från mallen. Bara den ansvariga (eller
+  HR) bockar av en punkt. **Egen modell:** checklistorna bygger inte på
+  bolagens onboarding (§ 25) eller uppföljningsmotorn (§ 40).
+
+### 72.4 Arbetsmiljö
+
+Tillbud, olycka, risk eller förbättringsförslag med allvarlighetsgrad.
+HR-ansvariga och ledningen (arbetsgivarens ansvar) får en notis och hanterar
+rapporten: utredning, åtgärd, ansvarig, datum och om händelsen anmälts till
+Arbetsmiljöverket eller Försäkringskassan. Olyckor och allvarliga tillbud ger
+en påminnelse om anmälan. En rapport kan inte avslutas utan utredning eller
+åtgärd.
+
+**Anonym rapport:** ingen avsändare sparas, notisen bär ingen avsändare och
+ingen audit-rad skrivs. Den som rapporterat kan därför inte följa rapporten.
+I en liten organisation kan innehållet ändå visa vem som skrivit — sidan
+säger att diagnoser och hälsouppgifter inte ska skrivas.
+
+### 72.5 Medarbetarsamtal
+
+Chefen (eller HR åt chefen) bokar samtalet. Medarbetaren förbereder sig på
+Movexums sex frågor och väljer själv när svaren delas med chefen. Chefen
+skriver egna anteckningar (når aldrig medarbetaren), en sammanfattning och
+vad man kom överens om, och markerar samtalet som genomfört. Medarbetaren
+bekräftar sammanfattningen; därefter är samtalet låst.
+
+- `reviewForRole` (ren, enhetstestad) avgör vad varje part får — vyn bygger
+  på dess svar och inget annat.
+- HR ser en överblick: vem som haft samtal och när. `loadReviewMeta` nollar
+  innehållet innan det lämnar lagret. Den som inte är part får 404.
+- **Ingen AI läser, sammanfattar eller bedömer samtal eller medarbetare.**
+  Det vore högrisk enligt EU AI Act bilaga III p. 4. Lägg aldrig till det
+  utan ny DPIA och juridisk bedömning.
+
+### 72.6 Löneunderlag och import
+
+- **Löneunderlaget** listar godkänd frånvaro som överlappar perioden
+  (arbetsdagar inom perioden) och friskvårdskvitton som godkänts under den.
+  Föregående månad är förvald. Filen är semikolonseparerad med BOM;
+  formeltecken först i en cell neutraliseras. Löneavdrag, sjuklön och
+  semesterlön räknas i lönesystemet.
+- **Import av personalregistret** (`/personal/import`): Excel eller CSV,
+  förhandsgranskning, sedan bekräftelse. Rader matchas på e-post mot
+  befintliga personalkonton — importen skapar inga konton. Varningar anger
+  radnummer, aldrig e-post.
+
+### 72.7 Chatten
+
+`my_hr_balance` (bara interaktiv personalchatt, § 16.3) ger den inloggades
+egna semestersaldo, friskvårdssaldo och inlagd semester. Aldrig andra
+personers uppgifter, aldrig sjukfrånvaro eller annan frånvaro än semester,
+aldrig fritext. Svaret går till Mistral (EU) som övriga verktygssvar och
+sparas i användarens egen tråd. Chatten kan inte ansöka om ledighet,
+sjukanmäla eller lämna in kvitton. Riskklass n/a (deterministisk läsning).
+
+### 72.8 Regelefterlevnad
+
+- **DPIA:** `docs/privacy/dpia-hr.md` — **ska godkännas av maintainer före
+  produktion.** Rättslig grund: avtal (anställningen), rättslig förpliktelse
+  (semesterlagen, sjuklönelagen, arbetsmiljölagen) och berättigat intresse.
+  Sjukfrånvaro: art. 9.2 b (arbetsrätten).
+- **EU AI Act:** ingen AI i modulen → n/a.
+- **Notiser** (§ 50): kategorin Personal med typerna `hr_absence_request`
+  (obligatorisk), `hr_absence_reported`, `hr_absence_decision`,
+  `hr_wellness_claim`, `hr_wellness_decision`, `hr_task`, `hr_work_env` och
+  `hr_review`. Rubrikerna säger vad som väntar — aldrig typ av frånvaro eller
+  belopp.
+- **Schemat** speglas i `setup-via-api.mjs` (schemakällan i drift, § 63) och
+  asserteras i `verify-baseline.mjs` (must-exist, server-only, AI-denylist).
+  Backfillen av sidmenyn körs där en gång per miljö (markör i `app_locks`),
+  eftersom datamigrationer inte körs i drift.
+- **Utvecklingsläge:** React lägger i `next dev` med rå data från servern i
+  sidans felsökningsinformation. Pröva därför vad en roll kan se mot ett
+  produktionsbygge (`yarn build` + `next start`), inte mot utvecklingsservern.
+- **Öppna beslut** (standardvärden gäller tills de fattas): vem som är
+  HR-ansvarig, semesterår och antal dagar enligt kollektivavtal,
+  friskvårdsbeloppet och vilket lönesystem underlaget ska passa.
+
+### 72.9 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt, i webbläsaren med fyra roller
+(HR-ansvarig, chef som är admin men inte HR, två medarbetare): etapp 1 i
+utvecklingsläge, policyer–löneunderlag i produktionsbygge (78 kontroller).
+Bland annat: admin utan HR-uppdrag når varken kvitton, dokument, löneunderlag
+eller policyredigering; chefen ser inte medarbetarens förberedelse före
+delning och medarbetaren aldrig chefens anteckningar; HR når inte samtalens
+innehåll; anonym rapport saknar avsändare i både rapport och notis; ändrad
+fil kan inte signeras; direkt läsning och skrivning mot PocketBase med
+användartoken ger 403 på alla kollektioner. Ljust och mörkt läge, mobilbredd
+utan sidscroll.
+
+**Inte verifierat:** staging och produktion; `my_hr_balance` mot Mistral;
+import av en riktig personalfil; pekskärm.
+
+**Inte byggt:** gallring av personaldata efter avslutad anställning (görs för
+hand — se DPIA:n), export av en persons samlade uppgifter (art. 15),
+halvdagar för annat än en enskild dag, flera chefer per person, påminnelser
+om förfallna checklistpunkter, delad kalender (Outlook), egna frågor per
+medarbetarsamtal i gränssnittet (logiken finns), och tidrapportering per
+projekt.

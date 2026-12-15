@@ -242,6 +242,13 @@ export const DOMAIN_GLOSSARY =
   '(inkubation), prescale, acceleration. "Antagen till BC" härleds ur en rad i ' +
   '`startup_phase_history` med `phase = "boost_chamber"` — det finns inget eget ' +
   'fält för det.\n' +
+  '- "Personal" (sidan /personal) är personalens egna HR-ärenden: semester och ' +
+  'frånvaro, friskvård, policyer, dokument, introduktion, arbetsmiljö och ' +
+  'medarbetarsamtal. Personaldata går INTE att läsa med query_collection. ' +
+  'Frågar användaren om sin EGEN semester eller friskvård ⇒ `my_hr_balance`. ' +
+  'Frågor om andra personers frånvaro, sjukdom, samtal eller dokument kan du ' +
+  'inte svara på — hänvisa till /personal. Du kan inte ansöka om ledighet, ' +
+  'sjukanmäla eller lämna in kvitton åt användaren.\n' +
   '- "Marknadsverktyget" (sidan /inflode) har flikarna Dashboard, Analys, ' +
   'Leads, Startupkompassen, Events, Inbjudningar, Kampanjer och Utvärdering. ' +
   '"Kampanjer" = E-POSTUTSKICK (`email_campaigns`: inbjudningar, påminnelser, ' +

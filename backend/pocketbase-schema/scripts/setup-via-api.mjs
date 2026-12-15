@@ -4532,6 +4532,254 @@ await ensureCollection({
     deleteRule: null
   });
 }
+// Migration 1700000239 (§ 72): Personal — personalregister, ledighet,
+// friskvård, policyer, introduktion/avslut, personaldokument, arbetsmiljö
+// och medarbetarsamtal. ALLA regler null, även läsning: ingen användartoken
+// kan läsa eller skriva personaldata via API:t. Lagret i
+// apps/web/src/lib/hr/*.server.ts prövar åtkomsten (personen själv, närmaste
+// chef, utpekad HR-ansvarig) och skriver med superusern. Select-värdena
+// MÅSTE spegla packages/shared/src/hr.ts, hr-flows.ts och hr-reviews.ts.
+{
+  const created = { name: 'created', type: 'autodate', onCreate: true, onUpdate: false };
+  const updated = { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true };
+  const tenant = { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 };
+  const person = (name) => ({ name, type: 'relation', required: true, collectionId: usersId, cascadeDelete: true, minSelect: 1, maxSelect: 1 });
+  const user = (name, max) => ({ name, type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: max || 1 });
+  const text = (name, max, required) => ({ name, type: 'text', required: !!required, max });
+  const number = (name) => ({ name, type: 'number', required: false });
+  const date = (name, required) => ({ name, type: 'date', required: !!required });
+  const bool = (name) => ({ name, type: 'bool', required: false });
+  const json = (name, maxSize) => ({ name, type: 'json', required: false, maxSize });
+  const select = (name, values) => ({ name, type: 'select', required: true, maxSelect: 1, values });
+  const file = (name, maxSize, mimeTypes) => ({ name, type: 'file', required: false, protected: true, maxSelect: 1, maxSize, mimeTypes, thumbs: [] });
+  const locked = { listRule: null, viewRule: null, createRule: null, updateRule: null, deleteRule: null };
+  const IMAGES_PDF = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+  const hr = (def) => ensureCollection({ type: 'base', ...def, ...locked });
+
+  await hr({
+    id: 'hr_settings_collection',
+    name: 'hr_settings',
+    fields: [
+      created, updated, tenant,
+      user('hr_managers', 10),
+      number('vacation_days_default'),
+      number('vacation_year_start_month'),
+      number('wellness_amount_sek'),
+      text('wellness_info', 2000),
+      text('payroll_system', 120),
+      user('updated_by')
+    ],
+    indexes: ['CREATE UNIQUE INDEX idx_hr_settings_tenant ON hr_settings (tenant)']
+  });
+  await hr({
+    id: 'employee_records_collection',
+    name: 'employee_records',
+    fields: [
+      created, updated, tenant,
+      person('user'),
+      select('employment_type', ['tillsvidare', 'provanstallning', 'visstid', 'timanstalld', 'konsult']),
+      date('start_date'),
+      date('end_date'),
+      number('employment_pct'),
+      user('manager'),
+      number('vacation_days_per_year'),
+      json('vacation_years', 20000),
+      user('created_by')
+    ],
+    indexes: [
+      'CREATE UNIQUE INDEX idx_employee_records_user ON employee_records (user)',
+      'CREATE INDEX idx_employee_records_tenant ON employee_records (tenant)',
+      'CREATE INDEX idx_employee_records_manager ON employee_records (manager)'
+    ]
+  });
+  await hr({
+    id: 'absence_requests_collection',
+    name: 'absence_requests',
+    fields: [
+      created, updated, tenant,
+      person('user'),
+      select('kind', ['semester', 'sjuk', 'vab', 'foraldraledig', 'tjanstledig', 'annan']),
+      date('start_date', true),
+      date('end_date'),
+      number('days'),
+      bool('half_day'),
+      select('status', ['pending', 'approved', 'declined', 'cancelled']),
+      text('note', 500),
+      user('decided_by'),
+      date('decided_at'),
+      text('decision_note', 500)
+    ],
+    indexes: [
+      'CREATE INDEX idx_absence_requests_user ON absence_requests (tenant, user)',
+      'CREATE INDEX idx_absence_requests_start ON absence_requests (tenant, start_date)',
+      'CREATE INDEX idx_absence_requests_status ON absence_requests (tenant, status)'
+    ]
+  });
+  await hr({
+    id: 'wellness_claims_collection',
+    name: 'wellness_claims',
+    fields: [
+      created, updated, tenant,
+      person('user'),
+      number('year'),
+      number('amount_sek'),
+      date('receipt_date', true),
+      text('description', 200),
+      file('receipt', 10485760, IMAGES_PDF),
+      select('status', ['pending', 'approved', 'declined', 'cancelled']),
+      user('decided_by'),
+      date('decided_at'),
+      text('decision_note', 500)
+    ],
+    indexes: [
+      'CREATE INDEX idx_wellness_claims_user ON wellness_claims (tenant, user, year)',
+      'CREATE INDEX idx_wellness_claims_status ON wellness_claims (tenant, status)'
+    ]
+  });
+  await hr({
+    id: 'hr_policies_collection',
+    name: 'hr_policies',
+    fields: [
+      created, updated, tenant,
+      text('title', 160, true),
+      text('summary', 400),
+      text('body', 20000),
+      text('link_url', 500),
+      number('version'),
+      bool('requires_ack'),
+      bool('active'),
+      number('sort_order'),
+      user('created_by'),
+      user('updated_by')
+    ],
+    indexes: ['CREATE INDEX idx_hr_policies_tenant ON hr_policies (tenant)']
+  });
+  await hr({
+    id: 'hr_policy_acks_collection',
+    name: 'hr_policy_acks',
+    fields: [
+      created, updated, tenant,
+      { name: 'policy', type: 'relation', required: true, collectionId: 'hr_policies_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+      person('user'),
+      number('version'),
+      date('acked_at', true)
+    ],
+    indexes: [
+      'CREATE UNIQUE INDEX idx_hr_policy_acks_unique ON hr_policy_acks (policy, user, version)',
+      'CREATE INDEX idx_hr_policy_acks_user ON hr_policy_acks (tenant, user)'
+    ]
+  });
+  await hr({
+    id: 'hr_checklists_collection',
+    name: 'hr_checklists',
+    fields: [
+      created, updated, tenant,
+      select('kind', ['onboarding', 'offboarding']),
+      text('title', 160, true),
+      text('description', 500),
+      json('items', 100000),
+      bool('active'),
+      user('created_by')
+    ],
+    indexes: ['CREATE INDEX idx_hr_checklists_tenant ON hr_checklists (tenant, kind)']
+  });
+  await hr({
+    id: 'hr_checklist_runs_collection',
+    name: 'hr_checklist_runs',
+    fields: [
+      created, updated, tenant,
+      person('user'),
+      { name: 'template', type: 'relation', required: false, collectionId: 'hr_checklists_collection', cascadeDelete: false, minSelect: 0, maxSelect: 1 },
+      select('kind', ['onboarding', 'offboarding']),
+      text('title', 160, true),
+      json('items', 150000),
+      date('anchor_date'),
+      select('status', ['active', 'completed']),
+      user('started_by'),
+      date('completed_at')
+    ],
+    indexes: ['CREATE INDEX idx_hr_checklist_runs_user ON hr_checklist_runs (tenant, user)']
+  });
+  await hr({
+    id: 'hr_documents_collection',
+    name: 'hr_documents',
+    fields: [
+      created, updated, tenant,
+      person('user'),
+      text('title', 200, true),
+      select('kind', ['anstallningsavtal', 'tillagg', 'intyg', 'policy', 'ovrigt']),
+      file('file', 26214400, [
+        'application/pdf', 'image/jpeg', 'image/png', 'image/webp',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      ]),
+      text('filename', 300),
+      number('size_bytes'),
+      text('document_hash', 80),
+      bool('requires_employee_signature'),
+      bool('requires_employer_signature'),
+      json('employee_signature', 5000),
+      json('employer_signature', 5000),
+      user('uploaded_by')
+    ],
+    indexes: ['CREATE INDEX idx_hr_documents_user ON hr_documents (tenant, user)']
+  });
+  await hr({
+    id: 'work_env_reports_collection',
+    name: 'work_env_reports',
+    fields: [
+      created, updated, tenant,
+      user('reporter'),
+      bool('anonymous'),
+      select('kind', ['tillbud', 'olycka', 'risk', 'forbattring']),
+      select('severity', ['lag', 'medel', 'hog']),
+      date('occurred_on', true),
+      text('location', 200),
+      text('title', 160, true),
+      text('description', 4000),
+      text('immediate_action', 2000),
+      select('status', ['reported', 'investigating', 'action', 'closed']),
+      text('investigation', 4000),
+      text('actions', 4000),
+      user('responsible'),
+      date('due_date'),
+      bool('authority_reported'),
+      text('authority_note', 500),
+      user('handled_by'),
+      date('closed_at'),
+      user('closed_by')
+    ],
+    indexes: [
+      'CREATE INDEX idx_work_env_reports_tenant ON work_env_reports (tenant, status)',
+      'CREATE INDEX idx_work_env_reports_reporter ON work_env_reports (reporter)'
+    ]
+  });
+  await hr({
+    id: 'hr_reviews_collection',
+    name: 'hr_reviews',
+    fields: [
+      created, updated, tenant,
+      person('user'),
+      user('manager'),
+      text('title', 160, true),
+      date('scheduled_on'),
+      select('status', ['planned', 'held', 'completed']),
+      json('questions', 40000),
+      json('employee_answers', 80000),
+      bool('employee_shared'),
+      text('manager_notes', 8000),
+      text('summary', 8000),
+      text('agreements', 4000),
+      date('held_at'),
+      date('employee_confirmed_at'),
+      user('created_by')
+    ],
+    indexes: [
+      'CREATE INDEX idx_hr_reviews_user ON hr_reviews (tenant, user)',
+      'CREATE INDEX idx_hr_reviews_manager ON hr_reviews (tenant, manager)'
+    ]
+  });
+}
 // Migration 1700000159: Målstyrning & verksamhetsplan (§ 42) —
 // goal_periods → goals → goal_indicators → goal_status_entries. Select-värdena
 // MÅSTE spegla packages/shared/src/goals.ts. list/view staff/observer-only,
@@ -7272,6 +7520,45 @@ for (const [collectionName, rules] of Object.entries(SECURITY_RULES)) {
     throw new Error(`säkerhetsregler för "${collectionName}" kunde inte sättas: ${describeError(err)}`);
   }
   ok(`säkerhetsregler synkade: ${collectionName} (${Object.keys(patch).join(', ')})`);
+}
+
+// 24b. Sidmenyn: nya moduler i redan sparade listor (§ 36.3). En sparad
+// `users.enabled_modules` får aldrig en ny modul av sig själv, och repots
+// datamigrationer körs inte i drift (§ 63) — utan det här steget finns sidan
+// men saknas i menyn. Körs EN gång per modul: markören ligger i `app_locks`
+// (nyckel `once:…`, utgång år 2099), så att en modul som ledningen senare
+// bockar ur för en person inte kommer tillbaka vid nästa synk.
+// Rolltabellen MÅSTE spegla DEFAULT_MODULES_BY_ROLE (module-access.ts) och
+// migration 1700000240.
+{
+  const MODULE_BACKFILLS = {
+    personal: ['admin', 'incubator_lead', 'coach', 'mentor']
+  };
+  for (const [moduleId, roles] of Object.entries(MODULE_BACKFILLS)) {
+    const key = `once:enabled_modules:${moduleId}`;
+    let done = false;
+    try {
+      await pb.collection('app_locks').getFirstListItem(pb.filter('key = {:key}', { key }));
+      done = true;
+    } catch (e) {
+      if (e?.status !== 404) {
+        warn(`sidmenyn: kunde inte läsa markören för "${moduleId}" (${describeError(e)}) — hoppar över`);
+        continue;
+      }
+    }
+    if (done) continue;
+    let added = 0;
+    const users = await pb.collection('users').getFullList({ fields: 'id,roles,enabled_modules', batch: 200 });
+    for (const u of users) {
+      if (!Array.isArray(u.enabled_modules)) continue; // null = följer rollen
+      if (u.enabled_modules.includes(moduleId)) continue;
+      if (!(u.roles || []).some((r) => roles.includes(r))) continue;
+      await pb.collection('users').update(u.id, { enabled_modules: [...u.enabled_modules, moduleId] });
+      added += 1;
+    }
+    await pb.collection('app_locks').create({ key, owner: 'setup-via-api', expires_at: '2099-01-01 00:00:00.000Z' });
+    ok(`sidmenyn: "${moduleId}" tillagd i ${added} sparade listor`);
+  }
 }
 
 // 25. flyttlås (säkerhetsgranskning 2026-11-15) — SIST av reglerna. Varje
