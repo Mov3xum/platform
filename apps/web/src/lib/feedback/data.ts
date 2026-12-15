@@ -2,6 +2,7 @@ import 'server-only';
 import type PocketBase from 'pocketbase';
 import {
   compareFeedbackItems,
+  isFeedbackAttachmentName,
   isFeedbackKind,
   normalizeFeedbackStatus,
   type FeedbackKind,
@@ -24,7 +25,7 @@ interface UserRef {
   email?: string;
 }
 
-interface FeedbackRow {
+export interface FeedbackRow {
   id: string;
   tenant: string;
   author?: string;
@@ -41,6 +42,7 @@ interface FeedbackRow {
   tester?: string;
   test_note?: string;
   tested_at?: string;
+  attachments?: string[] | string;
   created?: string;
   updated?: string;
   expand?: {
@@ -75,6 +77,11 @@ export interface FeedbackItem {
   /** Testarens senaste återkoppling (fritext, personnummer-sanerad). */
   testNote: string | null;
   testedAt: string | null;
+  /**
+   * Bilagornas lagrade filnamn (migration 1700000239). Filerna är skyddade
+   * och hämtas genom /api/onskemal/<id>/attachments/<fil>.
+   */
+  attachments: string[];
   created: string;
   updated: string;
 }
@@ -85,6 +92,12 @@ function nameOf(ref: UserRef | undefined): string | null {
   if (n) return n;
   // Aldrig e-postadressen i UI:t — visa en neutral etikett.
   return 'Kollega';
+}
+
+/** Fältet är en lista (flera filer); ett schema utan fältet ger en tom lista. */
+function attachmentNames(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : [];
+  return list.filter(isFeedbackAttachmentName);
 }
 
 export function rowToFeedbackItem(row: FeedbackRow): FeedbackItem {
@@ -110,6 +123,7 @@ export function rowToFeedbackItem(row: FeedbackRow): FeedbackItem {
     testerName: nameOf(row.expand?.tester),
     testNote: row.test_note ? String(row.test_note) : null,
     testedAt: row.tested_at ? String(row.tested_at) : null,
+    attachments: attachmentNames(row.attachments),
     created: String(row.created ?? ''),
     updated: String(row.updated ?? '')
   };

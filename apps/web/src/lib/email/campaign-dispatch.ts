@@ -1,4 +1,5 @@
 import 'server-only';
+import { normalizeSurveyQuestions, surveyLinkProblem } from '@platform/shared';
 import { brandLogoRef, EMAIL_LOGO_SLOT_PX } from '@/lib/documents/logos.server';
 import { randomBytes } from 'node:crypto';
 import type PocketBase from 'pocketbase';
@@ -312,15 +313,34 @@ async function loadEvent(pb: PocketBase, campaign: CampaignRow): Promise<EventIn
   }
 }
 
-/** Publik länk till kampanjens kopplade utvärdering (§ 47) — tenant-verifierad. */
-async function surveyUrlFor(pb: PocketBase, campaign: CampaignRow, baseUrl: string): Promise<string> {
-  if (!campaign.survey) return '';
+/**
+ * Den kopplade enkäten (§ 47) — tenant-verifierad. `problem` säger varför
+ * länken inte fungerar (opublicerad, mall, saknas); ett sådant utskick ska
+ * aldrig gå iväg, annars får mottagarna en länk som svarar "finns inte".
+ */
+export async function campaignSurveyLink(
+  pb: PocketBase,
+  campaign: Pick<CampaignRow, 'survey' | 'tenant'>,
+  baseUrl: string
+): Promise<{ url: string; problem: string | null }> {
+  if (!campaign.survey) return { url: '', problem: null };
   try {
-    const sv = await pb.collection('surveys').getOne<{ tenant?: string; public_slug?: string }>(campaign.survey, { fields: 'id,tenant,public_slug' });
-    if (sv.tenant !== campaign.tenant || !sv.public_slug) return '';
-    return `${baseUrl}/u/${encodeURIComponent(sv.public_slug)}?utm_source=event`;
+    const sv = await pb
+      .collection('surveys')
+      .getOne<{ tenant?: string; public_slug?: string; is_active?: boolean; is_template?: boolean; questions?: unknown }>(campaign.survey, {
+        fields: 'id,tenant,public_slug,is_active,is_template,questions'
+      });
+    if (sv.tenant !== campaign.tenant) return { url: '', problem: 'Den kopplade enkäten finns inte längre.' };
+    const problem = surveyLinkProblem({
+      is_active: sv.is_active === true,
+      is_template: sv.is_template === true,
+      questionCount: normalizeSurveyQuestions(sv.questions).length,
+      public_slug: sv.public_slug || ''
+    });
+    const url = sv.public_slug ? `${baseUrl}/u/${encodeURIComponent(sv.public_slug)}?utm_source=event` : '';
+    return { url, problem };
   } catch {
-    return '';
+    return { url: '', problem: 'Den kopplade enkäten finns inte längre.' };
   }
 }
 
@@ -429,7 +449,19 @@ async function dispatchLocked(campaignId: string, opts: { baseUrl?: string; acto
   // Biljett/svarsknappar är personliga: varje mottagare behöver en rad i deltagarlistan.
   const wantsSignup = Boolean(ev) && blocksNeedSignup(campaign.blocks);
   if (wantsRsvp && ev && !rsvpOpen(ev, new Date(), 'yes')) return { ok: false, error: 'Eventet har redan ägt rum — inbjudningar kan inte skickas.' };
-  const surveyUrl = await surveyUrlFor(pb, campaign, baseUrl);
+  const surveyLink = await campaignSurveyLink(pb, campaign, baseUrl);
+  // Ett mejl med en enkätlänk som inte fungerar går aldrig iväg (§ 47.7).
+  if (surveyLink.problem) {
+    // Ett schemalagt utskick går tillbaka till utkast med orsaken synlig i
+    // editorn (§ 55.4) i stället för att försökas igen varje timme.
+    try {
+      await pb.collection(CAMPAIGNS).update(campaign.id, { status: 'draft', last_error: surveyLink.problem });
+    } catch {
+      /* orsaken returneras ändå */
+    }
+    return { ok: false, error: surveyLink.problem };
+  }
+  const surveyUrl = surveyLink.url;
 
   const orgName = await tenantName(pb, campaign.tenant);
   // Organisationens logotyp överst i mejlet (§ 66) — en bild, samma för alla mottagare.
@@ -765,7 +797,7 @@ export async function sendCampaignTest(pb: PocketBase, tenant: string, campaignI
   const logo = await brandLogoRef(tenant, EMAIL_LOGO_SLOT_PX);
   const sender = await senderFor(client, campaign, orgName);
   const base = baseUrlOf(campaign, baseUrl);
-  const realSurvey = await surveyUrlFor(client, campaign, base);
+  const realSurvey = (await campaignSurveyLink(client, campaign, base)).url;
   const merge: EmailMergeData = {
     ...EMAIL_SAMPLE_MERGE,
     sender_name: sender.name,

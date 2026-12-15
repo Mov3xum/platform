@@ -9,6 +9,7 @@ import {
 } from '@platform/shared';
 import type { CompassQuestion, ResultBucket, NextModuleLink } from '@/lib/compass/types';
 import { QuestionInput, readAttribution } from './QuestionInput';
+import { QuestionHelp } from './QuestionHelp';
 import { NextModuleCta } from './NextModuleCta';
 import { ContactPreferencePicker } from './ContactPreferencePicker';
 import { ContactSection } from './ContactSection';
@@ -307,11 +308,7 @@ export function ModuleQuiz({
         <div>
           {questions[step]?.topic && <div className="mx-qtopic">{questions[step]?.topic}</div>}
           <div className="mx-qprompt">{questions[step]?.prompt}</div>
-          {questions[step]?.help_text && (
-            <div className="mx-t-13 mx-muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
-              {questions[step]?.help_text}
-            </div>
-          )}
+          <QuestionHelp text={questions[step]?.help_text} />
           <div style={{ marginTop: 16 }}>
             <QuestionInput
               question={questions[step] as CompassQuestion}

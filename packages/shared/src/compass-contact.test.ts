@@ -31,6 +31,19 @@ test('legacy: chat/quiz visar namn + e-post, telefon/organisation bara när krä
   assert.equal(hasContactSection(legacyContactSection('wizard', {})), false);
 });
 
+test('organisation kan aldrig krävas: sparat krav och äldre flagga läses som frivillig', () => {
+  const stored = normalizeContactSection(
+    { ...CONTACT_SECTION_DEFAULT, organization: 'required' },
+    CONTACT_SECTION_NONE
+  );
+  assert.equal(stored.organization, 'optional');
+  assert.equal(legacyContactSection('quiz', { require_organization: true }).organization, 'optional');
+  assert.equal(contactSectionForModule({ flow_type: 'chat', require_organization: true }).organization, 'optional');
+  // Namn och e-post ifyllda, organisation tom ⇒ inget saknas.
+  assert.equal(missingContactField({ name: 'Anna', email: 'anna@example.se' }, stored), null);
+  assert.equal(legacyRequirementsFromSection(stored).require_organization, false);
+});
+
 test('normalizeContactSection: json-sträng, okända lägen ⇒ hidden, kön får krävas (Vill inte ange finns), ogiltigt ⇒ fallback', () => {
   const cfg = normalizeContactSection(
     JSON.stringify({ name: 'required', founder_gender: 'required', kommun: 'weird', extra: 'required' }),

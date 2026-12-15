@@ -1,9 +1,19 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useRef, useTransition } from 'react';
+import Link from 'next/link';
 import { ALL_PHASES } from '@platform/shared';
 import { founderGenderLabels, phaseLabels, statusLabels } from '@/lib/labels';
 import type { StartupFormState } from '@/lib/actions/startups';
+import {
+  REGISTRY_PREFILL_FIELDS,
+  type RegistryPrefillField,
+  type RegistryPrefillValues
+} from '@/lib/integrations/company-registry/startup-register';
+import {
+  RegistryPrefillPanel,
+  type StartupFormRegistryProvider
+} from '@/components/startups/RegistryPrefillPanel';
 
 const initialState: StartupFormState = {};
 
@@ -23,6 +33,11 @@ export interface StartupFormInitial {
   intagsdatum?: string;
   avslutsdatum?: string;
   bolag_status?: string;
+  sni_code?: string;
+  sni_description?: string;
+  street_address?: string;
+  postal_code?: string;
+  city?: string;
   // Movexum Bolagslista (1700000061)
   idea_name?: string;
   case_type?: string;
@@ -59,6 +74,15 @@ export interface StartupFormProps {
   action: (prev: StartupFormState, formData: FormData) => Promise<StartupFormState>;
   initial?: StartupFormInitial;
   submitLabel: string;
+  /**
+   * Anslutna bolagsregister (§ 72). Satt ⇒ panelen "Hämta från
+   * bolagsregistret" visas överst och fyller i formuläret på org-nr.
+   */
+  registry?: StartupFormRegistryProvider[];
+  /** Visas i stället för panelen när inget bolagsregister är anslutet (ledningen). */
+  registryHint?: { href: string };
+  /** Bolaget som redigeras (utelämnat när ett nytt skapas). */
+  startupId?: string;
 }
 
 const inputClass =
@@ -67,13 +91,82 @@ const inputClass =
 const checkboxClass =
   'h-4 w-4 rounded border-default text-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
 
-export function StartupForm({ action, initial = {}, submitLabel }: StartupFormProps) {
+/** PocketBase lämnar datum som "2024-01-15 00:00:00.000Z" — datumfältet vill ha dagen. */
+function dateValue(v: string | undefined): string {
+  return (v ?? '').slice(0, 10);
+}
+
+/**
+ * Fyller i formulärets fält med värden ur bolagsregistret. Namnet skrivs bara
+ * i ett tomt fält; övriga registeruppgifter ersätter det som står. Svarar med
+ * fälten som fylldes i.
+ */
+function applyRegistryValues(form: HTMLFormElement, values: RegistryPrefillValues): RegistryPrefillField[] {
+  const filled: RegistryPrefillField[] = [];
+  for (const field of REGISTRY_PREFILL_FIELDS) {
+    const value = values[field];
+    if (!value) continue;
+    const el = form.elements.namedItem(field);
+    if (
+      !(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)
+    ) {
+      continue;
+    }
+    if (field === 'name' && el.value.trim()) continue;
+    el.value = value;
+    filled.push(field);
+  }
+  return filled;
+}
+
+export function StartupForm({
+  action,
+  initial = {},
+  submitLabel,
+  registry,
+  registryHint,
+  startupId
+}: StartupFormProps) {
   const [state, formAction, pending] = useActionState(action, initialState);
+  const [, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
   const safeState = state ?? initialState;
   const fe = safeState.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-8">
+    <form
+      ref={formRef}
+      action={formAction}
+      // Inskick i en egen transition: React nollställer annars formuläret när
+      // åtgärden är klar, och ett valideringsfel tömde allt som fyllts i.
+      // `action` står kvar för klick före hydrering.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => formAction(fd));
+      }}
+      className="space-y-8"
+    >
+      {registry && registry.length > 0 ? (
+        <RegistryPrefillPanel
+          providers={registry}
+          startupId={startupId}
+          defaultOrgNr={initial.org_nr}
+          onPrefill={(values) => (formRef.current ? applyRegistryValues(formRef.current, values) : [])}
+          inputClass={inputClass}
+          checkboxClass={checkboxClass}
+          disabled={pending}
+        />
+      ) : registryHint ? (
+        <p className="rounded-2xl border border-default bg-canvas-subtle px-5 py-4 text-sm text-foreground-muted">
+          Anslut Roaring under{' '}
+          <Link href={registryHint.href} className="font-semibold text-link underline">
+            Inställningar → Integrationer
+          </Link>{' '}
+          så kan bolagets grunddata hämtas på organisationsnumret.
+        </p>
+      ) : null}
+
       <Section title="Grundinfo">
         <Field label="Namn" error={fe.name} required>
           <input name="name" defaultValue={initial.name ?? ''} className={inputClass} required />
@@ -136,7 +229,7 @@ export function StartupForm({ action, initial = {}, submitLabel }: StartupFormPr
               name="irl_level"
               min={1}
               max={9}
-              defaultValue={initial.irl_level ?? ''}
+              defaultValue={initial.irl_level || ''}
               className={inputClass}
             />
           </Field>
@@ -166,15 +259,23 @@ export function StartupForm({ action, initial = {}, submitLabel }: StartupFormPr
 
       <Section title="Bolagsregister">
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Organisationsnummer (XXXXXX-XXXX)">
-            <input name="org_nr" defaultValue={initial.org_nr ?? ''} className={inputClass} />
+          <Field label="Organisationsnummer (XXXXXX-XXXX)" error={fe.org_nr}>
+            <input
+              name="org_nr"
+              defaultValue={initial.org_nr ?? ''}
+              maxLength={20}
+              className={`${inputClass} mx-tnum`}
+            />
+            {fe.org_nr && safeState.existing ? (
+              <Link
+                href={`/startups/${safeState.existing.id}`}
+                className="mt-1 block text-xs font-semibold text-link underline"
+              >
+                Öppna {safeState.existing.name}
+              </Link>
+            ) : null}
           </Field>
-          <Field label="Ort / kommun">
-            <input name="kommun" defaultValue={initial.kommun ?? ''} className={inputClass} />
-          </Field>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Bolagsform">
+          <Field label="Bolagsform" error={fe.bolagsform}>
             <select
               name="bolagsform"
               defaultValue={initial.bolagsform ?? ''}
@@ -190,38 +291,17 @@ export function StartupForm({ action, initial = {}, submitLabel }: StartupFormPr
               <option value="annat">Annat</option>
             </select>
           </Field>
-          <Field label="Industri">
-            <input name="industri" defaultValue={initial.industri ?? ''} className={inputClass} />
-          </Field>
         </div>
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Företag registrerat" error={fe.company_registered_at}>
             <input
               type="date"
               name="company_registered_at"
-              defaultValue={initial.company_registered_at ?? ''}
+              defaultValue={dateValue(initial.company_registered_at)}
               className={inputClass}
             />
           </Field>
-          <Field label="Intagsdatum (inkubator)">
-            <input
-              type="date"
-              name="intagsdatum"
-              defaultValue={initial.intagsdatum ?? ''}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Avslutsdatum (inkubator)">
-            <input
-              type="date"
-              name="avslutsdatum"
-              defaultValue={initial.avslutsdatum ?? ''}
-              className={inputClass}
-            />
-          </Field>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Bolagets operationella status">
+          <Field label="Bolagets operationella status" error={fe.bolag_status}>
             <select
               name="bolag_status"
               defaultValue={initial.bolag_status ?? ''}
@@ -235,8 +315,83 @@ export function StartupForm({ action, initial = {}, submitLabel }: StartupFormPr
               <option value="avregistrerat">Avregistrerat</option>
             </select>
           </Field>
-          <Checkbox name="is_regional" label="Regionalt bolag" defaultChecked={!!initial.is_regional} />
         </div>
+        <div className="grid gap-5 sm:grid-cols-[1fr_2fr]">
+          <Field label="SNI-kod">
+            <input
+              name="sni_code"
+              defaultValue={initial.sni_code ?? ''}
+              maxLength={20}
+              className={`${inputClass} mx-tnum`}
+            />
+          </Field>
+          <Field label="SNI-beskrivning">
+            <input
+              name="sni_description"
+              defaultValue={initial.sni_description ?? ''}
+              maxLength={300}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Industri">
+            <input
+              name="industri"
+              defaultValue={initial.industri ?? ''}
+              maxLength={200}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Kommun">
+            <input
+              name="kommun"
+              defaultValue={initial.kommun ?? ''}
+              maxLength={100}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+        <Field label="Gatuadress">
+          <input
+            name="street_address"
+            defaultValue={initial.street_address ?? ''}
+            maxLength={200}
+            className={inputClass}
+          />
+        </Field>
+        <div className="grid gap-5 sm:grid-cols-[1fr_2fr]">
+          <Field label="Postnummer">
+            <input
+              name="postal_code"
+              defaultValue={initial.postal_code ?? ''}
+              maxLength={20}
+              className={`${inputClass} mx-tnum`}
+            />
+          </Field>
+          <Field label="Postort">
+            <input name="city" defaultValue={initial.city ?? ''} maxLength={100} className={inputClass} />
+          </Field>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Intagsdatum (inkubator)" error={fe.intagsdatum}>
+            <input
+              type="date"
+              name="intagsdatum"
+              defaultValue={dateValue(initial.intagsdatum)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Avslutsdatum (inkubator)" error={fe.avslutsdatum}>
+            <input
+              type="date"
+              name="avslutsdatum"
+              defaultValue={dateValue(initial.avslutsdatum)}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+        <Checkbox name="is_regional" label="Regionalt bolag" defaultChecked={!!initial.is_regional} />
       </Section>
 
       <Section title="Kontakt">
@@ -245,7 +400,7 @@ export function StartupForm({ action, initial = {}, submitLabel }: StartupFormPr
             <input
               type="date"
               name="contacted_at"
-              defaultValue={initial.contacted_at ?? ''}
+              defaultValue={dateValue(initial.contacted_at)}
               className={inputClass}
             />
           </Field>
@@ -495,7 +650,7 @@ function SignedPair({
         <input
           type="date"
           name={dateName}
-          defaultValue={defaultDate}
+          defaultValue={dateValue(defaultDate)}
           className={inputClass}
         />
       </label>

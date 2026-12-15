@@ -3,7 +3,6 @@ import { ProtoRail } from './ProtoRail';
 import { ProtoTopBar } from './ProtoTopBar';
 import { MainColumn } from './MainColumn';
 import { MobileRailProvider, MobileRailBackdrop } from './MobileRail';
-import type { SwitchableStartup } from './StartupSwitcher';
 import { MobileBottomNav } from './MobileBottomNav';
 import { SessionGuard } from './SessionGuard';
 import { ActivityBeacon } from './ActivityBeacon';
@@ -16,7 +15,6 @@ interface Props {
   user: SessionUser;
   children: React.ReactNode;
   counts?: Record<string, number>;
-  switchableStartups?: SwitchableStartup[];
   /**
    * Logotyperna i sidmenyn (§ 66), lösta av AppShell: det som valts under
    * Inställningar → Utseende, annars Kommunikationsportalens logotyp. Den här
@@ -26,7 +24,7 @@ interface Props {
   logos?: { light?: string; dark?: string };
 }
 
-export function ProtoShell({ user, children, counts, switchableStartups, logos }: Props) {
+export function ProtoShell({ user, children, counts, logos }: Props) {
   // Bottom-menyn (§ 35) — samma RBAC-filter som railen, beräknad server-side.
   const mobileNav = buildMobileNav(user.roles, user.enabledModules, counts ?? {}, canAccessModuleForUser);
   // Klockan (§ 50): "Visa alla" leder till Mina uppgifter när personen har den
@@ -52,11 +50,22 @@ export function ProtoShell({ user, children, counts, switchableStartups, logos }
           enabledModules: user.enabledModules
         }}
         counts={counts}
-        switchableStartups={switchableStartups}
       />
       <MobileRailBackdrop />
       <MainColumn>
-        <ProtoTopBar unseenNotifications={counts?.notiser ?? 0} notificationsHref={notificationsHref} />
+        <ProtoTopBar
+          unseenNotifications={counts?.notiser ?? 0}
+          notificationsHref={notificationsHref}
+          roleSwitch={
+            user.roleSwitch
+              ? {
+                  active: user.roleSwitch.active,
+                  startupId: user.roleSwitch.startupId,
+                  startupName: user.roleSwitch.startupName
+                }
+              : undefined
+          }
+        />
         <main className="mx-view">{children}</main>
       </MainColumn>
       <InstallPrompt />

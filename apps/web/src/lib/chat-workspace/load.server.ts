@@ -145,6 +145,8 @@ export interface SurveyWorkspace {
     audience: SurveyAudience;
   };
   linkLabel: string;
+  /** Enkäten följer upp ett event — utskicket förväljer eventets närvarande (§ 47.7). */
+  forEvent: boolean;
   updated: string;
 }
 
@@ -170,6 +172,7 @@ export async function loadSurveyWorkspace(pb: PocketBase, viewer: WorkspaceViewe
       audience: s.audience
     },
     linkLabel: s.link_label,
+    forEvent: s.link_kind === 'event' && Boolean(s.link_id),
     updated: s.updated
   };
 }

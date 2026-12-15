@@ -38,7 +38,7 @@ export async function dispatchSurveyInvites(
     return { ok: false, error: 'Bara enkäter kopplade till ett event kan skickas till deltagare.' };
   }
   if (!survey.is_active) {
-    return { ok: false, error: 'Enkäten är stängd — öppna den innan utskick.' };
+    return { ok: false, error: 'Enkäten är inte publicerad — publicera den innan utskick.' };
   }
   if (survey.sent_at && !opts.force) {
     return { ok: false, error: 'Enkäten är redan utskickad.' };

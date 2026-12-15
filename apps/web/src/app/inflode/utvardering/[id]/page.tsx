@@ -167,7 +167,7 @@ export default async function SurveyDetailPage({
         />
       ) : (
         <>
-          <SurveyBuilder survey={survey} />
+          <SurveyBuilder survey={survey} forEvent={survey.link_kind === 'event' && Boolean(survey.link_id)} />
           {staff && !survey.is_template && (
             <div style={{ marginTop: 16, maxWidth: 820 }}>
               <StaffSendPanel

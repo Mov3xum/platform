@@ -1461,7 +1461,7 @@ export interface ModuleGroup {
 }
 
 export const RAIL_GROUPS: ModuleGroup[] = [
-  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'filer', 'inflode', 'startupkompassen', 'uppdrag'] },
+  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'personal', 'filer', 'inflode', 'startupkompassen', 'uppdrag'] },
   { label: 'Portfölj', modules: ['startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare'] },
   { label: 'Innehåll', modules: ['education', 'kommunikation', 'howspace', 'rapporter'] },
   { label: 'System', modules: ['agenter', 'kunskapsbas', 'diarium', 'onskemal', 'installningar', 'min_profil'] }
@@ -1530,7 +1530,7 @@ export const coreModules: ModuleDefinition[] = [
     id: 'hem',
     title: 'Översikt',
     description:
-      'Organisationens startsida — anslagstavla med nyheter, info och instruktioner, bolagsnytt, omvärldsbevakning och veckans agenda.',
+      'Organisationens startsida — nyckeltal och diagram över inflöde, portfölj, mål och aktivitet, kommande dagar, anslagstavla, bolagsnytt och omvärldsbevakning.',
     rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor', 'observer'],
     route: '/hem'
   },
@@ -1741,6 +1741,18 @@ export const coreModules: ModuleDefinition[] = [
     route: '/diarium'
   },
   {
+    // Personal (CLAUDE.md § 72) — personalregister, ledighet, friskvård,
+    // introduktion, policyer, dokument, arbetsmiljö och medarbetarsamtal.
+    // Rollen ger bara tillgång till modulen; vad var och en ser avgörs i
+    // lagret (personen själv, närmaste chef, utpekad HR-ansvarig).
+    id: 'personal',
+    title: 'Personal',
+    description:
+      'Din anställning på ett ställe: semester och frånvaro, friskvård, policyer, introduktion, dokument, arbetsmiljö och medarbetarsamtal. HR-ansvariga har personalregistret och godkännanden.',
+    rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor'],
+    route: '/personal'
+  },
+  {
     id: 'onskemal',
     title: 'Önskemål & buggar',
     description:
@@ -1914,6 +1926,7 @@ export * from './chat-attachments';
 export * from './compass-authoring';
 export * from './compass-layout';
 export * from './compass-contact';
+export * from './compass-help-text';
 export * from './compass-i18n';
 export * from './login-branding';
 // ─── Mötesläge i chatten (ren möteslogik, enhetstestad, § 34) ────────────────
@@ -1957,6 +1970,7 @@ export * from './email-suppression-import';
 export * from './marketing-chat';
 export * from './org-posts';
 export * from './home';
+export * from './home-insights';
 export * from './followup-rules';
 export * from './metrics';
 export * from './goals';
@@ -2020,6 +2034,12 @@ export * from './spark-ai';
 export * from './agent-memory';
 export * from './funding';
 export * from './support-checks';
+export * from './hr-calendar';
+export * from './hr';
+export * from './hr-import';
+export * from './hr-flows';
+export * from './hr-reviews';
+export * from './hr-payroll';
 export * from './notifications';
 import type { NotificationKind } from './notifications';
 

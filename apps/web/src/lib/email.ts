@@ -312,6 +312,134 @@ export async function sendInflowNotification(
   }
 }
 
+export interface FeedbackNotificationFields {
+  /** "Bugg", "Ny funktion", "Ändring" eller "Fråga". */
+  kindLabel: string;
+  title: string;
+  /** Sidan kortet gäller, t.ex. "Rapportering". */
+  areaLabel: string;
+  description: string;
+  /** Visningsnamn på den som lade upp kortet (aldrig e-post). */
+  authorName?: string;
+  /** Antal bilagor. Filerna mejlas aldrig — de finns på kortet. */
+  attachmentCount?: number;
+  /** Direktlänk till kortet (om appens adress är satt). */
+  cardUrl?: string;
+}
+
+/**
+ * Mejl till den som förvaltar plattformen när ett nytt kort lagts upp under
+ * Önskemål & buggar (§ 49). Kastar vid fel — anroparen kör best-effort.
+ */
+export async function sendFeedbackNotification(
+  recipients: string[],
+  fields: FeedbackNotificationFields
+): Promise<void> {
+  const apiKey = getResendApiKey();
+  const to = recipients.filter((r) => r && r.includes('@'));
+  if (to.length === 0) return;
+
+  const subject = `${fields.kindLabel}: ${fields.title}`.replace(/\s+/g, ' ').slice(0, 200);
+  const logo = await emailLogoImg('Movexum');
+  const count = fields.attachmentCount ?? 0;
+  const attachments = count > 0 ? `${count} ${count === 1 ? 'fil' : 'filer'} — öppna kortet för att se ${count === 1 ? 'den' : 'dem'}` : undefined;
+  const description = escapeHtml(fields.description).replace(/\n/g, '<br />');
+
+  const html = `<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nytt kort – Önskemål &amp; buggar</title>
+</head>
+<body style="margin:0;padding:0;background:#f2f2f2;font-family:'Nunito Sans','Nunito Sans Variable',system-ui,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;padding:40px 16px;">
+    <tr>
+      <td align="center">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:40px;max-width:560px;">
+          <tr>
+            <td style="padding-bottom:24px;">
+              ${logo}
+              <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#002c40;font-weight:600;">
+                Önskemål &amp; buggar
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding-bottom:32px;">
+              <h1 style="margin:0 0 20px;font-size:20px;font-weight:700;color:#121212;line-height:1.3;">
+                ${escapeHtml(fields.title)}
+              </h1>
+              <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4dbfe;">
+                ${row('Typ', fields.kindLabel)}
+                ${row('Sida', fields.areaLabel)}
+                ${row('Upplagt av', fields.authorName)}
+                ${row('Bilagor', attachments)}
+              </table>
+              <p style="margin:20px 0 6px;font-size:13px;color:#6138b5;font-weight:600;">Beskrivning</p>
+              <p style="margin:0;font-size:14px;color:#121212;line-height:1.6;">${description}</p>
+              ${
+                fields.cardUrl
+                  ? `<table cellpadding="0" cellspacing="0" style="margin-top:28px;">
+                <tr>
+                  <td style="background:#002c40;border-radius:100px;">
+                    <a href="${escapeHtml(fields.cardUrl)}"
+                      style="display:inline-block;padding:13px 30px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">
+                      Öppna kortet
+                    </a>
+                  </td>
+                </tr>
+              </table>`
+                  : ''
+              }
+            </td>
+          </tr>
+          <tr>
+            <td style="border-top:1px solid #e4dbfe;">
+              <p style="margin:24px 0 0;font-size:12px;color:#999999;">
+                Automatiskt mejl från Movexum-plattformen när ett nytt kort läggs upp
+                under Önskemål &amp; buggar.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const text = [
+    `${fields.kindLabel}: ${fields.title}`,
+    `Sida: ${fields.areaLabel}`,
+    fields.authorName ? `Upplagt av: ${fields.authorName}` : '',
+    attachments ? `Bilagor: ${attachments}` : '',
+    '',
+    fields.description,
+    '',
+    fields.cardUrl ? `Öppna kortet: ${fields.cardUrl}` : ''
+  ]
+    .filter((line, i, all) => line !== '' || (i > 0 && all[i - 1] !== ''))
+    .join('\n')
+    .trim();
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({ from: FROM_EMAIL, to, subject, html, text }),
+    signal: AbortSignal.timeout(10_000)
+  });
+
+  if (!res.ok) {
+    const body = await res.text();
+    console.error(`[email] Resend feedback notification error ${res.status}: ${describeResendError(res.status, body, FROM_EMAIL)}`);
+    throw new Error(`Kunde inte skicka mejlet om det nya kortet (fel ${res.status}).`);
+  }
+}
+
 export interface ChatSummaryEmailFields {
   moduleName: string;
   /** Besökarsammanfattningen (ren text; radbrytningar bevaras). */

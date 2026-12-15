@@ -10,13 +10,18 @@ import { getCrumbLabels, getServerCrumbLabels, subscribeCrumbLabels } from '@/li
 import { RailReopenButton } from './MobileRail';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { RoleSwitcher } from './RoleSwitcher';
+import type { SwitchableRole } from '@/lib/role-switch';
 
 export function ProtoTopBar({
   unseenNotifications = 0,
-  notificationsHref = null
+  notificationsHref = null,
+  roleSwitch
 }: {
   unseenNotifications?: number;
   notificationsHref?: string | null;
+  /** Rollväxlaren (§ 72) — satt bara för den som får växla roll. */
+  roleSwitch?: { active: SwitchableRole | null; startupId?: string; startupName?: string };
 } = {}) {
   const pathname = usePathname();
   // Sidornas registrerade etiketter (bolagsnamn för ett id, sidans rubrik för
@@ -42,6 +47,9 @@ export function ProtoTopBar({
       </div>
 
       <div className="mx-topbar-spacer" />
+      {roleSwitch && (
+        <RoleSwitcher active={roleSwitch.active} startupId={roleSwitch.startupId} startupName={roleSwitch.startupName} />
+      )}
       <ThemeToggle />
       <NotificationBell initialUnseen={unseenNotifications} allHref={notificationsHref} />
     </div>

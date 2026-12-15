@@ -242,6 +242,13 @@ export const DOMAIN_GLOSSARY =
   '(inkubation), prescale, acceleration. "Antagen till BC" härleds ur en rad i ' +
   '`startup_phase_history` med `phase = "boost_chamber"` — det finns inget eget ' +
   'fält för det.\n' +
+  '- "Personal" (sidan /personal) är personalens egna HR-ärenden: semester och ' +
+  'frånvaro, friskvård, policyer, dokument, introduktion, arbetsmiljö och ' +
+  'medarbetarsamtal. Personaldata går INTE att läsa med query_collection. ' +
+  'Frågar användaren om sin EGEN semester eller friskvård ⇒ `my_hr_balance`. ' +
+  'Frågor om andra personers frånvaro, sjukdom, samtal eller dokument kan du ' +
+  'inte svara på — hänvisa till /personal. Du kan inte ansöka om ledighet, ' +
+  'sjukanmäla eller lämna in kvitton åt användaren.\n' +
   '- "Marknadsverktyget" (sidan /inflode) har flikarna Events, Inbjudningar, ' +
   'Kampanjer, Utvärdering och Community. "Startupkompassen" är en EGEN sida ' +
   '(/startupkompassen) med Dashboard, Analys, Leads och Moduler. ' +
@@ -255,7 +262,8 @@ export const DOMAIN_GLOSSARY =
   'leads). "Utvärdering" = de digitala ENKÄTERNA (`surveys`: anonyma ' +
   'utvärderingar efter event/workshop/program, resultat i /inflode/' +
   'utvardering). "Skapa en enkät (under utvärdering) i marknadsverktyget", ' +
-  '"utvärdera communityfrukosten", "uppföljningsenkät" ⇒ `create_survey` — ' +
+  '"utvärdera communityfrukosten", "uppföljningsenkät", "medarbetarenkät", ' +
+  '"personalenkät" ⇒ `create_survey` — ' +
   'ALDRIG ett utbildningsdokument, en workshop eller en kompassmodul. ' +
   'Utvärdering har tre sidor: enkäter till deltagare och bolag, INTERNA ' +
   'enkäter till personalen (/inflode/utvardering/personal) och Mallar. ' +
@@ -340,7 +348,9 @@ export const AUTHORING_GUIDANCE =
   'program/followup/custom) och ange egna `questions` när personalen ' +
   'beskrivit dem, annars mallens. Följer enkäten upp ett konkret event/' +
   'workshop/bolag: slå upp posten och ange `link_kind` + `link_id`. Enkäten ' +
-  'blir OPUBLICERAD; personalen publicerar och skickar ut i byggaren. Använd ' +
+  'blir OPUBLICERAD; personalen publicerar och skickar ut i byggaren. Länka ' +
+  'till `admin_path` (byggaren) — ALDRIG till en publik länk (/u/…, /m/…): ' +
+  'den fungerar först när enkäten eller modulen publicerats. Använd ' +
   '`create_compass_module` med purpose=survey BARA när personalen uttryckligen ' +
   'vill ha en Startupkompass-enkät kopplad som indikator i /mal (kundnöjdhet/' +
   'NPS/partner/medarbetarindex, § 43).\n' +
@@ -526,12 +536,19 @@ export const CHAT_WRITE_ACTIONS_GUIDANCE =
   'event, automatiska påminnelser och deltagarlistan sköter en människa. ' +
   'ENKÄTER: `read_survey` → `update_survey` ändrar texter och frågor i en ' +
   'OPUBLICERAD enkät (ta med frågornas id); en publicerad enkät, publicering ' +
-  'och utskick sköter en människa. LEADS: `update_lead` flyttar ett lead mellan arbetsstegen och ' +
+  'och utskick sköter en människa. SKICKA UT EN ENKÄT: förbered mejlet med ' +
+  '`create_campaign` template=survey_invite + survey_id (efter ett event: ' +
+  'template=thank_you + event_id + event_group=attended); till kollegorna ' +
+  '(medarbetarenkät) sätter du include_staff=true. Säg att användaren själv ' +
+  'trycker Publicera i enkätens panel (en ruta med kontrollpunkter) och sedan ' +
+  'Skicka i utskicket — mejlet kan inte skickas förrän enkäten är publicerad, ' +
+  'och du kan varken publicera eller skicka. LEADS: `update_lead` flyttar ett lead mellan arbetsstegen och ' +
   'lägger till en anteckning; anta/avböja är en människas beslut. ' +
   'ENKÄTER: "enkät"/"utvärdering"/"uppföljning efter event" ⇒ `create_survey` ' +
   '(Marknadsverktyget → Utvärdering, § 47) — anonyma svar, publik länk, ' +
   'resultat i /inflode/utvardering. Indikator-enkäter för /mal (§ 43: ' +
-  'kundnöjdhet | NPS | partnerenkät | medarbetarindex) byggs i stället med ' +
+  'kundnöjdhet | NPS | partnerenkät | medarbetarindex — ett INDEX som följs ' +
+  'som mål, inte en vanlig medarbetarenkät) byggs i stället med ' +
   '`create_compass_module` purpose=survey / survey_template = kundnojdhet | ' +
   'nps_event | partnerenkat | medarbetarindex — bara när personalen ' +
   'uttryckligen ber om det. ' +

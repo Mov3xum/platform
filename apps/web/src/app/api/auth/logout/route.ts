@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AUTH_COOKIE } from '@/lib/auth.server';
 import { relativeRedirectInit } from '@/lib/relative-redirect';
+import { ROLE_VIEW_COOKIE } from '@/lib/role-switch';
 import {
   ENDED_SESSION_COOKIE,
   endedSessionCookieOptions,
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     maxAge: 0,
     expires: new Date(0)
   });
+  // Rollväxlarens val (§ 72) hör till sessionen och följer inte med till nästa.
+  res.cookies.set(ROLE_VIEW_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 0, expires: new Date(0) });
   // Spärra den utloggade sessionens id (§ 68.2). Ett förnyelseanrop som var
   // på väg när användaren loggade ut kan svara EFTER den här routen och
   // skriva tillbaka cookien; med spärren avvisas den ändå.

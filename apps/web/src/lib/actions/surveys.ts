@@ -14,6 +14,8 @@ import { resolveSurveyLink, type ResolvedSurveyLink } from '@/lib/surveys/link';
 import { getRecordInTenant } from '@/lib/core/write/helpers';
 import { SURVEY_AUDIENCE_MIGRATION_HINT, resolveSurveySeed, sanitizeQuestions } from '@/lib/core/write/surveys';
 import { notifyStaffAboutSurvey } from '@/lib/surveys/staff-dispatch';
+import { createEmailCampaign } from '@/lib/core/write/email-campaigns';
+import { logAgentAction } from '@/lib/core/write/audit';
 import type { Role } from '@platform/shared';
 import {
   ALL_SURVEY_STARTER_TEMPLATES,
@@ -26,6 +28,9 @@ import {
   normalizeSurveyTemplateTargets,
   starterTemplateAudience,
   type SurveyAudience,
+  parseSurveyLinkRef,
+  surveyLinkProblem,
+  surveyPublishChecklist,
   type SurveyQuestion
 } from '@platform/shared';
 
@@ -352,10 +357,12 @@ export async function saveSurveyAction(input: SaveSurveyInput): Promise<SaveSurv
   // Frågornas id:n är stabila — svaren lagras under dem. Normaliseringen
   // behåller inskickade id:n; nya frågor får härledda.
   const questions = sanitizeQuestions(normalizeSurveyQuestions(input.questions));
-  // En mall publiceras aldrig (§ 53.3) — oavsett vad klienten skickar.
-  const isActive = existing.is_template ? false : input.is_active === true;
+  // Publiceringen ändras BARA via setSurveyPublishedAction, efter rutan med
+  // kontrollpunkter (§ 47.7) — en vanlig sparning rör den aldrig. En mall
+  // publiceras aldrig (§ 53.3).
+  const isActive = existing.is_template ? false : existing.is_active;
   if (isActive && questions.length === 0) {
-    return { ok: false, error: 'Lägg till minst en fråga innan du publicerar.' };
+    return { ok: false, error: 'En publicerad enkät måste ha minst en fråga. Stäng den för svar först om du vill tömma den.' };
   }
 
   const payload = {
@@ -377,32 +384,6 @@ export async function saveSurveyAction(input: SaveSurveyInput): Promise<SaveSurv
   revalidateSurveyLists();
   revalidatePath(`/inflode/utvardering/${existing.id}`);
   return { ok: true, questions };
-}
-
-/**
- * Publicera eller stäng en enkät direkt från listan. Mänskligt klick; samma
- * behörighet som att spara enkäten. En mall publiceras aldrig (§ 53.3).
- */
-export async function setSurveyActiveAction(id: string, active: boolean): Promise<SendSurveyState> {
-  const user = await requireManager();
-  const pb = await getServerPb();
-  const existing = await getSurvey(pb, user.tenant, String(id || ''));
-  if (!existing) return { ok: false, error: 'Enkäten hittades inte.' };
-  if (!canManageSurveyAudience(user.roles, existing.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
-  if (existing.is_template) return { ok: false, error: 'En mall kan inte publiceras. Skapa en enkät från mallen.' };
-  const next = active === true;
-  if (next && existing.questions.filter((q) => q.type !== 'section').length === 0) {
-    return { ok: false, error: 'Lägg till minst en fråga innan du publicerar.' };
-  }
-  try {
-    await writeWithFallback(pb, (c) => c.collection('surveys').update(existing.id, { is_active: next }));
-  } catch (err) {
-    console.error('[surveys] set active failed', (err as { status?: number })?.status);
-    return { ok: false, error: next ? 'Kunde inte publicera enkäten.' : 'Kunde inte stänga enkäten.' };
-  }
-  revalidateSurveyLists();
-  revalidatePath(`/inflode/utvardering/${existing.id}`);
-  return { ok: true, message: next ? 'Enkäten är publicerad.' : 'Enkäten är stängd.' };
 }
 
 export async function deleteSurveyAction(formData: FormData) {
@@ -483,12 +464,16 @@ export async function scheduleSurveySendAction(formData: FormData): Promise<Send
   if (sendAt.getTime() < Date.now() - 60_000) {
     return { ok: false, error: 'Tidpunkten har redan passerat — använd "Skicka nu".' };
   }
+  // Publicering sker bara efter rutan med kontrollpunkter (§ 47.7) — aldrig
+  // som en bieffekt av att utskicket schemaläggs.
+  if (!survey.is_active) {
+    return { ok: false, error: 'Publicera enkäten först (knappen Publicera överst i byggaren) — annars fungerar länken i mejlet inte.' };
+  }
   try {
     await writeWithFallback(pb, (c) =>
       c.collection('surveys').update(survey.id, {
         send_at: sendAt!.toISOString(),
-        send_base_url: origin,
-        is_active: true
+        send_base_url: origin
       })
     );
   } catch (err) {
@@ -518,6 +503,97 @@ export async function cancelSurveySendAction(formData: FormData): Promise<SendSu
   }
   revalidatePath(`/inflode/utvardering/${survey.id}`);
   return { ok: true, message: 'Det schemalagda utskicket är avbrutet.' };
+}
+
+// ── Publicera och skicka ut (§ 47.7) ─────────────────────────────────────────
+
+export type PublishSurveyResult = { ok: true; isActive: boolean } | { ok: false; error: string };
+
+/**
+ * Publicerar eller stänger en enkät — ett mänskligt klick efter rutan med
+ * kontrollpunkter i byggaren. Innehållet sparas först av byggaren; här prövas
+ * det SPARADE läget (frågor, mall) och `confirmed` krävs för att publicera.
+ */
+export async function setSurveyPublishedAction(input: {
+  id: string;
+  publish: boolean;
+  confirmed?: boolean;
+}): Promise<PublishSurveyResult> {
+  const user = await requireManager();
+  const pb = await getServerPb();
+  const existing = await getSurvey(pb, user.tenant, String(input?.id || ''));
+  if (!existing) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, existing.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
+  const publish = input.publish === true;
+  if (publish) {
+    if (input.confirmed !== true) return { ok: false, error: 'Bekräfta att du har gått igenom enkäten innan den publiceras.' };
+    const checks = surveyPublishChecklist({
+      questions: existing.questions,
+      isTemplate: existing.is_template,
+      welcomeTitle: existing.welcome_title
+    });
+    const blocker = checks.find((c) => c.blocking && !c.ok);
+    if (blocker) return { ok: false, error: blocker.label };
+    if (!existing.public_slug) return { ok: false, error: 'Enkäten saknar publik länk.' };
+  }
+  if (existing.is_active === publish) return { ok: true, isActive: publish };
+  try {
+    await writeWithFallback(pb, (c) => c.collection('surveys').update(existing.id, { is_active: publish }));
+  } catch (err) {
+    console.error('[surveys] publish failed', (err as { status?: number })?.status);
+    return { ok: false, error: publish ? 'Kunde inte publicera enkäten.' : 'Kunde inte stänga enkäten.' };
+  }
+  await logAgentAction(pb, {
+    actor: { kind: 'user', id: user.id, tenant: user.tenant, roles: user.roles as Role[] },
+    action_type: 'update',
+    collection: 'surveys',
+    record_id: existing.id,
+    field: 'is_active',
+    before_value: { is_active: existing.is_active },
+    after_value: { name: existing.name, is_active: publish, questions: existing.questions.length }
+  });
+  revalidateSurveyLists();
+  revalidatePath(`/inflode/utvardering/${existing.id}`);
+  return { ok: true, isActive: publish };
+}
+
+export type SurveyMailResult = { ok: true; path: string; campaignId: string } | { ok: false; error: string };
+
+/**
+ * "Skicka ut enkäten" — skapar ett mejlutskick (kampanj, § 55) med länk till
+ * enkäten och öppnar det. Mottagare väljs och mejlet skickas i kampanjeditorn
+ * (mänskliga klick). Följer enkäten upp ett event förväljs eventets
+ * närvarande deltagare. Enkäten måste vara publicerad — annars fungerar
+ * länken i mejlet inte.
+ */
+export async function createSurveyMailAction(input: { id: string }): Promise<SurveyMailResult> {
+  const user = await requireManager();
+  const pb = await getServerPb();
+  const survey = await getSurvey(pb, user.tenant, String(input?.id || ''));
+  if (!survey) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, survey.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
+  const problem = surveyLinkProblem({
+    is_active: survey.is_active,
+    is_template: survey.is_template,
+    questionCount: survey.questions.length,
+    public_slug: survey.public_slug
+  });
+  if (problem) return { ok: false, error: problem.replace('Den kopplade enkäten', 'Enkäten') };
+
+  const forEvent = survey.link_kind === 'event' && survey.link_id;
+  const res = await createEmailCampaign(
+    pb,
+    { kind: 'user', id: user.id, tenant: user.tenant, roles: user.roles as Role[] },
+    {
+      templateKey: forEvent ? 'thank_you' : 'survey_invite',
+      surveyId: survey.id,
+      ...(forEvent ? { eventId: survey.link_id, eventGroup: 'attended' } : {}),
+      title: `Enkät: ${survey.name}`.slice(0, 120)
+    }
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  revalidatePath('/inflode/kampanjer');
+  return { ok: true, path: res.value.path, campaignId: res.value.id };
 }
 
 // ── Interna enkäter: skicka till personalen (§ 72) ───────────────────────────

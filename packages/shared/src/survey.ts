@@ -985,3 +985,96 @@ export function pickSurveyTemplateForEventType(
     .sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   return match[0]?.id ?? null;
 }
+
+// ── Publicering och utskick (§ 47.7) ────────────────────────────────────────
+
+/**
+ * En kontrollpunkt före publicering. `blocking` = enkäten kan inte publiceras
+ * förrän punkten är uppfylld; övriga är varningar som visas men inte stoppar.
+ */
+export interface SurveyPublishCheck {
+  key: 'questions' | 'incomplete' | 'template' | 'title' | 'anonymous';
+  ok: boolean;
+  blocking: boolean;
+  label: string;
+}
+
+export interface SurveyPublishInput {
+  /** Frågorna som de skulle sparas — även ofullständiga (som normaliseringen tar bort). */
+  questions: readonly { prompt?: string; type?: string; choices?: readonly string[]; rows?: readonly unknown[] }[];
+  isTemplate: boolean;
+  welcomeTitle: string;
+}
+
+function questionComplete(q: SurveyPublishInput['questions'][number]): boolean {
+  if (!String(q.prompt ?? '').trim()) return false;
+  if (q.type === 'choice' || q.type === 'multi_choice') {
+    return (q.choices ?? []).filter((c) => String(c).trim()).length >= 2;
+  }
+  if (q.type === 'matrix') return (q.rows ?? []).length >= 1;
+  return true;
+}
+
+/** Kontrollpunkterna i rutan "Publicera enkäten". Ren — delas av byggaren och testerna. */
+export function surveyPublishChecklist(input: SurveyPublishInput): SurveyPublishCheck[] {
+  const complete = input.questions.filter(questionComplete).length;
+  const incomplete = input.questions.length - complete;
+  return [
+    {
+      key: 'template',
+      ok: !input.isTemplate,
+      blocking: true,
+      label: input.isTemplate ? 'Det här är en mall — mallar publiceras aldrig.' : 'Det är en enkät, inte en mall.'
+    },
+    {
+      key: 'questions',
+      ok: complete > 0,
+      blocking: true,
+      label: complete > 0 ? `${complete} ${complete === 1 ? 'fråga' : 'frågor'} med text.` : 'Enkäten har ingen fråga med text.'
+    },
+    {
+      key: 'incomplete',
+      ok: incomplete === 0,
+      blocking: false,
+      label:
+        incomplete === 0
+          ? 'Inga ofullständiga frågor.'
+          : `${incomplete} ofullständig${incomplete === 1 ? ' fråga' : 'a frågor'} (saknar text eller två alternativ) tas bort.`
+    },
+    {
+      key: 'title',
+      ok: Boolean(input.welcomeTitle.trim()),
+      blocking: false,
+      label: input.welcomeTitle.trim()
+        ? 'Rubriken som respondenten ser är ifylld.'
+        : 'Ingen rubrik för respondenten — det interna namnet visas i stället.'
+    },
+    {
+      key: 'anonymous',
+      ok: true,
+      blocking: false,
+      label: 'Svaren är anonyma: inga namn, e-postadresser eller IP-adresser sparas.'
+    }
+  ];
+}
+
+export function surveyPublishBlocked(checks: readonly SurveyPublishCheck[]): boolean {
+  return checks.some((c) => c.blocking && !c.ok);
+}
+
+/**
+ * Varför en länk till enkäten inte får skickas ut (null = den fungerar).
+ * Ett mejl med en länk som svarar "finns inte" ska aldrig gå iväg.
+ */
+export function surveyLinkProblem(survey: {
+  is_active: boolean;
+  is_template: boolean;
+  questionCount: number;
+  public_slug: string;
+}): string | null {
+  if (survey.is_template) return 'Den kopplade enkäten är en mall och tar inte emot svar.';
+  if (!survey.public_slug) return 'Den kopplade enkäten saknar publik länk.';
+  if (!survey.is_active) return 'Den kopplade enkäten är inte publicerad — publicera den först, annars får mottagarna en länk som inte fungerar.';
+  if (survey.questionCount === 0) return 'Den kopplade enkäten har inga frågor.';
+  return null;
+}

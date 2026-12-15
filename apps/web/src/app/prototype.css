@@ -802,6 +802,47 @@ select.mx-input {
   resize: vertical;
 }
 
+/* Textruta som växer med innehållet (AutoGrowTextarea). Omslaget är ett
+   rutnät: en osynlig kopia av texten (::after) och textrutan ligger i samma
+   cell. Kopian ger cellen dess höjd och textrutan fyller den — ingen
+   scrollning inne i rutan. Typografi och mått sätts på omslaget så att kopian
+   och textrutan alltid bryter raderna likadant. */
+.mx-autogrow {
+  display: grid;
+  min-width: 0;
+  font-family: var(--mx-ui);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.mx-autogrow::after,
+.mx-autogrow > .mx-textarea {
+  grid-area: 1 / 1 / 2 / 2;
+  min-width: 0;
+  min-height: var(--mx-autogrow-min, 120px);
+  padding: 12px 14px;
+  border-width: 1px;
+  border-style: solid;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.mx-autogrow::after {
+  /* Avslutande blanksteg: en tom sista rad ska också ge höjd. */
+  content: attr(data-value) ' ';
+  visibility: hidden;
+  border-color: transparent;
+  pointer-events: none;
+}
+.mx-autogrow > .mx-textarea {
+  resize: none;
+  overflow: hidden;
+}
+
 .mx-input::placeholder,
 .mx-textarea::placeholder { color: var(--mx-muted-2); }
 
@@ -1475,6 +1516,14 @@ select.mx-input:focus {
   color: var(--mx-ink);
   text-wrap: balance;
 }
+/* Hjälptext under frågan — en delfråga per rad. */
+.mx-qhelp {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.mx-qhelp[data-compact] { gap: 3px; margin-top: 4px; }
 .mx-qchoices { display: grid; gap: 10px; }
 .mx-qchoice {
   position: relative;
@@ -2208,6 +2257,8 @@ body.mx-rail-locked {
   select {
     font-size: 16px;
   }
+  /* Den växande textrutan ärver storleken från sitt omslag. */
+  .mx-autogrow { font-size: 16px; }
 
   /* Buttons: hit-target ≥ 40px */
   .mx-btn {
@@ -2394,206 +2445,6 @@ html.dark .mx-page-head {
 
 html.dark .mx-page-head h1 {
   color: var(--mx-ink);
-}
-
-/* ============================================================
-   Startup-switcher i rail — paper/ink (Startupkompass-skiftet)
-   Använder --mx-rail-*-tokens så dark mode mappas om automatiskt.
-   ============================================================ */
-
-.mx-switcher {
-  padding: 4px 10px 16px;
-}
-
-.mx-switcher-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 8px 7px 7px;
-  border-radius: var(--mx-r-sm);
-  background: var(--mx-paper-2);
-  border: 1px solid var(--mx-line);
-  color: var(--mx-rail-fg-strong);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background .14s ease, border-color .14s ease;
-}
-
-.mx-switcher-btn:hover {
-  background: var(--mx-rail-hover-bg);
-  border-color: var(--mx-line-strong);
-}
-
-.mx-switcher-mark {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--mx-r-sm);
-  background: var(--mx-rail-active-bg);
-  border: 1px solid var(--mx-line);
-  color: var(--mx-rail-accent);
-  font-family: var(--mx-mono);
-  font-weight: 700;
-  font-size: 11px;
-  flex-shrink: 0;
-  letter-spacing: -0.02em;
-  overflow: hidden;
-}
-
-.mx-switcher-mark.mx-sm {
-  width: 26px;
-  height: 26px;
-  font-size: 10px;
-}
-
-.mx-switcher-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.mx-switcher-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--mx-rail-fg-strong);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mx-switcher-sub {
-  font-size: 10.5px;
-  color: var(--mx-rail-fg-mute);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mx-switcher-chev {
-  color: var(--mx-rail-fg-mute);
-  flex-shrink: 0;
-  transition: transform .15s ease;
-}
-
-.mx-switcher-chev.mx-open {
-  transform: rotate(180deg);
-}
-
-.mx-switcher-pop {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  top: calc(100% - 6px);
-  background: var(--mx-canvas);
-  border: 1px solid var(--mx-line);
-  border-radius: var(--mx-r-md);
-  box-shadow: var(--mx-sh-3);
-  z-index: 60;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  max-height: 70vh;
-}
-
-.mx-switcher-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--mx-line);
-  color: var(--mx-muted);
-}
-
-.mx-switcher-search input {
-  flex: 1;
-  background: none;
-  border: 0;
-  outline: 0;
-  color: var(--mx-ink);
-  font-family: inherit;
-  font-size: 12.5px;
-}
-
-.mx-switcher-search input::placeholder {
-  color: var(--mx-muted-2);
-}
-
-.mx-switcher-count {
-  flex-shrink: 0;
-  font-family: var(--mx-mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--mx-rail-fg-mute);
-  background: var(--mx-paper-2);
-  border: 1px solid var(--mx-line);
-  border-radius: var(--mx-r-pill);
-  padding: 1px 7px;
-}
-
-.mx-switcher-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 4px 0;
-  max-height: 360px;
-}
-
-.mx-switcher-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 12px;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-align: left;
-  color: var(--mx-ink-soft);
-  font-family: inherit;
-  transition: background .12s ease;
-}
-
-.mx-switcher-item:hover {
-  background: var(--mx-rail-hover-bg);
-}
-
-.mx-switcher-item.mx-current {
-  background: var(--mx-rail-active-bg);
-  color: var(--mx-rail-fg-strong);
-}
-
-.mx-switcher-check {
-  color: var(--mx-rail-accent);
-  flex-shrink: 0;
-}
-
-.mx-switcher-empty {
-  padding: 16px 12px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--mx-muted);
-}
-
-.mx-switcher-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--mx-line);
-  font-size: 12px;
-  color: var(--mx-rail-fg);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.mx-switcher-foot:hover {
-  background: var(--mx-rail-hover-bg);
-  color: var(--mx-rail-fg-strong);
 }
 
 /* ============================================================
@@ -4371,4 +4222,40 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 @media (prefers-reduced-motion: reduce) {
   .mx-torg-card, .mx-torg-detail { transition: none; animation: none; }
   .mx-torg-card:hover { transform: none; }
+}
+
+/* ============================================================
+   Översikt — dashboardens kort och diagram (CLAUDE.md § 37.7)
+   ============================================================ */
+.mx-dash-card {
+  border-radius: 20px;
+  border: 1px solid var(--color-border-default);
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+  box-shadow: var(--mx-sh-1);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.dark .mx-dash-card {
+  background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.025) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.7);
+}
+
+/* Linjen ritas in från vänster, ytan tonar in efter den. */
+@keyframes mx-dash-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes mx-dash-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.mx-dash-draw {
+  stroke-dasharray: 1;
+  animation: mx-dash-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mx-dash-fade {
+  animation: mx-dash-fade 0.6s ease 0.25s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-dash-draw, .mx-dash-fade { animation: none; }
 }

@@ -14,11 +14,14 @@
  * Dataminimering (CLAUDE.md § 11.4, § 51.11): verklig huvudman innehåller
  * namn och personnummer. Normaliseraren tar namn, andel/kontrollintervall och
  * kontrollgrund per person — ägarbilden ska gå att läsa. Födelsedatum och
- * adress läses aldrig. Personnumret läses BARA av
+ * personers adress läses aldrig (bolagets egen registrerade adress läses ur
+ * grunddata, `normalizeRoaringAddress`, men aldrig för enskild firma).
+ * Personnumret läses BARA av
  * `roaringBeneficialOwnerPersons`, som handlern använder för att söka
  * personens andra bolag; det lämnar aldrig handlern (aldrig i
  * RegistryCompany, noter, loggar eller databas).
  */
+import { cleanRegistryAddress, type RegistryAddress } from '../../company-registry/address';
 import { isPersonalOrgNr, isValidOrgNr, normalizeOrgNr } from '../../company-registry/orgnr';
 import {
   asIsoDate,
@@ -230,10 +233,75 @@ export function normalizeRoaringSni(rec: Record<string, unknown>): RegistrySni[]
   return out.sort((a, b) => Number(!!b.primary) - Number(!!a.primary));
 }
 
+// Adressen i grunddata. Company overview 2.0 är inte verifierad härifrån —
+// svaret kan bära adressen platt (`address`, `coAddress`, `zipCode`, `town`,
+// `visitStreet`, `visitZipCode`, `visitTown`) eller som objekt
+// (`postalAddress{…}`, `visitingAddress{…}`), så båda formerna läses.
+const ADDRESS_STREET_KEYS = ['street', 'streetAddress', 'address', 'addressLine', 'addressLine1', 'line1', 'postalStreet'];
+const ADDRESS_CO_KEYS = ['coAddress', 'co', 'careOf', 'careOfAddress', 'addressCo'];
+const ADDRESS_ZIP_KEYS = ['zipCode', 'postalCode', 'zip', 'postCode', 'postalNumber'];
+const ADDRESS_TOWN_KEYS = ['town', 'city', 'postalTown', 'postTown', 'postalArea'];
+
+function addressFrom(
+  rec: Record<string, unknown>,
+  objectKeys: string[],
+  flat: { street: string[]; co: string[]; zip: string[]; town: string[] }
+): RegistryAddress | undefined {
+  const draft: { street?: string; co?: string; postalCode?: string; city?: string } = {};
+  const fill = (src: Record<string, unknown>, keys: { street: string[]; co: string[]; zip: string[]; town: string[] }) => {
+    // `pickFirst` + `asString`: ett objekt på en "sträng"-nyckel ger undefined,
+    // så `address` som objekt och `address` som gatuadress krockar aldrig.
+    const first = (list: string[]) => {
+      for (const k of list) {
+        const v = asString(src[k]);
+        if (v) return v;
+      }
+      return undefined;
+    };
+    draft.street ??= first(keys.street);
+    draft.co ??= first(keys.co);
+    draft.postalCode ??= first(keys.zip);
+    draft.city ??= first(keys.town);
+  };
+  for (const key of objectKeys) {
+    const v = rec[key];
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      fill(v as Record<string, unknown>, { street: ADDRESS_STREET_KEYS, co: ADDRESS_CO_KEYS, zip: ADDRESS_ZIP_KEYS, town: ADDRESS_TOWN_KEYS });
+    }
+  }
+  fill(rec, flat);
+  return cleanRegistryAddress(draft);
+}
+
+/**
+ * Bolagets post- och besöksadress ur grunddata. Bara bolagets egen adress —
+ * aldrig en persons (`topDirector…`, `companyHolder` m.fl. läses inte).
+ */
+export function normalizeRoaringAddress(rec: Record<string, unknown>): {
+  address?: RegistryAddress;
+  visitingAddress?: RegistryAddress;
+} {
+  const address = addressFrom(rec, ['postalAddress', 'address', 'postAddress', 'mailingAddress', 'registeredAddress'], {
+    street: ['address', 'street', 'streetAddress', 'postalStreet', 'postalAddress', 'addressLine'],
+    co: ADDRESS_CO_KEYS,
+    zip: ADDRESS_ZIP_KEYS,
+    town: ADDRESS_TOWN_KEYS
+  });
+  const visitingAddress = addressFrom(rec, ['visitingAddress', 'visitAddress', 'visitorAddress'], {
+    street: ['visitStreet', 'visitingStreet', 'visitAddress', 'visitingAddress', 'visitorAddress'],
+    co: ['visitCoAddress', 'visitingCoAddress'],
+    zip: ['visitZipCode', 'visitingZipCode', 'visitPostalCode', 'visitingPostalCode'],
+    town: ['visitTown', 'visitingTown', 'visitCity', 'visitingCity']
+  });
+  return { ...(address ? { address } : {}), ...(visitingAddress ? { visitingAddress } : {}) };
+}
+
 export function normalizeRoaringOverview(raw: unknown, notes: string[]): {
   name?: string;
   patch: RegistryStartupPatch;
   sni: RegistrySni[];
+  address?: RegistryAddress;
+  visitingAddress?: RegistryAddress;
 } {
   const rec = firstRecord(raw);
   const patch: RegistryStartupPatch = {};
@@ -287,7 +355,9 @@ export function normalizeRoaringOverview(raw: unknown, notes: string[]): {
 
   const sniList = normalizeRoaringSni(rec);
   if (sniList.length === 0) notes.push('Roaring overview: SNI-kod saknas i svaret.');
-  return { name, patch, sni: sniList };
+  const addr = normalizeRoaringAddress(rec);
+  if (!addr.address && !addr.visitingAddress) notes.push('Roaring overview: adress saknas i svaret (varken gatuadress eller postnummer kunde tolkas).');
+  return { name, patch, sni: sniList, ...addr };
 }
 
 const YEAR_PATHS = ['toDate', 'accountsClosingDate', 'periodEnd', 'period.toDate', 'endDate', 'year', 'fiscalYear'];
@@ -1288,8 +1358,10 @@ export function normalizeRoaringCompany(
   const notes: string[] = [];
   // Grunddata normaliseras bara när den delen hämtades (valbara delar, § 11.8)
   // — annars skulle "tomt svar" noteras för ett API som aldrig anropades.
-  const { name, patch, sni } =
-    'overview' in bundle ? normalizeRoaringOverview(bundle.overview, notes) : { name: undefined, patch: {}, sni: [] as RegistrySni[] };
+  const { name, patch, sni, address, visitingAddress } =
+    'overview' in bundle
+      ? normalizeRoaringOverview(bundle.overview, notes)
+      : { name: undefined, patch: {}, sni: [] as RegistrySni[], address: undefined, visitingAddress: undefined };
   const financials = bundle.financials
     ? normalizeRoaringFinancials(bundle.financials, notes, opts.amountMultiplier ?? 1)
     : [];
@@ -1319,6 +1391,9 @@ export function normalizeRoaringCompany(
     ownership,
     group,
     ...(sni.length > 0 ? { sni } : {}),
+    // Enskild firma: adressen är innehavarens hemadress — läses aldrig in.
+    ...(!opts.isPersonal && address ? { address } : {}),
+    ...(!opts.isPersonal && visitingAddress ? { visitingAddress } : {}),
     notes
   };
 }

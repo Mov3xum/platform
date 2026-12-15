@@ -52,9 +52,11 @@ export interface ContactFieldMeta {
   /** Kort hjälptext under fältet (visas för besökaren). */
   hint?: string;
   /**
-   * Fält som aldrig får vara obligatoriska. Reserverat — kön på grundare har
-   * sedan 2026-11-04 alternativet "Vill inte ange", så det kan krävas utan
-   * att tvinga fram en uppgift (GDPR art. 9-klass, § 23.11).
+   * Fält som aldrig får vara obligatoriska. Gäller organisation (2026-12):
+   * de flesta som beskriver en idé har inget företag, så fältet kan visas
+   * som frivilligt eller döljas, men aldrig krävas. Ett sparat "obligatorisk"
+   * läses som frivilligt. (Kön på grundare får krävas — alternativet "Vill
+   * inte ange" finns, § 23.11.)
    */
   neverRequired?: boolean;
   /** Lead-fältets max-längd (speglar schemat i migration 1700000208). */
@@ -65,7 +67,12 @@ export const CONTACT_FIELD_META: Record<ContactFieldKey, ContactFieldMeta> = {
   name: { label: 'Namn på idéägaren', max: 200 },
   email: { label: 'E-post', max: 254 },
   phone: { label: 'Telefonnummer', max: 50 },
-  organization: { label: 'Organisation', max: 200 },
+  organization: {
+    label: 'Företag eller organisation',
+    hint: 'Om du har ett — lämna annars tomt.',
+    neverRequired: true,
+    max: 200
+  },
   website: {
     label: 'Hemsida',
     hint: 'Om ni har en — t.ex. bolagets eller projektets webbplats.',
@@ -104,7 +111,7 @@ export const CONTACT_FIELD_META_EN: Record<ContactFieldKey, { label: string; hin
   name: { label: 'Name of the idea owner' },
   email: { label: 'Email' },
   phone: { label: 'Phone number' },
-  organization: { label: 'Organisation' },
+  organization: { label: 'Company or organisation', hint: 'If you have one — otherwise leave blank.' },
   website: { label: 'Website', hint: "If you have one — e.g. the company's or project's website." },
   founder_gender: {
     label: 'Gender of founder(s)',
@@ -369,7 +376,8 @@ export interface LegacyContactRequirements {
  * Konfiguration för en modul som saknar `contact_fields` (skapad före
  * migration 1700000208, eller en instans där den inte applicerats): exakt
  * det avslutssteget visade förut, så ingen befintlig modul ändrar utseende.
- *   - chat/quiz: namn + e-post alltid, telefon/organisation bara när krävda.
+ *   - chat/quiz: namn + e-post alltid, telefon bara när krävd. Organisation
+ *     visas när den äldre flaggan är satt, men som frivillig (aldrig krav).
  *   - wizard: inget avslutssteg alls (kontakt kom via frågorna).
  */
 export function legacyContactSection(
@@ -382,7 +390,7 @@ export function legacyContactSection(
     name: 'optional',
     email: legacy.require_email ? 'required' : 'optional',
     phone: legacy.require_phone ? 'required' : 'hidden',
-    organization: legacy.require_organization ? 'required' : 'hidden'
+    organization: legacy.require_organization ? 'optional' : 'hidden'
   };
 }
 

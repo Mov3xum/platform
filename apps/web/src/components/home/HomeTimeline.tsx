@@ -7,8 +7,8 @@ import type { HomeTimeline } from '@platform/shared';
  * poster och events som band som löper över sina dagar — perioder blir långa
  * band, enskilda dagar korta, och överlappande band packas i körfält av den
  * rena, enhetstestade `buildHomeTimeline`. Ren presentation (server), ingen
- * dataväg. Färger: events i lila (sekundär accent), årshjulet i mörkblå
- * (brand) — båda som tonade ytor med ink-text så dark mode följer med.
+ * dataväg. Färger: events i brand-blått, årshjulet neutralt (grå ton med
+ * ink-text) — sidan håller sig till två accenter (§ 37.7).
  */
 
 const DAY_MIN_PX = 60;
@@ -96,12 +96,10 @@ export function HomeTimelineStrip({ timeline }: { timeline: HomeTimeline }) {
           const isEvent = s.item.source === 'event';
           const hugs = s.labelTo > s.to; // etiketten får luft bortom de faktiska dagarna
           const bandTone = isEvent
-            ? 'bg-movexum-pastell-lila group-hover:bg-movexum-lila/30 dark:bg-movexum-morklila/50 dark:group-hover:bg-movexum-morklila/80'
-            : 'bg-brand/10 group-hover:bg-brand/20 dark:bg-brand/20 dark:group-hover:bg-brand/30';
-          const boxTone = isEvent
-            ? 'bg-movexum-pastell-lila/60 dark:bg-movexum-morklila/35'
-            : 'bg-brand/[0.06] dark:bg-brand/15';
-          const textTone = isEvent ? 'text-movexum-morklila dark:text-movexum-pastell-lila' : 'text-brand';
+            ? 'bg-brand/15 group-hover:bg-brand/25 dark:bg-brand/20 dark:group-hover:bg-brand/30'
+            : 'bg-foreground/[0.07] group-hover:bg-foreground/[0.12] dark:bg-foreground/10 dark:group-hover:bg-foreground/[0.16]';
+          const boxTone = isEvent ? 'bg-brand/[0.07] dark:bg-brand/10' : 'bg-foreground/[0.035] dark:bg-foreground/[0.05]';
+          const textTone = isEvent ? 'text-brand' : 'text-foreground';
           const radius = `${s.clippedStart ? 'rounded-l-sm' : 'rounded-l-full'} ${
             s.clippedEnd ? 'rounded-r-sm' : 'rounded-r-full'
           }`;
@@ -132,7 +130,7 @@ export function HomeTimelineStrip({ timeline }: { timeline: HomeTimeline }) {
                 <span className="flex min-w-0 max-w-full items-center gap-1.5 px-2.5">
                   <span
                     aria-hidden
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${isEvent ? 'bg-movexum-lila dark:bg-movexum-ljuslila' : 'bg-current'}`}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${isEvent ? 'bg-brand' : 'bg-foreground-subtle'}`}
                   />
                   {timeMeta && <span className="mx-tnum shrink-0 opacity-70">{timeMeta}</span>}
                   <span className="truncate group-hover:underline group-hover:underline-offset-4">{s.item.title}</span>

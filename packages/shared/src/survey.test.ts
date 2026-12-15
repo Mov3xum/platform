@@ -5,6 +5,9 @@ import {
   SURVEY_KINDS,
   SURVEY_TEMPLATES,
   aggregateSurvey,
+  surveyPublishChecklist,
+  surveyPublishBlocked,
+  surveyLinkProblem,
   computeNps,
   normalizeSurveyQuestions,
   validateSurveyAnswers,
@@ -307,4 +310,42 @@ test('målgrupp och behörighet: interna enkäter hanteras bara av ledningen', (
   assert.equal(canManage(['incubator_lead'], 'staff'), true);
   assert.equal(canManage(['admin'], 'staff'), true);
   assert.equal(canManage(undefined, 'external'), false);
+});
+
+test('surveyPublishChecklist: blockerar utan frågor och för mallar, varnar för ofullständiga', () => {
+  const ok = surveyPublishChecklist({
+    questions: [{ prompt: 'Hur trivs du?', type: 'rating' }],
+    isTemplate: false,
+    welcomeTitle: 'Medarbetarenkät'
+  });
+  assert.equal(surveyPublishBlocked(ok), false);
+  assert.ok(ok.every((c) => c.ok));
+
+  const none = surveyPublishChecklist({ questions: [{ prompt: '  ', type: 'rating' }], isTemplate: false, welcomeTitle: '' });
+  assert.equal(surveyPublishBlocked(none), true);
+  assert.equal(none.find((c) => c.key === 'incomplete')!.ok, false);
+  assert.equal(none.find((c) => c.key === 'title')!.blocking, false);
+
+  const choice = surveyPublishChecklist({
+    questions: [
+      { prompt: 'Välj', type: 'choice', choices: ['A', ' '] },
+      { prompt: 'Fritt', type: 'long_text' }
+    ],
+    isTemplate: false,
+    welcomeTitle: 'x'
+  });
+  assert.equal(surveyPublishBlocked(choice), false, 'en hel fråga räcker');
+  assert.match(choice.find((c) => c.key === 'incomplete')!.label, /1 ofullständig fråga/);
+
+  const tpl = surveyPublishChecklist({ questions: [{ prompt: 'q', type: 'rating' }], isTemplate: true, welcomeTitle: 'x' });
+  assert.equal(surveyPublishBlocked(tpl), true);
+});
+
+test('surveyLinkProblem: bara en publicerad enkät med frågor får skickas', () => {
+  const base = { is_active: true, is_template: false, questionCount: 3, public_slug: 'abc' };
+  assert.equal(surveyLinkProblem(base), null);
+  assert.match(surveyLinkProblem({ ...base, is_active: false })!, /inte publicerad/);
+  assert.match(surveyLinkProblem({ ...base, is_template: true })!, /mall/);
+  assert.match(surveyLinkProblem({ ...base, questionCount: 0 })!, /inga frågor/);
+  assert.match(surveyLinkProblem({ ...base, public_slug: '' })!, /publik länk/);
 });

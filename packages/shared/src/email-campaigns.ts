@@ -862,6 +862,22 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateStructure[] = [
     ]
   },
   {
+    key: 'survey_invite',
+    name: 'Enkät',
+    summary: 'Kort personligt mejl med en knapp till den kopplade enkäten — för medarbetarenkäter, uppföljningar och utvärderingar utan event.',
+    category: 'other',
+    design: { accent: 'morkbla', layout: 'plain', show_logo: false, personal_delivery: true },
+    needsEvent: false,
+    subject: 'Har du två minuter? Vi vill höra vad du tycker',
+    preheader: 'En kort, anonym enkät.',
+    blocks: [
+      P('Hej {{förnamn|du}},\n\nvi vill gärna höra vad du tycker. Enkäten tar några minuter och svaren är anonyma.'),
+      { type: 'button', label: 'Svara på enkäten', url: '{{utvärdering.länk}}', style: 'primary' },
+      P('Tack för hjälpen!'),
+      SIGN
+    ]
+  },
+  {
     key: 'newsletter',
     name: 'Nyhetsbrev',
     summary: 'Flera korta notiser med rubrik, text och länk. Kräver samtycke för privatpersoner.',

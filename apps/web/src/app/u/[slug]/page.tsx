@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { unpublishedSurveyNotice } from '@/lib/unpublished-preview.server';
+import { UnpublishedNotice } from '@/components/public/UnpublishedNotice';
 import { Logo } from '@/components/Logo';
 import { SurveyRunner } from '@/components/surveys/SurveyRunner';
 import { resolvePublicSurvey } from '@/lib/surveys/public';
@@ -31,7 +33,12 @@ export default async function PublicSurveyPage({
 }) {
   const { slug } = await params;
   const resolved = await resolvePublicSurvey(slug);
-  if (!resolved) notFound();
+  if (!resolved) {
+    // Personal som öppnar länken till ett opublicerat utkast får veta varför (§ 47.6).
+    const notice = await unpublishedSurveyNotice(slug);
+    if (notice) return <UnpublishedNotice notice={notice} />;
+    notFound();
+  }
   const { pb, survey } = resolved;
   const branding = await getPublicTenantBranding(pb, survey.tenant);
   const hasLogo = Boolean(branding.logoLightUrl || branding.logoDarkUrl);

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { setSurveyActiveAction } from '@/lib/actions/surveys';
+import { setSurveyPublishedAction } from '@/lib/actions/surveys';
 import { actionErrorMessage } from '@/lib/action-error';
 
 // Publicera/stäng en enkät direkt i listan under Utvärdering. Servern prövar
@@ -16,13 +16,13 @@ export function SurveyPublishButton({ id, name, active }: { id: string; name: st
   function toggle() {
     const next = !active;
     const question = next
-      ? `Publicera "${name}"? Enkäten blir öppen för svar på sin länk.`
+      ? `Publicera "${name}"? Enkäten blir öppen för svar på sin länk. Gå igenom frågorna i byggaren först om du inte har gjort det.`
       : `Stänga "${name}"? Länken tar inte emot fler svar.`;
     if (!window.confirm(question)) return;
     setError(null);
     startTransition(async () => {
       try {
-        const res = await setSurveyActiveAction(id, next);
+        const res = await setSurveyPublishedAction({ id, publish: next, confirmed: true });
         if (!res.ok) setError(res.error);
         else router.refresh();
       } catch (err) {

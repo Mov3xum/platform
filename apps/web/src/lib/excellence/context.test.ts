@@ -5,7 +5,15 @@ import { ASSESSMENT_CONTEXT_MAX_BYTES, parseAssessmentContext, serializeAssessme
 const ctx: AssessmentContext = {
   mode: 'register',
   providerName: 'Roaring',
-  subject: { name: 'Combly AB', orgNr: '5595728790', startupId: 'abc123', bolagsform: 'Aktiebolag', registeredAt: '2024-03-10' },
+  subject: {
+    name: 'Combly AB',
+    orgNr: '5595728790',
+    startupId: 'abc123',
+    bolagsform: 'Aktiebolag',
+    registeredAt: '2024-03-10',
+    address: { street: 'Box 12', postalCode: '801 02', city: 'Gävle' },
+    visitingAddress: { co: 'Exempel AB', street: 'Storgatan 1', postalCode: '803 20', city: 'Gävle' }
+  },
   input: {
     subject: {
       orgNr: '5595728790',
@@ -60,6 +68,8 @@ test('klientdata byggs om fält för fält: okända nycklar, personnamn på fysi
   const raw = JSON.parse(serializeAssessmentContext(ctx));
   raw.subject.startupId = '../x';
   raw.subject.evil = 'x';
+  raw.subject.address = { street: 'Box 12', postalCode: '80102', city: 'GÄVLE', personalNumber: '191212121212' };
+  raw.subject.visitingAddress = { city: 'Gävle' };
   raw.input.subject.ownership[1].name = 'Anna Andersson';
   raw.input.subject.ownership[1].org_nr = '195001011234';
   raw.input.subject.ownership[0].capital_pct = 140;
@@ -78,6 +88,9 @@ test('klientdata byggs om fält för fält: okända nycklar, personnamn på fysi
   assert.deepEqual(members[4], { name: 'Namnlöst AB' });
   assert.equal(parsed!.subject.startupId, undefined);
   assert.equal((parsed!.subject as unknown as Record<string, unknown>).evil, undefined);
+  // Adressen tvättas: okända nycklar släpps, en ensam postort är ingen adress.
+  assert.deepEqual(parsed!.subject.address, { street: 'Box 12', postalCode: '801 02', city: 'Gävle' });
+  assert.equal(parsed!.subject.visitingAddress, undefined);
   const person = parsed!.input.subject.ownership[1];
   assert.equal(person.name, undefined);
   assert.equal(person.org_nr, undefined);
@@ -86,6 +99,23 @@ test('klientdata byggs om fält för fält: okända nycklar, personnamn på fysi
   assert.equal(parsed!.input.related[0].deMinimis, undefined);
   assert.deepEqual(parsed!.cost?.parts, ['basic']);
   assert.deepEqual(parsed!.notes[0].notes.slice(-1), ['ok']);
+});
+
+test('enskild firma: adressen i underlaget släpps (org-nr = personnummer eller bolagsform)', () => {
+  const byOrgNr = JSON.parse(serializeAssessmentContext(ctx));
+  byOrgNr.subject.orgNr = '8112189876';
+  byOrgNr.input.subject.orgNr = '8112189876';
+  const a = parseAssessmentContext(JSON.stringify(byOrgNr));
+  assert.ok(a);
+  assert.equal(a!.subject.address, undefined);
+  assert.equal(a!.subject.visitingAddress, undefined);
+
+  const byForm = JSON.parse(serializeAssessmentContext(ctx));
+  byForm.subject.bolagsform = 'Enskild firma';
+  const b = parseAssessmentContext(JSON.stringify(byForm));
+  assert.ok(b);
+  assert.equal(b!.subject.address, undefined);
+  assert.equal(b!.subject.visitingAddress, undefined);
 });
 
 test('ogiltigt eller för stort underlag ger null — aldrig ett undantag', () => {

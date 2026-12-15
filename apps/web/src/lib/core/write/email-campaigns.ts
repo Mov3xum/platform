@@ -19,9 +19,10 @@ import {
 } from '@platform/shared';
 import { sanitizePersonnummer } from '@/lib/import/crm-excel';
 import { CAMPAIGNS, CAMPAIGN_MIGRATION_HINT, getCampaign, type CampaignRow } from '@/lib/email/campaign-data';
-import { dispatchCampaign, resolveCampaignCandidates, sendCampaignTest } from '@/lib/email/campaign-dispatch';
+import { campaignSurveyLink, dispatchCampaign, resolveCampaignCandidates, sendCampaignTest } from '@/lib/email/campaign-dispatch';
 import { addSuppression, removeSuppression } from '@/lib/email/suppression';
 import { getSuperuserPb } from '@/lib/integrations/credentials';
+import { loadInviteUsers } from '@/lib/events/invite-candidates';
 import { canCreateRecord } from './writable-fields';
 import { logAgentAction } from './audit';
 import { getRecordInTenant, writeWithFallback } from './helpers';
@@ -410,6 +411,8 @@ export interface ResolvedRecipientKeys {
   keys: string[];
   contacts: number;
   startups: number;
+  /** Movexum-personal som lades till (`u:<id>`) — bara antal. */
+  staff: number;
   /** Grupper som lades till, med antal kontakter (namn är inte PII). */
   groups: Array<{ name: string; contacts: number }>;
   /** Antal angivna id:n som inte fanns i organisationen. */
@@ -429,7 +432,13 @@ const MAX_RESOLVED_KEYS = 5000;
 export async function resolveCampaignRecipientKeys(
   pb: PocketBase,
   actor: Actor,
-  input: { contactIds?: readonly string[]; startupIds?: readonly string[]; groupIds?: readonly string[] }
+  input: {
+    contactIds?: readonly string[];
+    startupIds?: readonly string[];
+    groupIds?: readonly string[];
+    /** Hela Movexums personal i organisationen (medarbetarenkät m.m., § 47.7). */
+    includeStaff?: boolean;
+  }
 ): Promise<WriteResult<ResolvedRecipientKeys>> {
   const denied = guard(actor);
   if (denied) return denied;
@@ -475,12 +484,18 @@ export async function resolveCampaignRecipientKeys(
       members.forEach((m) => keys.add(`c:${m.id}`));
       groups.push({ name: String(group.name ?? 'Grupp'), contacts: members.length });
     }
+    if (input.includeStaff) {
+      // Bara id:n lämnar funktionen — adresserna läses först vid utskicket.
+      const staff = await loadInviteUsers(pb, actor.tenant, { kind: 'staff' });
+      staff.forEach((u) => keys.add(`u:${u.id}`));
+    }
     if (keys.size > MAX_RESOLVED_KEYS) return fail('INVALID_VALUE', `Högst ${MAX_RESOLVED_KEYS} mottagare kan läggas till åt gången.`);
     const all = [...keys];
     return ok({
       keys: all,
       contacts: all.filter((k) => k.startsWith('c:')).length,
       startups: all.filter((k) => k.startsWith('s:')).length,
+      staff: all.filter((k) => k.startsWith('u:')).length,
       groups,
       notFound
     });
@@ -555,6 +570,15 @@ async function readyToSend(pb: PocketBase, actor: Actor, id: string): Promise<Wr
   const v = validateEmailCampaignForSend(campaign, { hasEvent: Boolean(campaign.event), recipients: campaign.audience.keys.length });
   if (!v.ok) return fail('INVALID_VALUE', v.error);
   if (!audienceHasRecipients(campaign.audience)) return fail('INVALID_VALUE', 'Välj minst en mottagare.');
+  // En kopplad enkät måste vara publicerad — annars får mottagarna en länk som
+  // svarar "finns inte" (§ 47.7). Utskicket prövar samma sak igen vid sändning.
+  if (campaign.survey) {
+    // Läs med superusern om den finns (PB:s regel-nekande får inte se ut som
+    // "enkäten saknas"); tenanten prövas mot kampanjen i campaignSurveyLink.
+    const su = await getSuperuserPb();
+    const { problem } = await campaignSurveyLink(su.ok ? su.pb : pb, campaign, 'https://x');
+    if (problem) return fail('STATE_TRANSITION', problem);
+  }
   return ok(campaign);
 }
 

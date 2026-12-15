@@ -78,6 +78,7 @@ const FIELD_LABELS: Record<string, string> = {
   groups: 'grupper',
   question_order: 'frågornas ordning',
   screening_facts: 'de manuella svaren i Bedömning excellens',
+  register: 'registeruppgifterna',
   title: 'titeln',
   month: 'månaden',
   day: 'dagen',
@@ -330,6 +331,14 @@ function mapRow(
           title: name ? `Utvärdering: resultatet för "${name}" exporterades` : 'Utvärdering: ett resultat exporterades',
           detail: n !== null ? `${n} inskick till Excel` : 'Excel',
           href: `${href}?vy=resultat`,
+          icon: 'compass'
+        };
+      }
+      if (row.field === 'is_active' && typeof after.is_active === 'boolean') {
+        const verb = after.is_active ? 'publicerades' : 'stängdes för svar';
+        return {
+          title: name ? `Utvärdering: enkäten "${name}" ${verb}` : `Utvärdering: en enkät ${verb}`,
+          href,
           icon: 'compass'
         };
       }
@@ -869,6 +878,15 @@ function mapRow(
           detail: areaLabel || undefined,
           href,
           icon: result === 'ok' ? 'check' : 'alert'
+        };
+      }
+      if (field === 'attachments') {
+        const removed = typeof after.removed === 'number' && after.removed > 0;
+        return {
+          title: removed ? `Bilaga borttagen: "${title}"` : `Bilaga tillagd: "${title}"`,
+          detail: areaLabel || undefined,
+          href,
+          icon: removed ? 'trash' : 'paperclip'
         };
       }
       return { title: `${kindLabel} ${changedVerb}: "${title}"`, detail: areaLabel || undefined, href, icon: 'pencil' };

@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Card, CardHead, Icon } from '@/components/proto';
 import { ShareModule } from '@/components/compass/ShareModule';
 import { SurveyRunner } from './SurveyRunner';
-import { saveSurveyAction } from '@/lib/actions/surveys';
+import { createSurveyMailAction, saveSurveyAction, setSurveyPublishedAction } from '@/lib/actions/surveys';
+import { SurveyPublishBar, SurveyPublishDialog, type PublishIntent } from './SurveyPublishBar';
 import {
   EVENT_TYPES,
   EVENT_TYPE_LABEL,
@@ -18,6 +20,7 @@ import {
   SURVEY_SCALE_MAX_OPTIONS,
   canControlSurveyVisibility,
   surveyShowIfValues,
+  surveyPublishChecklist,
   type EventType,
   type SurveyAudience,
   type SurveyQuestion,
@@ -50,6 +53,13 @@ interface Props {
   /** Ger panelen ett sätt att spara osparade ändringar innan chatten ändrar enkäten. */
   registerSave?: (save: (() => Promise<boolean>) | null) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Enkäten följer upp ett event — utskicket förväljer eventets närvarande. */
+  forEvent?: boolean;
+  /**
+   * Öppna en sökväg (utskicket som skapats). Panelen bredvid chatten öppnar
+   * det där; på sidan navigeras dit.
+   */
+  onOpenPath?: (path: string) => void;
 }
 
 function isChoiceType(t: SurveyQuestionType) {
@@ -83,7 +93,8 @@ function isComplete(q: SurveyQuestion): boolean {
   return true;
 }
 
-export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyChange }: Props) {
+export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyChange, forEvent = false, onOpenPath }: Props) {
+  const router = useRouter();
   const [name, setName] = useState(survey.name);
   const [description, setDescription] = useState(survey.description);
   const [welcomeTitle, setWelcomeTitle] = useState(survey.welcome_title);
@@ -100,6 +111,11 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [publishIntent, setPublishIntent] = useState<PublishIntent | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [barMessage, setBarMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
 
   const update = (idx: number, patch: Partial<SurveyQuestion>) =>
     setQuestions((qs) => qs.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
@@ -241,8 +257,122 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
+  // ── Publicering och utskick (§ 47.7) ──
+  const checks = surveyPublishChecklist({ questions: effective(), isTemplate: survey.is_template, welcomeTitle });
+
+  function openPreview() {
+    setShowPreview(true);
+    setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+
+  async function openMail(): Promise<boolean> {
+    const res = await createSurveyMailAction({ id: survey.id });
+    if (!res.ok) {
+      setBarMessage({ ok: false, text: res.error });
+      return false;
+    }
+    if (onOpenPath) onOpenPath(res.path);
+    else router.push(res.path);
+    return true;
+  }
+
+  async function confirmPublish() {
+    if (!publishIntent) return;
+    setPublishBusy(true);
+    setPublishError(null);
+    try {
+      if (dirty && !(await persist(isActive))) {
+        setPublishError('Ändringarna kunde inte sparas — se meddelandet under formuläret.');
+        return;
+      }
+      const res = await setSurveyPublishedAction({ id: survey.id, publish: true, confirmed: true });
+      if (!res.ok) {
+        setPublishError(res.error);
+        return;
+      }
+      setIsActive(true);
+      const intent = publishIntent;
+      setPublishIntent(null);
+      setBarMessage({ ok: true, text: 'Enkäten är publicerad och tar emot svar.' });
+      if (intent === 'mail') await openMail();
+      else router.refresh();
+    } catch {
+      setPublishError('Kunde inte publicera enkäten.');
+    } finally {
+      setPublishBusy(false);
+    }
+  }
+
+  function closeSurvey() {
+    setBarMessage(null);
+    startTransition(async () => {
+      const res = await setSurveyPublishedAction({ id: survey.id, publish: false });
+      if (!res.ok) setBarMessage({ ok: false, text: res.error });
+      else {
+        setIsActive(false);
+        setBarMessage({ ok: true, text: 'Enkäten är stängd för svar. Resultaten finns kvar.' });
+        router.refresh();
+      }
+    });
+  }
+
+  function sendOut() {
+    setBarMessage(null);
+    startTransition(async () => {
+      if (dirty && !(await persist(isActive))) {
+        setBarMessage({ ok: false, text: 'Ändringarna kunde inte sparas — se meddelandet under formuläret.' });
+        return;
+      }
+      await openMail();
+    });
+  }
+
+  const publicUrl =
+    typeof window !== 'undefined' && survey.public_slug ? `${window.location.origin}/u/${survey.public_slug}` : '';
+
   return (
     <div style={{ display: 'grid', gap: 16, maxWidth: embedded ? undefined : 820 }}>
+      {!survey.is_template && (
+        <SurveyPublishBar
+          isActive={isActive}
+          busy={pending || publishBusy}
+          publicUrl={publicUrl}
+          forEvent={forEvent}
+          onPublish={(intent) => {
+            setPublishError(null);
+            setBarMessage(null);
+            setPublishIntent(intent);
+          }}
+          onMail={sendOut}
+          onClose={closeSurvey}
+          onPreview={openPreview}
+        />
+      )}
+      {barMessage && (
+        <div
+          role="status"
+          className={`rounded-lg px-3 py-2 text-[13px] ${
+            barMessage.ok ? 'bg-movexum-pastell-gron text-movexum-morkgron' : 'bg-movexum-pastell-orange text-movexum-morkorange'
+          }`}
+        >
+          {barMessage.text}
+        </div>
+      )}
+      {publishIntent && (
+        <SurveyPublishDialog
+          intent={publishIntent}
+          checks={checks}
+          dirty={dirty}
+          busy={publishBusy}
+          error={publishError}
+          onCancel={() => setPublishIntent(null)}
+          onConfirm={() => void confirmPublish()}
+          onPreview={() => {
+            setPublishIntent(null);
+            openPreview();
+          }}
+        />
+      )}
       <Card>
         <CardHead label="Grunder" />
         <div style={{ padding: 16, display: 'grid', gap: 12 }}>
@@ -583,28 +713,12 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
             </div>
           </div>
         </Card>
-      ) : (
-      <Card>
-        <CardHead label="Publicering" />
-        <div style={{ padding: 16, display: 'grid', gap: 12 }}>
-          <label className="mx-t-13 mx-flex mx-items-c mx-gap-2">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              style={{ accentColor: 'var(--movexum-morkbla)' }}
-            />
-            Öppen för svar på den publika länken
-          </label>
-          <div className="mx-t-12 mx-muted">
-            Enkäten är anonym: inga namn, e-postadresser eller IP-adresser sparas. Stäng den för
-            att sluta ta emot svar — resultaten finns kvar.
-            {staff &&
-              ` Det här är en intern enkät: bara ledningen ser resultatet, och det visas först när minst ${SURVEY_MIN_GROUP} har svarat.`}
-          </div>
+      ) : staff ? (
+        <div className="mx-t-12 mx-muted">
+          Det här är en intern enkät: bara ledningen ser resultatet, och det visas först när minst{' '}
+          {SURVEY_MIN_GROUP} har svarat.
         </div>
-      </Card>
-      )}
+      ) : null}
 
       {message && (
         <div
@@ -636,6 +750,7 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
       </div>
 
       {showPreview && (
+        <div ref={previewRef}>
         <Card>
           <CardHead label="Förhandsgranskning (inget sparas)" />
           <div style={{ padding: 20 }}>
@@ -651,6 +766,7 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
             />
           </div>
         </Card>
+        </div>
       )}
 
       {!survey.is_template && (

@@ -6,6 +6,7 @@ import type {
   ScreeningRequestItem,
   ScreeningRunDiff
 } from '@platform/shared';
+import type { RegistryAddress } from '@/lib/integrations/company-registry/address';
 import type { RegistryCostEstimate } from '@/lib/integrations/company-registry/pricing';
 
 // Resultatet av "Bedömning excellens" (CLAUDE.md § 51). Ren typmodul (ingen
@@ -21,6 +22,10 @@ export interface ExcellenceAssessmentSubject {
   kommun?: string;
   industri?: string;
   bolagStatus?: string;
+  /** Bolagets postadress — ur registeruppslagets grunddata, annars bolagskortet. Aldrig en enskild firmas. */
+  address?: RegistryAddress;
+  /** Besöksadress när registret bär en egen. */
+  visitingAddress?: RegistryAddress;
 }
 
 /** Den sparade PDF:en i den inloggades Filer (§ 51.3). */

@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState, useTransition, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { Icon } from '@/components/proto';
+import { FileDropZone } from '@/components/FileDropZone';
+import { copyText } from '@/lib/copy-text';
+import { dragHasFiles } from '@/lib/file-drop';
 import type { FeedbackItem } from '@/lib/feedback/data';
 import {
   answerFeedbackAction,
-  createFeedbackAction,
   deleteFeedbackAction,
   setFeedbackStatusAction,
   setFeedbackTesterAction,
@@ -16,6 +18,9 @@ import {
 } from '@/lib/actions/onskemal';
 import {
   FEEDBACK_AREAS,
+  FEEDBACK_ATTACHMENT_ACCEPT,
+  FEEDBACK_ATTACHMENT_HINT,
+  FEEDBACK_ATTACHMENT_MAX_FILES,
   FEEDBACK_BODY_MAX,
   FEEDBACK_KINDS,
   FEEDBACK_KIND_DESCRIPTIONS,
@@ -31,7 +36,12 @@ import {
   defaultFeedbackTester,
   feedbackAreaLabel,
   feedbackAreaRoute,
+  feedbackAttachmentHref,
+  feedbackAttachmentKind,
+  feedbackAttachmentLabel,
+  feedbackPromptText,
   isMyFeedback,
+  validateFeedbackAttachments,
   type FeedbackArea,
   type FeedbackKind,
   type FeedbackStatus,
@@ -48,6 +58,11 @@ import {
  * Testarflödet: ledningen "skickar för test" (väljer testare, som standard
  * den som lade upp kortet) ⇒ Väntar återkoppling; testaren svarar
  * "Fungerar" (⇒ Klar) eller "Fungerar inte" + not (⇒ Påbörjad).
+ *
+ * Bilagor: väljs i formuläret för ett nytt kort (skickas med kortet till
+ * POST /api/onskemal) och läggs till eller tas bort på ett befintligt kort
+ * (/api/onskemal/<id>/attachments). Bilder visas som miniatyrer, övriga
+ * filer som länkar. Ledningen kan kopiera kortets text med ett klick.
  *
  * Ren klient-UX — all behörighet prövas i server-actionerna; flaggorna här
  * styr bara vad som visas. Bara semantiska tokens + Movexums statusfärger
@@ -177,6 +192,316 @@ function Notice({ tone, children }: { tone: 'warning' | 'error' | 'info'; childr
   return <div className={`rounded-xl border px-3 py-2 text-sm ${cls}`}>{children}</div>;
 }
 
+/** Svaret från en route under /api/onskemal — alltid ett objekt, även när servern svarar med något annat än JSON. */
+async function readJson(res: Response): Promise<{ ok?: boolean; error?: string; warning?: string; id?: string }> {
+  try {
+    const data = (await res.json()) as Record<string, unknown>;
+    return {
+      ok: data.ok === true,
+      error: typeof data.error === 'string' ? data.error : undefined,
+      warning: typeof data.warning === 'string' ? data.warning : undefined,
+      id: typeof data.id === 'string' ? data.id : undefined
+    };
+  } catch {
+    return {
+      error:
+        res.status === 413
+          ? 'Filerna är för stora för att tas emot. Prova färre eller mindre filer.'
+          : `Servern svarade inte som väntat (HTTP ${res.status}). Försök igen.`
+    };
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} kB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('sv-SE', { maximumFractionDigits: 1 })} MB`;
+}
+
+const ATTACHMENT_ICON = { image: 'image', video: 'video', file: 'file-text' } as const;
+
+/** Filväljare i formuläret för ett nytt kort. Filerna skickas med kortet. */
+function PendingFiles({
+  files,
+  onChange,
+  disabled
+}: {
+  files: File[];
+  onChange: (files: File[]) => void;
+  disabled: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const add = (picked: File[]) => {
+    if (picked.length === 0) return;
+    // Samma fil vald två gånger läggs bara till en gång.
+    const fresh = picked.filter((p) => !files.some((f) => f.name === p.name && f.size === p.size));
+    const next = [...files, ...fresh];
+    const check = validateFeedbackAttachments(next);
+    if (!check.ok) {
+      setError(check.error);
+      return;
+    }
+    setError(null);
+    onChange(next);
+  };
+
+  return (
+    <div>
+      <p className={labelClass}>Bilagor (valfritt)</p>
+      <FileDropZone inputRef={inputRef} disabled={disabled} className="rounded-xl" label="Släpp filerna här">
+        <div className="rounded-xl border border-dashed border-default bg-canvas-subtle px-3 py-3">
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept={FEEDBACK_ATTACHMENT_ACCEPT}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            disabled={disabled}
+            onChange={(e) => {
+              add(Array.from(e.target.files ?? []));
+              e.target.value = '';
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={btnGhost}
+              onClick={() => inputRef.current?.click()}
+              disabled={disabled || files.length >= FEEDBACK_ATTACHMENT_MAX_FILES}
+            >
+              <Icon name="paperclip" size={12} />
+              Välj filer
+            </button>
+            <span className="text-[11px] text-foreground-subtle">eller dra hit en skärmbild. {FEEDBACK_ATTACHMENT_HINT}</span>
+          </div>
+          {files.length > 0 && (
+            <ul className="mt-2.5 space-y-1">
+              {files.map((f, i) => (
+                <li key={`${f.name}-${f.size}-${i}`} className="flex items-center gap-2 text-xs text-foreground">
+                  <Icon name={ATTACHMENT_ICON[feedbackAttachmentKind(f.name)]} size={12} />
+                  <span className="min-w-0 truncate">{f.name}</span>
+                  <span className="shrink-0 text-foreground-subtle">{formatBytes(f.size)}</span>
+                  <button
+                    type="button"
+                    className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground"
+                    onClick={() => {
+                      setError(null);
+                      onChange(files.filter((_, idx) => idx !== i));
+                    }}
+                    disabled={disabled}
+                    aria-label={`Ta bort ${f.name}`}
+                    title="Ta bort"
+                  >
+                    <Icon name="x" size={11} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </FileDropZone>
+      {error && (
+        <p role="alert" className="mt-1.5 text-xs font-medium text-movexum-morkorange dark:text-movexum-pastell-orange">
+          {error}
+        </p>
+      )}
+      <p className="mt-1 text-[11px] text-foreground-subtle">
+        En skärmbild kan visa personuppgifter — beskär den till det som behövs.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Kortets bilagor: bilder som miniatyrer (klick öppnar bilden), övriga filer
+ * som länkar. Den som får ändra kortet kan lägga till och ta bort.
+ */
+function CardAttachments({
+  item,
+  canManage,
+  inputRef
+}: {
+  item: FeedbackItem;
+  canManage: boolean;
+  /** Kortets dolda filfält (delas med gem-knappen i åtgärdsraden). */
+  inputRef: React.RefObject<HTMLInputElement | null>;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const left = FEEDBACK_ATTACHMENT_MAX_FILES - item.attachments.length;
+
+  const upload = async (files: File[]) => {
+    if (files.length === 0) return;
+    const check = validateFeedbackAttachments(files, item.attachments.length);
+    if (!check.ok) {
+      setError(check.error);
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      for (const f of files) fd.append('files', f, f.name);
+      const res = await fetch(`/api/onskemal/${encodeURIComponent(item.id)}/attachments`, { method: 'POST', body: fd });
+      const data = await readJson(res);
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? 'Kunde inte ladda upp filen.');
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError('Kunde inte nå servern. Kontrollera anslutningen och försök igen.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (name: string) => {
+    if (!window.confirm(`Ta bort bilagan ${feedbackAttachmentLabel(name)}?`)) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/onskemal/${encodeURIComponent(item.id)}/attachments?name=${encodeURIComponent(name)}`,
+        { method: 'DELETE' }
+      );
+      const data = await readJson(res);
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? 'Kunde inte ta bort bilagan.');
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError('Kunde inte nå servern. Kontrollera anslutningen och försök igen.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const images = item.attachments.filter((a) => feedbackAttachmentKind(a) === 'image');
+  const others = item.attachments.filter((a) => feedbackAttachmentKind(a) !== 'image');
+  if (item.attachments.length === 0 && !canManage) return null;
+
+  const removeButton = (name: string, overlay: boolean) =>
+    canManage ? (
+      <button
+        type="button"
+        onClick={() => remove(name)}
+        disabled={busy}
+        aria-label={`Ta bort ${feedbackAttachmentLabel(name)}`}
+        title="Ta bort bilagan"
+        className={
+          overlay
+            ? 'absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-default bg-surface text-foreground-muted shadow-sm shadow-movexum-svart/10 transition hover:text-foreground disabled:opacity-60'
+            : 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-60'
+        }
+      >
+        <Icon name="x" size={11} />
+      </button>
+    ) : null;
+
+  const body = (
+    <div className="space-y-2">
+      {images.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {images.map((name) => (
+            <li key={name} className="relative w-28">
+              <a
+                href={feedbackAttachmentHref(item.id, name)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={feedbackAttachmentLabel(name)}
+                className="block overflow-hidden rounded-lg border border-default bg-canvas-subtle transition hover:border-strong"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- skyddad fil genom appens egen filväg */}
+                <img
+                  src={feedbackAttachmentHref(item.id, name, true)}
+                  alt={feedbackAttachmentLabel(name)}
+                  loading="lazy"
+                  className="aspect-[4/3] w-full object-cover"
+                />
+              </a>
+              {removeButton(name, true)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <ul className="max-w-md space-y-1">
+          {others.map((name) => (
+            <li key={name} className="flex items-center gap-2 rounded-lg border border-default bg-canvas-subtle px-2 py-1 text-xs">
+              <Icon name={ATTACHMENT_ICON[feedbackAttachmentKind(name)]} size={12} />
+              <a href={feedbackAttachmentHref(item.id, name)} className="min-w-0 truncate font-medium text-link hover:underline">
+                {feedbackAttachmentLabel(name)}
+              </a>
+              <span className="ml-auto inline-flex items-center gap-0.5">
+                <a
+                  href={feedbackAttachmentHref(item.id, name)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground"
+                  aria-label={`Ladda ned ${feedbackAttachmentLabel(name)}`}
+                  title="Ladda ned"
+                >
+                  <Icon name="download" size={11} />
+                </a>
+                {removeButton(name, false)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canManage && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={btnGhost} onClick={() => inputRef.current?.click()} disabled={busy || left <= 0}>
+            <Icon name="paperclip" size={12} />
+            {busy ? 'Laddar upp …' : 'Bifoga fil'}
+          </button>
+          {left <= 0 && <span className="text-[11px] text-foreground-subtle">Kortet har fullt med bilagor.</span>}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-xs font-medium text-movexum-morkorange dark:text-movexum-pastell-orange">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-foreground-subtle">
+        <Icon name="paperclip" size={10} />
+        Bilagor{item.attachments.length > 0 ? ` · ${item.attachments.length}` : ''}
+      </p>
+      {canManage ? (
+        <FileDropZone inputRef={inputRef} disabled={busy || left <= 0} className="rounded-xl" label="Släpp filerna här">
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept={FEEDBACK_ATTACHMENT_ACCEPT}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+            disabled={busy}
+            onChange={(e) => {
+              const picked = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              void upload(picked);
+            }}
+          />
+          {body}
+        </FileDropZone>
+      ) : (
+        body
+      )}
+    </div>
+  );
+}
+
 // ─── Formulär för nytt / redigerat kort ─────────────────────────────────────
 
 interface FormValues {
@@ -193,18 +518,23 @@ function ItemForm({
   onSubmit,
   onCancel,
   pending,
-  error
+  error,
+  withFiles = false
 }: {
   initial: FormValues;
   /** Sidor den inloggade får välja (aktiverade moduler + tvärgående områden). */
   areaOptions: FeedbackArea[];
   submitLabel: string;
-  onSubmit: (values: FormValues) => void;
+  /** `files` är bara ifyllt när formuläret tar emot bilagor (`withFiles`). */
+  onSubmit: (values: FormValues, files: File[]) => void;
   onCancel: () => void;
   pending: boolean;
   error: string | null;
+  /** Nytt kort: bilagor väljs i formuläret och skickas med kortet. */
+  withFiles?: boolean;
 }) {
   const [values, setValues] = useState<FormValues>(initial);
+  const [files, setFiles] = useState<File[]>([]);
   // Vid redigering ska kortets befintliga område alltid gå att behålla, även
   // om den som redigerar (ledningen) inte har den sidan i sin egen meny.
   const options = useMemo(() => {
@@ -216,7 +546,7 @@ function ItemForm({
 
   const handle = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit(values);
+    onSubmit(values, files);
   };
 
   return (
@@ -253,6 +583,7 @@ function ItemForm({
             />
             <p className="mt-1 text-[11px] text-foreground-subtle">Skriv inte personuppgifter — beskriv funktionen, inte personer.</p>
           </div>
+          {withFiles && <PendingFiles files={files} onChange={setFiles} disabled={pending} />}
         </div>
 
         <div className="space-y-4">
@@ -307,7 +638,7 @@ function ItemForm({
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={btnPrimary} disabled={pending}>
           <Icon name="send" size={13} />
-          {submitLabel}
+          {pending && withFiles ? 'Lägger upp …' : submitLabel}
         </button>
         <button type="button" className={btnGhost} onClick={onCancel} disabled={pending}>
           Avbryt
@@ -392,6 +723,8 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
   const [testerId, setTesterId] = useState<string>(defaultFeedbackTester(item) ?? '');
   const [testResult, setTestResult] = useState<FeedbackTestResult>('ok');
   const [testNote, setTestNote] = useState('');
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
   const { pending, error, setError, run } = useAction();
 
   // Rollerna prövas server-side; här räcker "är jag författaren/testaren" + ledningsflaggan.
@@ -401,6 +734,19 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
   const mayTest = canRespond ? item.status === 'awaiting_feedback' : canTestFeedback(me, item);
   const iAmTester = item.tester === meId;
   const isDone = item.status === 'done';
+  // Bilagor: samma rätt som att ändra kortet (ledningen alltid, annars författaren tills det är klart).
+  const mayAttach = canRespond || canEditFeedback(me, item);
+  const hasAttachments = item.attachments.length > 0;
+  const showDetails = expanded || !compact;
+
+  // Kortets text till urklipp — utan namn, med länk tillbaka till kortet.
+  const copyPrompt = async () => {
+    const ok = await copyText(
+      feedbackPromptText(item, { cardUrl: `${window.location.origin}/onskemal#kort-${item.id}` })
+    );
+    setCopied(ok ? 'ok' : 'fail');
+    window.setTimeout(() => setCopied(null), 2500);
+  };
 
   const leave = () => {
     setMode('view');
@@ -481,9 +827,9 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
           >
             {item.description}
           </p>
-          {compact && longDescription && (
+          {compact && (longDescription || hasAttachments) && (
             <button type="button" className="mt-1 text-[11px] font-medium text-link" onClick={() => setExpanded((v) => !v)}>
-              {expanded ? 'Visa mindre' : 'Visa hela'}
+              {expanded ? 'Visa mindre' : longDescription ? 'Visa hela' : 'Visa bilagor'}
             </button>
           )}
 
@@ -507,9 +853,22 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
                 {iAmTester ? 'Du testar' : `Testar: ${item.testerName ?? 'Kollega'}`}
               </span>
             )}
+            {hasAttachments && !showDetails && (
+              <span className="inline-flex items-center gap-1" title="Bilagor">
+                <Icon name="paperclip" size={11} />
+                {item.attachments.length}
+              </span>
+            )}
           </div>
         </>
       )}
+
+      {/* Bilagor. Fältet finns kvar även när listan är hopfälld, så gem-knappen alltid fungerar. */}
+      {showDetails || (mayAttach && !hasAttachments) ? (
+        <div className={showDetails ? '' : 'hidden'}>
+          <CardAttachments item={item} canManage={mayAttach} inputRef={attachInputRef} />
+        </div>
+      ) : null}
 
       {/* Ledningens svar */}
       {item.answer && mode !== 'answer' && (expanded || !compact) && (
@@ -668,7 +1027,7 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
       )}
 
       {/* Åtgärder */}
-      {mode === 'view' && (mayEdit || mayDelete || canRespond || mayTest) && (
+      {mode === 'view' && (mayEdit || mayDelete || canRespond || mayTest || mayAttach) && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-default pt-2.5">
           {/* Testaren: återkoppla */}
           {mayTest && !canRespond && (
@@ -739,6 +1098,41 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
           )}
 
           <span className="ml-auto inline-flex items-center gap-0.5">
+            {canRespond &&
+              (compact ? (
+                <button
+                  type="button"
+                  className={btnIcon}
+                  onClick={copyPrompt}
+                  title={copied === 'ok' ? 'Kopierad' : copied === 'fail' ? 'Kunde inte kopiera' : 'Kopiera kortets text'}
+                  aria-label="Kopiera kortets text"
+                >
+                  <Icon name={copied === 'ok' ? 'check' : copied === 'fail' ? 'alert' : 'copy'} size={13} />
+                </button>
+              ) : (
+                <button type="button" className={btnGhost} onClick={copyPrompt} title="Kopiera kortets text, till exempel som uppdrag till Claude">
+                  <Icon name={copied === 'ok' ? 'check' : copied === 'fail' ? 'alert' : 'copy'} size={12} />
+                  {copied === 'ok' ? 'Kopierad' : copied === 'fail' ? 'Kunde inte kopiera' : 'Kopiera text'}
+                </button>
+              ))}
+            <span className="sr-only" role="status">
+              {copied === 'ok' ? 'Kortets text är kopierad.' : copied === 'fail' ? 'Kunde inte kopiera texten.' : ''}
+            </span>
+            {mayAttach && compact && !showDetails && (
+              <button
+                type="button"
+                className={btnIcon}
+                onClick={() => {
+                  setExpanded(true);
+                  attachInputRef.current?.click();
+                }}
+                disabled={pending || item.attachments.length >= FEEDBACK_ATTACHMENT_MAX_FILES}
+                title="Bifoga fil"
+                aria-label="Bifoga fil"
+              >
+                <Icon name="paperclip" size={13} />
+              </button>
+            )}
             {mayEdit && !isDone && (
               <button type="button" className={btnIcon} onClick={() => setMode('edit')} disabled={pending} title="Redigera" aria-label="Redigera">
                 <Icon name="pencil" size={13} />
@@ -786,6 +1180,9 @@ function FeedbackRow({
             {feedbackAreaLabel(item.area)}
             {item.answer ? ' · svar finns' : ''}
             {item.testNote ? ' · återkoppling finns' : ''}
+            {item.attachments.length > 0
+              ? ` · ${item.attachments.length} ${item.attachments.length === 1 ? 'bilaga' : 'bilagor'}`
+              : ''}
           </span>
         </span>
         <span className="hidden min-w-0 items-center gap-1.5 text-[11px] text-foreground-subtle md:flex">
@@ -897,13 +1294,14 @@ function FeedbackKanban({
               overCol === status ? 'bg-canvas-muted ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'bg-canvas-subtle'
             }`}
             onDragOver={(e) => {
-              if (!canRespond) return;
+              // En fil som dras in från datorn hör till kortets bilagor, inte till kolumnen.
+              if (!canRespond || dragHasFiles(e.dataTransfer.types)) return;
               e.preventDefault();
               e.dataTransfer.dropEffect = 'move';
               if (overCol !== status) setOverCol(status);
             }}
             onDragLeave={() => setOverCol((c) => (c === status ? null : c))}
-            onDrop={(e) => canRespond && onDrop(e, status)}
+            onDrop={(e) => canRespond && !dragHasFiles(e.dataTransfer.types) && onDrop(e, status)}
           >
             <header className="mb-2 flex items-center gap-2 px-2 pt-1">
               <span className={`h-2 w-2 rounded-full ${STATUS_DOT[status]}`} aria-hidden />
@@ -1051,6 +1449,8 @@ export function FeedbackBoard({
   const [pending, startTransition] = useTransition();
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [createPending, setCreatePending] = useState(false);
+  const [createWarning, setCreateWarning] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusFilter>('all');
   const [kind, setKind] = useState<'all' | FeedbackKind>('all');
   const [area, setArea] = useState<'all' | string>('all');
@@ -1109,17 +1509,32 @@ export function FeedbackBoard({
     return c;
   }, [items]);
 
-  const create = (values: FormValues) => {
+  // Nytt kort går till route-handlern (bilagor ryms inte i en server action).
+  const create = async (values: FormValues, files: File[]) => {
     setCreateError(null);
-    startTransition(async () => {
-      const res = await createFeedbackAction({ ...values });
-      if (res.error) {
-        setCreateError(res.error);
+    setCreateWarning(null);
+    setCreatePending(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', values.title);
+      fd.append('description', values.description);
+      fd.append('kind', values.kind);
+      fd.append('area', values.area);
+      for (const f of files) fd.append('files', f, f.name);
+      const res = await fetch('/api/onskemal', { method: 'POST', body: fd });
+      const data = await readJson(res);
+      if (!res.ok || !data.ok) {
+        setCreateError(data.error ?? 'Kunde inte spara kortet.');
         return;
       }
+      setCreateWarning(data.warning ?? null);
       setCreating(false);
-      router.refresh();
-    });
+      startTransition(() => router.refresh());
+    } catch {
+      setCreateError('Kunde inte nå servern. Kontrollera anslutningen och försök igen.');
+    } finally {
+      setCreatePending(false);
+    }
   };
 
   const hasFilter = status !== 'all' || kind !== 'all' || area !== 'all' || onlyMine || onlyToTest || query.trim() !== '';
@@ -1153,6 +1568,7 @@ export function FeedbackBoard({
       </div>
 
       {readError && <Notice tone="error">{readError}</Notice>}
+      {createWarning && <Notice tone="warning">{createWarning}</Notice>}
       {truncated && <Notice tone="warning">Listan är kapad — bara de senaste korten visas. Filtrera för att hitta äldre.</Notice>}
       {toTestCount > 0 && !onlyToTest && (
         <button
@@ -1174,8 +1590,9 @@ export function FeedbackBoard({
             initial={{ title: '', description: '', kind: 'feature', area: '' }}
             areaOptions={areaOptions}
             submitLabel="Lägg upp"
-            pending={pending}
+            pending={createPending || pending}
             error={createError}
+            withFiles
             onCancel={() => {
               setCreating(false);
               setCreateError(null);
