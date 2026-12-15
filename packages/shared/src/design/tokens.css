@@ -135,11 +135,11 @@
   /* === Diagram (Översikt, CLAUDE.md § 37.7) =========================
    * Ordnad skala i EN nyans (programstegen Formation → Alumni: ljust →
    * mörkt), en neutral ton för jämförelseserier och hårlinjer för
-   * rutnät. Stegen är hämtade ur accent-skalan och validerade som
-   * ordinalskala mot ytan (dataviz-validatorn, --ordinal). */
-  --color-chart-seq-1: #4fc4ea;
-  --color-chart-seq-2: #00a8de;
-  --color-chart-seq-3: #006d96;
+   * rutnät. Stegen är toner av brand-färgen mot ytan (38/58/78/100 %),
+   * validerade som ordinalskala (dataviz-validatorn, --ordinal). */
+  --color-chart-seq-1: #9eafb6;
+  --color-chart-seq-2: #6b8590;
+  --color-chart-seq-3: #385a6a;
   --color-chart-seq-4: #002c40;
   --color-chart-context: #a8a8a8;
   --color-chart-grid: #ececec;
@@ -182,10 +182,10 @@
   --color-ring: #4fc4ea;
 
   /* Diagram: i mörkt läge går skalan mörkt → ljust (mer = ljusare). */
-  --color-chart-seq-1: #005470;
-  --color-chart-seq-2: #008abb;
-  --color-chart-seq-3: #4fc4ea;
-  --color-chart-seq-4: #c8eef9;
+  --color-chart-seq-1: #214b59;
+  --color-chart-seq-2: #2f6f85;
+  --color-chart-seq-3: #3e98b5;
+  --color-chart-seq-4: #4fc4ea;
   --color-chart-context: #5d6269;
   --color-chart-grid: #1c2026;
 

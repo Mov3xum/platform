@@ -60,11 +60,11 @@ export function HomeCalendar({
         <>
           <span className="hidden items-center gap-3 text-[11.5px] text-foreground-subtle md:flex">
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full bg-brand" />
+              <span aria-hidden className="h-2 w-2 rounded-full bg-foreground-subtle" />
               Årshjulet
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full bg-movexum-lila dark:bg-movexum-ljuslila" />
+              <span aria-hidden className="h-2 w-2 rounded-full bg-brand" />
               Event
             </span>
           </span>

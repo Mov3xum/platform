@@ -52,11 +52,12 @@ interface SeriesDef {
 
 function DeltaChip({ totals, phrase }: { totals: TrendTotals; phrase: string }) {
   const { delta, deltaPct, previous } = totals;
+  // Två accenter på sidan (§ 37.7): uppgång i brand, nedgång i orange, annars neutralt.
   const tone =
     delta > 0
-      ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/50 dark:text-movexum-pastell-gron'
+      ? 'bg-brand/10 text-brand dark:bg-brand/15'
       : delta < 0
-        ? 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/60 dark:text-movexum-pastell-orange'
+        ? 'bg-movexum-orange/15 text-movexum-morkorange dark:text-movexum-orange'
         : 'bg-canvas-muted text-foreground-subtle';
   return (
     <span
@@ -442,7 +443,7 @@ export function HomeInsights({
               )}
             </div>
             {!activeSeries.def.series.complete && (
-              <p className="mt-2 text-[11.5px] text-movexum-morkgul dark:text-movexum-gul">
+              <p className="mt-2 text-[11.5px] text-movexum-morkorange dark:text-movexum-orange">
                 Underlaget är större än vad som läses in — de äldsta dagarna saknas, så summan är en nedre gräns.
               </p>
             )}

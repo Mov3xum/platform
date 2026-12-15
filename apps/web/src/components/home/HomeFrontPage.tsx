@@ -129,7 +129,7 @@ export function HomeFrontPage({
                       emptyText="Inga internutbildningar upplagda än. Be chatten: ”Lägg upp en internutbildning om GDPR i coachning på torsdag med länk till materialet.”"
                     >
                       <p className="mb-4 flex max-w-[60ch] items-start gap-3 text-[12.5px] leading-relaxed text-foreground-muted">
-                        <Icon name="sparkle" size={13} className="mt-0.5 shrink-0 text-movexum-lila dark:text-movexum-ljuslila" />
+                        <Icon name="sparkle" size={13} className="mt-0.5 shrink-0 text-brand" />
                         <span>
                           Den här avdelningen sköts via{' '}
                           <Link href="/chatt" className="font-semibold text-link underline decoration-link/30 underline-offset-4 hover:decoration-link">

@@ -39,7 +39,7 @@ export function MyDay({
                     <span
                       aria-hidden
                       className={`h-7 w-[3px] shrink-0 rounded-full ${
-                        it.source === 'event' ? 'bg-movexum-lila dark:bg-movexum-ljuslila' : 'bg-brand'
+                        it.source === 'event' ? 'bg-brand' : 'bg-[var(--color-border-strong)]'
                       }`}
                     />
                     <span className="min-w-0 flex-1">

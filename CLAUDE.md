@@ -215,7 +215,7 @@ exponerar två sorters tokens:
 | `--color-brand`         | Mörkblå `#002c40`              | Ljusblå `#4fc4ea`              |
 | `--color-brand-foreground` | Vit `#ffffff`               | Mörkblå `#002c40`              |
 | `--color-link`          | Djupblå `#005470`              | Ljusblå `#4fc4ea`              |
-| `--color-chart-seq-1…4` (ordnad skala i en nyans, diagram § 37.7) | `#4fc4ea` → `#00a8de` → `#006d96` → `#002c40` (ljust → mörkt) | `#005470` → `#008abb` → `#4fc4ea` → `#c8eef9` (mörkt → ljust) |
+| `--color-chart-seq-1…4` (ordnad skala: toner av brand-färgen 38/58/78/100 %, diagram § 37.7) | `#9eafb6` → `#6b8590` → `#385a6a` → `#002c40` (ljust → mörkt) | `#214b59` → `#2f6f85` → `#3e98b5` → `#4fc4ea` (mörkt → ljust) |
 | `--color-chart-context` (jämförelseserie, "ej startad") | `#a8a8a8` | `#5d6269` |
 | `--color-chart-grid` (rutnät i diagram) | `#ececec` | `#1c2026` |
 
@@ -7978,12 +7978,19 @@ Sidan är nu en dashboard med kort (ersätter den boxlösa förstasidan från
   piltangenter när diagrammet har fokus. Knappen bredvid lägesväljaren visar
   samma värden som **tabell** — avläsningen är aldrig enda vägen till ett tal.
 - **Programstegen** är en ordnad kedja och ritas i EN nyans
-  (`--color-chart-seq-1…4`, § 3.2), validerad som ordinalskala i båda lägena.
-  Lägg inte in faspalettens sju färger här.
-- **Målens statusfärger** är profilens (§ 2.3: grön i fas/klar, gul försenad,
-  orange risk, ingen röd) och står aldrig ensamma — varje status har namn och
-  antal bredvid. Mörkgul och orange ligger nära varandra för den som har
-  nedsatt färgseende; därför får de aldrig bära betydelse utan text.
+  (`--color-chart-seq-1…4`, § 3.2 — toner av brand-färgen), validerad som
+  ordinalskala i båda lägena. Lägg inte in faspalettens sju färger här.
+- **Två accenter på hela sidan (beslut av maintainer 2026-12-15).**
+  Brand-blått bär all data och allt som går bra; orange bär det som kräver
+  uppmärksamhet (försenad uppgift, mål i risk, nedgång mot perioden före,
+  källa som inte svarar). Allt annat är svart, vitt och grått. Grönt, gult,
+  lila och ljusblått används inte på Översikt — inte heller i kalendern
+  (event i brand, årshjulet neutralt), nyhetslistornas prickar eller
+  anslagstavlans etiketter. Målens läge är därmed ett medvetet avsteg från
+  § 2.3:s statusfärger: klar = brand, i fas = ljusare brand, risk = orange,
+  försenad = ljusare orange, ej startad = grå, ej rapporterad = kontur.
+  Färgen står aldrig ensam — varje status har namn och antal bredvid.
+  Lägg inte in en tredje färg i en ny panel.
 - Inga cirkel- eller munkdiagram, inga dubbla y-axlar, inget tal på varje
   punkt.
 - Ny panel ⇒ `Panel` + samma tokens. Ny serie i trenddiagrammet ⇒ ett

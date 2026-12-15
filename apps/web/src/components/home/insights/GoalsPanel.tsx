@@ -5,17 +5,18 @@ import { fmtInt } from './chart-utils';
 /**
  * Målens läge (CLAUDE.md § 37.7): organisationens indikatorer för det senast
  * rapporterade kvartalet som en delad stapel, en rad per status och det som
- * kräver uppmärksamhet. Statusfärgerna är profilens (§ 2.3: grön = i fas/klar,
- * gul = försenad, orange = risk — ingen röd) och står aldrig ensamma: varje
- * status har namn och antal bredvid.
+ * kräver uppmärksamhet. Sidan håller sig till två accenter (§ 37.7): det som
+ * går bra ritas i brand-blått (klar = full ton, i fas = ljusare), det som
+ * kräver uppmärksamhet i orange (risk = full ton, försenad = ljusare). Färgen
+ * står aldrig ensam: varje status har namn och antal bredvid.
  */
 
 type StatusKey = GoalStatus | 'unreported';
 
 const STATUS_FILL: Record<StatusKey, string> = {
-  done: 'bg-movexum-morkgron dark:bg-movexum-pastell-gron',
-  on_track: 'bg-movexum-gron dark:bg-movexum-ljusgron',
-  delayed: 'bg-movexum-morkgul dark:bg-movexum-gul',
+  done: 'bg-brand',
+  on_track: 'bg-[var(--color-chart-seq-2)]',
+  delayed: 'bg-movexum-orange/45',
   risk: 'bg-movexum-orange',
   not_started: 'bg-[var(--color-chart-context)]',
   unreported: 'bg-transparent ring-1 ring-inset ring-[var(--color-border-strong)]'
