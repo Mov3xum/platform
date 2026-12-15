@@ -2028,6 +2028,9 @@ export * from './support-checks';
 export * from './hr-calendar';
 export * from './hr';
 export * from './hr-import';
+export * from './hr-flows';
+export * from './hr-reviews';
+export * from './hr-payroll';
 export * from './notifications';
 import type { NotificationKind } from './notifications';
 

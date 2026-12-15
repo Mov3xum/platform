@@ -1,10 +1,11 @@
 import { hrJsonError, hrRespond, requireHrContext } from '@/lib/hr/http.server';
 import { createWellnessClaim, type UploadedFile } from '@/lib/hr/wellness.server';
 import { importEmployees } from '@/lib/hr/import.server';
+import { createDocument } from '@/lib/hr/flows.server';
 
 /**
- * Uppladdningar i personalmodulen (CLAUDE.md § 72): friskvårdskvitto och
- * import av personalregistret.
+ * Uppladdningar i personalmodulen (CLAUDE.md § 72): friskvårdskvitto,
+ * personaldokument och import av personalregistret.
  * Route handler, så filen inte begränsas av server actions kroppstak (§ 18.2).
  */
 export const runtime = 'nodejs';
@@ -44,6 +45,9 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (op === 'employees-import') {
       return hrRespond(await importEmployees(gate.ctx, fileOf(form, 'file'), form.get('commit') === '1'), (v) => ({ result: v }));
+    }
+    if (op === 'document-create') {
+      return hrRespond(await createDocument(gate.ctx, fields(form), fileOf(form, 'file')), (v) => ({ id: v.id }));
     }
     return hrJsonError('Okänd åtgärd.', 404);
   } catch (err) {

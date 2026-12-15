@@ -235,7 +235,9 @@ export async function hrNotify(
   kind: NotificationKind,
   recipients: string[],
   payload: { title: string; snippet?: string; href: string },
-  entity?: { type: string; id: string }
+  entity?: { type: string; id: string },
+  /** Anonym avsändare: notisen bär inte vem som utlöste den. */
+  opts: { anonymous?: boolean } = {}
 ): Promise<void> {
   if (recipients.length === 0) return;
   try {
@@ -243,7 +245,7 @@ export async function hrNotify(
       tenant: ctx.viewer.tenant,
       recipients,
       kind,
-      actorId: ctx.viewer.id,
+      actorId: opts.anonymous ? undefined : ctx.viewer.id,
       entity: entity ?? null,
       payload
     });

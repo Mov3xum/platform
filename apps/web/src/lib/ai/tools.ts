@@ -703,6 +703,23 @@ export function buildChatTools(
   // Scope:as till actor.id i dispatchern så ingen kan läsa andras filer.
   // Exponeras alltså aldrig i icke-staff-körningar utan inloggad ägare.
   if (options.actor?.kind === 'agent') {
+    // Personal (§ 72) — den inloggades EGNA saldon. Personalkollektionerna är
+    // denylistade för de generiska läsverktygen; det här är den kurerade vägen.
+    tools.push({
+      type: 'function',
+      function: {
+        name: 'my_hr_balance',
+        description:
+          'Hämtar den inloggade användarens EGNA saldon under Personal: ' +
+          'semesterdagar (totalt, uttagna, bokade, väntar, kvar), friskvårdsbidrag ' +
+          '(belopp, godkänt, väntar, kvar) och inlagd semester framåt. Använd när ' +
+          'användaren frågar om sin egen semester eller friskvård ("hur många ' +
+          'semesterdagar har jag kvar?"). Ger ALDRIG andra personers uppgifter och ' +
+          'aldrig sjukfrånvaro. Ansökan, sjukanmälan och kvitton görs av användaren ' +
+          'själv under Personal (/personal) — hänvisa dit.',
+        parameters: { type: 'object', properties: {} }
+      }
+    });
     tools.push({
       type: 'function',
       function: {
@@ -2692,6 +2709,8 @@ function toolCallLabel(name: string, args: Record<string, unknown>): string {
       return 'Söker i kunskapsbasen';
     case 'read_knowledge_document':
       return args.query || args.document_id ? 'Läser kunskapsdokument' : 'Bläddrar i kunskapsbasen';
+    case 'my_hr_balance':
+      return 'Hämtar dina saldon under Personal';
     case 'search_my_files':
       return 'Söker i dina filer';
     case 'read_my_file':
@@ -3677,6 +3696,17 @@ async function runReadKnowledgeDocument(
  * Bara agent-actor (interaktiv chatt) når hit; saknas en agent-actor returneras
  * ett tydligt fel i stället för data. Loggar query-embeddingen i ai_usage_events.
  */
+// my_hr_balance — den inloggades egna saldon under Personal (§ 72).
+async function runMyHrBalance(ctx: ToolDispatchContext): Promise<ToolResult> {
+  if (!ctx.actor || ctx.actor.kind !== 'agent' || !ctx.actor.id) {
+    return { ok: false, error: 'Saldon kan bara hämtas i en inloggad användares egen chatt.' };
+  }
+  const { loadMyHrSummary } = await import('@/lib/hr/chat.server');
+  const result = await loadMyHrSummary({ id: ctx.actor.id, tenant: ctx.tenantId, roles: ctx.actor.roles });
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, data: result.value };
+}
+
 async function runSearchMyFiles(
   args: Record<string, unknown>,
   ctx: ToolDispatchContext
@@ -4022,6 +4052,8 @@ export async function dispatchToolCall(
       return runSearchKnowledge(args, ctx);
     case 'read_knowledge_document':
       return runReadKnowledgeDocument(args, ctx);
+    case 'my_hr_balance':
+      return runMyHrBalance(ctx);
     case 'search_my_files':
       return runSearchMyFiles(args, ctx);
     case 'read_my_file':

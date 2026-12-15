@@ -49,6 +49,56 @@ export const HR_PARTS: readonly HrPart[] = [
     audience: 'all'
   },
   {
+    key: 'policyer',
+    href: '/personal/policyer',
+    title: 'Policyer och handbok',
+    short: 'Policyer',
+    icon: 'book',
+    tone: 'purple',
+    text: 'Det som gäller hos oss. Läs och bekräfta att du tagit del.',
+    audience: 'all'
+  },
+  {
+    key: 'dokument',
+    href: '/personal/dokument',
+    title: 'Mina dokument',
+    short: 'Dokument',
+    icon: 'signature',
+    tone: 'blue',
+    text: 'Anställningsavtal och intyg. Signera direkt i plattformen.',
+    audience: 'all'
+  },
+  {
+    key: 'introduktion',
+    href: '/personal/introduktion',
+    title: 'Introduktion och avslut',
+    short: 'Introduktion',
+    icon: 'clipboard',
+    tone: 'green',
+    text: 'Checklistor när någon börjar eller slutar, med vem som gör vad.',
+    audience: 'all'
+  },
+  {
+    key: 'arbetsmiljo',
+    href: '/personal/arbetsmiljo',
+    title: 'Arbetsmiljö',
+    short: 'Arbetsmiljö',
+    icon: 'helmet',
+    tone: 'orange',
+    text: 'Rapportera tillbud, olyckor och risker. Följ vad som händer sedan.',
+    audience: 'all'
+  },
+  {
+    key: 'samtal',
+    href: '/personal/samtal',
+    title: 'Medarbetarsamtal',
+    short: 'Samtal',
+    icon: 'chat',
+    tone: 'purple',
+    text: 'Förbered, genomför och följ upp samtalet med din chef.',
+    audience: 'all'
+  },
+  {
     key: 'godkann',
     href: '/personal/godkann',
     title: 'Att godkänna',
@@ -67,6 +117,16 @@ export const HR_PARTS: readonly HrPart[] = [
     tone: 'ink',
     text: 'Anställning, chef, semesterdagar och saldon per person.',
     audience: 'manager'
+  },
+  {
+    key: 'loneunderlag',
+    href: '/personal/loneunderlag',
+    title: 'Löneunderlag',
+    short: 'Löneunderlag',
+    icon: 'wallet',
+    tone: 'yellow',
+    text: 'Godkänd frånvaro och friskvård per period, som fil till lönesystemet.',
+    audience: 'hr'
   },
   {
     key: 'installningar',

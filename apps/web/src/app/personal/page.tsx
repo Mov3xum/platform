@@ -5,6 +5,7 @@ import { CARD, IconTile, Notice, PartCard, Ring, StatusChip, statusTone } from '
 import { HrShell, loadHrPage } from '@/lib/hr/page.server';
 import { visibleHrParts } from '@/lib/hr/parts';
 import { loadOverview } from '@/lib/hr/views.server';
+import { loadPartStatuses } from '@/lib/hr/flow-views.server';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic';
 export default async function PersonalPage() {
   const page = await loadHrPage();
   if (!page.ok) return page.node;
-  const view = await loadOverview(page.ctx);
+  const [view, partStatus] = await Promise.all([loadOverview(page.ctx), loadPartStatuses(page.ctx)]);
   const access = page.access;
   const parts = visibleHrParts(access);
   const firstName = view.me.name.split(/\s+/)[0] || view.me.name;
@@ -31,14 +32,21 @@ export default async function PersonalPage() {
         ? 'Alla på plats i dag'
         : `${view.awayToday.length} ${view.awayToday.length === 1 ? 'kollega' : 'kollegor'} borta i dag`,
     godkann: view.approvals > 0 ? `${view.approvals} väntar på dig` : 'Inget väntar',
-    register: `${view.employees} ${view.employees === 1 ? 'person' : 'personer'} i registret`
+    register: `${view.employees} ${view.employees === 1 ? 'person' : 'personer'} i registret`,
+    loneunderlag: 'Föregående månad är förvald'
   };
+  const badges: Record<string, number> = { godkann: view.approvals };
+  for (const [key, value] of Object.entries(partStatus)) {
+    status[key] = value.text;
+    badges[key] = value.todo;
+  }
+  const todoTotal = Object.values(badges).reduce((n, v) => n + v, 0);
 
   return (
     <HrShell access={access}>
       <div className="space-y-6">
         {/* Hälsning och snabbval */}
-        <section className="overflow-hidden rounded-3xl bg-brand p-6 text-brand-foreground sm:p-8">
+        <section className="overflow-hidden rounded-3xl bg-movexum-morkbla p-6 text-movexum-vit sm:p-8 dark:border dark:border-default">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
               <p className="text-[12px] font-semibold uppercase tracking-[0.14em] opacity-70">
@@ -48,21 +56,23 @@ export default async function PersonalPage() {
               <p className="mt-2 max-w-xl text-[15px] leading-relaxed opacity-85">
                 {view.ongoing
                   ? `Du är anmäld som frånvarande sedan ${formatDateKey(view.ongoing.start, { year: false })}.`
-                  : 'Här har du din anställning på ett ställe: ledighet, friskvård och det som väntar på dig.'}
+                  : todoTotal > 0
+                    ? `${todoTotal} ${todoTotal === 1 ? 'sak väntar' : 'saker väntar'} på dig. De är markerade på korten nedan.`
+                    : 'Här har du din anställning på ett ställe: ledighet, friskvård, dokument och det som väntar på dig.'}
               </p>
               <div className="mt-4 flex flex-wrap gap-2 text-[12px] font-semibold">
                 {view.me.inRegister && (
-                  <span className="rounded-full bg-brand-foreground/15 px-3 py-1">{view.me.employmentLabel}</span>
+                  <span className="rounded-full bg-movexum-vit/15 px-3 py-1">{view.me.employmentLabel}</span>
                 )}
                 {view.me.startDate && (
-                  <span className="rounded-full bg-brand-foreground/15 px-3 py-1">
+                  <span className="rounded-full bg-movexum-vit/15 px-3 py-1">
                     Anställd sedan {formatDateKey(view.me.startDate)}
                   </span>
                 )}
                 {view.me.managerName && (
-                  <span className="rounded-full bg-brand-foreground/15 px-3 py-1">Chef: {view.me.managerName}</span>
+                  <span className="rounded-full bg-movexum-vit/15 px-3 py-1">Chef: {view.me.managerName}</span>
                 )}
-                {view.access.isHr && <span className="rounded-full bg-brand-foreground/15 px-3 py-1">HR-ansvarig</span>}
+                {view.access.isHr && <span className="rounded-full bg-movexum-vit/15 px-3 py-1">HR-ansvarig</span>}
               </div>
             </div>
             {view.me.inRegister && (
@@ -194,7 +204,7 @@ export default async function PersonalPage() {
         {/* Delarna */}
         <div>
           <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground-subtle">Allt under Personal</h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {parts.map((part) => (
               <PartCard
                 key={part.key}
@@ -204,7 +214,7 @@ export default async function PersonalPage() {
                 title={part.title}
                 text={part.text}
                 status={status[part.key]}
-                badge={part.key === 'godkann' ? view.approvals : undefined}
+                badge={badges[part.key] || undefined}
               />
             ))}
           </div>
@@ -218,7 +228,7 @@ function QuickAction({ href, icon, label }: { href: string; icon: string; label:
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-2 rounded-xl bg-brand-foreground px-4 py-2.5 text-sm font-semibold text-brand transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
+      className="inline-flex items-center gap-2 rounded-xl bg-movexum-vit px-4 py-2.5 text-sm font-semibold text-movexum-morkbla transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
     >
       <Icon name={icon} size={16} stroke={1.8} />
       {label}
