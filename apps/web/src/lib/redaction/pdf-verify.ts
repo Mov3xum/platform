@@ -6,8 +6,11 @@
  * prövas att den består av exakt en bild, att ingen text går att läsa ut och
  * att varje maskerad yta är helsvart i de pixlar filen faktiskt innehåller.
  * Ett fel i bygget kan därför inte dölja sig bakom samma fel i kontrollen.
+ * Sist läses filens råa byte utan något bibliotek (pdf-structure.ts): filen
+ * ska ha EN revision och inga andra objekt än sidbilderna.
  */
 import { masksForPage, type RedactionMask } from '@platform/shared';
+import { inspectMaskedPdfStructure } from './pdf-structure';
 import { countUnmaskedPixels, pixelRectsFor } from './raster';
 
 export interface MaskedPdfCheck {
@@ -26,6 +29,10 @@ export interface MaskedPdfCheck {
   pixelCheckedMasks: number;
   /** Pixlar inom maskerade ytor som inte är helsvarta. */
   unmaskedPixels: number;
+  /** PDF-revisioner i filen (ska vara 1 — fler betyder att tidigare innehåll kan ligga kvar). */
+  revisions: number;
+  /** Filen består bara av sidbilder, deras ritinstruktioner och sin egen innehållsförteckning. */
+  structureOk: boolean;
   problems: string[];
   ok: boolean;
 }
@@ -204,6 +211,9 @@ export async function verifyMaskedPdf(
     if (pixelCheckedMasks !== expected.masks.length) {
       problems.push(`${expected.masks.length - pixelCheckedMasks} maskningar kunde inte kontrolleras.`);
     }
+    // Filens råa byte, utan PDF-bibliotek: en revision och inga okända objekt.
+    const structure = inspectMaskedPdfStructure(bytes, expected.pages);
+    problems.push(...structure.problems);
 
     return {
       pages: doc.numPages,
@@ -218,6 +228,8 @@ export async function verifyMaskedPdf(
       imagesOnly,
       pixelCheckedMasks,
       unmaskedPixels,
+      revisions: structure.revisions,
+      structureOk: structure.ok,
       problems,
       ok: problems.length === 0
     };

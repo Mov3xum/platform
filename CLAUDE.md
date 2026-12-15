@@ -14304,6 +14304,7 @@ dokumentuppgifter, för att prova flödet utan en riktig handling.
 | `apps/web/src/lib/redaction/raster.ts` | REN: PNG → RGB (egen avkodare med tak), övermålning (`burnRects`), pixelkontroll, mellanlagrad sida |
 | `apps/web/src/lib/redaction/pdf-build.ts` | Bygger PDF:en: en rå bild per sida, inget annat |
 | `apps/web/src/lib/redaction/pdf-verify.ts` | Läser den FÄRDIGA filen med pdf.js och kontrollerar den |
+| `apps/web/src/lib/redaction/pdf-structure.ts` (+ test) | REN: läser den färdiga filens råa byte utan bibliotek — en revision, inga okända objekt (§ 71.12) |
 | `apps/web/src/lib/redaction/store.server.ts` | ENDA läs- och skrivvägen (åtkomst, export, kontroll, audit) |
 | `apps/web/src/lib/redaction/http.server.ts` + `app/api/procurements/redactions/**` | Route-handlers: lägg upp, maskningar, sidor, export, filer |
 | `apps/web/src/lib/redaction/sample.ts` | Det påhittade provanbudet |
@@ -14339,6 +14340,8 @@ dokumentuppgifter, för att prova flödet utan en riktig handling.
    0 tecken läsbar text, inga kommentarer, bilagor, skript, bokmärken,
    formulär eller XMP-metadata, inga dokumentuppgifter utöver hur filen
    skapats, och att VARJE maskerad yta är helsvart i bildens avkodade pixlar.
+   Sist läses filens råa byte utan bibliotek (`inspectMaskedPdfStructure`,
+   § 71.12): filen ska ha EN revision och inga andra objekt än sidbilderna.
    Dessförinnan kontrolleras de mellanlagrade sidornas pixlar på samma sätt.
    **Går någon kontroll inte igenom sparas ingen fil** — ärendet går tillbaka
    till redigering och felet visas.
@@ -14464,6 +14467,12 @@ bygget förutsätter funktioner som äldre Safari och Firefox saknar.
 - **Bara PDF.** Word- och Excel-filer sparas som PDF innan de läggs upp.
 - **Sidorna ritas av webbläsaren.** Servern kontrollerar maskningen, inte
   att sidan ritats rätt — därför visas den färdiga filen för granskning.
+- **Nästan osynlig text som inte maskats finns kvar i bilden.** Text i en
+  färg mycket nära bakgrunden (t.ex. ljusgrå på vitt) syns inte för ögat men
+  ligger kvar som små skillnader i pixlarna och går att få fram genom att
+  höja kontrasten (provat 2026-12-15). Helt vit text på vitt lämnar inget
+  spår. Sökningen och AI-förslagen läser även sådan text; den som inte söker
+  ser den inte.
 
 ### 71.6 Verifierat och inte byggt
 
@@ -14845,3 +14854,75 @@ gå igenom, för få gör funktionen tom.
 per ärende och egen standard per webbläsare), att assistenten skriver om
 instruktionerna åt handläggaren, filter på indirekta förslag, och förslag som
 bygger på flera rader tillsammans.
+
+### 71.12 En enda revision — strukturkontroll och jämförelse av nedladdad fil (2026-12-15)
+
+**Frågan.** En extern AI-granskning av en maskad fil svarade att filen
+"innehåller två PDF-revisioner" och att tidigare innehåll kunde följa med. En
+PDF som sparas inkrementellt (Acrobat, Edge, vissa diarie- och
+signeringssystem) får ändringen tillagd sist; den äldre revisionen ligger
+kvar i filen. Maskningen skriver filen i sin helhet från noll
+(`buildMaskedPdf`), så filen som skapas här har en revision — men det
+kontrollerades inte uttryckligen, och det gick inte att visa för den som
+frågade.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/redaction/pdf-structure.ts` (+ test) | REN: `inspectMaskedPdfStructure(bytes, pages)` |
+| `packages/shared/src/tender-redaction.ts` | `RedactionReport.revisions`, `countPdfEndMarkers` |
+| `apps/web/src/components/redaction/RedactionResult.tsx` | Raden om revisioner och "Jämför en fil" |
+
+- **Strukturkontrollen** går igenom den färdiga filens byte från början till
+  slut, utan PDF-bibliotek: filhuvud, sedan objekt efter objekt (längden
+  läses ur varje objekt, så ingen byte hoppas över), sedan EN avslutning
+  (`startxref … %%EOF`) och därefter ingenting. Varje objekt ska vara en
+  sidbild (en per sida, bara bildens egna egenskaper), en sidas
+  ritinstruktion (`q … cm /Im Do Q` och inget annat), objektförteckningen
+  (bara namnen i `ALLOWED_NAMES`: sidträd och uppgifter om hur filen
+  skapats) eller innehållsförteckningen (en, utan `/Prev`). Fler
+  avslutningar, data efter avslutningen, ett objekt som ingen sida pekar
+  på eller ett okänt namn är fel. Kontrollen körs i `verifyMaskedPdf` — alltså
+  både när filen skapas (ingen fil sparas om den faller) och i
+  **Kontrollera filen på nytt**.
+- **Bygget** tar bort pdf-libs tomma platshållare (`/Font`, `/ExtGState`,
+  `/Annots`) från sidorna. De innehöll ingenting, men en granskare som läser
+  objekten ska inte hitta något som ser ut som typsnitt eller kommentarer.
+  Filer skapade före ändringen har platshållarna kvar; strukturkontrollen
+  godtar dem när de är tomma.
+- **Rapporten** bär `revisions` (0 = rapporten skapades före kontrollen).
+  Resultatvyn visar "Filen har en enda PDF-revision …"; för äldre ärenden
+  står det i svaret från Kontrollera filen på nytt.
+- **Jämför en fil.** Resultatvyn tar en fil från datorn (välj eller släpp),
+  räknar SHA-256 i webbläsaren och jämför med kontrollsumman som sparades
+  när filen skapades. Filen skickas ingenstans. Identisk ⇒ kontrollen i
+  ärendet gäller filen. Annars ⇒ filen har ändrats efter nedladdningen eller
+  är en annan fil; har den flera `%%EOF` sägs det. Kräver https
+  (`crypto.subtle`).
+- **Vad en andra revision kan innehålla.** En fil som laddats ned härifrån
+  och sedan sparats om i ett annat program får en andra revision. Den första
+  revisionen är då den maskade filen själv (sidbilder) — originalets
+  innehåll har aldrig funnits i filen. Filen är ändå inte längre den som
+  kontrollerats: lämna ut filen som laddas ned från ärendet.
+- Ingen ny dataväg, inga nya fält i PocketBase, ingen migration
+  (`revisions` ligger i rapportens json). Riskklass n/a (ingen AI).
+
+**Verifierat** lokalt mot PocketBase 0.39.3: ett original med TVÅ revisioner
+(den första med ett pris som tagits bort i den andra), dold text, kommentar,
+bilaga och dokumentuppgifter lades upp, maskades och laddades ned i appen.
+Den nedladdade filen: en `%%EOF`, en `startxref`, ingen `/Prev`, inga byte
+efter avslutningen, en revision enligt PyMuPDF; 14 objekt (3 bilder, 3
+ritinstruktioner, sidträd, uppgifter, förteckningar). Ingen av 28 sökta
+uppgifter gick att få ut ur råa byte, uppackade strömmar (även alla
+zlib-strömmar som går att hitta i filen), pypdf, PyMuPDF, `pdftotext`,
+`pdfimages`, `pdfinfo` eller `pdfdetach`, i fyra teckenkodningar och som
+hex; ur originalet gick alla 28 att få ut. Maskerade ytor helsvarta enligt
+MuPDF:s avkodning. En omsparad kopia (inkrementell) underkänns av
+strukturkontrollen och av jämförelsen.
+
+**Inte verifierat:** filen som den externa granskningen gällde (den finns
+inte i byggmiljön) — jämför den i ärendet. Microsoft- och Adobe-program som
+läsare av filen.
+
+**Inte byggt:** en vy som höjer kontrasten så att nästan osynlig text syns
+vid granskningen (§ 71.5), och kontroll av en uppladdad fil mot
+strukturkontrollen (jämförelsen räknar bara kontrollsumma och avslutningar).
