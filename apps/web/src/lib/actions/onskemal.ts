@@ -3,22 +3,25 @@
 import { revalidatePath } from 'next/cache';
 import type PocketBase from 'pocketbase';
 import { getServerPb, getCurrentUser, type SessionUser } from '@/lib/auth.server';
-import { logAgentAction, type Actor } from '@/lib/core/write';
-import { getSuperuserPb } from '@/lib/integrations/credentials';
-import { describePbError, pbStatus } from '@/lib/pb-error';
+import { logAgentAction } from '@/lib/core/write';
 import { sanitizePersonnummer } from '@/lib/import/crm-excel';
-import { FEEDBACK_ITEMS, getFeedbackItem, type FeedbackItem } from '@/lib/feedback/data';
-import { feedbackAreasForUser } from '@/lib/feedback/areas';
+import { FEEDBACK_ITEMS, type FeedbackItem } from '@/lib/feedback/data';
+import {
+  assertFeedbackAreaAllowed,
+  feedbackActor,
+  feedbackAuditSummary,
+  feedbackWrite,
+  isFeedbackWriteError,
+  loadFeedbackItem
+} from '@/lib/feedback/write.server';
 import { listStaffUsers } from '@/lib/contacts/data';
 import { notify } from '@/lib/notifications-server';
 import {
   FEEDBACK_STATUS_LABELS,
-  canCreateFeedback,
   canDeleteFeedback,
   canEditFeedback,
   canRespondToFeedback,
   canTestFeedback,
-  feedbackAreaLabel,
   isFeedbackStatus,
   statusAfterFeedbackTest,
   testerAfterStatusChange,
@@ -31,7 +34,8 @@ import {
 /**
  * Önskemål & buggar (CLAUDE.md § 49) — server actions.
  *
- * RBAC: lägga upp kort = Movexum-personal (`FEEDBACK_AUTHOR_ROLES`);
+ * RBAC: lägga upp kort = Movexum-personal (`FEEDBACK_AUTHOR_ROLES`, via
+ * route-handlern POST /api/onskemal → `createFeedbackCard`);
  * redigera = författaren (tills kortet är klart) eller ledningen; svara,
  * flytta i flödet (Öppen → Påbörjad → Väntar återkoppling → Klar), peka ut
  * testare och återöppna = ledningen (`FEEDBACK_RESPONDER_ROLES`,
@@ -57,49 +61,11 @@ function revalidate() {
   revalidatePath('/onskemal');
 }
 
-function actorOf(user: SessionUser): Actor {
-  return { kind: 'user', id: user.id, tenant: user.tenant, roles: user.roles };
-}
-
 async function requireSession(): Promise<{ user: SessionUser; pb: PocketBase } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: 'Ej inloggad.' };
   const pb = await getServerPb();
   return { user, pb };
-}
-
-async function superuser(): Promise<PocketBase | null> {
-  const su = await getSuperuserPb();
-  if (!su.ok) {
-    console.error('[feedback] superuser unavailable — ingen fallback', { reason: su.reason });
-    return null;
-  }
-  return su.pb;
-}
-
-function isRuleDenial(err: unknown): boolean {
-  const status = pbStatus(err);
-  return status === 400 || status === 403 || status === 404;
-}
-
-/** Skriv via användartoken; superuser bara vid tyst regel-nekande (roll redan verifierad). */
-async function write<T>(pb: PocketBase, run: (client: PocketBase) => Promise<T>, fallback: string): Promise<T | { error: string }> {
-  try {
-    return await run(pb);
-  } catch (err) {
-    if (!isRuleDenial(err)) return { error: describePbError(err, fallback) };
-    const su = await superuser();
-    if (!su) return { error: describePbError(err, fallback) };
-    try {
-      return await run(su);
-    } catch (err2) {
-      return { error: describePbError(err2, fallback) };
-    }
-  }
-}
-
-function isErr(v: unknown): v is { error: string } {
-  return typeof v === 'object' && v !== null && 'error' in v && typeof (v as { error: unknown }).error === 'string';
 }
 
 /**
@@ -108,92 +74,24 @@ function isErr(v: unknown): v is { error: string } {
  * som saknas i stället för PB:s generiska fel.
  */
 function withSchemaHint<T>(res: T | { error: string }): T | { error: string } {
-  if (isErr(res) && /status/i.test(res.error)) {
+  if (isFeedbackWriteError(res) && /status/i.test(res.error)) {
     return { error: `${res.error} Saknas statusen i schemat: kör migration 1700000208 (fyrstegsflödet) eller "Sync PocketBase".` };
   }
   return res;
 }
 
-/** Läser kortet med användarens token, superuser-fallback vid RLS-miss; tenant verifieras i koden. */
-async function loadItem(pb: PocketBase, user: SessionUser, id: string): Promise<FeedbackItem | null> {
-  if (!/^[a-zA-Z0-9_-]{6,64}$/.test(id)) return null;
-  const own = await getFeedbackItem(pb, user.tenant, id);
-  if (own) return own;
-  const su = await superuser();
-  if (!su) return null;
-  return getFeedbackItem(su, user.tenant, id);
-}
-
-/**
- * Området måste vara en sida som är aktiverad på den inloggades profil
- * (§ 36.3) — samma lista som dropdownen visar. Vid redigering får kortets
- * befintliga område alltid stå kvar (ledningen kan redigera kort som rör
- * sidor hen själv inte har i sidmenyn).
- */
-function assertAreaAllowed(user: SessionUser, area: string, existingArea?: string): string | null {
-  if (existingArea && area === existingArea) return null;
-  const allowed = feedbackAreasForUser(user).some((a) => a.id === area);
-  return allowed ? null : 'Du kan bara lägga kort på sidor som är aktiverade i din egen sidmeny.';
-}
-
-function auditSummary(item: Pick<FeedbackItem, 'title' | 'kind' | 'area' | 'status'>): Record<string, unknown> {
-  return {
-    title: item.title,
-    kind: item.kind,
-    area: item.area,
-    area_label: feedbackAreaLabel(item.area),
-    status: item.status
-  };
-}
-
-// ─── Skapa / redigera / radera kort ────────────────────────────────────────
-
-export async function createFeedbackAction(input: Record<string, unknown>): Promise<FeedbackActionState> {
-  const ctx = await requireSession();
-  if ('error' in ctx) return { error: ctx.error };
-  const { user, pb } = ctx;
-  if (!canCreateFeedback(user.roles)) {
-    return { error: 'Bara Movexum-personal kan lägga upp kort.' };
-  }
-
-  const v = validateFeedbackInput(input);
-  if (!v.ok) return { error: v.error };
-  const areaError = assertAreaAllowed(user, v.value.area);
-  if (areaError) return { error: areaError };
-
-  const payload = {
-    tenant: user.tenant,
-    author: user.id,
-    title: sanitizePersonnummer(v.value.title),
-    description: sanitizePersonnummer(v.value.description),
-    kind: v.value.kind,
-    area: v.value.area,
-    status: 'open'
-  };
-  const created = await write(
-    pb,
-    (c) => c.collection(FEEDBACK_ITEMS).create<{ id: string }>(payload),
-    'Kunde inte spara kortet.'
-  );
-  if (isErr(created)) return created;
-
-  await logAgentAction(pb, {
-    actor: actorOf(user),
-    action_type: 'create',
-    collection: FEEDBACK_ITEMS,
-    record_id: created.id,
-    after_value: { ...auditSummary({ ...payload, status: 'open' }), description_length: payload.description.length }
-  });
-  revalidate();
-  return { ok: true, id: created.id };
-}
+// ─── Redigera / radera kort ────────────────────────────────────────────────
+//
+// Nya kort skapas via route-handlern POST /api/onskemal (bilagor ryms inte i
+// en server action, och ett formulär som legat öppet över en deploy ska gå
+// att skicka — § 17.8). Den delar skrivvägen `createFeedbackCard`.
 
 export async function updateFeedbackAction(id: string, input: Record<string, unknown>): Promise<FeedbackActionState> {
   const ctx = await requireSession();
   if ('error' in ctx) return { error: ctx.error };
   const { user, pb } = ctx;
 
-  const existing = await loadItem(pb, user, id);
+  const existing = await loadFeedbackItem(pb, user, id);
   if (!existing) return { error: 'Kortet hittades inte.' };
   if (!canEditFeedback({ id: user.id, roles: user.roles }, existing)) {
     return { error: 'Bara den som skrev kortet (tills det är klart) eller ledningen kan ändra det.' };
@@ -201,7 +99,7 @@ export async function updateFeedbackAction(id: string, input: Record<string, unk
 
   const v = validateFeedbackInput(input);
   if (!v.ok) return { error: v.error };
-  const areaError = assertAreaAllowed(user, v.value.area, existing.area);
+  const areaError = assertFeedbackAreaAllowed(user, v.value.area, existing.area);
   if (areaError) return { error: areaError };
   const payload = {
     title: sanitizePersonnummer(v.value.title),
@@ -209,16 +107,16 @@ export async function updateFeedbackAction(id: string, input: Record<string, unk
     kind: v.value.kind,
     area: v.value.area
   };
-  const res = await write(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte spara kortet.');
-  if (isErr(res)) return res;
+  const res = await feedbackWrite(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte spara kortet.');
+  if (isFeedbackWriteError(res)) return res;
 
   await logAgentAction(pb, {
-    actor: actorOf(user),
+    actor: feedbackActor(user),
     action_type: 'update',
     collection: FEEDBACK_ITEMS,
     record_id: id,
-    before_value: auditSummary(existing),
-    after_value: { ...auditSummary({ ...payload, status: existing.status }), description_length: payload.description.length }
+    before_value: feedbackAuditSummary(existing),
+    after_value: { ...feedbackAuditSummary({ ...payload, status: existing.status }), description_length: payload.description.length }
   });
   revalidate();
   return { ok: true, id };
@@ -229,23 +127,23 @@ export async function deleteFeedbackAction(id: string): Promise<FeedbackActionSt
   if ('error' in ctx) return { error: ctx.error };
   const { user, pb } = ctx;
 
-  const existing = await loadItem(pb, user, id);
+  const existing = await loadFeedbackItem(pb, user, id);
   if (!existing) return { error: 'Kortet hittades inte.' };
   if (!canDeleteFeedback({ id: user.id, roles: user.roles }, existing)) {
     return { error: 'Bara ledningen, eller den som skrev ett ännu obesvarat kort, kan ta bort det.' };
   }
 
-  const res = await write(pb, (c) => c.collection(FEEDBACK_ITEMS).delete(id), 'Kunde inte ta bort kortet.');
-  if (isErr(res)) return res;
+  const res = await feedbackWrite(pb, (c) => c.collection(FEEDBACK_ITEMS).delete(id), 'Kunde inte ta bort kortet.');
+  if (isFeedbackWriteError(res)) return res;
 
   // Radering loggas som `update` + `deleted` (§ 30.6-konventionen).
   await logAgentAction(pb, {
-    actor: actorOf(user),
+    actor: feedbackActor(user),
     action_type: 'update',
     collection: FEEDBACK_ITEMS,
     record_id: id,
-    before_value: auditSummary(existing),
-    after_value: { ...auditSummary(existing), deleted: true }
+    before_value: feedbackAuditSummary(existing),
+    after_value: { ...feedbackAuditSummary(existing), deleted: true }
   });
   revalidate();
   return { ok: true, id };
@@ -312,7 +210,7 @@ export async function answerFeedbackAction(id: string, answer: unknown): Promise
   if ('error' in ctx) return { error: ctx.error };
   const { user, pb } = ctx;
 
-  const existing = await loadItem(pb, user, id);
+  const existing = await loadFeedbackItem(pb, user, id);
   if (!existing) return { error: 'Kortet hittades inte.' };
   const v = validateFeedbackAnswer(answer);
   if (!v.ok) return { error: v.error };
@@ -325,17 +223,17 @@ export async function answerFeedbackAction(id: string, answer: unknown): Promise
     answered_at: now,
     status: nextStatus
   };
-  const res = withSchemaHint(await write(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte spara svaret.'));
-  if (isErr(res)) return res;
+  const res = withSchemaHint(await feedbackWrite(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte spara svaret.'));
+  if (isFeedbackWriteError(res)) return res;
 
   await logAgentAction(pb, {
-    actor: actorOf(user),
+    actor: feedbackActor(user),
     action_type: 'update',
     collection: FEEDBACK_ITEMS,
     record_id: id,
     field: 'answer',
     before_value: { status: existing.status, had_answer: Boolean(existing.answer) },
-    after_value: { ...auditSummary({ ...existing, status: nextStatus }), answer_length: v.value.length }
+    after_value: { ...feedbackAuditSummary({ ...existing, status: nextStatus }), answer_length: v.value.length }
   });
   await notifyFeedback(pb, user, existing, 'feedback_answered', [existing.author], v.value);
   revalidate();
@@ -360,7 +258,7 @@ export async function setFeedbackStatusAction(
   const { user, pb } = ctx;
   if (!isFeedbackStatus(status)) return { error: 'Okänd status.' };
 
-  const existing = await loadItem(pb, user, id);
+  const existing = await loadFeedbackItem(pb, user, id);
   if (!existing) return { error: 'Kortet hittades inte.' };
 
   let tester = testerAfterStatusChange(existing, status);
@@ -377,17 +275,17 @@ export async function setFeedbackStatusAction(
     status === 'done'
       ? { status, done_by: user.id, done_at: now, tester: tester ?? '' }
       : { status, done_by: '', done_at: '', tester: tester ?? '' };
-  const res = withSchemaHint(await write(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte ändra status.'));
-  if (isErr(res)) return res;
+  const res = withSchemaHint(await feedbackWrite(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte ändra status.'));
+  if (isFeedbackWriteError(res)) return res;
 
   await logAgentAction(pb, {
-    actor: actorOf(user),
+    actor: feedbackActor(user),
     action_type: 'update',
     collection: FEEDBACK_ITEMS,
     record_id: id,
     field: 'status',
     before_value: { status: existing.status, had_tester: Boolean(existing.tester) },
-    after_value: { ...auditSummary({ ...existing, status }), has_tester: Boolean(tester) }
+    after_value: { ...feedbackAuditSummary({ ...existing, status }), has_tester: Boolean(tester) }
   });
 
   if (status !== existing.status) {
@@ -410,7 +308,7 @@ export async function setFeedbackTesterAction(id: string, testerId: string | nul
   const ctx = await requireResponder();
   if ('error' in ctx) return { error: ctx.error };
   const { user, pb } = ctx;
-  const existing = await loadItem(pb, user, id);
+  const existing = await loadFeedbackItem(pb, user, id);
   if (!existing) return { error: 'Kortet hittades inte.' };
   const tester = typeof testerId === 'string' && testerId ? testerId : null;
   if (tester && !(await assertStaffInTenant(pb, user.tenant, tester))) {
@@ -418,16 +316,16 @@ export async function setFeedbackTesterAction(id: string, testerId: string | nul
   }
   if (tester === existing.tester) return { ok: true, id };
 
-  const res = await write(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, { tester: tester ?? '' }), 'Kunde inte spara testaren.');
-  if (isErr(res)) return res;
+  const res = await feedbackWrite(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, { tester: tester ?? '' }), 'Kunde inte spara testaren.');
+  if (isFeedbackWriteError(res)) return res;
   await logAgentAction(pb, {
-    actor: actorOf(user),
+    actor: feedbackActor(user),
     action_type: 'update',
     collection: FEEDBACK_ITEMS,
     record_id: id,
     field: 'tester',
     before_value: { had_tester: Boolean(existing.tester) },
-    after_value: { ...auditSummary(existing), has_tester: Boolean(tester) }
+    after_value: { ...feedbackAuditSummary(existing), has_tester: Boolean(tester) }
   });
   if (tester && existing.status === 'awaiting_feedback') {
     await notifyFeedback(pb, user, existing, 'feedback_test', [tester], existing.answer ?? undefined);
@@ -448,7 +346,7 @@ export async function submitFeedbackTestAction(id: string, input: Record<string,
   if ('error' in ctx) return { error: ctx.error };
   const { user, pb } = ctx;
 
-  const existing = await loadItem(pb, user, id);
+  const existing = await loadFeedbackItem(pb, user, id);
   if (!existing) return { error: 'Kortet hittades inte.' };
   if (!canTestFeedback({ id: user.id, roles: user.roles }, existing)) {
     return {
@@ -470,17 +368,17 @@ export async function submitFeedbackTestAction(id: string, input: Record<string,
     tested_at: now,
     ...(nextStatus === 'done' ? { done_by: user.id, done_at: now } : { done_by: '', done_at: '' })
   };
-  const res = withSchemaHint(await write(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte spara återkopplingen.'));
-  if (isErr(res)) return res;
+  const res = withSchemaHint(await feedbackWrite(pb, (c) => c.collection(FEEDBACK_ITEMS).update(id, payload), 'Kunde inte spara återkopplingen.'));
+  if (isFeedbackWriteError(res)) return res;
 
   await logAgentAction(pb, {
-    actor: actorOf(user),
+    actor: feedbackActor(user),
     action_type: 'update',
     collection: FEEDBACK_ITEMS,
     record_id: id,
     field: 'test_note',
     before_value: { status: existing.status },
-    after_value: { ...auditSummary({ ...existing, status: nextStatus }), test_result: v.value.result, test_note_length: noteText.length }
+    after_value: { ...feedbackAuditSummary({ ...existing, status: nextStatus }), test_result: v.value.result, test_note_length: noteText.length }
   });
   const leads = await leadRecipients(pb, user.tenant);
   await notifyFeedback(pb, user, existing, 'feedback_tested', [...leads, existing.answeredBy], noteText);
@@ -494,7 +392,7 @@ export async function setFeedbackDoneAction(id: string, done: boolean): Promise<
   if (done) return setFeedbackStatusAction(id, 'done');
   const ctx = await requireResponder();
   if ('error' in ctx) return { error: ctx.error };
-  const existing = await loadItem(ctx.pb, ctx.user, id);
+  const existing = await loadFeedbackItem(ctx.pb, ctx.user, id);
   if (!existing) return { error: 'Kortet hittades inte.' };
   return setFeedbackStatusAction(id, existing.answer || existing.testNote ? 'in_progress' : 'open');
 }
