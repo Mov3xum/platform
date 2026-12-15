@@ -321,6 +321,14 @@ function mapRow(
           icon: 'compass'
         };
       }
+      if (row.field === 'is_active' && typeof after.is_active === 'boolean') {
+        const verb = after.is_active ? 'publicerades' : 'stängdes för svar';
+        return {
+          title: name ? `Utvärdering: enkäten "${name}" ${verb}` : `Utvärdering: en enkät ${verb}`,
+          href,
+          icon: 'compass'
+        };
+      }
       return {
         title: name ? `Utvärdering: enkäten "${name}" ${changedVerb}` : `Utvärdering: en enkät ${changedVerb}`,
         href,
