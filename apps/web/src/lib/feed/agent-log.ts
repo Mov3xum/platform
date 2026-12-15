@@ -859,6 +859,15 @@ function mapRow(
           icon: result === 'ok' ? 'check' : 'alert'
         };
       }
+      if (field === 'attachments') {
+        const removed = typeof after.removed === 'number' && after.removed > 0;
+        return {
+          title: removed ? `Bilaga borttagen: "${title}"` : `Bilaga tillagd: "${title}"`,
+          detail: areaLabel || undefined,
+          href,
+          icon: removed ? 'trash' : 'paperclip'
+        };
+      }
       return { title: `${kindLabel} ${changedVerb}: "${title}"`, detail: areaLabel || undefined, href, icon: 'pencil' };
     }
     case 'goal_import': {

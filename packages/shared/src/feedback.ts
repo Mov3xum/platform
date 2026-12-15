@@ -109,6 +109,7 @@ export const FEEDBACK_AREAS: readonly FeedbackArea[] = [
   { id: 'events', module: 'events', label: 'Events', route: '/inflode/events' },
   { id: 'community', module: 'community', label: 'Community', route: '/inflode/community' },
   { id: 'education', module: 'education', label: 'Utbildning & workshops', route: '/education' },
+  { id: 'personal', module: 'personal', label: 'Personal', route: '/personal' },
   { id: 'rapporter', module: 'rapporter', label: 'Rapportering', route: '/rapporter' },
   { id: 'agenter', module: 'agenter', label: 'AI-agenter (verktygslådan)', route: '/toolbox' },
   { id: 'kunskapsbas', module: 'kunskapsbas', label: 'Kunskapsbas', route: '/kunskapsbas' },
@@ -356,4 +357,185 @@ export function countFeedbackByStatus<T extends { status: FeedbackStatus }>(
   const out: Record<FeedbackStatus, number> = { open: 0, in_progress: 0, awaiting_feedback: 0, done: 0 };
   for (const it of items) out[it.status] += 1;
   return out;
+}
+
+// ─── Bilagor (migration 1700000239) ─────────────────────────────────────────
+
+/** Högst så många filer per kort. MÅSTE spegla `maxSelect` i migrationen. */
+export const FEEDBACK_ATTACHMENT_MAX_FILES = 6;
+/** 25 MB per fil. MÅSTE spegla `maxSize` i migrationen. */
+export const FEEDBACK_ATTACHMENT_MAX_BYTES = 26214400;
+
+export type FeedbackAttachmentKind = 'image' | 'video' | 'file';
+
+/**
+ * Tillåtna filer: filändelse → mime. MÅSTE spegla `mimeTypes` i migration
+ * 1700000239 (PocketBase läser dessutom filens innehåll). Ingen SVG eller
+ * HTML — de kan bära skript.
+ */
+const FEEDBACK_ATTACHMENT_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  log: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime'
+};
+
+/** Mime-typerna som fältet tar emot (migrationen och synkskriptet speglar listan). */
+export const FEEDBACK_ATTACHMENT_MIMES: readonly string[] = Array.from(new Set(Object.values(FEEDBACK_ATTACHMENT_TYPES)));
+
+/** Värdet för filväljarens `accept`. */
+export const FEEDBACK_ATTACHMENT_ACCEPT = Object.keys(FEEDBACK_ATTACHMENT_TYPES)
+  .map((ext) => `.${ext}`)
+  .join(',');
+
+export const FEEDBACK_ATTACHMENT_HINT =
+  'Bilder, PDF, Word, Excel, PowerPoint, text och film. Högst 6 filer, 25 MB per fil.';
+
+function extensionOf(name: string): string {
+  const m = /\.([a-z0-9]{1,8})$/i.exec(name.trim());
+  return m ? m[1].toLowerCase() : '';
+}
+
+/** Mime ur filändelsen — den som avgör hur filen serveras. `null` = inte tillåten. */
+export function feedbackAttachmentMime(name: string): string | null {
+  return FEEDBACK_ATTACHMENT_TYPES[extensionOf(name)] ?? null;
+}
+
+export function feedbackAttachmentKind(name: string): FeedbackAttachmentKind {
+  const mime = feedbackAttachmentMime(name) ?? '';
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  return 'file';
+}
+
+export type FeedbackAttachmentValidation = { ok: true; mime: string } | { ok: false; error: string };
+
+/**
+ * En fil: filändelsen avgör (webbläsarens typ saknas ibland, t.ex. för .md
+ * och .log på Windows). Samma regel i formuläret och på servern.
+ */
+export function validateFeedbackAttachment(file: { name: string; size: number }): FeedbackAttachmentValidation {
+  const mime = feedbackAttachmentMime(file.name);
+  if (!mime) {
+    return { ok: false, error: `Filtypen stöds inte (${file.name || 'namnlös fil'}). ${FEEDBACK_ATTACHMENT_HINT}` };
+  }
+  if (!(file.size > 0)) return { ok: false, error: `Filen är tom (${file.name}).` };
+  if (file.size > FEEDBACK_ATTACHMENT_MAX_BYTES) {
+    return { ok: false, error: `Filen är för stor (${file.name}). Högst 25 MB per fil.` };
+  }
+  return { ok: true, mime };
+}
+
+/** Flera filer mot kortets tak. `existing` = antal bilagor kortet redan har. */
+export function validateFeedbackAttachments(
+  files: ReadonlyArray<{ name: string; size: number }>,
+  existing = 0
+): { ok: true } | { ok: false; error: string } {
+  if (existing + files.length > FEEDBACK_ATTACHMENT_MAX_FILES) {
+    const left = Math.max(0, FEEDBACK_ATTACHMENT_MAX_FILES - existing);
+    return {
+      ok: false,
+      error:
+        left === 0
+          ? `Kortet har redan ${FEEDBACK_ATTACHMENT_MAX_FILES} bilagor. Ta bort en för att lägga till en ny.`
+          : `Ett kort kan ha högst ${FEEDBACK_ATTACHMENT_MAX_FILES} bilagor — du kan lägga till ${left} till.`
+    };
+  }
+  for (const f of files) {
+    const v = validateFeedbackAttachment(f);
+    if (!v.ok) return v;
+  }
+  return { ok: true };
+}
+
+/**
+ * Filnamnet som skickas till PocketBase: bara ASCII, så att åäö inte tappas
+ * när PocketBase gör om namnet ("Skärmbild 1.png" → "Skarmbild 1.png").
+ */
+export function feedbackAttachmentUploadName(name: string): string {
+  const ext = extensionOf(name);
+  const base = (ext ? name.slice(0, -(ext.length + 1)) : name)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9 ._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return `${base || 'bilaga'}${ext ? `.${ext}` : ''}`;
+}
+
+/**
+ * Namnet som visas. PocketBase lagrar "<namn>_<10 slumptecken>.<ändelse>";
+ * slumpdelen tas bort ("skarmbild_1_a1b2c3d4e5.png" → "skarmbild_1.png").
+ */
+export function feedbackAttachmentLabel(stored: string): string {
+  const ext = extensionOf(stored);
+  const base = ext ? stored.slice(0, -(ext.length + 1)) : stored;
+  const clean = base.replace(/_[A-Za-z0-9]{10}$/, '');
+  return `${clean || base}${ext ? `.${ext}` : ''}`;
+}
+
+/** Lagrat filnamn får bara innehålla tecken PocketBase själv skriver. */
+export function isFeedbackAttachmentName(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/.test(value) && !value.includes('..');
+}
+
+/** Sökvägen till en bilaga genom appens egen filväg (aldrig direkt mot PocketBase). */
+export function feedbackAttachmentHref(itemId: string, stored: string, thumb = false): string {
+  return `/api/onskemal/${encodeURIComponent(itemId)}/attachments/${encodeURIComponent(stored)}${thumb ? '?thumb=1' : ''}`;
+}
+
+// ─── Kortet som text (kopiera som prompt) ───────────────────────────────────
+
+export interface FeedbackPromptSource {
+  title: string;
+  description: string;
+  kind: FeedbackKind;
+  area: string;
+  status: FeedbackStatus;
+  answer?: string | null;
+  testNote?: string | null;
+  attachments?: readonly string[];
+}
+
+/**
+ * Kortet som ren text, att klistra in som uppdrag i ett AI-verktyg. Bara
+ * det kortet självt säger — inga namn på den som lade upp, svarade eller
+ * testade (texten lämnar plattformen). `cardUrl` är länken tillbaka.
+ */
+export function feedbackPromptText(item: FeedbackPromptSource, opts: { cardUrl?: string } = {}): string {
+  const route = feedbackAreaRoute(item.area);
+  const lines: string[] = [
+    `# ${FEEDBACK_KIND_LABELS[item.kind]}: ${item.title.trim()}`,
+    '',
+    `Sida i plattformen: ${feedbackAreaLabel(item.area)}${route ? ` (${route})` : ''}`,
+    `Status: ${FEEDBACK_STATUS_LABELS[item.status]}`,
+    '',
+    '## Beskrivning',
+    item.description.trim()
+  ];
+  const answer = (item.answer ?? '').trim();
+  if (answer) lines.push('', '## Svar från ledningen', answer);
+  const testNote = (item.testNote ?? '').trim();
+  if (testNote) lines.push('', '## Återkoppling från test', testNote);
+  const files = item.attachments ?? [];
+  if (files.length > 0) {
+    lines.push('', `## Bilagor (${files.length})`, ...files.map((f) => `- ${feedbackAttachmentLabel(f)}`));
+    lines.push('Filerna finns på kortet i plattformen.');
+  }
+  if (opts.cardUrl) lines.push('', `Kortet: ${opts.cardUrl}`);
+  return lines.join('\n');
 }

@@ -4423,3 +4423,39 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
   .mx-torg-card, .mx-torg-detail { transition: none; animation: none; }
   .mx-torg-card:hover { transform: none; }
 }
+
+/* ============================================================
+   Översikt — dashboardens kort och diagram (CLAUDE.md § 37.7)
+   ============================================================ */
+.mx-dash-card {
+  border-radius: 20px;
+  border: 1px solid var(--color-border-default);
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+  box-shadow: var(--mx-sh-1);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.dark .mx-dash-card {
+  background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.025) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.7);
+}
+
+/* Linjen ritas in från vänster, ytan tonar in efter den. */
+@keyframes mx-dash-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes mx-dash-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.mx-dash-draw {
+  stroke-dasharray: 1;
+  animation: mx-dash-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mx-dash-fade {
+  animation: mx-dash-fade 0.6s ease 0.25s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-dash-draw, .mx-dash-fade { animation: none; }
+}

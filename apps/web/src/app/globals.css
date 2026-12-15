@@ -61,6 +61,14 @@
   --color-link: var(--color-link);
   --color-ring: var(--color-ring);
 
+  /* Diagram (§ 37.7) */
+  --color-chart-seq-1: var(--color-chart-seq-1);
+  --color-chart-seq-2: var(--color-chart-seq-2);
+  --color-chart-seq-3: var(--color-chart-seq-3);
+  --color-chart-seq-4: var(--color-chart-seq-4);
+  --color-chart-context: var(--color-chart-context);
+  --color-chart-grid: var(--color-chart-grid);
+
   /* Skalor */
   --color-primary-50: var(--color-primary-50);
   --color-primary-100: var(--color-primary-100);

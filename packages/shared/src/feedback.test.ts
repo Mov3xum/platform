@@ -21,7 +21,19 @@ import {
   testerAfterStatusChange,
   validateFeedbackAnswer,
   validateFeedbackInput,
-  validateFeedbackTest
+  validateFeedbackTest,
+  FEEDBACK_ATTACHMENT_MAX_BYTES,
+  FEEDBACK_ATTACHMENT_MAX_FILES,
+  FEEDBACK_ATTACHMENT_MIMES,
+  feedbackAttachmentHref,
+  feedbackAttachmentKind,
+  feedbackAttachmentLabel,
+  feedbackAttachmentMime,
+  feedbackAttachmentUploadName,
+  feedbackPromptText,
+  isFeedbackAttachmentName,
+  validateFeedbackAttachment,
+  validateFeedbackAttachments
 } from './feedback.ts';
 
 test('områden: unika id:n, etikett och valfri route', () => {
@@ -166,4 +178,76 @@ test('återkoppling: fungerar ⇒ klar, fungerar inte kräver not och ger påbö
   assert.equal(validateFeedbackTest({ result: 'ok', note: 'x'.repeat(2001) }).ok, false);
   assert.equal(statusAfterFeedbackTest('ok'), 'done');
   assert.equal(statusAfterFeedbackTest('fail'), 'in_progress');
+});
+
+test('bilagor: filändelsen avgör typ, och SVG/HTML/zip tas inte emot', () => {
+  assert.equal(feedbackAttachmentMime('Skärmbild.PNG'), 'image/png');
+  assert.equal(feedbackAttachmentMime('logg.log'), 'text/plain');
+  assert.equal(feedbackAttachmentMime('inspelning.mov'), 'video/quicktime');
+  assert.equal(feedbackAttachmentMime('bild.svg'), null);
+  assert.equal(feedbackAttachmentMime('sida.html'), null);
+  assert.equal(feedbackAttachmentMime('arkiv.zip'), null);
+  assert.equal(feedbackAttachmentMime('utan-andelse'), null);
+  assert.equal(feedbackAttachmentKind('a.jpg'), 'image');
+  assert.equal(feedbackAttachmentKind('a.mp4'), 'video');
+  assert.equal(feedbackAttachmentKind('a.pdf'), 'file');
+  assert.ok(!FEEDBACK_ATTACHMENT_MIMES.includes('image/svg+xml'));
+  assert.ok(!FEEDBACK_ATTACHMENT_MIMES.includes('text/html'));
+});
+
+test('bilagor: storlek och antal prövas', () => {
+  assert.ok(validateFeedbackAttachment({ name: 'a.png', size: 10 }).ok);
+  assert.equal(validateFeedbackAttachment({ name: 'a.png', size: 0 }).ok, false);
+  assert.equal(validateFeedbackAttachment({ name: 'a.png', size: FEEDBACK_ATTACHMENT_MAX_BYTES + 1 }).ok, false);
+  assert.equal(validateFeedbackAttachment({ name: 'a.exe', size: 10 }).ok, false);
+  const many = Array.from({ length: FEEDBACK_ATTACHMENT_MAX_FILES }, (_, i) => ({ name: `a${i}.png`, size: 10 }));
+  assert.ok(validateFeedbackAttachments(many).ok);
+  assert.equal(validateFeedbackAttachments(many, 1).ok, false);
+  assert.equal(validateFeedbackAttachments([{ name: 'a.png', size: 10 }], FEEDBACK_ATTACHMENT_MAX_FILES).ok, false);
+  assert.equal(validateFeedbackAttachments([{ name: 'a.png', size: 10 }, { name: 'b.svg', size: 10 }]).ok, false);
+  assert.ok(validateFeedbackAttachments([]).ok);
+});
+
+test('bilagor: namn till PocketBase, visningsnamn och lagrat namn', () => {
+  assert.equal(feedbackAttachmentUploadName('Skärmbild 2026-12-15 kl. 10.31.png'), 'Skarmbild 2026-12-15 kl. 10.31.png');
+  assert.equal(feedbackAttachmentUploadName('../../etc/passwd.txt'), '.. .. etc passwd.txt');
+  assert.equal(feedbackAttachmentUploadName('💥.png'), 'bilaga.png');
+  assert.equal(feedbackAttachmentLabel('skarmbild_1_a1b2c3d4e5.png'), 'skarmbild_1.png');
+  assert.equal(feedbackAttachmentLabel('rapport.pdf'), 'rapport.pdf');
+  assert.ok(isFeedbackAttachmentName('skarmbild_1_a1b2c3d4e5.png'));
+  assert.equal(isFeedbackAttachmentName('../hemlig.png'), false);
+  assert.equal(isFeedbackAttachmentName('a/b.png'), false);
+  assert.equal(isFeedbackAttachmentName(''), false);
+  assert.equal(isFeedbackAttachmentName(null), false);
+  assert.equal(
+    feedbackAttachmentHref('abc123def456ghi', 'bild_a1b2c3d4e5.png', true),
+    '/api/onskemal/abc123def456ghi/attachments/bild_a1b2c3d4e5.png?thumb=1'
+  );
+});
+
+test('kortet som text: rubrik, sida, beskrivning, svar, bilagor och länk — inga namn', () => {
+  const text = feedbackPromptText(
+    {
+      title: ' Export saknas ',
+      description: 'Jag vill kunna exportera till Excel.\nKnappen finns inte.',
+      kind: 'feature',
+      area: 'rapporter',
+      status: 'in_progress',
+      answer: 'Kommer i januari.',
+      testNote: null,
+      attachments: ['skarmbild_a1b2c3d4e5.png']
+    },
+    { cardUrl: 'https://app.exempel.se/onskemal#kort-abc' }
+  );
+  assert.ok(text.startsWith('# Ny funktion: Export saknas\n'));
+  assert.ok(text.includes('Sida i plattformen: Rapportering (/rapporter)'));
+  assert.ok(text.includes('Status: Påbörjad'));
+  assert.ok(text.includes('## Beskrivning\nJag vill kunna exportera till Excel.\nKnappen finns inte.'));
+  assert.ok(text.includes('## Svar från ledningen\nKommer i januari.'));
+  assert.equal(text.includes('Återkoppling från test'), false);
+  assert.ok(text.includes('## Bilagor (1)\n- skarmbild.png'));
+  assert.ok(text.endsWith('Kortet: https://app.exempel.se/onskemal#kort-abc'));
+
+  const bare = feedbackPromptText({ title: 'Fel', description: 'Kraschar.', kind: 'bug', area: 'mobil', status: 'open' });
+  assert.equal(bare, '# Bugg: Fel\n\nSida i plattformen: Mobil / app-läge\nStatus: Öppen\n\n## Beskrivning\nKraschar.');
 });
