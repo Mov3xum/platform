@@ -4832,6 +4832,38 @@ Varje fråga kan få en liten rubrik ovanför frågetexten, t.ex.
   `q.<id>.topic`.
 - Ingen PII, ingen ny dataväg; riskklass n/a.
 
+### 23.17 Större textrutor, delfrågor per rad och frivillig organisation (2026-12-15)
+
+Tre justeringar efter synpunkter från dem som fyller i idébeskrivningen.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/components/compass/AutoGrowTextarea.tsx` | Textruta som växer med innehållet |
+| `packages/shared/src/compass-help-text.ts` (+ test) | REN: `helpTextLines` — hjälptexten som rader |
+| `apps/web/src/components/compass/QuestionHelp.tsx` | Visar hjälptexten, en rad per delfråga |
+
+- **Textrutor som växer.** Fritextfrågor (`long_text`) börjar på 220 px och
+  växer med texten, så den som skriver ser hela sitt svar utan att scrolla
+  inne i rutan. Samma sak för Övrig information och Övriga teammedlemmar i
+  "Dina uppgifter". Höjden räknas av CSS (`.mx-autogrow`: en osynlig kopia av
+  texten i samma rutnätscell som textrutan), inte av skript — sidan hoppar
+  inte när man skriver. Typografi och mått sätts på omslaget så att kopian
+  och textrutan bryter raderna likadant; ändra dem där, aldrig bara på
+  textrutan. Texten är 15 px (16 px på mobil, annars zoomar iOS).
+- **Delfrågor en per rad.** Hjälptexten under en fråga visas rad för rad
+  (`helpTextLines`): egna radbrytningar gäller; saknas de och texten har
+  minst två frågor bryts raden efter varje frågetecken som följs av en ny
+  mening. Fältet Hjälptext i modul-admin är flerradigt (var en enradig ruta
+  som inte kunde bära radbrytningar). Gäller formulär, quiz och chattens
+  avslutssteg, även den engelska versionen.
+- **Organisation kan inte krävas.** De flesta som beskriver en idé har inget
+  företag. Fältet heter "Företag eller organisation" med hjälptexten "Om du
+  har ett — lämna annars tomt" och är märkt `neverRequired`: steg 4 erbjuder
+  bara Visas inte / Frivillig, och ett sparat "Obligatorisk" (eller den äldre
+  flaggan `require_organization`) läses som frivilligt — i formuläret och i
+  serverns kontroll. Ingen datamigration behövs.
+- Ingen ny dataväg, inga nya fält; riskklass n/a.
+
 ---
 
 ## 24. AI-sorterat filarkiv — ämnes-/bolagsmappar (/filer)

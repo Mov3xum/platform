@@ -1907,6 +1907,7 @@ export * from './chat-attachments';
 export * from './compass-authoring';
 export * from './compass-layout';
 export * from './compass-contact';
+export * from './compass-help-text';
 export * from './compass-i18n';
 export * from './login-branding';
 // ─── Mötesläge i chatten (ren möteslogik, enhetstestad, § 34) ────────────────

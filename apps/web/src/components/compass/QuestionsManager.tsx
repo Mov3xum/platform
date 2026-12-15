@@ -439,13 +439,14 @@ function NewQuestionForm({
       </label>
       <label className="mx-label">
         Hjälptext (valfri)
-        <input
-          type="text"
-          className="mx-input"
-          style={{ marginTop: 4 }}
+        <textarea
+          className="mx-textarea"
+          style={{ marginTop: 4, minHeight: 72 }}
+          rows={3}
           value={helpText}
           onChange={(e) => setHelpText(e.target.value)}
         />
+        <HelpTextHint />
       </label>
       <div className="mx-flex mx-items-c mx-gap-3 mx-wrap">
         <label className="mx-flex mx-items-c mx-gap-2 mx-t-13" style={{ cursor: 'pointer' }}>
@@ -832,7 +833,14 @@ function QuestionCard({
 
       <label className="mx-label">
         Hjälptext (valfri)
-        <input type="text" className="mx-input" style={{ marginTop: 4 }} value={helpText} onChange={(e) => setHelpText(e.target.value)} />
+        <textarea
+          className="mx-textarea"
+          style={{ marginTop: 4, minHeight: 72 }}
+          rows={3}
+          value={helpText}
+          onChange={(e) => setHelpText(e.target.value)}
+        />
+        <HelpTextHint />
       </label>
 
       <label className="mx-flex mx-items-c mx-gap-2 mx-t-13" style={{ cursor: 'pointer' }}>
@@ -974,5 +982,17 @@ function ChoicesEditor({
         </div>
       )}
     </div>
+  );
+}
+
+/** Förklarar hur hjälptexten delas i rader för besökaren (`helpTextLines`). */
+function HelpTextHint() {
+  return (
+    <span
+      className="mx-t-xs mx-muted"
+      style={{ display: 'block', marginTop: 4, fontWeight: 400, letterSpacing: 0, textTransform: 'none' }}
+    >
+      Visas under frågan. Skriv en delfråga per rad. Står flera frågor på samma rad visas de ändå en per rad.
+    </span>
   );
 }
