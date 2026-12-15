@@ -9553,6 +9553,14 @@ och ordlistan kände inte till flikarna. Nu:
   (§ 33.3) är uppdaterade i samma anda.
 - **Riskklass/PII:** n/a — deterministisk mutation via skrivlagret, inga nya
   fält eller kollektioner, ingen ny AI-dataväg.
+- **Publik länk till ett opublicerat utkast (incident 2026-12-15).** En
+  medarbetarenkät som skapats i chatten gav 404: verktyget lämnade ut den
+  publika länken (`/u/<slug>`), som bara fungerar efter publicering. Nu får
+  modellen bara `admin_path` (guidningen förbjuder publika länkar före
+  publicering), och `/u/<slug>` och `/m/<slug>` visar inloggad personal i
+  samma tenant ett besked om varför sidan inte är publik, med länk till
+  byggaren (`lib/unpublished-preview.server.ts`, användarens token, aldrig
+  superuser). Anonyma besökare får oförändrat 404 — ett utkast avslöjas inte.
 
 ### 47.4 Uppföljning från en källa (aktivitet, kampanj, event, workshop …)
 

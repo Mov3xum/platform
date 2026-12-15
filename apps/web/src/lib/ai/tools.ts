@@ -5258,7 +5258,6 @@ async function runCreateSurvey(
       kind: result.value.kind,
       question_count: result.value.questionCount,
       admin_path: result.value.adminPath,
-      public_path: result.value.publicPath,
       link_kind: result.value.linkKind ?? undefined,
       link_label: result.value.linkLabel || undefined,
       published: false,

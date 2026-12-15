@@ -334,7 +334,9 @@ export const AUTHORING_GUIDANCE =
   'program/followup/custom) och ange egna `questions` när personalen ' +
   'beskrivit dem, annars mallens. Följer enkäten upp ett konkret event/' +
   'workshop/bolag: slå upp posten och ange `link_kind` + `link_id`. Enkäten ' +
-  'blir OPUBLICERAD; personalen publicerar och skickar ut i byggaren. Använd ' +
+  'blir OPUBLICERAD; personalen publicerar och skickar ut i byggaren. Länka ' +
+  'till `admin_path` (byggaren) — ALDRIG till en publik länk (/u/…, /m/…): ' +
+  'den fungerar först när enkäten eller modulen publicerats. Använd ' +
   '`create_compass_module` med purpose=survey BARA när personalen uttryckligen ' +
   'vill ha en Startupkompass-enkät kopplad som indikator i /mal (kundnöjdhet/' +
   'NPS/partner/medarbetarindex, § 43).\n' +

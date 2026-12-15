@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
+import { unpublishedModuleNotice } from '@/lib/unpublished-preview.server';
+import { UnpublishedNotice } from '@/components/public/UnpublishedNotice';
 import {
   COMPASS_LANG_PARAM,
   SURVEY_SUBJECT_PARAM,
@@ -102,7 +104,12 @@ export default async function PublicModulePage({
   const subjectRaw = sp[SURVEY_SUBJECT_PARAM];
   const subject = isValidSurveySubjectId(subjectRaw) ? subjectRaw : null;
   const resolved = await resolveOnce(slug);
-  if (!resolved) notFound();
+  if (!resolved) {
+    // Personal som öppnar länken till ett opublicerat utkast får veta varför (§ 47.6).
+    const notice = await unpublishedModuleNotice(slug);
+    if (notice) return <UnpublishedNotice notice={notice} />;
+    notFound();
+  }
 
   const { pb, module: swedishModule, tenant } = resolved;
   // Språkknappen finns på alla moduler; English översätts automatiskt.
