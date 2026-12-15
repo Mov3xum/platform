@@ -93,6 +93,8 @@ export default async function StartupEconomyPage({
   const { id } = await params;
   const sp = (await searchParams) ?? {};
   const screeningFeedback = typeof sp.bedomning === 'string' && /^[a-z]{1,20}$/.test(sp.bedomning) ? sp.bedomning : undefined;
+  // Utfallet av hämtningen från bolagsregistret när bolaget skapades (§ 72).
+  const registerFetch = sp.register === 'ok' || sp.register === 'fel' ? sp.register : undefined;
   const { user, startup, pb, flags } = await loadStartupPage(id);
   const byStartup = pb.filter('startup = {:startup}', { startup: id });
   const canSyncRegistry = hasRole(user.roles, ['admin', 'incubator_lead']);
@@ -147,6 +149,18 @@ export default async function StartupEconomyPage({
             : [])
         ]}
       />
+
+      {registerFetch === 'ok' ? (
+        <p className="rounded-2xl border border-default bg-movexum-pastell-gron p-4 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+          Bolaget är skapat. Det du valde att hämta från bolagsregistret står nedan; vad som hämtades och vad det
+          kostade står i bolagets logg.
+        </p>
+      ) : registerFetch === 'fel' ? (
+        <p className="rounded-2xl border border-movexum-morkorange/30 bg-movexum-pastell-orange p-4 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
+          Bolaget är skapat, men hämtningen från bolagsregistret gick inte igenom. Orsaken står i bolagets logg.
+          Försök igen med knappen Synka under Finansiell historik.
+        </p>
+      ) : null}
 
       <Section
         id="financials"

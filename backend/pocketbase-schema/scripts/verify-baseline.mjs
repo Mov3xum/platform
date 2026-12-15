@@ -1549,6 +1549,16 @@ const REQUIRED_APP_FIELDS = [
   // balansomslutning/eget kapital tyst bort vid synk från Roaring.
   { collection: 'startup_financials', fields: ['balance_sheet_sek', 'equity_sek', 'net_result_sek', 'dividend_sek', 'dividend_reported'] },
   { collection: 'startup_ownership', fields: ['source_part'] },
+  // Nytt bolag med grunddata från bolagsregistret (§ 72; migrationerna
+  // 1700000058, 1700000070, 1700000101): utan fälten "sparas" org-nr,
+  // bolagsform, SNI-kod och adress tyst bort när bolaget skapas.
+  {
+    collection: 'startups',
+    fields: [
+      'org_nr', 'bolagsform', 'bolag_status', 'kommun', 'industri', 'company_registered_at',
+      'sni_code', 'sni_description', 'street_address', 'postal_code', 'city'
+    ]
+  },
   // Bedömning excellens (§ 51.4, migration 1700000190): utan fältet "sparas"
   // controllerns manuella svar tyst bort och varje körning börjar om.
   { collection: 'startups', fields: ['screening_facts'] },

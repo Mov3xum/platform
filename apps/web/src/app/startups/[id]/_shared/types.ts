@@ -22,6 +22,10 @@ export interface StartupRecord {
   intagsdatum?: string;
   avslutsdatum?: string;
   city?: string;
+  street_address?: string;
+  postal_code?: string;
+  sni_code?: string;
+  sni_description?: string;
   website?: string;
   idea_name?: string;
   case_type?: string;

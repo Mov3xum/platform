@@ -3,6 +3,7 @@ import type PocketBase from 'pocketbase';
 import { escFilter } from '../../pb-filter';
 import { isPersonalOrgNr, isValidOrgNr } from './orgnr';
 import { isRegistryPartId, ownershipReplaceMode, type RegistryPartId } from './parts';
+import { mapBolagsform } from './startup-register';
 import type {
   RegistryCompany,
   RegistryFinancialsYear,
@@ -231,7 +232,10 @@ export async function applyRegistryCompany(
     errors: []
   };
 
-  const patch = compactPatch({ ...company.startup });
+  // `bolagsform` är ett valfält: leverantörens text ("Aktiebolag", "Privat
+  // aktiebolag") mappas till fältets värden — ett värde utanför listan avvisas
+  // av PocketBase och tar hela uppdateringen av bolagskortet med sig.
+  const patch = compactPatch({ ...company.startup, bolagsform: mapBolagsform(company.startup.bolagsform) });
   if (Object.keys(patch).length > 0) {
     try {
       await pb.collection('startups').update(startupId, patch);

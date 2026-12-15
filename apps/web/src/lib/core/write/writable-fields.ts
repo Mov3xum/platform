@@ -52,8 +52,16 @@ function activityGoalFields(roles: Role[]): Record<string, FieldPolicy> {
   };
 }
 
+// Registeruppgifterna på bolagskortet (§ 72): fylls i av en människa i
+// formuläret eller av synken mot bolagsregistret — aldrig av agenten.
+const STARTUP_REGISTER_POLICY: FieldPolicy = {
+  user: { kind: 'roles', roles: STAFF_AND_COACH },
+  agent: { kind: 'deny', reason: 'Registeruppgifter fylls i av en människa eller hämtas från bolagsregistret.' }
+};
+
 const POLICIES: Record<string, Record<string, FieldPolicy>> = {
   startups: {
+    register: STARTUP_REGISTER_POLICY,
     next_step: {
       user: { kind: 'roles', roles: STAFF_AND_COACH },
       agent: { kind: 'allow' }

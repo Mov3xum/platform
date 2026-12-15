@@ -78,6 +78,7 @@ const FIELD_LABELS: Record<string, string> = {
   groups: 'grupper',
   question_order: 'frågornas ordning',
   screening_facts: 'de manuella svaren i Bedömning excellens',
+  register: 'registeruppgifterna',
   title: 'titeln',
   month: 'månaden',
   day: 'dagen',

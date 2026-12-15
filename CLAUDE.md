@@ -15196,230 +15196,110 @@ bygger på flera rader tillsammans.
 
 ---
 
-## 72. Personal — HR för Movexums egen personal (2026-12)
+## 72. Nytt bolag — grunddata från bolagsregistret (2026-12)
 
-`/personal` (modul `personal`, "Översikt"-railen; admin/incubator_lead/coach/
-mentor) samlar det personalen behöver för sin egen anställning och det chefer
-och HR behöver för att hantera den: ledighet och frånvaro, friskvård,
-policyer, personaldokument med signering, introduktion och avslut,
-arbetsmiljörapporter, medarbetarsamtal och löneunderlag. Förebilden är Hailey
-HR. **Inte med:** lön (plattformen räknar aldrig lön — den lämnar ett
-underlag), rekrytering, BankID och tidrapportering.
-
-Översikten (`/personal`) är ett kort per del med ikon, lägesrad och en siffra
-för det som väntar på den inloggade.
-
-| Del | Sida | Vem |
-|---|---|---|
-| Ledighet och frånvaro | `/personal/ledighet` | alla |
-| Friskvård | `/personal/friskvard` | alla (inte konsulter) |
-| Vilka är borta | `/personal/team` | alla |
-| Policyer och handbok | `/personal/policyer` | alla; HR ändrar |
-| Mina dokument | `/personal/dokument` | alla; HR laddar upp |
-| Introduktion och avslut | `/personal/introduktion` | alla; HR och chef startar |
-| Arbetsmiljö | `/personal/arbetsmiljo` | alla rapporterar; HR och ledning hanterar |
-| Medarbetarsamtal | `/personal/samtal` | medarbetare och chef |
-| Att godkänna | `/personal/godkann` | chef, HR (ledning som sista utväg) |
-| Personalregister | `/personal/register`, `/import` | HR (chef ser sina medarbetare) |
-| Löneunderlag | `/personal/loneunderlag` | HR |
-| Inställningar | `/personal/installningar` | ledning och HR |
+**Behov.** När ett bolag skapas ska grunddata hämtas från Roaring på
+organisationsnumret i stället för att skrivas in för hand.
 
 | Fil | Syfte |
 |-----|-------|
-| `packages/shared/src/hr-calendar.ts` | REN: datumnycklar, svenska helgdagar, arbetsdagar (semesterlagen 9 §) |
-| `packages/shared/src/hr.ts` (+ test) | REN: roller, inställningar, register, semesterår och saldo, frånvaro, friskvård, vem som beslutar |
-| `packages/shared/src/hr-flows.ts` (+ test) | REN: policyer, checklistor, dokument och signatur, arbetsmiljö |
-| `packages/shared/src/hr-reviews.ts`, `hr-payroll.ts` | REN: medarbetarsamtal (vad varje part får se), löneunderlag (rader och CSV) |
-| `packages/shared/src/hr-import.ts` (+ test) | REN: import av personalregistret från Excel/CSV |
-| `backend/pocketbase-schema/migrations/1700000239_create_hr.js` | De elva kollektionerna |
-| `…/1700000240_backfill_enabled_modules_personal.js` | Modulen i sparade sidmenyer (§ 36.3) |
-| `apps/web/src/lib/hr/core.server.ts` | Lagrets kärna: `loadHrContext`, åtkomst, audit, notiser, register, inställningar |
-| `apps/web/src/lib/hr/{absence,wellness,flows,reviews,import}.server.ts` | Skriv- och läsvägar per del |
-| `apps/web/src/lib/hr/{views,flow-views}.server.ts` | Det sidorna får — aldrig mer än vyn behöver |
-| `apps/web/src/lib/hr/chat.server.ts` | Chattens väg till den inloggades egna saldon |
-| `apps/web/src/app/api/personal/{[op],upload,file/[kind]/[id],loneunderlag}` | Route-handlers (inga server actions, § 17.8) |
-| `apps/web/src/components/hr/*`, `app/personal/**` | Byggstenar (kort, ikonrutor, mätare) och sidor |
+| `apps/web/src/lib/integrations/company-registry/startup-register.ts` (+ test) | REN: valfältens värden, `mapBolagsform`, förifyllnaden (`registryPrefillFromCompany`), validering av avsnittet Bolagsregister (`parseStartupRegisterInput`), `changedRegisterFields` |
+| `apps/web/src/lib/actions/startup-registry.ts` | `lookupStartupRegistryAction` — uppslaget bakom panelen |
+| `apps/web/src/components/startups/RegistryPrefillPanel.tsx` | Panelen "Hämta från bolagsregistret" |
+| `apps/web/src/components/StartupForm.tsx` | Formuläret: panelen, fälten SNI och adress, förifyllnad |
+| `apps/web/src/lib/actions/startups.ts` | Skapa och redigera sparar avsnittet Bolagsregister |
+| `apps/web/src/lib/core/write/startups.ts` | `updateStartupRegister` (redigering) |
+| `apps/web/src/lib/startups/register.server.ts` | `findStartupByOrgNr` |
 
-### 72.1 Åtkomst — bara servern läser och skriver (bindande)
+**Flödet (Startups → Nytt bolag).**
+1. Ledningen skriver org-numret i panelen överst och trycker **Hämta
+   grunddata**. Priset för uppslaget står vid knappen.
+2. Servern hämtar datadelen Grunddata (ett anrop, § 11.8) och svarar med
+   värden för formuläret: namn, org-nr, bolagsform, registreringsdatum,
+   status, SNI-kod och SNI-beskrivning, bransch, kommun, gatuadress,
+   postnummer och postort. Panelen säger vad som fylldes i, vad svaret
+   saknade och vad uppslaget kostade.
+3. Personalen granskar fälten och trycker **Skapa bolag**. Först då sparas
+   något.
+4. Valfritt: under panelen kan Bokslut, Koncernstruktur och Verklig huvudman
+   kryssas i (inget är förvalt, priset står per del). De hämtas och sparas
+   direkt när bolaget skapats, genom samma åtgärd som knappen "Synka från …"
+   på bolagskortet (`syncStartupFromRegistryAction`). Användaren landar då på
+   fliken Ekonomi med ett besked (`?register=ok|fel`); vad som hämtades och
+   vad det kostade står i bolagets logg.
 
-- **Alla fem API-regler är null på alla elva kollektionerna** (`hr_settings`,
-  `employee_records`, `absence_requests`, `wellness_claims`, `hr_policies`,
-  `hr_policy_acks`, `hr_checklists`, `hr_checklist_runs`, `hr_documents`,
-  `work_env_reports`, `hr_reviews`). Ingen användartoken kan läsa eller skriva
-  personaldata direkt mot PocketBase — inte heller en admin
-  (`MUST_BE_SERVER_ONLY` i `verify-baseline.mjs`). Lagret läser och skriver
-  med den cachade superusern EFTER att åtkomsten prövats i koden. Utan
-  `POCKETBASE_SUPERUSER_*` på web-appen går modulen inte att öppna (tydligt
-  besked).
-- **Tre kretsar:** personen själv, närmaste chef (`employee_records.manager`)
-  och utpekad HR-ansvarig (`hr_settings.hr_managers`, högst 10).
-  **Rollen admin ger ingen åtkomst till personaldata.** Ledningen
-  (admin/incubator_lead) utser HR-ansvariga och ändrar inställningar, och
-  beslutar om ledighet bara när personen saknar både chef och HR. Ingen
-  beslutar om sitt eget ärende.
-- **Vad varje krets ser:**
+Samma panel finns på **Redigera bolag** (utan steg 4), så ett bolag som
+skapats på annat sätt — från ett lead, i Impact Navigator eller Export Lab —
+kan få sina grunddata i efterhand.
 
-  | Uppgift | Personen | Chefen | HR | Kollegor |
-  |---|---|---|---|---|
-  | Ledighet och frånvaro | allt eget | sina medarbetares | allt | bara "borta" + datum (aldrig typ) |
-  | Friskvårdskvitton och belopp | egna | nej | allt | nej |
-  | Personaldokument | egna | nej | allt | nej |
-  | Checklistor | egna | sina medarbetares | allt | nej |
-  | Arbetsmiljörapporter | egna (inte anonyma) | — | allt (även ledningen) | nej |
-  | Medarbetarsamtal, innehåll | eget (inte chefens anteckningar) | sina samtal (förberedelsen först när den delats) | **nej** — bara att och när | nej |
-  | Löneunderlag | nej | nej | ja | nej |
+**Regler (bindande).**
+- **Uppslaget sparar ingenting.** Värdena läggs i formulärets fält och
+  människan sparar. Namnet skrivs bara i ett tomt fält; övriga
+  registeruppgifter ersätter det som står i formuläret.
+- **Det registret inte svarade med gissas inte** — det listas under "Saknas i
+  svaret".
+- **Finns org-numret redan på ett bolag i tenanten görs inget uppslag** (och
+  inget debiteras); panelen länkar till bolaget. Samma kontroll görs när
+  bolaget skapas eller org-numret ändras; det unika indexet
+  `(tenant, org_nr)` är den hårda gränsen.
+- **Behörighet:** uppslag = admin/incubator_lead, som alla uppslag mot
+  bolagsregistret (§ 11.8 — varje anrop debiteras). En coach skapar bolag som
+  förut och ser inte panelen. Samma rate-limit och PII-fria audit som
+  "Testa mot org-nr" (`runRegistryLookup`).
+- **Enskild firma** slås inte upp (org-nr = personnummer) och får aldrig
+  adress ur registret. Bolagskortets översikt visar inte adressen för en
+  enskild firma.
+- **Org-nr valideras** (10 siffror, kontrollsiffra) och sparas som
+  `XXXXXX-XXXX`. Ett nummer som redan står på bolaget och lämnas orört godtas
+  som det är.
+- **Redigering skriver bara fält som ändrats** (`changedRegisterFields`).
+  Auditen (`agent_actions`, fält `register`) bär fältens namn, aldrig
+  värdena.
+- **Adressen sparas på bolagskortet** när ett bolag skapas eller redigeras —
+  människan har då sett den. Synken ("Synka från …") skriver fortfarande inte
+  adress (§ 51.13).
+- **E-post, telefon och företrädare i Roarings svar läses inte** (§ 11.4).
 
-- **Sjukfrånvaro är hälsodata (art. 9).** Typen av frånvaro står aldrig i
-  notiser, audit-rader, loggar eller vyn "Vilka är borta". Diagnoser,
-  läkarintyg och personnummer lagras inte; fritext personnummer-saneras.
-  Löneunderlaget innehåller typen (lönen kräver det) och får bara tas ut av
-  HR; varje nedladdning loggas.
-- **Alla elva kollektionerna är denylistade för AI** (`redaction.ts` + test +
-  `verify-baseline.mjs`). Chatten når bara den inloggades egna saldon via
-  `my_hr_balance` (§ 72.7).
-- **Routes:** `requireHrContext` kräver inloggning och modulen, avvisar anrop
-  från andra webbplatser och har en gräns på 240 skrivningar per 5 minuter
-  och användare. Filer lämnas som bilaga med `no-store`, `nosniff` och
-  sandbox-CSP.
-- **Audit** (`agent_actions`) bär id, status och antal — aldrig namn, typ av
-  frånvaro, datum, belopp eller text. Raderna visas inte i aktivitetsloggen
-  (kollektionerna är inte mappade i `feed/agent-log.ts`, och ska inte bli det).
+**Rättat i samma ändring.**
+- Formuläret visade avsnittet Bolagsregister men sparade det inte, varken
+  vid skapande eller redigering. Org-nr gick alltså inte att lägga in för
+  hand, trots att synken svarar "Bolaget saknar org-nr. Fyll i innan synk."
+- `startups.bolagsform` är ett valfält. Synken skrev leverantörens text
+  ("Aktiebolag"), som PocketBase avvisar, och då föll hela uppdateringen av
+  bolagskortet. `writer.ts` mappar nu texten med `mapBolagsform`.
+- `strip_integration_config.pb.js` tog bort de krypterade nycklarna även när
+  webbappens server läste dem. Varje synk och uppslag svarade då "inga
+  sparade nycklar" så snart PocketBase körde repots hooks (§ 63). Superusern
+  är nu undantagen; övriga får `null` som förut.
+- Adressfälten från migration 1700000070 (`street_address`, `postal_code`,
+  `city`, `website`, `email`) speglades inte i `setup-via-api.mjs`. De läggs
+  nu till av synken och krävs av `verify-baseline.mjs`.
+- Formuläret tömdes vid ett valideringsfel (React nollställer ett formulär
+  när dess åtgärd är klar). Inskicket går nu i en egen transition (§ 54.6).
+- Redigera bolag gick inte att spara för ett bolag utan IRL-nivå (PocketBase
+  lagrar ett tomt tal som 0, fältet kräver minst 1), och datumfälten visades
+  tomma.
 
-### 72.2 Ledighet, frånvaro och friskvård
+**Schema-drift (§ 24.4).** Posten läses tillbaka efter skrivningen. Fastnade
+inte ett registerfält visas en gul rad på bolagskortet
+(`?varning=registerfalt`).
 
-- **Arbetsdagar** räknas enligt semesterlagen 9 §: inte lördag, söndag,
-  helgdag, midsommarafton, julafton eller nyårsafton (`countWorkdays`).
-- **Semesterår** är kalenderår eller 1 april–31 mars (inställning).
-  Dagar per år: personens värde, annars organisationens standard (25 =
-  lagens minimum). Sparade dagar anges per person och år i registret.
-  En ansökan får inte gå över två semesterår — dela den i två.
-- **Typer:** semester, tjänstledighet, föräldraledighet och annan ledighet
-  kräver beslut. Sjukfrånvaro och VAB gäller direkt och kan lämnas utan
-  slutdatum; personen avslutar den själv. Från dag 8 påminner sidan om
-  läkarintyg (sjuklönelagen 8 §) — intyget lämnas till HR utanför plattformen.
-- **Beslut:** chefen, annars HR, annars ledningen (`absenceDeciders`). HR
-  eller chef kan lägga in frånvaro åt en person; den gäller då direkt.
-  Krockar med egen ledighet avvisas. Ett saldo som inte räcker ger en
-  varning, inget stopp.
-- **Friskvård:** belopp per år sätts av HR (osatt = inga kvitton kan lämnas
-  in). Kvitto som PDF eller bild, högst 10 MB (ingen SVG). HR beslutar; chefen
-  ser inget. Beloppet prövas mot saldot igen under lås när kvittot godkänns.
-  Skatteverkets gräns för skattefritt bidrag (5 000 kr) visas som upplysning.
+**Regelefterlevnad.** Ingen AI; riskklass n/a. Ett aktiebolags registrerade
+adress, SNI-kod och status är publika registeruppgifter. `street_address`,
+`postal_code` och `org_nr` är oförändrat svartlistade i `lib/ai/context.ts`
+och fältmaskade för chatten. Inga nya kollektioner, fält eller migrationer.
 
-### 72.3 Policyer, dokument och checklistor
+**Kvar sedan tidigare.** Redigera bolag sparar fortfarande bara Grundinfo
+(sju fält) och avsnittet Bolagsregister. Avsnitten Kontakt, Avtal &
+godkännanden, Profil & bedömning och Noteringar sparas inte vid redigering.
 
-- **Policyer** har version. HR skriver texten (rubriker, listor, fetstil —
-  renderas via `lib/safe-html`), kan kräva bekräftelse och kan ge ut en ny
-  version som alla bekräftar på nytt (`hr_policy_acks`, unik per policy,
-  person och version). HR ser hur många som bekräftat och vilka som saknas.
-- **Personaldokument** laddas upp av HR till en person (PDF, Word eller
-  bild; 25 MB; PDF krävs för signering). **Signering** följer avtalens
-  modell (§ 19): namnteckning, avsiktstext, tid, filens SHA-256 och hash av
-  IP-adressen. Filen hämtas på nytt och hashen räknas om före varje signatur;
-  avviker den vägras signeringen. Medarbetaren signerar sitt eget dokument,
-  HR signerar för arbetsgivaren (aldrig sitt eget). Ett signerat dokument kan
-  inte tas bort. Plattformen läser inte dokumentens text.
-- **Introduktion och avslut** är checklistor ur mallar. Två mallar läggs upp
-  första gången HR öppnar sidan (bara efter en lyckad tom läsning) och ändras
-  fritt. Varje punkt har en ansvarig (medarbetaren, chefen eller HR) och en
-  dag räknad från första respektive sista arbetsdagen. HR eller chefen startar
-  en checklista; punkterna kopieras då från mallen. Bara den ansvariga (eller
-  HR) bockar av en punkt. **Egen modell:** checklistorna bygger inte på
-  bolagens onboarding (§ 25) eller uppföljningsmotorn (§ 40).
+**Verifierat** mot PocketBase 0.39.3 lokalt (schemat byggt av synken) med ett
+låtsas-Roaring som svarar i Roarings format: uppslag och förifyllnad, svar med
+luckor, fel kontrollsiffra, fel från leverantören, dubblett i uppslaget och
+vid skapande, skapande med Bokslut och Verklig huvudman, redigering, mörkt
+läge och mobilbredd. **Inte verifierat:** riktiga Roaring — fältnamnen för
+adress i grunddata är inte bekräftade (§ 51.13), så adressen kan saknas i
+svaret tills namnen stämts av — coachens vy i webbläsaren, och staging.
 
-### 72.4 Arbetsmiljö
-
-Tillbud, olycka, risk eller förbättringsförslag med allvarlighetsgrad.
-HR-ansvariga och ledningen (arbetsgivarens ansvar) får en notis och hanterar
-rapporten: utredning, åtgärd, ansvarig, datum och om händelsen anmälts till
-Arbetsmiljöverket eller Försäkringskassan. Olyckor och allvarliga tillbud ger
-en påminnelse om anmälan. En rapport kan inte avslutas utan utredning eller
-åtgärd.
-
-**Anonym rapport:** ingen avsändare sparas, notisen bär ingen avsändare och
-ingen audit-rad skrivs. Den som rapporterat kan därför inte följa rapporten.
-I en liten organisation kan innehållet ändå visa vem som skrivit — sidan
-säger att diagnoser och hälsouppgifter inte ska skrivas.
-
-### 72.5 Medarbetarsamtal
-
-Chefen (eller HR åt chefen) bokar samtalet. Medarbetaren förbereder sig på
-Movexums sex frågor och väljer själv när svaren delas med chefen. Chefen
-skriver egna anteckningar (når aldrig medarbetaren), en sammanfattning och
-vad man kom överens om, och markerar samtalet som genomfört. Medarbetaren
-bekräftar sammanfattningen; därefter är samtalet låst.
-
-- `reviewForRole` (ren, enhetstestad) avgör vad varje part får — vyn bygger
-  på dess svar och inget annat.
-- HR ser en överblick: vem som haft samtal och när. `loadReviewMeta` nollar
-  innehållet innan det lämnar lagret. Den som inte är part får 404.
-- **Ingen AI läser, sammanfattar eller bedömer samtal eller medarbetare.**
-  Det vore högrisk enligt EU AI Act bilaga III p. 4. Lägg aldrig till det
-  utan ny DPIA och juridisk bedömning.
-
-### 72.6 Löneunderlag och import
-
-- **Löneunderlaget** listar godkänd frånvaro som överlappar perioden
-  (arbetsdagar inom perioden) och friskvårdskvitton som godkänts under den.
-  Föregående månad är förvald. Filen är semikolonseparerad med BOM;
-  formeltecken först i en cell neutraliseras. Löneavdrag, sjuklön och
-  semesterlön räknas i lönesystemet.
-- **Import av personalregistret** (`/personal/import`): Excel eller CSV,
-  förhandsgranskning, sedan bekräftelse. Rader matchas på e-post mot
-  befintliga personalkonton — importen skapar inga konton. Varningar anger
-  radnummer, aldrig e-post.
-
-### 72.7 Chatten
-
-`my_hr_balance` (bara interaktiv personalchatt, § 16.3) ger den inloggades
-egna semestersaldo, friskvårdssaldo och inlagd semester. Aldrig andra
-personers uppgifter, aldrig sjukfrånvaro eller annan frånvaro än semester,
-aldrig fritext. Svaret går till Mistral (EU) som övriga verktygssvar och
-sparas i användarens egen tråd. Chatten kan inte ansöka om ledighet,
-sjukanmäla eller lämna in kvitton. Riskklass n/a (deterministisk läsning).
-
-### 72.8 Regelefterlevnad
-
-- **DPIA:** `docs/privacy/dpia-hr.md` — **ska godkännas av maintainer före
-  produktion.** Rättslig grund: avtal (anställningen), rättslig förpliktelse
-  (semesterlagen, sjuklönelagen, arbetsmiljölagen) och berättigat intresse.
-  Sjukfrånvaro: art. 9.2 b (arbetsrätten).
-- **EU AI Act:** ingen AI i modulen → n/a.
-- **Notiser** (§ 50): kategorin Personal med typerna `hr_absence_request`
-  (obligatorisk), `hr_absence_reported`, `hr_absence_decision`,
-  `hr_wellness_claim`, `hr_wellness_decision`, `hr_task`, `hr_work_env` och
-  `hr_review`. Rubrikerna säger vad som väntar — aldrig typ av frånvaro eller
-  belopp.
-- **Schemat** speglas i `setup-via-api.mjs` (schemakällan i drift, § 63) och
-  asserteras i `verify-baseline.mjs` (must-exist, server-only, AI-denylist).
-  Backfillen av sidmenyn körs där en gång per miljö (markör i `app_locks`),
-  eftersom datamigrationer inte körs i drift.
-- **Utvecklingsläge:** React lägger i `next dev` med rå data från servern i
-  sidans felsökningsinformation. Pröva därför vad en roll kan se mot ett
-  produktionsbygge (`yarn build` + `next start`), inte mot utvecklingsservern.
-- **Öppna beslut** (standardvärden gäller tills de fattas): vem som är
-  HR-ansvarig, semesterår och antal dagar enligt kollektivavtal,
-  friskvårdsbeloppet och vilket lönesystem underlaget ska passa.
-
-### 72.9 Verifierat och inte byggt
-
-Verifierat mot PocketBase 0.39.3 lokalt, i webbläsaren med fyra roller
-(HR-ansvarig, chef som är admin men inte HR, två medarbetare): etapp 1 i
-utvecklingsläge, policyer–löneunderlag i produktionsbygge (78 kontroller).
-Bland annat: admin utan HR-uppdrag når varken kvitton, dokument, löneunderlag
-eller policyredigering; chefen ser inte medarbetarens förberedelse före
-delning och medarbetaren aldrig chefens anteckningar; HR når inte samtalens
-innehåll; anonym rapport saknar avsändare i både rapport och notis; ändrad
-fil kan inte signeras; direkt läsning och skrivning mot PocketBase med
-användartoken ger 403 på alla kollektioner. Ljust och mörkt läge, mobilbredd
-utan sidscroll.
-
-**Inte verifierat:** staging och produktion; `my_hr_balance` mot Mistral;
-import av en riktig personalfil; pekskärm.
-
-**Inte byggt:** gallring av personaldata efter avslutad anställning (görs för
-hand — se DPIA:n), export av en persons samlade uppgifter (art. 15),
-halvdagar för annat än en enskild dag, flera chefer per person, påminnelser
-om förfallna checklistpunkter, delad kalender (Outlook), egna frågor per
-medarbetarsamtal i gränssnittet (logiken finns), och tidrapportering per
-projekt.
+**Inte byggt:** sök på bolagsnamn, uppslag för coacher, hemsida ur registret,
+och att synken skriver adress.
