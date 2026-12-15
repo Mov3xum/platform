@@ -105,6 +105,9 @@ services:
       RESEND_INVITE_FROM_EMAIL: ${RESEND_INVITE_FROM_EMAIL:-}
       RESEND_REPLY_TO: ${RESEND_REPLY_TO:-}
       MOVEXUM_INFLOW_EMAIL: ${MOVEXUM_INFLOW_EMAIL:-}
+      # Mejl när ett nytt kort läggs upp under Önskemål & buggar (§ 49). Tomt =
+      # standardadressen i koden; flera adresser med komma; "off" stänger av.
+      MOVEXUM_FEEDBACK_EMAIL: ${MOVEXUM_FEEDBACK_EMAIL:-}
       MOVEXUM_UNSUBSCRIBE_SECRET: ${MOVEXUM_UNSUBSCRIBE_SECRET:-}
       # Auth-gate mot PocketBase (§ 21.8) — samma värde som på PB-resursen.
       MOVEXUM_PB_AUTH_GATE_SECRET: ${MOVEXUM_PB_AUTH_GATE_SECRET:-}

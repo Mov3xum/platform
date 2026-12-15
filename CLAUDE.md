@@ -9597,7 +9597,7 @@ inloggade är ledning.
 | `backend/pocketbase-schema/migrations/1700000176_create_feedback_items.js` | Collection `feedback_items` |
 | `backend/pocketbase-schema/migrations/1700000177_backfill_enabled_modules_onskemal.js` | Backfill av `users.enabled_modules` (§ 36.3-läxan — annars saknas sidan i sidmenyn för redan sparade listor) |
 | `apps/web/src/lib/feedback/data.ts` | Enda läsvägen (`listFeedbackItems`, fail-soft med `error`/`truncated`) |
-| `apps/web/src/lib/actions/onskemal.ts` | Server actions: skapa/redigera/radera kort, svara, klarmarkera/återöppna (RBAC + audit). **OBS:** `lib/actions/feedback.ts` är AI-svarens 👍/👎 (§ 9.10) — en annan sak |
+| `apps/web/src/lib/actions/onskemal.ts` | Server actions: redigera/radera kort, svara, flytta, testa (RBAC + audit). Nya kort skapas via route-handlern, § 49.3. **OBS:** `lib/actions/feedback.ts` är AI-svarens 👍/👎 (§ 9.10) — en annan sak |
 | `apps/web/src/app/onskemal/{page,FeedbackBoard}.tsx` | Sidan + tavlan (client) |
 
 ### 49.2 Datamodell & regler
@@ -9676,8 +9676,8 @@ inloggade är ledning.
   inget skrivverktyg. Riskklass (EU AI Act): n/a — ingen AI-inferens.
 - **§ 21-isolering:** list/view staff/observer-only; en ren `startup_member`
   ser varken modulen (inte i `MEMBER_RAIL`) eller kollektionen.
-- **Migrationer** 1700000176–177 och 1700000208 är nya, oföränderliga
-  filnummer.
+- **Migrationer** 1700000176–177, 1700000208 och 1700000239 (bilagor,
+  § 49.3) är nya, oföränderliga filnummer.
 - **Sidmenyn är låst av test (2026-10).** Modulen försvann ur railen när
   två grenar ändrade samma `System`-rad i `RAIL_GROUPS` och sammanslagningen
   tog den andra versionen — sidan fanns kvar på `/onskemal` (och all data i
@@ -9688,6 +9688,97 @@ inloggade är ledning.
   pekar på moduler som finns och att `onskemal` ligger i System-gruppen. Lägg
   aldrig till ett id i rail-lös-listan för att tysta testet när en meny-rad
   råkat försvinna i en merge.
+
+### 49.3 Bilagor, mejl vid nytt kort och kopiera kortets text (2026-12)
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/feedback.ts` (+ test) | REN: bilageregler (`validateFeedbackAttachment(s)`, typer per filändelse, namn till och från PocketBase) och kortet som text (`feedbackPromptText`) |
+| `backend/pocketbase-schema/migrations/1700000239_extend_feedback_items_attachments.js` | `feedback_items.attachments` (skyddat filfält) |
+| `apps/web/src/lib/feedback/write.server.ts` | Delad skrivväg: `createFeedbackCard`, `addFeedbackAttachments`, `removeFeedbackAttachment` + hjälparna som server-actionerna använder |
+| `apps/web/src/lib/feedback/http.server.ts` | Grinden för routes under `/api/onskemal` |
+| `apps/web/src/app/api/onskemal/route.ts` | POST: nytt kort, med eller utan bilagor |
+| `apps/web/src/app/api/onskemal/[id]/attachments/route.ts` | POST: lägg till bilagor · DELETE `?name=`: ta bort en |
+| `apps/web/src/app/api/onskemal/[id]/attachments/[filename]/route.ts` | GET: en bilaga (`?thumb=1` = miniatyr) |
+| `apps/web/src/lib/feedback-notify.ts` (+ test), `lib/feedback/notify.server.ts`, `lib/email.ts` (`sendFeedbackNotification`) | Mejlet om ett nytt kort |
+| `apps/web/src/lib/copy-text.ts` | Text till urklipp, med reserv utan https |
+
+**Bilagor.** Ett kort kan ha högst 6 filer à 25 MB: bilder (PNG, JPG, WEBP,
+GIF), PDF, Word, Excel, PowerPoint, text (txt, log, md, csv, json) och film
+(mp4, webm, mov). Ingen SVG eller HTML.
+- **Nytt kort skapas via `POST /api/onskemal`** (formulärdata med `files`),
+  inte via en server action: bilagor ryms inte i en action, och ett formulär
+  som legat öppet över en deploy går att skicka (§ 17.8). Kort och bilagor
+  sparas i samma skrivning. `createFeedbackAction` är borttagen.
+- **På ett befintligt kort** läggs filer till med Bifoga fil, gem-knappen
+  eller dra-och-släpp (`FileDropZone`, § 69) och tas bort med krysset. Rätten
+  är densamma som att ändra kortet (`canEditFeedback`: den som skrev kortet
+  tills det är klart, eller ledningen) och prövas i skrivvägen.
+- **Filändelsen avgör typen** (`feedbackAttachmentMime`) — i formuläret, på
+  servern och när filen serveras. PocketBase läser dessutom filens innehåll;
+  en fil vars innehåll inte stämmer avvisas med ett svenskt besked och laddas
+  inte upp en gång till via superusern.
+- **Filnamn.** Namnet görs om till ASCII innan det skickas till PocketBase
+  (`feedbackAttachmentUploadName`: "Skärmbild 1.png" → "Skarmbild 1.png").
+  PocketBase lagrar `<namn>_<10 slumptecken>.<ändelse>`; kortet visar namnet
+  utan slumpdelen (`feedbackAttachmentLabel`).
+- **Filfältet är skyddat** (`protected`). Filerna hämtas bara genom
+  `/api/onskemal/<id>/attachments/<fil>`, som kräver inloggning, modulen, att
+  kortet ligger i den egna tenanten och att filen är en av kortets bilagor.
+  Bilder visas i webbläsaren, allt annat laddas ned; typen sätts ur
+  filändelsen och svaret bär `nosniff`. Direkt mot PocketBase utan fil-token
+  ger 404.
+- **Schema-drift (§ 24.4):** efter varje skrivning räknas de sparade
+  bilagorna. Saknas fältet svarar uppladdningen 503 och ett nytt kort sparas
+  med en varning — båda namnger migration 1700000239. Speglat i
+  `setup-via-api.mjs` (def + `patchCollection`), asserterat i
+  `verify-baseline.mjs` (`REQUIRED_APP_FIELDS`).
+- **Audit:** `agent_actions` bär antal bilagor (`field: 'attachments'`),
+  aldrig filnamn → feeden "Bilaga tillagd/borttagen".
+- **GDPR § 5:** en skärmbild ur plattformen kan visa personuppgifter.
+  Formuläret ber användaren beskära bilden; filerna ligger bakom samma
+  åtkomst som kortet (personal och observer i tenanten), mejlas aldrig och
+  raderas med kortet. Chattens `query_collection` ser filnamnen på kortet men
+  aldrig innehållet.
+
+**Mejl vid nytt kort.** När ett kort läggs upp skickas ett mejl (Resend)
+till den som förvaltar plattformen: typ, sida, vem som lade upp det
+(visningsnamn), beskrivningen, antal bilagor och en länk till kortet.
+- Mottagare: `MOVEXUM_FEEDBACK_EMAIL` på web-appen (en eller flera adresser,
+  komma mellan; `off` stänger av). Tomt eller oläsbart värde ger
+  standardadressen `FEEDBACK_NOTIFY_DEFAULT` i `lib/feedback-notify.ts`.
+- Den som lade upp kortet får inget mejl om sitt eget kort.
+- Best-effort: kortet sparas även om mejlet inte går fram. Utan
+  `RESEND_API_KEY` skickas inget (en rad i loggen). Loggen bär aldrig adresser
+  eller kortets text. Länken kräver `APP_URL`/`NEXT_PUBLIC_APP_URL`.
+- Mejlet går för alla tenants till samma mottagare — backloggen är
+  plattformens egen.
+
+**Kopiera kortets text.** Ledningen (admin/incubator_lead) har knappen
+Kopiera text på varje kort (en ikon på tavlans kompakta kort). Den lägger
+kortet i urklipp som text: typ och rubrik, sida med sökväg, status,
+beskrivning, ledningens svar, testarens återkoppling, bilagornas namn och
+länken till kortet (`feedbackPromptText`). Inga namn på personer följer med —
+texten är tänkt att klistras in i ett AI-verktyg utanför plattformen.
+Bilagorna följer inte med; de laddas ned från kortet.
+
+**Verifierat** mot PocketBase 0.39.3 lokalt, i utvecklingsläge och i
+produktionsbygge, med e-posttjänsten ersatt av en attrapp: nytt kort med
+bilagor som coach, mejlet (mottagare, ämne, innehåll), fel filtyp och fel
+filinnehåll avvisas, lägg till via filväljare, gem-knapp och dra-och-släpp,
+ta bort, å/ä/ö i filnamn, miniatyrer, nedladdning, admin kopierar texten,
+annan kollega nekas (403), utloggad nekas, admins eget kort ger inget mejl,
+mörkt läge och mobil utan sidscroll. Migrationen och synkskriptet ger samma
+fält; baslinjekontrollen passerar.
+
+**Inte verifierat:** ett riktigt mejl via Resend, filer nära 25 MB genom
+Coolifys proxy, och Safari.
+
+**Inte byggt:** bilagor på ledningens svar och på testarens återkoppling,
+förhandsvisning av PDF och film i kortet, mejl vid andra händelser än nytt
+kort, och val av mottagare i gränssnittet.
+
+---
 
 ## 50. Notifikationssystemet — katalog, inställningar per person & klockan
 
