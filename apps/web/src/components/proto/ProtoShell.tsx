@@ -53,7 +53,19 @@ export function ProtoShell({ user, children, counts, logos }: Props) {
       />
       <MobileRailBackdrop />
       <MainColumn>
-        <ProtoTopBar unseenNotifications={counts?.notiser ?? 0} notificationsHref={notificationsHref} />
+        <ProtoTopBar
+          unseenNotifications={counts?.notiser ?? 0}
+          notificationsHref={notificationsHref}
+          roleSwitch={
+            user.roleSwitch
+              ? {
+                  active: user.roleSwitch.active,
+                  startupId: user.roleSwitch.startupId,
+                  startupName: user.roleSwitch.startupName
+                }
+              : undefined
+          }
+        />
         <main className="mx-view">{children}</main>
       </MainColumn>
       <InstallPrompt />

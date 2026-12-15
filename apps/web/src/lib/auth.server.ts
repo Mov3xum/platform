@@ -5,6 +5,14 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import PocketBase from 'pocketbase';
 import { resolveUserModules, type Role } from '@platform/shared';
+import {
+  ROLE_VIEW_COOKIE,
+  canSwitchRoles,
+  modulesForRoleView,
+  parseRoleSwitchPolicy,
+  parseRoleView,
+  type SwitchableRole
+} from '@/lib/role-switch';
 import { getPublicPbUrl, getServerPbUrl } from '@/lib/pb-url';
 import {
   ENDED_SESSION_COOKIE,
@@ -32,6 +40,17 @@ export interface SessionUser {
   tenantLogoDarkUrl?: string;
   /** Effektiv allow-lista över moduler i sidofältet (§ 36.3). */
   enabledModules: string[];
+  /**
+   * Rollväxlaren (§ 72). Satt bara för den som får växla roll — en
+   * administratör. När `active` är satt bär `roles`, `linkedStartups` och
+   * `enabledModules` ovan den VISADE rollen; `realRoles` är kontots egna.
+   */
+  roleSwitch?: {
+    realRoles: Role[];
+    active: SwitchableRole | null;
+    startupId?: string;
+    startupName?: string;
+  };
 }
 
 /**
@@ -126,6 +145,54 @@ const loadVerifiedUser = cache(async (): Promise<FreshUserRecord | null> => {
   }
 });
 
+function rolesOf(m: FreshUserRecord): Role[] {
+  return (Array.isArray(m.roles) ? (m.roles as string[]) : []) as Role[];
+}
+
+/** Får kontot växla roll (§ 72)? Prövas mot de riktiga rollerna ur PocketBase. */
+function maySwitchRoles(m: FreshUserRecord): boolean {
+  return canSwitchRoles(
+    rolesOf(m),
+    typeof m.email === 'string' ? m.email : '',
+    parseRoleSwitchPolicy(process.env.MOVEXUM_ROLE_SWITCH_EMAILS)
+  );
+}
+
+interface ActiveRoleView {
+  role: SwitchableRole;
+  startupId?: string;
+  startupName?: string;
+}
+
+/**
+ * Rollen en administratör valt att se plattformen som (§ 72), eller `null`.
+ * Cookien är osignerad: den läses bara för ett konto som får växla, och
+ * bolaget en "bolagsmedlem" hör till läses ur PocketBase med
+ * administratörens egen token och måste ligga i samma tenant. Går något inte
+ * att bekräfta gäller kontots egna roller.
+ */
+const loadRoleView = cache(async (): Promise<ActiveRoleView | null> => {
+  const m = await loadVerifiedUser();
+  if (!m || !maySwitchRoles(m)) return null;
+
+  const store = await cookies();
+  const choice = parseRoleView(store.get(ROLE_VIEW_COOKIE)?.value);
+  if (!choice) return null;
+  if (choice.role !== 'startup_member') return { role: choice.role };
+  if (!choice.startupId) return null;
+
+  try {
+    const pb = await getServerPb();
+    const startup = await pb
+      .collection('startups')
+      .getOne<{ id: string; name?: string; tenant?: string }>(choice.startupId, { fields: 'id,name,tenant' });
+    if (!startup?.id || !m.tenant || startup.tenant !== m.tenant) return null;
+    return { role: choice.role, startupId: startup.id, startupName: startup.name || '' };
+  } catch {
+    return null;
+  }
+});
+
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const m = await loadVerifiedUser();
   if (!m) return null;
@@ -151,12 +218,19 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   // sanningen; saknas den (konto före migration 1700000144) gäller allt
   // rollen tillåter minus ev. legacy `disabled_modules` på användaren.
   // Tenantens gamla globala `disabled_modules` läses INTE längre.
-  const roles = (Array.isArray(m.roles) ? (m.roles as string[]) : []) as Role[];
-  const enabledModules = resolveUserModules({
-    roles,
-    stored: m.enabled_modules,
-    legacyDisabled: m.disabled_modules
-  });
+  const realRoles = rolesOf(m);
+  // Rollväxlaren (§ 72): en administratör som valt att se plattformen som en
+  // annan roll bär den rollen i hela webbappen. Sidmenyn blir den ett nytt
+  // konto med rollen får, och bolagskopplingen det valda bolaget.
+  const view = await loadRoleView();
+  const roles: Role[] = view ? [view.role] : realRoles;
+  const enabledModules = resolveUserModules(
+    view
+      ? { roles, stored: modulesForRoleView(view.role) }
+      : { roles, stored: m.enabled_modules, legacyDisabled: m.disabled_modules }
+  );
+  const ownLinkedStartups = Array.isArray(m.linked_startups) ? (m.linked_startups as string[]) : [];
+  const linkedStartups = view ? (view.startupId ? [view.startupId] : []) : ownLinkedStartups;
 
   return {
     id: m.id,
@@ -166,11 +240,20 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     tenant: tenantId,
     tenantSlug: tenant?.slug,
     tenantName: tenant?.name,
-    linkedStartups: Array.isArray(m.linked_startups) ? (m.linked_startups as string[]) : [],
+    linkedStartups,
     avatarUrl,
     tenantLogoLightUrl,
     tenantLogoDarkUrl,
-    enabledModules
+    enabledModules,
+    ...(maySwitchRoles(m)
+      ? {
+          roleSwitch: {
+            realRoles,
+            active: view?.role ?? null,
+            ...(view?.startupId ? { startupId: view.startupId, startupName: view.startupName } : {})
+          }
+        }
+      : {})
   };
 }
 

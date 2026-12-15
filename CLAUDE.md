@@ -15270,103 +15270,116 @@ organisationsnumret i stället för att skrivas in för hand.
 
 | Fil | Syfte |
 |-----|-------|
-| `apps/web/src/lib/integrations/company-registry/startup-register.ts` (+ test) | REN: valfältens värden, `mapBolagsform`, förifyllnaden (`registryPrefillFromCompany`), validering av avsnittet Bolagsregister (`parseStartupRegisterInput`), `changedRegisterFields` |
-| `apps/web/src/lib/actions/startup-registry.ts` | `lookupStartupRegistryAction` — uppslaget bakom panelen |
-| `apps/web/src/components/startups/RegistryPrefillPanel.tsx` | Panelen "Hämta från bolagsregistret" |
-| `apps/web/src/components/StartupForm.tsx` | Formuläret: panelen, fälten SNI och adress, förifyllnad |
-| `apps/web/src/lib/actions/startups.ts` | Skapa och redigera sparar avsnittet Bolagsregister |
-| `apps/web/src/lib/core/write/startups.ts` | `updateStartupRegister` (redigering) |
-| `apps/web/src/lib/startups/register.server.ts` | `findStartupByOrgNr` |
+| `apps/web/src/lib/redaction/pdf-structure.ts` (+ test) | REN: `inspectMaskedPdfStructure(bytes, pages)` |
+| `packages/shared/src/tender-redaction.ts` | `RedactionReport.revisions`, `countPdfEndMarkers` |
+| `apps/web/src/components/redaction/RedactionResult.tsx` | Raden om revisioner och "Jämför en fil" |
 
-**Flödet (Startups → Nytt bolag).**
-1. Ledningen skriver org-numret i panelen överst och trycker **Hämta
-   grunddata**. Priset för uppslaget står vid knappen.
-2. Servern hämtar datadelen Grunddata (ett anrop, § 11.8) och svarar med
-   värden för formuläret: namn, org-nr, bolagsform, registreringsdatum,
-   status, SNI-kod och SNI-beskrivning, bransch, kommun, gatuadress,
-   postnummer och postort. Panelen säger vad som fylldes i, vad svaret
-   saknade och vad uppslaget kostade.
-3. Personalen granskar fälten och trycker **Skapa bolag**. Först då sparas
-   något.
-4. Valfritt: under panelen kan Bokslut, Koncernstruktur och Verklig huvudman
-   kryssas i (inget är förvalt, priset står per del). De hämtas och sparas
-   direkt när bolaget skapats, genom samma åtgärd som knappen "Synka från …"
-   på bolagskortet (`syncStartupFromRegistryAction`). Användaren landar då på
-   fliken Ekonomi med ett besked (`?register=ok|fel`); vad som hämtades och
-   vad det kostade står i bolagets logg.
+- **Strukturkontrollen** går igenom den färdiga filens byte från början till
+  slut, utan PDF-bibliotek: filhuvud, sedan objekt efter objekt (längden
+  läses ur varje objekt, så ingen byte hoppas över), sedan EN avslutning
+  (`startxref … %%EOF`) och därefter ingenting. Varje objekt ska vara en
+  sidbild (en per sida, bara bildens egna egenskaper), en sidas
+  ritinstruktion (`q … cm /Im Do Q` och inget annat), objektförteckningen
+  (bara namnen i `ALLOWED_NAMES`: sidträd och uppgifter om hur filen
+  skapats) eller innehållsförteckningen (en, utan `/Prev`). Fler
+  avslutningar, data efter avslutningen, ett objekt som ingen sida pekar
+  på eller ett okänt namn är fel. Kontrollen körs i `verifyMaskedPdf` — alltså
+  både när filen skapas (ingen fil sparas om den faller) och i
+  **Kontrollera filen på nytt**.
+- **Bygget** tar bort pdf-libs tomma platshållare (`/Font`, `/ExtGState`,
+  `/Annots`) från sidorna. De innehöll ingenting, men en granskare som läser
+  objekten ska inte hitta något som ser ut som typsnitt eller kommentarer.
+  Filer skapade före ändringen har platshållarna kvar; strukturkontrollen
+  godtar dem när de är tomma.
+- **Rapporten** bär `revisions` (0 = rapporten skapades före kontrollen).
+  Resultatvyn visar "Filen har en enda PDF-revision …"; för äldre ärenden
+  står det i svaret från Kontrollera filen på nytt.
+- **Jämför en fil.** Resultatvyn tar en fil från datorn (välj eller släpp),
+  räknar SHA-256 i webbläsaren och jämför med kontrollsumman som sparades
+  när filen skapades. Filen skickas ingenstans. Identisk ⇒ kontrollen i
+  ärendet gäller filen. Annars ⇒ filen har ändrats efter nedladdningen eller
+  är en annan fil; har den flera `%%EOF` sägs det. Kräver https
+  (`crypto.subtle`).
+- **Vad en andra revision kan innehålla.** En fil som laddats ned härifrån
+  och sedan sparats om i ett annat program får en andra revision. Den första
+  revisionen är då den maskade filen själv (sidbilder) — originalets
+  innehåll har aldrig funnits i filen. Filen är ändå inte längre den som
+  kontrollerats: lämna ut filen som laddas ned från ärendet.
+- Ingen ny dataväg, inga nya fält i PocketBase, ingen migration
+  (`revisions` ligger i rapportens json). Riskklass n/a (ingen AI).
 
-Samma panel finns på **Redigera bolag** (utan steg 4), så ett bolag som
-skapats på annat sätt — från ett lead, i Impact Navigator eller Export Lab —
-kan få sina grunddata i efterhand.
+**Verifierat** lokalt mot PocketBase 0.39.3: ett original med TVÅ revisioner
+(den första med ett pris som tagits bort i den andra), dold text, kommentar,
+bilaga och dokumentuppgifter lades upp, maskades och laddades ned i appen.
+Den nedladdade filen: en `%%EOF`, en `startxref`, ingen `/Prev`, inga byte
+efter avslutningen, en revision enligt PyMuPDF; 14 objekt (3 bilder, 3
+ritinstruktioner, sidträd, uppgifter, förteckningar). Ingen av 28 sökta
+uppgifter gick att få ut ur råa byte, uppackade strömmar (även alla
+zlib-strömmar som går att hitta i filen), pypdf, PyMuPDF, `pdftotext`,
+`pdfimages`, `pdfinfo` eller `pdfdetach`, i fyra teckenkodningar och som
+hex; ur originalet gick alla 28 att få ut. Maskerade ytor helsvarta enligt
+MuPDF:s avkodning. En omsparad kopia (inkrementell) underkänns av
+strukturkontrollen och av jämförelsen.
 
-**Regler (bindande).**
-- **Uppslaget sparar ingenting.** Värdena läggs i formulärets fält och
-  människan sparar. Namnet skrivs bara i ett tomt fält; övriga
-  registeruppgifter ersätter det som står i formuläret.
-- **Det registret inte svarade med gissas inte** — det listas under "Saknas i
-  svaret".
-- **Finns org-numret redan på ett bolag i tenanten görs inget uppslag** (och
-  inget debiteras); panelen länkar till bolaget. Samma kontroll görs när
-  bolaget skapas eller org-numret ändras; det unika indexet
-  `(tenant, org_nr)` är den hårda gränsen.
-- **Behörighet:** uppslag = admin/incubator_lead, som alla uppslag mot
-  bolagsregistret (§ 11.8 — varje anrop debiteras). En coach skapar bolag som
-  förut och ser inte panelen. Samma rate-limit och PII-fria audit som
-  "Testa mot org-nr" (`runRegistryLookup`).
-- **Enskild firma** slås inte upp (org-nr = personnummer) och får aldrig
-  adress ur registret. Bolagskortets översikt visar inte adressen för en
-  enskild firma.
-- **Org-nr valideras** (10 siffror, kontrollsiffra) och sparas som
-  `XXXXXX-XXXX`. Ett nummer som redan står på bolaget och lämnas orört godtas
-  som det är.
-- **Redigering skriver bara fält som ändrats** (`changedRegisterFields`).
-  Auditen (`agent_actions`, fält `register`) bär fältens namn, aldrig
-  värdena.
-- **Adressen sparas på bolagskortet** när ett bolag skapas eller redigeras —
-  människan har då sett den. Synken ("Synka från …") skriver fortfarande inte
-  adress (§ 51.13).
-- **E-post, telefon och företrädare i Roarings svar läses inte** (§ 11.4).
+**Inte verifierat:** filen som den externa granskningen gällde (den finns
+inte i byggmiljön) — jämför den i ärendet. Microsoft- och Adobe-program som
+läsare av filen.
 
-**Rättat i samma ändring.**
-- Formuläret visade avsnittet Bolagsregister men sparade det inte, varken
-  vid skapande eller redigering. Org-nr gick alltså inte att lägga in för
-  hand, trots att synken svarar "Bolaget saknar org-nr. Fyll i innan synk."
-- `startups.bolagsform` är ett valfält. Synken skrev leverantörens text
-  ("Aktiebolag"), som PocketBase avvisar, och då föll hela uppdateringen av
-  bolagskortet. `writer.ts` mappar nu texten med `mapBolagsform`.
-- `strip_integration_config.pb.js` tog bort de krypterade nycklarna även när
-  webbappens server läste dem. Varje synk och uppslag svarade då "inga
-  sparade nycklar" så snart PocketBase körde repots hooks (§ 63). Superusern
-  är nu undantagen; övriga får `null` som förut.
-- Adressfälten från migration 1700000070 (`street_address`, `postal_code`,
-  `city`, `website`, `email`) speglades inte i `setup-via-api.mjs`. De läggs
-  nu till av synken och krävs av `verify-baseline.mjs`.
-- Formuläret tömdes vid ett valideringsfel (React nollställer ett formulär
-  när dess åtgärd är klar). Inskicket går nu i en egen transition (§ 54.6).
-- Redigera bolag gick inte att spara för ett bolag utan IRL-nivå (PocketBase
-  lagrar ett tomt tal som 0, fältet kräver minst 1), och datumfälten visades
-  tomma.
+**Inte byggt:** en vy som höjer kontrasten så att nästan osynlig text syns
+vid granskningen (§ 71.5), och kontroll av en uppladdad fil mot
+strukturkontrollen (jämförelsen räknar bara kontrollsumma och avslutningar).
 
-**Schema-drift (§ 24.4).** Posten läses tillbaka efter skrivningen. Fastnade
-inte ett registerfält visas en gul rad på bolagskortet
-(`?varning=registerfalt`).
+---
 
-**Regelefterlevnad.** Ingen AI; riskklass n/a. Ett aktiebolags registrerade
-adress, SNI-kod och status är publika registeruppgifter. `street_address`,
-`postal_code` och `org_nr` är oförändrat svartlistade i `lib/ai/context.ts`
-och fältmaskade för chatten. Inga nya kollektioner, fält eller migrationer.
+## 72. Rollväxlaren — se plattformen som en annan roll (2026-12)
 
-**Kvar sedan tidigare.** Redigera bolag sparar fortfarande bara Grundinfo
-(sju fält) och avsnittet Bolagsregister. Avsnitten Kontakt, Avtal &
-godkännanden, Profil & bedömning och Noteringar sparas inte vid redigering.
+En administratör kan se plattformen som en annan roll utan att byta konto:
+knappen **Visa som** (öga) i sidhuvudet bredvid tema- och notisknapparna.
+Rollerna är bolagsmedlem (med valt bolag), partner, coach, mentor,
+inkubatorledning och observatör. När en annan roll visas är knappen gul och
+säger "Visar som partner"; "Administratör (din egen roll)" går tillbaka.
+"Investerare" är ingen egen roll — en investerare bjuds in som partner.
 
-**Verifierat** mot PocketBase 0.39.3 lokalt (schemat byggt av synken) med ett
-låtsas-Roaring som svarar i Roarings format: uppslag och förifyllnad, svar med
-luckor, fel kontrollsiffra, fel från leverantören, dubblett i uppslaget och
-vid skapande, skapande med Bokslut och Verklig huvudman, redigering, mörkt
-läge och mobilbredd. **Inte verifierat:** riktiga Roaring — fältnamnen för
-adress i grunddata är inte bekräftade (§ 51.13), så adressen kan saknas i
-svaret tills namnen stämts av — coachens vy i webbläsaren, och staging.
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/role-switch.ts` (+ test) | REN: rollerna, cookien `mx_view_as`, vem som får växla, sidmenyn per roll |
+| `apps/web/src/lib/auth.server.ts` | `getCurrentUser` byter roller, bolag och sidmeny när ett val finns; `SessionUser.roleSwitch` |
+| `apps/web/src/app/api/auth/view-as/route.ts` | POST: sätt/ta bort valet (303 till `/`). GET: bolagen att välja bland |
+| `apps/web/src/components/proto/RoleSwitcher.tsx` | Knappen och panelen |
 
-**Inte byggt:** sök på bolagsnamn, uppslag för coacher, hemsida ur registret,
-och att synken skriver adress.
+**Så fungerar det.** Valet ligger i cookien `mx_view_as` (httpOnly, 12 timmar,
+tas bort vid in- och utloggning). `getCurrentUser` ger då `roles` = den valda
+rollen, `linkedStartups` = det valda bolaget och `enabledModules` = rollens
+standardmeny (`defaultModulesForRoles`, § 36.3 — det en nyss inbjuden person
+ser). Allt i webbappen som läser sessionen — sidmeny, sidornas grindar,
+server actions, RBAC — följer den valda rollen. Valet är formulär-POST mot en
+route handler (samma mönster som utloggningen, § 22.2), så sidan laddas om.
+
+**Säkerhet (bindande).**
+- Cookien är osignerad. Den läses BARA när kontots riktiga roller, färskt ur
+  PocketBase, innehåller `admin`, och den kan aldrig välja `admin`. Den kan
+  alltså bara sänka en administratörs behörighet i appen, aldrig höja någons.
+  Routen svarar 404 för alla andra.
+- Bolaget för "bolagsmedlem" läses ur PocketBase med administratörens token
+  vid varje request och måste ligga i samma tenant; annars gäller den egna
+  rollen. Provat med förfalskad cookie (admin-roll, bolag i annan tenant).
+- `MOVEXUM_ROLE_SWITCH_EMAILS` på web-appen: tomt = alla administratörer, en
+  lista med e-postadresser = bara de, `off` = ingen.
+- **Begränsning:** PocketBase ser fortfarande administratörens token. Sidor
+  som filtrerar i koden (`startupScopeFilter`, § 21.2) visar rätt, men en
+  läsning som bara förlitar sig på PB-reglerna (RLS) kan visa mer än rollen
+  själv skulle se, och en superuser-reserv efter en rollkontroll skriver som
+  admin. Det som görs i en annan roll sparas på riktigt och auditeras med
+  administratörens id. För att prova exakt vad en roll får: bjud in ett eget
+  testkonto. Panelen säger det.
+- Loggen bär rollen, aldrig vem eller vilket bolag.
+
+**Följdrättning.** `/chatt` skickade partner och observatör vidare till
+trådar som kräver personal ("Åtkomst nekad", 500). De landar nu på Mina
+uppgifter (`/inkorg`). Upptäckt med rollväxlaren.
+
+Ingen ny kollektion, inga nya fält, ingen migration; riskklass n/a (ingen AI).
+Verifierat mot PocketBase 0.39.3 lokalt i Chromium: alla sju roller,
+tillbaka till admin, bolagsmedlem med valt bolag, en coach ser ingen knapp
+och får 404 från routen, mörkt läge och mobilbredd utan sidscroll.
+**Inte verifierat:** staging/produktion.
