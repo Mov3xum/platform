@@ -4,10 +4,12 @@
  * Filen skapas från noll. Varje sida är EN bild av råa pixlar och ingenting
  * annat: ingen text, inga typsnitt, inga lager, inga kommentarer, inga
  * bilagor och ingen del av originalfilen. Det som inte finns i pixlarna finns
- * inte i filen.
+ * inte i filen. Filen har EN revision — inget tidigare innehåll kan följa med
+ * (§ 71.12).
  */
 import {
   PDFDocument,
+  PDFName,
   concatTransformationMatrix,
   drawObject,
   popGraphicsState,
@@ -43,6 +45,15 @@ export async function buildMaskedPdf(parts: readonly PagePart[]): Promise<Uint8A
       drawObject(name),
       popGraphicsState()
     );
+    // pdf-lib lägger tomma platshållare för typsnitt, grafiklägen och
+    // kommentarer på varje sida. De innehåller ingenting, men filen ska inte
+    // ens nämna dem: sidan har en bild och inget annat.
+    const resources = page.node.Resources();
+    resources?.delete(PDFName.of('Font'));
+    resources?.delete(PDFName.of('ExtGState'));
+    page.node.delete(PDFName.of('Annots'));
   }
-  return pdf.save();
+  // En enda revision: filen skrivs i sin helhet, aldrig som tillägg till en
+  // tidigare fil (pdf-structure.ts kontrollerar det i den färdiga filen).
+  return pdf.save({ addDefaultPage: false, updateFieldAppearances: false });
 }

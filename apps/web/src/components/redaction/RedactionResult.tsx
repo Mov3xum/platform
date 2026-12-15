@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  countPdfEndMarkers,
   formatPageRanges,
   redactionBasisText,
   summarizeRedactionMasks,
@@ -11,6 +12,7 @@ import {
   type RedactionReport
 } from '@platform/shared';
 import { Icon } from '@/components/proto';
+import { FileDropZone } from '@/components/FileDropZone';
 import { PdfPageView } from './PdfPageView';
 import { openPdf, type OpenedPdf } from './pdf-client';
 import { Notice, SidePanel, apiJson, btnGhost, btnPrimary, formatBytes, inputClass } from './ui';
@@ -40,7 +42,18 @@ export interface ResultRedaction {
 interface Recheck {
   ok: boolean;
   checkedAt: string;
+  revisions: number;
   problems: string[];
+}
+
+/** Utfallet när en fil från datorn jämförs med den maskade filen som skapades här. */
+type Compare =
+  | { state: 'same'; name: string }
+  | { state: 'different'; name: string; revisions: number; isPdf: boolean }
+  | { state: 'error'; message: string };
+
+function toHex(buffer: ArrayBuffer): string {
+  return [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function swedishTime(iso: string): string {
@@ -76,6 +89,8 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
   const [busy, setBusy] = useState(false);
   const [recheck, setRecheck] = useState<Recheck | null>(null);
   const [rechecking, setRechecking] = useState(false);
+  const [compare, setCompare] = useState<Compare | null>(null);
+  const [comparing, setComparing] = useState(false);
   const [keep, setKeep] = useState(redaction.keep);
   const [disclosedAt, setDisclosedAt] = useState(redaction.disclosedAt);
   const [disclosureCount, setDisclosureCount] = useState(redaction.disclosureCount);
@@ -145,7 +160,48 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
     const res = await apiJson<Recheck>(apiBase, 'POST', { action: 'verify' });
     setRechecking(false);
     if (!res.ok) setError(res.error);
-    else setRecheck({ ok: res.data.ok === true, checkedAt: String(res.data.checkedAt ?? ''), problems: Array.isArray(res.data.problems) ? res.data.problems.map(String) : [] });
+    else
+      setRecheck({
+        ok: res.data.ok === true,
+        checkedAt: String(res.data.checkedAt ?? ''),
+        revisions: Number(res.data.revisions) || 0,
+        problems: Array.isArray(res.data.problems) ? res.data.problems.map(String) : []
+      });
+  }
+
+  /**
+   * Jämför en fil från datorn med den maskade filen som skapades här. Filen
+   * läses i webbläsaren och skickas ingenstans: bara dess kontrollsumma
+   * (SHA-256) räknas och ställs mot den som sparades när filen skapades.
+   */
+  async function compareFile(file: File | undefined) {
+    if (!file) return;
+    const expected = redaction.report?.outputSha256;
+    if (!expected) {
+      setCompare({ state: 'error', message: 'Ärendet saknar kontrollsumma att jämföra mot.' });
+      return;
+    }
+    if (!window.crypto?.subtle) {
+      setCompare({ state: 'error', message: 'Jämförelsen kräver en säker anslutning (https).' });
+      return;
+    }
+    setComparing(true);
+    setCompare(null);
+    try {
+      const buffer = await file.arrayBuffer();
+      const sum = toHex(await window.crypto.subtle.digest('SHA-256', buffer));
+      if (sum === expected) {
+        setCompare({ state: 'same', name: file.name });
+      } else {
+        const bytes = new Uint8Array(buffer);
+        const isPdf = bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+        setCompare({ state: 'different', name: file.name, revisions: isPdf ? countPdfEndMarkers(bytes) : 0, isPdf });
+      }
+    } catch {
+      setCompare({ state: 'error', message: 'Filen kunde inte läsas.' });
+    } finally {
+      setComparing(false);
+    }
   }
 
   async function toggleKeep(next: boolean) {
@@ -245,6 +301,13 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
                   Inga kommentarer, bilagor, bokmärken, formulär eller skript
                 </Check>
                 <Check ok={!report.hasXmpMetadata}>Ingen metadata från originalet</Check>
+                {report.revisions > 0 && (
+                  <Check ok={report.revisions === 1}>
+                    {report.revisions === 1
+                      ? 'Filen har en enda PDF-revision och är skapad från noll: inget tidigare innehåll ligger kvar'
+                      : `Filen har ${report.revisions} PDF-revisioner`}
+                  </Check>
+                )}
               </ul>
               <dl className="mt-3 space-y-1 text-xs text-foreground-subtle">
                 <div>
@@ -272,6 +335,7 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
               {recheck.ok ? (
                 <p className="text-movexum-morkgron dark:text-movexum-pastell-gron">
                   Kontrollerad {swedishTime(recheck.checkedAt)}: den sparade filen är oförändrad och klarar alla kontroller.
+                  {recheck.revisions === 1 ? ' Den har en enda PDF-revision — inget tidigare innehåll ligger kvar i filen.' : ''}
                 </p>
               ) : (
                 <div className="text-movexum-morkorange dark:text-movexum-pastell-orange">
@@ -281,6 +345,55 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
                       <li key={i}>{p}</li>
                     ))}
                   </ul>
+                </div>
+              )}
+            </div>
+          )}
+          {report && (
+            <div className="mt-4 border-t border-default pt-3">
+              <p className="text-xs font-semibold text-foreground-muted">Är filen på din dator samma fil?</p>
+              <p className="mt-1 text-xs text-foreground-subtle">
+                Välj eller släpp en fil för att jämföra den med den maskade filen som skapades här. Filen läses i webbläsaren och
+                skickas ingenstans.
+              </p>
+              <FileDropZone accept=".pdf,application/pdf" label="Släpp filen för att jämföra" className="mt-2">
+                <label className={`${btnGhost} cursor-pointer`}>
+                  <Icon name="copy" size={12} /> {comparing ? 'Jämför…' : 'Jämför en fil'}
+                  <input
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    className="sr-only"
+                    disabled={comparing}
+                    onChange={(e) => {
+                      void compareFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </FileDropZone>
+              {compare && (
+                <div className="mt-2 text-xs" aria-live="polite">
+                  {compare.state === 'same' ? (
+                    <p className="text-movexum-morkgron dark:text-movexum-pastell-gron">
+                      <span className="break-words font-semibold">{compare.name}</span> är identisk med den maskade filen som skapades
+                      här (samma kontrollsumma). Kontrollen ovan gäller den filen.
+                    </p>
+                  ) : compare.state === 'different' ? (
+                    <div className="text-movexum-morkorange dark:text-movexum-pastell-orange">
+                      <p>
+                        <span className="break-words font-semibold">{compare.name}</span> är inte samma fil som skapades här. Den
+                        har ändrats efter nedladdningen, till exempel sparats om i ett annat program, eller är en annan fil.
+                      </p>
+                      {compare.isPdf && compare.revisions !== 1 && (
+                        <p className="mt-1">
+                          Filen du jämförde har {compare.revisions} PDF-revisioner. Filen som skapades här har en.
+                        </p>
+                      )}
+                      <p className="mt-1 font-semibold">Lämna ut filen som laddas ned härifrån, inte den här.</p>
+                    </div>
+                  ) : (
+                    <p className="text-movexum-morkorange dark:text-movexum-pastell-orange">{compare.message}</p>
+                  )}
                 </div>
               )}
             </div>

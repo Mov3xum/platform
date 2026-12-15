@@ -10,6 +10,7 @@ import {
   formatPageRanges,
   maskedFilename,
   normalizeRedactionMasks,
+  countPdfEndMarkers,
   normalizeRedactionReport,
   isRedactionExpired,
   redactionBasisText,
@@ -117,6 +118,17 @@ test('kontrollrapporten tolkas tolerant', () => {
   assert.equal(r?.pages, 3);
   assert.equal(r?.textChars, 0);
   assert.equal(r?.ok, true);
+  // Äldre rapporter saknar uppgiften om revisioner: 0 = inte kontrollerat då.
+  assert.equal(r?.revisions, 0);
+  assert.equal(normalizeRedactionReport({ outputSha256: 'abc', revisions: 1 })?.revisions, 1);
+});
+
+test('avslutningar i en PDF räknas (en per revision)', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  assert.equal(countPdfEndMarkers(enc('%PDF-1.7\nobjekt\nstartxref\n9\n%%EOF')), 1);
+  assert.equal(countPdfEndMarkers(enc('%PDF-1.7\n…\n%%EOF\ntillägg\nstartxref\n40\n%%EOF\n')), 2);
+  assert.equal(countPdfEndMarkers(enc('ingen pdf')), 0);
+  assert.equal(countPdfEndMarkers(new Uint8Array(0)), 0);
 });
 
 test('sökvägar: under upphandlingen eller fristående', () => {
