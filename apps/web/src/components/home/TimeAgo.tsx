@@ -31,7 +31,7 @@ export function TimeAgo({ iso, className }: { iso: string; className?: string })
     return () => clearInterval(t);
   }, []);
   return (
-    <time dateTime={iso} className={className} title={new Date(iso).toLocaleString('sv-SE')}>
+    <time dateTime={iso} className={className} title={new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' })}>
       {now === null ? '' : relativeTimeSv(iso, now)}
     </time>
   );

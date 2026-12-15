@@ -11,32 +11,31 @@ import { listOrgPosts } from '@/lib/org-posts/data';
 import { loadCompanyNews } from '@/lib/feed/activity-feed';
 import { fetchWebFeedItems, listWebSources } from '@/lib/ai/web';
 import { listAnnualWheelCategories } from '@/lib/annual-wheel/categories';
-import { computeMetric, computeMetrics } from '@/lib/metrics/registry';
+import { loadHomeInsights } from '@/lib/home/insights.server';
+import type { HomeAgendaEntry, HomeWheel } from '@/lib/home/types';
 import type { DashboardActivity } from '@/components/DashboardChat';
 import {
   ORG_POST_AUTHOR_ROLES,
   SWEDISH_TIMEZONE,
   annualWheelItemDateRange,
   annualWheelHiddenOnHome,
+  monthsForAnnualWheelItem,
   canRolesSeeOrgPost,
   homeTabFromSlug,
   isOrgPostExpired,
   isOrgPostScheduled,
   isPureStartupMember,
   mergeOmvarldItems,
-  metricDelta,
   orgPostExcerpt,
   orgPostTabFor,
   parseHomeWindowDays,
   selectLiveOrgPosts,
   sortOrgPosts,
-  stockholmCalendarParts,
   stockholmDateKey,
   stockholmToday,
+  swedishCount,
   swedishDateLine,
   swedishGreeting,
-  trailingPeriods,
-  type HomeAgendaItem,
   type OrgPost,
   type OrgPostTab,
   type WebSourceKey
@@ -49,8 +48,12 @@ export const dynamic = 'force-dynamic';
  * Den här filen äger all IO: allt läses med användarens token (RLS, § 21) och
  * varje källa är fail-soft — en källa som inte svarar tar aldrig ned sidan.
  * Layouten ligger i `components/home/HomeFrontPage.tsx` och får bara färdig
- * data. Ingen AI-inferens på sidan (riskklass n/a).
+ * data. Diagrammens underlag läses av `lib/home/insights.server.ts` (§ 37.7).
+ * Ingen AI-inferens på sidan (riskklass n/a).
  */
+
+/** Kalendern läser alltid en månad framåt — fönstret (7/14/30) byts i webbläsaren. */
+const CALENDAR_DAYS = 30;
 
 interface WheelRow {
   id: string;
@@ -95,9 +98,13 @@ function stockholmTime(iso: string): string {
   }).format(d);
 }
 
-function localDay(iso: string): Date {
-  const p = stockholmCalendarParts(new Date(iso));
-  return new Date(p.year, p.month - 1, p.day);
+function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function addDaysKey(key: string, delta: number): string {
+  const [y, m, d] = key.split('-').map(Number);
+  return dayKey(new Date(y, m - 1, d + delta));
 }
 
 function pbDate(d: Date): string {
@@ -131,52 +138,44 @@ export default async function HemPage({
   const pb = await getServerPb();
   const now = new Date();
   const today = stockholmToday(now);
-  const year = today.getFullYear();
-  const windowEndYear = new Date(year, today.getMonth(), today.getDate() + windowDays).getFullYear();
-  const yesterday = pbDate(new Date(now.getTime() - 86_400_000));
-  // Nyckeltalen räknas av metrikregistret (§ 41) — samma definitioner som målcockpiten.
   const todayKey = stockholmDateKey(now);
-  const metricCtx = { pb, tenant: user.tenant, userId: user.id, today: todayKey };
-  const leadPeriods = trailingPeriods(todayKey, 7);
+  const year = today.getFullYear();
+  const windowEndYear = new Date(year, today.getMonth(), today.getDate() + CALENDAR_DAYS).getFullYear();
+  const yesterday = pbDate(new Date(now.getTime() - 86_400_000));
 
-  const [
-    postsRes,
-    feedRes,
-    webRes,
-    wheelRes,
-    categoriesRes,
-    eventsRes,
-    snapshotMetrics,
-    leadsNow,
-    leadsBefore
-  ] = await Promise.all([
+  // Paneler följer modulerna användaren når (samma kurering som sidmenyn, § 36.3).
+  const can = (moduleId: string) => canAccessModuleForUser(user.roles, moduleId, user.enabledModules);
+  const showWheel = can('arshjul');
+  const showEvents = can('events');
+  const access = { leads: can('inflode'), portfolio: can('startups'), goals: can('mal'), tasks: can('inkorg') };
+
+  const [postsRes, feedRes, webRes, wheelRes, categoriesRes, eventsRes, insights] = await Promise.all([
     listOrgPosts(pb, user.tenant).catch(() => [] as OrgPost[]),
-    // Bolagsnytt: bara människopublicerade nyheter om bolagen (§ 37.1), de
-    // senaste 6 — Omvärld ligger direkt under i samma spalt.
+    // Bolagsnytt: bara människopublicerade nyheter om bolagen (§ 37.1).
     loadCompanyNews(pb, user.tenant, 6).catch(() => [] as DashboardActivity[]),
     fetchWebFeedItems(OMVARLD_SOURCES).catch(() => []),
-    listForTenant<WheelRow>('annual_wheel_items', {
-      // Fönstret (max 30 dagar) kan korsa årsskiftet → ta med nästa år vid behov.
-      filter: windowEndYear > year ? `year = ${year} || year = ${windowEndYear}` : `year = ${year}`,
-      perPage: 500
-    }).catch(() => ({
-      items: [] as WheelRow[]
-    })),
-    listAnnualWheelCategories(pb, user.tenant).catch(() => []),
-    pb
-      .collection('incubator_events')
-      .getList<EventRow>(1, 20, {
-        filter: pb.filter('tenant = {:tenant} && status = "planned" && starts_at >= {:from}', {
-          tenant: user.tenant,
-          from: yesterday
-        }),
-        sort: 'starts_at',
-        fields: 'id,name,type,status,starts_at,ends_at,location'
-      })
-      .catch(() => ({ items: [] as EventRow[] })),
-    computeMetrics(['active_startups', 'workshops_in_progress', 'my_open_tasks'], metricCtx),
-    computeMetric('leads_in_period', { ...metricCtx, period: leadPeriods.current }),
-    computeMetric('leads_in_period', { ...metricCtx, period: leadPeriods.previous })
+    showWheel
+      ? listForTenant<WheelRow>('annual_wheel_items', {
+          // Fönstret (30 dagar) kan korsa årsskiftet → ta med nästa år vid behov.
+          filter: windowEndYear > year ? `year = ${year} || year = ${windowEndYear}` : `year = ${year}`,
+          perPage: 500
+        }).catch(() => ({ items: [] as WheelRow[] }))
+      : { items: [] as WheelRow[] },
+    showWheel ? listAnnualWheelCategories(pb, user.tenant).catch(() => []) : [],
+    showEvents
+      ? pb
+          .collection('incubator_events')
+          .getList<EventRow>(1, 40, {
+            filter: pb.filter('tenant = {:tenant} && status = "planned" && starts_at >= {:from}', {
+              tenant: user.tenant,
+              from: yesterday
+            }),
+            sort: 'starts_at',
+            fields: 'id,name,type,status,starts_at,ends_at,location'
+          })
+          .catch(() => ({ items: [] as EventRow[] }))
+      : { items: [] as EventRow[] },
+    loadHomeInsights(pb, user, access, todayKey)
   ]);
 
   const allPosts = postsRes;
@@ -220,9 +219,19 @@ export default async function HemPage({
   // Kategorier som superadmin valt att INTE visa på Översikt (t.ex. Styrelse & VD)
   // filtreras bort innan tidslinjen byggs — de finns kvar i /arshjul (§ 30.3).
   const hiddenCategories = annualWheelHiddenOnHome(categories);
-  const agendaItems: HomeAgendaItem[] = [];
+  const entries: HomeAgendaEntry[] = [];
+  // Årshjulet i enkel form: hur många poster som pågår i varje månad i år.
+  const wheelMonths = new Array<number>(12).fill(0);
+  let wheelTotal = 0;
+  let wheelUndated = 0;
   for (const r of wheelRows) {
     if (r.category && hiddenCategories.has(r.category)) continue;
+    if ((typeof r.year === 'number' ? r.year : Number(r.year) || year) === year) {
+      wheelTotal++;
+      const months = monthsForAnnualWheelItem(r);
+      if (months.length === 0) wheelUndated++;
+      for (const m of months) wheelMonths[m - 1]++;
+    }
     const range = annualWheelItemDateRange({
       year: typeof r.year === 'number' ? r.year : Number(r.year) || year,
       month: r.month,
@@ -231,12 +240,11 @@ export default async function HemPage({
       end_day: r.end_day
     });
     if (!range) continue;
-    agendaItems.push({
+    entries.push({
       id: `wheel-${r.id}`,
       title: r.title || '(namnlös)',
-      start: range.start,
-      end: range.end,
-      allDay: true,
+      startKey: dayKey(range.start),
+      endKey: range.end ? dayKey(range.end) : undefined,
       source: 'arshjul',
       // Djuplänk: öppnar aktiviteten i sin helhet på /arshjul (inte bara sidan).
       href: `/arshjul?item=${encodeURIComponent(r.id)}`,
@@ -244,19 +252,26 @@ export default async function HemPage({
     });
   }
   for (const e of events) {
-    agendaItems.push({
+    const start = new Date(e.starts_at);
+    if (Number.isNaN(start.getTime())) continue;
+    const end = e.ends_at ? new Date(e.ends_at) : null;
+    entries.push({
       id: `event-${e.id}`,
       title: e.name,
-      start: localDay(e.starts_at),
-      end: e.ends_at ? localDay(e.ends_at) : undefined,
-      allDay: false,
+      startKey: stockholmDateKey(start),
+      endKey: end && !Number.isNaN(end.getTime()) ? stockholmDateKey(end) : undefined,
+      time: stockholmTime(e.starts_at) || undefined,
       source: 'event',
       href: `/inflode/events/${e.id}`,
-      meta: [stockholmTime(e.starts_at), EVENT_TYPE_LABEL[e.type ?? ''] ?? 'Event', e.location]
-        .filter(Boolean)
-        .join(' · ')
+      meta: [EVENT_TYPE_LABEL[e.type ?? ''] ?? 'Event', e.location].filter(Boolean).join(' · ')
     });
   }
+  // Bara det som pågår eller börjar inom kalenderns månad skickas till klienten.
+  const horizonKey = addDaysKey(todayKey, CALENDAR_DAYS);
+  const upcoming = entries.filter((e) => (e.endKey ?? e.startKey) >= todayKey && e.startKey < horizonKey);
+  const weekKey = addDaysKey(todayKey, 7);
+  const weekCount = upcoming.filter((e) => e.startKey < weekKey).length;
+  const todayCount = upcoming.filter((e) => e.startKey <= todayKey).length;
 
   const omvarld = mergeOmvarldItems(
     webFeeds.filter((f) => f.ok).map((f) => ({ sourceKey: f.source, source: f.label, items: f.items })),
@@ -280,23 +295,38 @@ export default async function HemPage({
     };
   });
 
+  const wheel: HomeWheel | null = showWheel ? { year, months: wheelMonths, total: wheelTotal, undated: wheelUndated } : null;
+
   const firstName = user.name.split(' ')[0] || user.email;
   const hello = `${swedishGreeting(now)}, ${firstName}.`;
   const dateLine = swedishDateLine(now);
-  const activeStartups = snapshotMetrics.active_startups.value;
-  const runningWorkshops = snapshotMetrics.workshops_in_progress.value;
-  const myOpenTasks = snapshotMetrics.my_open_tasks.value;
-  const newLeads = leadsNow.value;
-  const leadsDelta = metricDelta(leadsNow.value, leadsBefore.value);
+
+  // Dagens läge i korta led — bara det som faktiskt finns att säga.
+  const brief: string[] = [];
+  const showCalendar = showWheel || showEvents;
+  if (showCalendar) {
+    brief.push(todayCount > 0 ? `${swedishCount(todayCount, 'sak', 'saker')} på agendan idag` : 'Inget på agendan idag');
+  }
+  if (insights.tasks) {
+    if (insights.tasks.overdue > 0) {
+      brief.push(swedishCount(insights.tasks.overdue, 'försenad uppgift', 'försenade uppgifter'));
+    } else if (insights.tasks.dueToday > 0) {
+      brief.push(`${swedishCount(insights.tasks.dueToday, 'uppgift', 'uppgifter')} förfaller idag`);
+    }
+  }
+  if (insights.leads) {
+    const n = insights.leads.counts[insights.leads.counts.length - 1] ?? 0;
+    if (n > 0) brief.push(`${swedishCount(n, 'nytt lead', 'nya leads')} idag`);
+  }
 
   return (
     <HomeFrontPage
       hello={hello}
       dateLine={dateLine}
-      today={today}
-      counts={{ activeStartups, newLeads, leadsDelta, myOpenTasks }}
-      agendaItems={agendaItems}
-      windowDays={windowDays}
+      brief={brief}
+      insights={insights}
+      wheel={wheel}
+      calendar={showCalendar ? { entries: upcoming, todayKey, windowDays, weekCount } : null}
       tabs={tabs}
       initialTab={initialTab}
       byTab={byTab}

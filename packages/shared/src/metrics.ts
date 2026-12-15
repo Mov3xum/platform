@@ -25,6 +25,7 @@ export const METRIC_KEYS = [
   'excellence_share',
   'conv_bc_to_inc',
   'conv_inc_to_acc_8m',
+  'phase_advances',
   'leads_in_period',
   'partners_count',
   'workshops_in_progress',
@@ -118,6 +119,17 @@ export const METRIC_DEFINITIONS: Record<MetricKey, MetricDefinition> = {
     description:
       'Andel bolag som gick in i inkubation under perioden och nådde acceleration inom 8 månader. Bolag som ännu inte haft 8 månader räknas inte.',
     unit: 'pct',
+    higherIsBetter: true,
+    sensitivity: 'none',
+    scope: 'tenant',
+    periodic: true
+  },
+  phase_advances: {
+    key: 'phase_advances',
+    label: 'Bolag som gått vidare',
+    description:
+      'Inträden i Boost Chamber, inkubation, prescale, acceleration eller alumni under perioden (fashistoriken). Ett bolag som byter fas två gånger räknas två gånger.',
+    unit: 'count',
     higherIsBetter: true,
     sensitivity: 'none',
     scope: 'tenant',
@@ -406,6 +418,24 @@ export function countPhaseEntries(
   let n = 0;
   for (const day of first.values()) if (inPeriod(day, period)) n++;
   return n;
+}
+
+/** Faserna som räknas som ett steg framåt i programmet (`phase_advances`). */
+export const ADVANCE_PHASES: readonly StartupPhase[] = ['boost_chamber', 'incubation', 'prescale', 'acceleration', 'alumni'];
+
+/**
+ * Dagarna (ÅÅÅÅ-MM-DD) då ett bolag gick in i en av `ADVANCE_PHASES` — en
+ * dag per inträde, i radernas ordning. Underlag för både periodvärdet och
+ * den dagliga serien, så de alltid räknar samma sak.
+ */
+export function phaseAdvanceDays(rows: readonly PhaseHistoryRow[], period?: MetricPeriod): string[] {
+  const out: string[] = [];
+  for (const r of rows) {
+    if (!(ADVANCE_PHASES as readonly string[]).includes(String(r.phase))) continue;
+    const day = dayOf(r.entered_at);
+    if (day && inPeriod(day, period)) out.push(day);
+  }
+  return out;
 }
 
 /**

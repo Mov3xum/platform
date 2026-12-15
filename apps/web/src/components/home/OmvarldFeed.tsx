@@ -150,7 +150,7 @@ export function OmvarldFeed({
               </div>
               <p className="mt-1 text-[11.5px] leading-relaxed text-foreground-muted">{s.description}</p>
               {!s.ok && s.error ? (
-                <p className="mt-1 text-[11px] text-movexum-morkorange">Svarar inte just nu: {s.error}</p>
+                <p className="mt-1 text-[11px] text-movexum-morkorange dark:text-movexum-orange">Svarar inte just nu: {s.error}</p>
               ) : null}
             </li>
           ))}
@@ -165,7 +165,7 @@ export function OmvarldFeed({
           </>
         ) : null}
         {down.length > 0 ? (
-          <span className="text-movexum-morkorange" title={down.map((s) => `${s.label}: ${s.error ?? 'nere'}`).join('\n')}>
+          <span className="text-movexum-morkorange dark:text-movexum-orange" title={down.map((s) => `${s.label}: ${s.error ?? 'nere'}`).join('\n')}>
             Svarar inte: {down.map((s) => s.label).join(', ')}.{' '}
           </span>
         ) : null}
