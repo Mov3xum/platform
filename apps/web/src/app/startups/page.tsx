@@ -18,6 +18,7 @@ import { Chip, Icon } from '@/components/proto';
 import { countLeadsByStatus, listLeads } from '@/lib/compass/store';
 import { LEAD_STATUS_LABEL, LEAD_STATUS_ORDER } from '@/lib/compass/types';
 import { buildStartupTabs } from './_tabs';
+import { StartupFinder } from './StartupFinder';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,9 +33,13 @@ interface StartupRecord {
   next_step?: string;
 }
 
-/** Underlaget för portföljstatistiken — inga fritextfält. */
+/**
+ * Underlaget för portföljstatistiken och snabbsökningen — alla bolag, bara
+ * id, namn, fas och status.
+ */
 interface StartupMetricRow {
   id: string;
+  name: string;
   phase: StartupPhase;
   status: StartupStatus;
 }
@@ -63,7 +68,7 @@ interface IrlAssessmentRow {
 // över ALLA bolag upp till ett tak som rapporteras ärligt (§ 33.4).
 const PAGE_SIZE = 100;
 const TABLE_FIELDS = 'id,name,description,phase,status,irl_level,next_step';
-const METRIC_FIELDS = 'id,phase,status';
+const METRIC_FIELDS = 'id,name,phase,status';
 const METRIC_MAX_ROWS = 5_000;
 const IRL_FIELDS = 'startup,assessed_at,crl,tmrl,brl,srl,trl,iprl,frl';
 // Flera bedömningar per bolag — taket ger utrymme för historik på 5 000 bolag.
@@ -96,6 +101,8 @@ export default async function StartupsOverviewPage({
   let totalItems = 0;
   let loadFailed = false;
   let metricsNotice: string | null = null;
+  // Snabbsökningen täcker hela portföljen bara när alla bolag kunde läsas.
+  let finderComplete = true;
   // `scopeToStartupField: 'id'` begränsar listan till medlemmens länkade
   // bolag (tom no-op för staff/observer). Läsningar via användarens token (RLS § 21).
   // IRL-bedömningarna är staff/observer-only (§ 21.7): en medlemstoken får
@@ -136,11 +143,13 @@ export default async function StartupsOverviewPage({
     metricRows = metricsRes.value.items;
     totalItems = Math.max(totalItems, metricsRes.value.total);
     if (!metricsRes.value.complete) {
+      finderComplete = false;
       metricsNotice = `Statistiken bygger på de första ${metricRows.length} av ${metricsRes.value.total} bolag.`;
     }
   } else {
     // Statistiken kunde inte läsas — räkna på tabellsidan och säg det.
     metricRows = items;
+    finderComplete = false;
     if (!loadFailed) {
       metricsNotice = 'Portföljstatistiken kunde inte läsas helt — siffrorna gäller bara bolagen på den här sidan.';
     }
@@ -205,6 +214,13 @@ export default async function StartupsOverviewPage({
     return s.irl_level ? String(s.irl_level) : '—';
   };
 
+  const finderRows = metricRows.map((s) => ({
+    id: s.id,
+    name: s.name,
+    phase: phaseLabels[s.phase] ?? s.phase,
+    status: statusLabels[s.status] ?? s.status
+  }));
+
   const tabs = buildStartupTabs({ isStaff, inflowBadge: inFunnel });
 
   const rail = (
@@ -266,6 +282,8 @@ export default async function StartupsOverviewPage({
       rightPanel={rail}
     >
       <div className="space-y-6 py-6">
+        {finderRows.length > 0 && <StartupFinder startups={finderRows} complete={finderComplete} />}
+
         {loadFailed && (
           <div className="rounded-xl border border-default bg-surface p-4 text-[13px] text-foreground-muted">
             Kunde inte ladda portföljen just nu. Försök igen om en stund.

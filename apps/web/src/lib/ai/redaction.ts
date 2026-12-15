@@ -105,6 +105,22 @@ export const COLLECTION_DENYLIST: ReadonlySet<string> = new Set<string>([
   // bolags anbud under sekretess, och maskningarnas lägen pekar ut var det
   // hemliga står. Ingenting ur kollektionen får nå en modell.
   'procurement_redactions',
+  // Personal (§ 72, migration 1700000239): uppgifter om anställda —
+  // anställning, frånvaro (sjukfrånvaro är en hälsouppgift, art. 9),
+  // friskvårdskvitton, personaldokument, arbetsmiljörapporter och
+  // medarbetarsamtal. Ingenting ur kollektionerna får nå en modell, och
+  // ingen AI bedömer medarbetare (EU AI Act bilaga III p. 4).
+  'hr_settings',
+  'employee_records',
+  'absence_requests',
+  'wellness_claims',
+  'hr_policies',
+  'hr_policy_acks',
+  'hr_checklists',
+  'hr_checklist_runs',
+  'hr_documents',
+  'work_env_reports',
+  'hr_reviews',
   // Stödcheckar (§ 46): `activities[].participants` är personnamn (PII) och
   // utlåtanden/beslut är fritext om bolaget — når AI bara via den kurerade
   // sammanfattningen, aldrig rått. Bilagor och revisioner (signeringsbevis) likaså.

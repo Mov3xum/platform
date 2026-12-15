@@ -8,6 +8,7 @@ export const MODULE_ICONS: Record<string, string> = {
   inkorg: 'inbox',
   mal: 'target',
   arshjul: 'calendar',
+  personal: 'heart',
   uppdrag: 'flow',
   filer: 'doc',
   inflode: 'spark',

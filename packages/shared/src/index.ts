@@ -1461,7 +1461,7 @@ export interface ModuleGroup {
 }
 
 export const RAIL_GROUPS: ModuleGroup[] = [
-  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'filer', 'inflode', 'uppdrag'] },
+  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'personal', 'filer', 'inflode', 'uppdrag'] },
   { label: 'Portfölj', modules: ['startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare'] },
   { label: 'Innehåll', modules: ['education', 'kommunikation', 'howspace', 'rapporter'] },
   { label: 'System', modules: ['agenter', 'kunskapsbas', 'diarium', 'onskemal', 'installningar', 'min_profil'] }
@@ -1732,6 +1732,18 @@ export const coreModules: ModuleDefinition[] = [
       'Diarium, informationshanteringsplan och arkivförteckning (CLAUDE.md § 60): handlingar registreras automatiskt när de blir allmänna, med diarienummer, kontrollsumma, sekretessmarkering och gallringsfrist. Granskningsvyn visar vad som saknas inför en arkivtillsyn.',
     rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor', 'observer'],
     route: '/diarium'
+  },
+  {
+    // Personal (CLAUDE.md § 72) — personalregister, ledighet, friskvård,
+    // introduktion, policyer, dokument, arbetsmiljö och medarbetarsamtal.
+    // Rollen ger bara tillgång till modulen; vad var och en ser avgörs i
+    // lagret (personen själv, närmaste chef, utpekad HR-ansvarig).
+    id: 'personal',
+    title: 'Personal',
+    description:
+      'Din anställning på ett ställe: semester och frånvaro, friskvård, policyer, introduktion, dokument, arbetsmiljö och medarbetarsamtal. HR-ansvariga har personalregistret och godkännanden.',
+    rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor'],
+    route: '/personal'
   },
   {
     id: 'onskemal',
@@ -2015,6 +2027,12 @@ export * from './spark-ai';
 export * from './agent-memory';
 export * from './funding';
 export * from './support-checks';
+export * from './hr-calendar';
+export * from './hr';
+export * from './hr-import';
+export * from './hr-flows';
+export * from './hr-reviews';
+export * from './hr-payroll';
 export * from './notifications';
 import type { NotificationKind } from './notifications';
 

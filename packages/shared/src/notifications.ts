@@ -23,6 +23,7 @@ export const NOTIFICATION_CATEGORIES = [
   'stodcheckar',
   'talang',
   'spark',
+  'personal',
   'plattform'
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -75,6 +76,11 @@ export const NOTIFICATION_CATEGORY_META: Record<
     label: 'Studenter & talang',
     description: 'Intresseanmälningar från studenter, behov som granskas och publiceras.',
     icon: 'cap'
+  },
+  personal: {
+    label: 'Personal',
+    description: 'Ledighet, friskvård, introduktion, dokument, arbetsmiljö och medarbetarsamtal.',
+    icon: 'heart'
   },
   plattform: {
     label: 'Plattformen',
@@ -144,7 +150,16 @@ export const NOTIFICATION_KINDS = [
   'talent_need_published',
   'talent_student_response',
   // SPARK – energimatchning (§ 61)
-  'spark_interview_submitted'
+  'spark_interview_submitted',
+  // Personal (§ 72)
+  'hr_absence_request',
+  'hr_absence_reported',
+  'hr_absence_decision',
+  'hr_wellness_claim',
+  'hr_wellness_decision',
+  'hr_task',
+  'hr_work_env',
+  'hr_review'
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -460,6 +475,80 @@ export const NOTIFICATION_CATALOG: Record<NotificationKind, NotificationKindMeta
     priority: 'normal',
     audience: 'staff',
     groupable: true,
+    defaults: NORMAL_DEFAULTS
+  },
+  hr_absence_request: {
+    label: 'Ledighet att besluta om',
+    description: 'När en medarbetare du är chef för (eller ansvarar för som HR) ansöker om ledighet.',
+    icon: 'calendar',
+    category: 'personal',
+    priority: 'high',
+    audience: 'staff',
+    mandatory: true,
+    defaults: HIGH_DEFAULTS
+  },
+  hr_absence_reported: {
+    label: 'Frånvaro anmäld',
+    description: 'När en medarbetare du är chef för anmäler frånvaro. Notisen säger inte varför.',
+    icon: 'calendar',
+    category: 'personal',
+    priority: 'normal',
+    audience: 'staff',
+    defaults: NORMAL_DEFAULTS
+  },
+  hr_absence_decision: {
+    label: 'Svar på din ledighet',
+    description: 'När din ansökan om ledighet har godkänts eller avslagits.',
+    icon: 'calendar',
+    category: 'personal',
+    priority: 'high',
+    audience: 'staff',
+    defaults: HIGH_DEFAULTS
+  },
+  hr_wellness_claim: {
+    label: 'Friskvårdskvitto att granska',
+    description: 'När en medarbetare lämnar in ett friskvårdskvitto (bara HR-ansvariga).',
+    icon: 'heart',
+    category: 'personal',
+    priority: 'normal',
+    audience: 'staff',
+    groupable: true,
+    defaults: NORMAL_DEFAULTS
+  },
+  hr_wellness_decision: {
+    label: 'Svar på ditt friskvårdskvitto',
+    description: 'När ditt friskvårdskvitto har godkänts eller avslagits.',
+    icon: 'heart',
+    category: 'personal',
+    priority: 'normal',
+    audience: 'staff',
+    defaults: NORMAL_DEFAULTS
+  },
+  hr_task: {
+    label: 'Något att göra under Personal',
+    description: 'När du får en checklista, en policy att bekräfta eller ett dokument att signera.',
+    icon: 'check',
+    category: 'personal',
+    priority: 'normal',
+    audience: 'staff',
+    defaults: NORMAL_DEFAULTS
+  },
+  hr_work_env: {
+    label: 'Arbetsmiljörapport',
+    description: 'När ett tillbud, en olycka eller en risk rapporteras (HR-ansvariga och ledningen), och när din egen rapport har hanterats.',
+    icon: 'shield',
+    category: 'personal',
+    priority: 'high',
+    audience: 'staff',
+    defaults: HIGH_DEFAULTS
+  },
+  hr_review: {
+    label: 'Medarbetarsamtal',
+    description: 'När ett medarbetarsamtal bokas, när förberedelsen delas och när sammanfattningen är klar.',
+    icon: 'message',
+    category: 'personal',
+    priority: 'normal',
+    audience: 'staff',
     defaults: NORMAL_DEFAULTS
   }
 };

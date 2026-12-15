@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { formatRegistryAddress } from '@/lib/integrations/company-registry/address';
+import { isPersonalOrgNr } from '@/lib/integrations/company-registry/orgnr';
 import { markdownToHtml } from '@/lib/safe-html';
 import { NoteForm } from '@/components/NoteForm';
 import { NoteItem } from '@/components/NoteItem';
@@ -74,6 +76,7 @@ export default async function StartupOverviewPage({
   const { id } = await params;
   const sp = (await searchParams) ?? {};
   const showAllNotes = sp.anteckningar === 'alla';
+  const registerFieldsWarning = sp.varning === 'registerfalt';
   const { user, startup, pb, flags } = await loadStartupPage(id);
   const byStartup = pb.filter('startup = {:startup}', { startup: id });
 
@@ -129,12 +132,27 @@ export default async function StartupOverviewPage({
   const irlSummary = latestIrl ? summarizeIrl(latestIrl.profile) : null;
   const weakest = irlSummary?.weakest[0];
 
+  const companyAddress =
+    startup.bolagsform === 'enskild_firma' || isPersonalOrgNr(startup.org_nr)
+      ? ''
+      : formatRegistryAddress({ street: startup.street_address, postalCode: startup.postal_code, city: startup.city });
+
   const facts: Array<[string, React.ReactNode]> = (
     [
       ['Org.nr', startup.org_nr ? <span className="mx-tnum">{startup.org_nr}</span> : null],
       ['Bolagsform', startup.bolagsform ? startup.bolagsform.replace(/_/g, ' ') : null],
       ['Ort', startup.city || startup.kommun || null],
+      // En enskild firmas adress är innehavarens hemadress — visas inte här.
+      ['Adress', companyAddress || null],
       ['Bransch', startup.industri || null],
+      [
+        'SNI',
+        startup.sni_code ? (
+          <span className="mx-tnum" title={startup.sni_description || undefined}>
+            {startup.sni_code}
+          </span>
+        ) : null
+      ],
       ['Idé', startup.idea_name || null],
       ['Intag', startup.intagsdatum ? formatDate(startup.intagsdatum) : null],
       ['Registrerat', startup.company_registered_at ? formatDate(startup.company_registered_at) : null],
@@ -166,6 +184,12 @@ export default async function StartupOverviewPage({
       {loadFailed ? (
         <p className="rounded-2xl border border-default bg-surface p-4 text-sm text-foreground-muted">
           Vissa delar av översikten kunde inte laddas just nu.
+        </p>
+      ) : null}
+      {registerFieldsWarning ? (
+        <p className="rounded-2xl border border-movexum-morkgul/40 bg-movexum-pastell-gul p-4 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+          Bolaget sparades, men alla registeruppgifter (adress eller SNI-kod) kunde inte sparas: fälten saknas i
+          databasen. Kör &quot;Sync PocketBase&quot; och fyll i uppgifterna igen under Redigera.
         </p>
       ) : null}
 

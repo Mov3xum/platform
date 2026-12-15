@@ -541,7 +541,9 @@ uppfyller Movexums "ingen Vercel, EU-suveränitet"-policy.
     målstyrningen får bara det k-anonyma aggregatet),
     `notifications`/`notification_preferences` (privata notiser och
     notisinställningar, § 50) och `startup_screenings`/`screening_requests`
-    (statsstödsbedömningar + kompletteringssvar med grundaruppgifter, § 51.6).
+    (statsstödsbedömningar + kompletteringssvar med grundaruppgifter, § 51.6),
+    samt personalmodulens elva kollektioner (`hr_*`, `employee_records`,
+    `absence_requests`, `wellness_claims`, `work_env_reports` — § 72).
 
   Allt annat — CRM (`contacts`), compass-inflöde (`compass_*`), de minimis
   (`de_minimis_*`), avtal/signeringsbevis (`agreement_signatures`),
@@ -1196,6 +1198,7 @@ omsättning.
 | SPARK:s AI-lager (`lib/ai/spark-ai.ts`, § 61.7) | begränsad | Förslag på TRL och acceleratorkategori för en LÖSNING (aldrig en person), utkast till introduktionstext och innehållslikhet som extra signal i matchningen; allt på en människas klick, förslagen sparas bredvid — aldrig i — Movexums bedömning, ingenting skickas eller publiceras automatiskt |
 | Maskningsassistenten (`lib/ai/redaction-assistant.ts`, § 71.8) | begränsad | Svarar på handläggarens frågor om sekretess och utlämnande med lagtexten (OSL, OSF, 2 kap. TF) som verktyg; varje paragrafhänvisning prövas mot lagtexten och lagrummen visas ordagrant; inga skrivverktyg, maskar och beslutar ingenting; handlingens text följer bara med när handläggaren valt det; ingen profilering |
 | AI-förslag på maskningar (`lib/ai/redaction-suggest.ts`, § 71.7) | begränsad | Pekar ut text i ett anbud som KAN omfattas av sekretess, på en människas klick; förslagen maskas aldrig av sig själva — människan godkänner, ändrar eller avvisar varje ruta; bara citat som står ordagrant i texten blir förslag; personnummer skickas aldrig; handläggarens egna instruktioner (§ 71.11) styr vad som föreslås, aldrig formen eller kontrollen; ingen profilering, inget beslut |
+| `my_hr_balance` (chatt-verktyg, § 72.7) | n/a | Deterministisk läsning av den inloggades egna semester- och friskvårdssaldo; aldrig andra personers uppgifter, aldrig sjukfrånvaro; ingen bedömning av medarbetare |
 | `export_document` (chatt-verktyg, § 66) | n/a | Deterministisk omrendering av ett dokument chatten redan skapat till ett annat filformat (PowerPoint/PDF/Word); ingen inferens, ingen ny dataväg |
 | `read_document` / `edit_document` (chatt-verktyg, § 64) | begränsad | Ändrar ett dokument som chatten redan skapat åt användaren, på användarens begäran; varje ändring blir en ny version som människan ser direkt och kan återställa; ingen ny dataväg, ingen autopublicering |
 | `create_campaign` / `edit_campaign` (chatt-verktyg, § 65) | begränsad | Chatten skriver UTKAST till mejl (inbjudan, påminnelse, nyhetsbrev) på personalens begäran; människan läser mejlet, kontrollerar mottagarna och skickar själv — skicka/schemalägga/testa är spärrat för agenten i skrivlagret; ingen profilering |
@@ -11099,6 +11102,17 @@ källan av sanning för flikar och sökvägar är `apps/web/src/lib/startup-tabs
   `intellectual_property`-rader), Arbetstid, Handlingsplan, Globala målen,
   Mätetal och länk-sektionen Dokument, samt den dubblerade
   verktygslistan och `StartupDetailDashboard`.
+- **Hitta ett bolag (2026-12).** Bolagsväljaren i sidmenyn ("Välj bolag") är
+  borttagen — med den en bolagsläsning per sidladdning i `AppShell`. Bolag
+  hittas under **Startups**: `StartupFinder` (`app/startups/StartupFinder.tsx`)
+  överst på `/startups` söker direkt i hela portföljen på namn, fas eller
+  status (utan hänsyn till versaler och å/ä/ö), `/` sätter markören i fältet,
+  pil upp/ned bläddrar och Enter öppnar bolagskortet. Underlaget är samma
+  läsning som portföljstatistiken (`id,name,phase,status`, användarens token —
+  en bolagsmedlem ser bara sina bolag); är den kapad eller misslyckad säger
+  sökningen att den inte täcker hela portföljen. Ren logik i
+  `lib/startup-finder.ts` (enhetstestad). Lägg inte tillbaka en bolagsväljare
+  i sidmenyn.
 
 ### 52.2 KTH Innovation Readiness Level
 
@@ -15191,16 +15205,12 @@ per ärende och egen standard per webbläsare), att assistenten skriver om
 instruktionerna åt handläggaren, filter på indirekta förslag, och förslag som
 bygger på flera rader tillsammans.
 
-### 71.12 En enda revision — strukturkontroll och jämförelse av nedladdad fil (2026-12-15)
+---
 
-**Frågan.** En extern AI-granskning av en maskad fil svarade att filen
-"innehåller två PDF-revisioner" och att tidigare innehåll kunde följa med. En
-PDF som sparas inkrementellt (Acrobat, Edge, vissa diarie- och
-signeringssystem) får ändringen tillagd sist; den äldre revisionen ligger
-kvar i filen. Maskningen skriver filen i sin helhet från noll
-(`buildMaskedPdf`), så filen som skapas här har en revision — men det
-kontrollerades inte uttryckligen, och det gick inte att visa för den som
-frågade.
+## 72. Nytt bolag — grunddata från bolagsregistret (2026-12)
+
+**Behov.** När ett bolag skapas ska grunddata hämtas från Roaring på
+organisationsnumret i stället för att skrivas in för hand.
 
 | Fil | Syfte |
 |-----|-------|
