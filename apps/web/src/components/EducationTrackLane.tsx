@@ -25,21 +25,21 @@ interface TrackLaneProps {
 const ACCENT_DOT: Record<Accent, string> = {
   yellow: 'bg-movexum-gul',
   green: 'bg-movexum-gron',
-  cyan: 'bg-movexum-bla',
+  cyan: 'bg-movexum-svart dark:bg-movexum-vit',
   purple: 'bg-movexum-lila'
 };
 
 const ACCENT_PLACEHOLDER: Record<Accent, string> = {
   yellow: 'bg-movexum-pastell-gul text-movexum-morkgul',
   green: 'bg-movexum-pastell-gron text-movexum-morkgron',
-  cyan: 'bg-movexum-pastell-bla text-movexum-morkbla',
+  cyan: 'bg-canvas-muted text-foreground',
   purple: 'bg-movexum-pastell-lila text-movexum-lila'
 };
 
 const ACCENT_ACTIVE_BORDER: Record<Accent, string> = {
   yellow: 'border-movexum-gul',
   green: 'border-movexum-gron',
-  cyan: 'border-movexum-bla',
+  cyan: 'border-foreground',
   purple: 'border-movexum-lila'
 };
 

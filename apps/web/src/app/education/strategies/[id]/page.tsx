@@ -60,7 +60,7 @@ export default async function StrategyPage({
   const bandColors: Record<string, string> = {
     wait: 'bg-movexum-pastell-gul text-movexum-morkgul ring-movexum-gul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul dark:ring-movexum-morkgul',
     discovery:
-      'bg-movexum-pastell-bla text-movexum-morkbla ring-movexum-bla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla dark:ring-movexum-djupbla',
+      'bg-canvas-muted text-foreground ring-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit dark:ring-movexum-vit/30',
     execution:
       'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron'
   };
@@ -126,8 +126,8 @@ export default async function StrategyPage({
         )}
       </header>
 
-      <div className="mb-6 rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla px-4 py-3 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/30">
-        <p className="text-xs text-movexum-morkbla dark:text-movexum-pastell-bla">
+      <div className="mb-6 rounded-2xl border border-foreground/30 bg-canvas-muted px-4 py-3 dark:border-movexum-vit/30 dark:bg-movexum-vit/6">
+        <p className="text-xs text-foreground dark:text-movexum-vit">
           Genererat av AI (Mistral / Le Chat, EU-suveränt) – verifiera resonemang innan delning.
           Konfidentiella anteckningar exkluderades ur analysen.
         </p>

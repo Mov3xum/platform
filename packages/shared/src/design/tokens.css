@@ -49,17 +49,17 @@
   --color-primary-800: #36215a;
   --color-primary-900: #221339;
 
-  /* === Semantic palette — accent (Movexum blå) ====================== */
-  --color-accent-50: #ebfafc;
-  --color-accent-100: #c8eef9;
-  --color-accent-200: #8fdcf2;
-  --color-accent-300: #4fc4ea;
-  --color-accent-400: #00a8de;
-  --color-accent-500: #008abb;
-  --color-accent-600: #006d96;
-  --color-accent-700: #005470;
-  --color-accent-800: #003d54;
-  --color-accent-900: #002c40;
+  /* === Semantic palette — accent (grafit, 2026-12: inget blått i UI) == */
+  --color-accent-50: #f4f4f5;
+  --color-accent-100: #e6e6e6;
+  --color-accent-200: #cccccc;
+  --color-accent-300: #a8a8a8;
+  --color-accent-400: #828282;
+  --color-accent-500: #5d5d5d;
+  --color-accent-600: #404040;
+  --color-accent-700: #2a2a2a;
+  --color-accent-800: #1c1c1c;
+  --color-accent-900: #121212;
 
   /* === Semantic palette — success (Movexum grön) ==================== */
   --color-success-50: #d9eddd;
@@ -110,10 +110,10 @@
   --color-neutral-900: #121212;
 
   /* === Semantic surface tokens (light mode) ========================
-   * Movexum OS · Startupkompass-skiftet (2026-05):
-   * Canvas är ren vit, paper-ytor neutrala (ingen blå-cast), ljusblå
-   * reserveras för information/länkar. Mörkblå (#002c40) är signatur-
-   * och brand-färg — lila finns kvar som sekundär accent.
+   * Movexum OS · Startupkompass-skiftet (2026-05), svart-skiftet (2026-12):
+   * Canvas är ren vit, paper-ytor neutrala. Svart (#121212) är signatur-
+   * och brand-färg; inget blått i gränssnittet. Lila finns kvar som
+   * sekundär accent.
    */
   --color-canvas: #ffffff;            /* Ren vit */
   --color-canvas-subtle: #fafafa;     /* Paper — neutral */
@@ -126,42 +126,39 @@
   --color-foreground-muted: #3f3f3f;
   --color-foreground-subtle: #737373;
   --color-foreground-inverse: #fafafa;
-  --color-brand: #002c40;             /* Movexum mörkblå — primär */
-  --color-brand-hover: #003b54;
+  --color-brand: #121212;             /* Movexum svart — primär */
+  --color-brand-hover: #2a2a2a;
   --color-brand-foreground: #ffffff;
-  --color-link: #005470;              /* Djupblå */
-  --color-ring: #002c40;
+  --color-link: #121212;              /* Svart (understruken i text) */
+  --color-ring: #121212;
 
   /* === Diagram (Översikt, CLAUDE.md § 37.7) =========================
    * Ordnad skala i EN nyans (programstegen Formation → Alumni: ljust →
    * mörkt), en neutral ton för jämförelseserier och hårlinjer för
-   * rutnät. Stegen är toner av brand-färgen mot ytan (38/58/78/100 %),
-   * validerade som ordinalskala (dataviz-validatorn, --ordinal). */
-  --color-chart-seq-1: #9eafb6;
-  --color-chart-seq-2: #6b8590;
-  --color-chart-seq-3: #385a6a;
-  --color-chart-seq-4: #002c40;
+   * rutnät. Stegen är gråtoner mot svart (ljust → mörkt). */
+  --color-chart-seq-1: #c4c4c4;
+  --color-chart-seq-2: #8c8c8c;
+  --color-chart-seq-3: #4f4f4f;
+  --color-chart-seq-4: #121212;
   --color-chart-context: #a8a8a8;
   --color-chart-grid: #ececec;
 
   /* === Startup-faser (mappade mot brand) =========================== */
   --color-phase-paus: #5d5d5d;            /* Neutral */
-  --color-phase-inflode: #005470;         /* Djupblå */
+  --color-phase-inflode: #a8a8a8;         /* Ljusgrå */
   --color-phase-lead: #6138b5;            /* Movexum lila */
   --color-phase-boost-chamber: #4a7d4a;   /* Movexum grön */
   --color-phase-incubation: #f0d22e;      /* Movexum gul */
   --color-phase-prescale: #d67e47;        /* Movexum orange */
-  --color-phase-acceleration: #00a8de;    /* Movexum blå */
+  --color-phase-acceleration: #121212;    /* Svart */
   --color-phase-alumni: #5d5d5d;          /* Neutral */
 }
 
 /* === Dark mode (klassbaserat på <html>) =============================
- * Princip (2026-05-18): mörk canvas med en hyper-subtil kall ton
- * (mörkblå tint som nästan inte syns). Rail/topbar/canvas delar
+ * Princip (2026-05-18): mörk canvas. Rail/topbar/canvas delar
  * samma bakgrund — ytan ska kännas som en enda yta. Linjer är
- * nästan osynliga, djup skapas av mjuka skuggor istället. Lila
- * är fortsatt sekundär accent men inte längre den dominerande
- * brand-färgen i dark mode — ljusblå (#4fc4ea) tar över.
+ * nästan osynliga, djup skapas av mjuka skuggor istället. Brand-
+ * färgen i dark mode är vit (#f2f2f2) — inget blått (2026-12).
  */
 .dark {
   --color-canvas: #050608;
@@ -175,26 +172,29 @@
   --color-foreground-muted: #b6bbc1;
   --color-foreground-subtle: #7a7f86;
   --color-foreground-inverse: #050608;
-  --color-brand: #4fc4ea;             /* Ljusblå — primär i dark mode */
-  --color-brand-hover: #6fd1ee;
-  --color-brand-foreground: #001825;
-  --color-link: #4fc4ea;
-  --color-ring: #4fc4ea;
+  --color-brand: #f2f2f2;             /* Vit — primär i dark mode */
+  --color-brand-hover: #ffffff;
+  --color-brand-foreground: #121212;
+  --color-link: #f2f2f2;
+  --color-ring: #f2f2f2;
 
   /* Diagram: i mörkt läge går skalan mörkt → ljust (mer = ljusare). */
-  --color-chart-seq-1: #214b59;
-  --color-chart-seq-2: #2f6f85;
-  --color-chart-seq-3: #3e98b5;
-  --color-chart-seq-4: #4fc4ea;
+  --color-chart-seq-1: #3a3a3a;
+  --color-chart-seq-2: #6b6b6b;
+  --color-chart-seq-3: #a3a3a3;
+  --color-chart-seq-4: #f2f2f2;
   --color-chart-context: #5d6269;
   --color-chart-grid: #1c2026;
+
+  /* Fasfärger: svart blir vit på mörk canvas. */
+  --color-phase-acceleration: #f2f2f2;
 
   --color-primary-50: #14102a;
   --color-primary-100: #1f1a3d;
   --color-primary-900: #f3eefe;
-  --color-accent-50: #001825;
-  --color-accent-100: #002535;
-  --color-accent-900: #ebfafc;
+  --color-accent-50: #0e1014;
+  --color-accent-100: #1a1d22;
+  --color-accent-900: #f2f2f2;
   --color-success-50: #0d1a0e;
   --color-success-100: #152916;
   --color-success-900: #d9eddd;

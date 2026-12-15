@@ -27,7 +27,7 @@ export default async function PreferencesPage({
   const error = fel && ERROR_TEXT[fel] ? ERROR_TEXT[fel] : null;
 
   return (
-    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-morkbla)' }}>
+    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-svart)' }}>
       <div className="mx-compass-wrap">
         <header className="mx-compass-topbar">
           <span className="mx-compass-brand">

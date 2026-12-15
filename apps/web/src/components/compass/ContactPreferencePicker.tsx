@@ -32,7 +32,7 @@ export function ContactPreferencePicker({ value, onChange }: Props) {
               gap: 10,
               padding: '10px 12px',
               borderRadius: 12,
-              border: `1px solid ${active ? '#002c40' : 'var(--mx-line)'}`,
+              border: `1px solid ${active ? 'var(--mx-accent, #121212)' : 'var(--mx-line)'}`,
               background: active ? 'var(--mx-cyan-tint-2)' : 'var(--mx-paper)',
               cursor: 'pointer'
             }}

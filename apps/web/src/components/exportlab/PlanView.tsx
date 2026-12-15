@@ -69,7 +69,7 @@ export function PlanView({ plan: p, delta }: { plan: ExportPlan; delta?: ExportU
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-heading text-lg font-semibold text-foreground">Första exportplanen · {p.firstExportPlan.horizon}</h2>
         </div>
-        {p.firstExportPlan.objective ? <p className="mt-2 rounded-xl bg-movexum-pastell-bla/60 p-3 text-sm font-medium text-movexum-morkbla dark:bg-movexum-morkbla/40 dark:text-movexum-pastell-bla">Mål: {p.firstExportPlan.objective}</p> : null}
+        {p.firstExportPlan.objective ? <p className="mt-2 rounded-xl bg-canvas-muted/60 p-3 text-sm font-medium text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">Mål: {p.firstExportPlan.objective}</p> : null}
         <ol className="mt-4 space-y-4">
           {p.firstExportPlan.phases.map((ph, i) => (
             <li key={i} className="rounded-xl border border-default p-4">

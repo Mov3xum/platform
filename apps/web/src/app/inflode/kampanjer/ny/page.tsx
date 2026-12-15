@@ -60,7 +60,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
         <Card style={{ padding: 20 }}>
           <form action={createCampaignAndRedirect} className="space-y-5">
             {fromTemplate ? (
-              <div className="mx-t-13" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--movexum-pastell-bla)' }}>
+              <div className="mx-t-13" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--color-canvas-muted)' }}>
                 Utgår från er egen mall <strong>{fromTemplate.title}</strong> ({EMAIL_CATEGORY_LABELS[fromTemplate.category]}).
                 <input type="hidden" name="from" value={fromTemplate.id} />
               </div>

@@ -24,7 +24,7 @@ export function StartupListDashboard({
   const stageTone: Record<ProgramStage, string> = {
     formation: 'bg-movexum-pastell-lila text-movexum-morklila',
     incubation: 'bg-movexum-pastell-gul text-movexum-morkgul',
-    acceleration: 'bg-movexum-pastell-bla text-movexum-djupbla',
+    acceleration: 'bg-canvas-muted text-foreground',
     alumni: 'bg-movexum-pastell-gron text-movexum-morkgron'
   };
   const fmt = (v: number | null) => (v === null ? '—' : v.toLocaleString('sv-SE', { maximumFractionDigits: 1 }));

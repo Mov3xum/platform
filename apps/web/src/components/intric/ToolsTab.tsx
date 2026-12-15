@@ -356,7 +356,7 @@ export function ToolsTab(props: Props) {
                           {e.title}
                         </h3>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${isDone ? 'bg-movexum-pastell-gron text-movexum-morkgron' : e.status === 'in_progress' ? 'bg-movexum-pastell-bla text-movexum-morkbla' : 'bg-canvas-muted text-foreground-muted'}`}
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${isDone ? 'bg-movexum-pastell-gron text-movexum-morkgron' : e.status === 'in_progress' ? 'bg-canvas-muted text-foreground' : 'bg-canvas-muted text-foreground-muted'}`}
                         >
                           {e.statusLabel}
                         </span>

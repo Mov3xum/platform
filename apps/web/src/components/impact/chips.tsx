@@ -18,7 +18,7 @@ const TONE = {
   yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
   orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
-  blue: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla',
+  blue: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
   /** Originalets info-ton: blek mint + forest-grön text. */
   greenSoft: 'bg-movexum-pastell-gron/70 text-movexum-gron ring-1 ring-inset ring-movexum-gron/15 dark:bg-movexum-morkgron/30 dark:text-movexum-ljusgron dark:ring-movexum-ljusgron/20',
   neutral: 'bg-canvas-muted text-foreground-muted'
@@ -75,7 +75,7 @@ export const ImpactLevelChip = ImpactLevelBadge;
 
 const CATEGORY_TONE: Record<ImpactPersistedCategory, string> = {
   ENVIRONMENT: 'border-movexum-gron/40 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
-  SOCIAL: 'border-movexum-bla/40 bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla',
+  SOCIAL: 'border-foreground/40 bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
   GOVERNANCE: 'border-movexum-gul/50 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
   CUSTOM: 'border-default bg-canvas-muted text-foreground-muted'
 };

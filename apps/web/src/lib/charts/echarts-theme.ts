@@ -7,15 +7,16 @@ import { movexumPalette } from '@platform/shared';
 
 const P = movexumPalette;
 
-// Serie-färgordning: mörkblå (primär) → lila → blå → grön → orange → gul → djup.
+// Serie-färgordning: svart (primär) → lila → grå → grön → orange → gul → grafit.
+// Inget blått sedan 2026-12.
 export const CHART_SERIES_COLORS = [
-  P.morkbla,
+  P.svart,
   P.lila,
-  P.bla,
+  '#828282',
   P.gron,
   P.orange,
   P.gul,
-  P.djupbla,
+  '#404040',
   P.ljuslila
 ] as const;
 
@@ -77,7 +78,7 @@ export function buildChartOption(spec: MovexumChartSpec): Record<string, unknown
         subtext: spec.subtitle,
         left: 0,
         top: 0,
-        textStyle: { fontFamily: FONT_HEADING, fontSize: 16, fontWeight: 700, color: P.morkbla },
+        textStyle: { fontFamily: FONT_HEADING, fontSize: 16, fontWeight: 700, color: P.svart },
         subtextStyle: { fontFamily: FONT_BODY, fontSize: 12, color: MUTED }
       }
     : undefined;

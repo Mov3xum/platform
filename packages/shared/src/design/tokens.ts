@@ -47,16 +47,16 @@ export const colors = {
     900: '#221339',
   },
   accent: {
-    50: '#ebfafc',
-    100: '#c8eef9',
-    200: '#8fdcf2',
-    300: '#4fc4ea',
-    400: '#00a8de',
-    500: '#008abb',
-    600: '#006d96',
-    700: '#005470',
-    800: '#003d54',
-    900: '#002c40',
+    50: '#f4f4f5',
+    100: '#e6e6e6',
+    200: '#cccccc',
+    300: '#a8a8a8',
+    400: '#828282',
+    500: '#5d5d5d',
+    600: '#404040',
+    700: '#2a2a2a',
+    800: '#1c1c1c',
+    900: '#121212',
   },
   success: {
     50: '#d9eddd',
@@ -136,12 +136,12 @@ export const typography = {
 
 export const startupPhases = {
   paus: '#5d5d5d',
-  inflode: movexumPalette.djupbla,
+  inflode: '#a8a8a8',
   lead: movexumPalette.lila,
   boost_chamber: movexumPalette.gron,
   incubation: movexumPalette.gul,
   prescale: movexumPalette.orange,
-  acceleration: movexumPalette.bla,
+  acceleration: movexumPalette.svart,
   alumni: '#5d5d5d',
 } as const;
 

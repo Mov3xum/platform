@@ -40,8 +40,8 @@ export function QuarterlyRecalibrationButton({ strategyId }: QuarterlyRecalibrat
       )}
 
       {output && (
-        <div className="rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla p-5 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/20">
-          <p className="mb-2 text-xs font-medium text-movexum-morkbla dark:text-movexum-pastell-bla">
+        <div className="rounded-2xl border border-foreground/30 bg-canvas-muted p-5 dark:border-movexum-vit/30 dark:bg-movexum-vit/5">
+          <p className="mb-2 text-xs font-medium text-foreground dark:text-movexum-vit">
             Genererat av AI – verifiera innan delning
           </p>
           <pre className="whitespace-pre-wrap text-sm leading-relaxed text-foreground-muted">

@@ -111,7 +111,7 @@ export function ActivityGoalPanel(p: ActivityGoalPanelProps) {
                         setSelected((cur) => (e.target.checked ? [...cur, o.id] : cur.filter((x) => x !== o.id)))
                       }
                       className="mt-1"
-                      style={{ accentColor: 'var(--movexum-morkbla)' }}
+                      style={{ accentColor: 'var(--color-brand)' }}
                     />
                     <span>
                       <span className="font-medium text-foreground">{o.goalTitle}</span>

@@ -16,7 +16,7 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
   const payload = !klart ? readSubscribeToken(k) : null;
   const error = fel === 'spara' ? 'Prenumerationen kunde inte sparas just nu. Försök igen om en stund.' : !klart && !payload ? 'Länken är ogiltig eller har gått ut (48 timmar). Fyll i formuläret igen.' : null;
   return (
-    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-morkbla)' }}>
+    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-svart)' }}>
       <div className="mx-compass-wrap">
         <header className="mx-compass-topbar">
           <span className="mx-compass-brand">

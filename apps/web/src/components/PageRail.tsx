@@ -49,7 +49,7 @@ export function RailItem({
 }) {
   const toneClass = {
     neutral: 'bg-canvas-muted text-foreground-muted',
-    brand: 'bg-movexum-pastell-bla text-brand dark:bg-[#001825] dark:text-[#4fc4ea]',
+    brand: 'bg-canvas-muted text-brand dark:bg-movexum-vit/10 dark:text-movexum-vit',
     accent: 'bg-movexum-pastell-lila text-movexum-lila dark:bg-[#1f1a3d] dark:text-[#c9b6fb]',
     success: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-[#152916] dark:text-[#88b48b]',
     warning: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-[#2e150a] dark:text-[#ca9323]'

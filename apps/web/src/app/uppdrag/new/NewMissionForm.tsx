@@ -539,7 +539,7 @@ export function NewMissionForm({
                       className={`mx-chip mx-mono ${selected ? 'mx-active' : ''}`}
                       style={{
                         cursor: 'pointer',
-                        border: selected ? '1px solid #002c40' : '1px solid var(--mx-line)'
+                        border: selected ? '1px solid var(--mx-ink)' : '1px solid var(--mx-line)'
                       }}
                     >
                       {selected ? <Icon name="check" size={10} /> : <Icon name="plus" size={10} />}

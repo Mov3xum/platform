@@ -84,7 +84,7 @@ export default async function StartupsInflodePage({
               href={`/inflode/leads?src=${encodeURIComponent(s.key)}`}
               className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-canvas-muted"
             >
-              <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: s.color || '#002c40' }} />
+              <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: s.color || 'var(--mx-ink)' }} />
               <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-foreground">
                 {s.label}
               </span>

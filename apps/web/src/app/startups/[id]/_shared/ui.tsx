@@ -83,7 +83,7 @@ export function StatusPill({ label, variant }: { label: string; variant: 'succes
     danger:
       'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange dark:ring-movexum-orange',
     info:
-      'bg-movexum-pastell-bla text-movexum-morkbla ring-movexum-bla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla dark:ring-movexum-djupbla',
+      'bg-canvas-muted text-foreground ring-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit dark:ring-movexum-vit/30',
     neutral: 'bg-canvas-subtle text-foreground-muted ring-default'
   }[variant];
   return (
@@ -99,11 +99,11 @@ export function SourceBadge({ source }: { source: FinancialsSource }) {
     import_excel: { label: 'Excel', className: 'bg-canvas-muted text-foreground-muted' },
     allabolag: {
       label: 'Allabolag',
-      className: 'bg-movexum-pastell-bla text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla'
+      className: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit'
     },
     roaring: {
       label: 'Roaring',
-      className: 'bg-movexum-pastell-bla text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla'
+      className: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit'
     },
     bolagsverket: {
       label: 'Bolagsverket',

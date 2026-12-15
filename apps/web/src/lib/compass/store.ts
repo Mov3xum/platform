@@ -1146,7 +1146,7 @@ export async function getCompassDashboard(
         return {
           source_key,
           label: src?.label || source_key,
-          color: src?.color || '#002c40',
+          color: src?.color || '#121212',
           count
         };
       })

@@ -1166,7 +1166,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 granskning sparas som anteckning på ett bolagskort. Ljudet lagras aldrig.
               </p>
               {prefillNote && (
-                <p className="rounded-xl bg-movexum-pastell-bla px-3 py-2 text-[12.5px] text-movexum-djupbla">
+                <p className="rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground">
                   {prefillNote}
                 </p>
               )}
@@ -1506,7 +1506,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 </div>
               )}
               {lateNote && (
-                <p className="rounded-xl bg-movexum-pastell-bla px-3 py-2 text-[12.5px] text-movexum-djupbla">
+                <p className="rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground">
                   {lateNote}
                 </p>
               )}

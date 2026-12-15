@@ -308,7 +308,7 @@ function ModelPicker({
                         : undefined
                   }
                 >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-bla text-movexum-djupbla">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-canvas-muted text-foreground">
                     <Icon name="bolt" size={12} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -324,7 +324,7 @@ function ModelPicker({
                         </span>
                       )}
                       {m.supportsVision && (
-                        <span className="rounded-full bg-movexum-pastell-bla px-1.5 py-px text-[10px] font-semibold text-movexum-djupbla">
+                        <span className="rounded-full bg-canvas-muted px-1.5 py-px text-[10px] font-semibold text-foreground">
                           Bilder
                         </span>
                       )}
@@ -819,7 +819,7 @@ interface Props {
 
 const AGENT_TONES = [
   { swatch: 'bg-movexum-pastell-lila text-movexum-morklila' },
-  { swatch: 'bg-movexum-pastell-bla text-movexum-djupbla' },
+  { swatch: 'bg-canvas-muted text-foreground' },
   { swatch: 'bg-movexum-pastell-gron text-movexum-morkgron' },
   { swatch: 'bg-movexum-pastell-gul text-movexum-morkgul' },
   { swatch: 'bg-movexum-pastell-orange text-movexum-morkorange' }
@@ -1157,7 +1157,7 @@ export default function DashboardChat({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={a.dataUrl} alt="" className="h-7 w-7 rounded-lg object-cover" />
               ) : (
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-movexum-pastell-bla text-movexum-djupbla">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-canvas-muted text-foreground">
                   <Icon name="doc" size={13} />
                 </span>
               )}
@@ -1766,7 +1766,7 @@ export default function DashboardChat({
           >
             <figcaption className="flex items-center justify-between gap-2 border-b border-default px-4 py-2.5">
               <span className="inline-flex min-w-0 items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-bla text-movexum-djupbla">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-canvas-muted text-foreground">
                   <Icon name="graph" size={13} />
                 </span>
                 <span className="truncate font-heading text-[13px] font-semibold text-foreground">
@@ -2143,7 +2143,7 @@ export default function DashboardChat({
                                     : 'Chatten kan läsa filen i resten av samtalet.'
                             }
                           >
-                            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-movexum-pastell-bla text-movexum-djupbla">
+                            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-canvas-muted text-foreground">
                               <Icon name={a.kind === 'image' ? 'image' : 'doc'} size={11} />
                             </span>
                             <span className="max-w-[180px] truncate font-medium">{a.name}</span>

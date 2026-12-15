@@ -174,7 +174,7 @@ export default async function NewSurveyPage({
                     type="checkbox"
                     name="template_for"
                     value={t}
-                    style={{ accentColor: 'var(--movexum-morkbla)' }}
+                    style={{ accentColor: 'var(--color-brand)' }}
                   />
                   {EVENT_TYPE_LABEL[t]}
                 </label>
@@ -191,7 +191,7 @@ export default async function NewSurveyPage({
                   name="template"
                   value={`template:${t.id}`}
                   defaultChecked={defaultChoice === `template:${t.id}`}
-                  style={{ accentColor: 'var(--movexum-morkbla)', marginTop: 4 }}
+                  style={{ accentColor: 'var(--color-brand)', marginTop: 4 }}
                 />
                 <div>
                   <div className="mx-disp mx-fw-6 mx-t-13">
@@ -218,7 +218,7 @@ export default async function NewSurveyPage({
                   name="template"
                   value={starterTemplateRef(t.key)}
                   defaultChecked={defaultChoice === starterTemplateRef(t.key)}
-                  style={{ accentColor: 'var(--movexum-morkbla)', marginTop: 4 }}
+                  style={{ accentColor: 'var(--color-brand)', marginTop: 4 }}
                 />
                 <div>
                   <div className="mx-disp mx-fw-6 mx-t-13">{t.name}</div>
@@ -243,7 +243,7 @@ export default async function NewSurveyPage({
                     name="template"
                     value={`kind:${kind}`}
                     defaultChecked={defaultChoice === `kind:${kind}`}
-                    style={{ accentColor: 'var(--movexum-morkbla)', marginTop: 4 }}
+                    style={{ accentColor: 'var(--color-brand)', marginTop: 4 }}
                   />
                   <div>
                     <div className="mx-disp mx-fw-6 mx-t-13">{t.label}</div>

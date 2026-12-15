@@ -269,7 +269,7 @@ export async function sendInflowNotification(
                 fields.leadUrl
                   ? `<table cellpadding="0" cellspacing="0" style="margin-top:28px;">
                 <tr>
-                  <td style="background:#002c40;border-radius:100px;">
+                  <td style="background:#121212;border-radius:100px;">
                     <a href="${escapeHtml(fields.leadUrl)}"
                       style="display:inline-block;padding:13px 30px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">
                       Öppna leadet
@@ -360,7 +360,7 @@ export async function sendFeedbackNotification(
           <tr>
             <td style="padding-bottom:24px;">
               ${logo}
-              <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#002c40;font-weight:600;">
+              <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#121212;font-weight:600;">
                 Önskemål &amp; buggar
               </div>
             </td>
@@ -382,7 +382,7 @@ export async function sendFeedbackNotification(
                 fields.cardUrl
                   ? `<table cellpadding="0" cellspacing="0" style="margin-top:28px;">
                 <tr>
-                  <td style="background:#002c40;border-radius:100px;">
+                  <td style="background:#121212;border-radius:100px;">
                     <a href="${escapeHtml(fields.cardUrl)}"
                       style="display:inline-block;padding:13px 30px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">
                       Öppna kortet
@@ -479,7 +479,7 @@ export async function sendChatSummaryEmail(to: string, fields: ChatSummaryEmailF
       <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:40px;max-width:560px;">
         <tr><td style="padding-bottom:24px;">
           ${logo}
-          <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#002c40;font-weight:600;">${escapeHtml(fields.moduleName)}</div>
+          <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#121212;font-weight:600;">${escapeHtml(fields.moduleName)}</div>
         </td></tr>
         <tr><td>
           <h1 style="margin:0 0 16px;font-size:20px;font-weight:700;color:#121212;">${en ? 'Summary of your conversation' : 'Sammanfattning av ditt samtal'}</h1>
@@ -560,7 +560,7 @@ export async function sendStudentEmail(to: string, f: StudentEmailFields): Promi
           ${f.eyebrow ? `<p style="margin:0 0 6px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#6b6b6b;">${esc(f.eyebrow)}</p>` : ''}
           <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#121212;">${esc(f.heading)}</h1>
           ${paragraphs.map((p) => `<p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#3f3f3f;white-space:pre-wrap;">${esc(p)}</p>`).join('')}
-          ${f.cta ? `<a href="${esc(f.cta.url)}" style="display:inline-block;background:#002c40;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 20px;border-radius:999px;margin:8px 0 0;">${esc(f.cta.label)}</a>` : ''}
+          ${f.cta ? `<a href="${esc(f.cta.url)}" style="display:inline-block;background:#121212;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 20px;border-radius:999px;margin:8px 0 0;">${esc(f.cta.label)}</a>` : ''}
           <p style="margin:24px 0 0;font-size:11px;color:#8a8a8a;">${esc(footer)}</p>
         </td></tr>
       </table>

@@ -4,22 +4,20 @@
    Identitet:
    1. Sora display + Nunito Sans till IDs / labels / timestamps
    2. Radius-skala: 8 / 14 / 26 — aldrig blandat
-   3. Movexum Mörkblå #002c40 som signaturfärg på rail + accenter
+   3. Svart #121212 som signaturfärg på rail + accenter (inget blått, 2026-12)
    ============================================================ */
 
 :root {
   /* Brand — Startupkompass-skiftet (2026-05).
-   * Canvas är ren vit, paper-ytor neutrala. Mörkblå (#002c40) bär
-   * accenter och rail. Ljusblå reserveras för länkar och info-pills,
-   * inte för bakgrundsytor.
+   * Canvas är ren vit, paper-ytor neutrala. Svart (#121212) bär
+   * accenter och rail. Inget blått i gränssnittet (2026-12).
    *
    * Visuell princip (2026-05-18): rail + topbar + canvas + right-rail
    * delar samma bakgrund. Avgränsare är hyper-subtila linjer, inga
-   * färgskillnader. Mörkblå tint ligger i dark mode-tonerna men ska
-   * vara så svag att den nästan inte syns — bara en "kall" känsla. */
-  --mx-ink:        #002c40; /* Movexum mörkblå (rail + brand) */
-  --mx-ink-2:      #003b54;
-  --mx-ink-3:      #1d556a;
+   * färgskillnader. Dark mode-tonerna är neutrala. */
+  --mx-ink:        #121212; /* Movexum svart (rail + brand) */
+  --mx-ink-2:      #2a2a2a;
+  --mx-ink-3:      #404040;
   --mx-ink-soft:   #3f3f3f;
   --mx-canvas:     #ffffff; /* Ren vit canvas */
   --mx-paper:      #ffffff;
@@ -36,10 +34,10 @@
   --mx-rail-fg:    var(--mx-ink-soft);
   --mx-rail-fg-strong: var(--mx-ink);
   --mx-rail-fg-mute:   var(--mx-muted-2);
-  --mx-rail-active-bg: rgba(0, 44, 64, 0.06);
+  --mx-rail-active-bg: rgba(18, 18, 18, 0.06);
   --mx-rail-hover-bg:  rgba(0, 0, 0, 0.035);
   --mx-rail-divider:   rgba(0, 0, 0, 0.05);
-  --mx-rail-accent:    #002c40;
+  --mx-rail-accent:    #121212;
 
   /* Module-accenter — Movexums palett */
   --mx-green:      #4a7d4a;       /* Movexum grön */
@@ -62,22 +60,22 @@
   --mx-yellow:     #ca9323;       /* Mörkgul */
   --mx-yellow-tint:#f8f1da;       /* Pastell gul */
 
-  --mx-cyan:       #005470;       /* Djupblå — länkar */
-  --mx-cyan-2:     #00a8de;       /* Movexum blå — info */
-  --mx-cyan-tint:  #f4fafc;       /* Mycket dämpad blå — bara för chips */
-  --mx-cyan-tint-2:#e3f1f7;       /* Lättare blå-cast — sällan */
+  --mx-cyan:       #2a2a2a;       /* Grafit — länkar */
+  --mx-cyan-2:     #5d5d5d;       /* Grå — info */
+  --mx-cyan-tint:  #f4f4f5;       /* Neutral — chips */
+  --mx-cyan-tint-2:#ececec;       /* Neutral — sällan */
 
   /* Status — semantiska */
-  --mx-st-draft:    #87a4ab;
-  --mx-st-draft-bg: #e8f0f2;
+  --mx-st-draft:    #8a8a8a;
+  --mx-st-draft-bg: #f0f0f0;
   --mx-st-active:   #4a7d4a;
   --mx-st-active-bg:#d9eddd;
   --mx-st-review:   #ca9323;
   --mx-st-review-bg:#f8f1da;
-  --mx-st-done:     #005470;
-  --mx-st-done-bg:  #e3f1f7;
-  --mx-st-archive:  #6c8a93;
-  --mx-st-archive-bg:#eef2f3;
+  --mx-st-done:     #2a2a2a;
+  --mx-st-done-bg:  #ececec;
+  --mx-st-archive:  #737373;
+  --mx-st-archive-bg:#f2f2f2;
   --mx-st-danger:   #d67e47;
   --mx-st-danger-bg:#f1e5df;
 
@@ -105,7 +103,7 @@
   --mx-actionbar-h: 48px;
 
   /* Bakgrund "G · Aurora-pärlemor" (2026-06).
-   * Ett diagonalt band (135°) av Movexum blå → lila → grön (C:s
+   * Ett diagonalt band (135°) av grafit → lila → grön (C:s
    * diagonala band) ovanpå fyra pärlemor-mjuka pastellhörn: gul uppe
    * till höger, orange nedtill, ljusgrön nere till vänster, ljuslila
    * uppe till vänster (E:s pastellhörn). Alla toner kommer ur Movexums
@@ -113,7 +111,7 @@
    * canvas lyser igenom i mitten. Vita kort/paneler ligger ovanpå.
    * Ingen dekor-grafik — bara gradienten. */
   --mx-app-gradient:
-    linear-gradient(135deg, rgba(0, 168, 222, 0.075) 0%, rgba(97, 56, 181, 0.06) 34%, rgba(74, 125, 74, 0.05) 60%, rgba(255, 255, 255, 0) 88%),
+    linear-gradient(135deg, rgba(18, 18, 18, 0.06) 0%, rgba(97, 56, 181, 0.06) 34%, rgba(74, 125, 74, 0.05) 60%, rgba(255, 255, 255, 0) 88%),
     radial-gradient(46% 44% at 96% 70%, rgba(240, 210, 46, 0.086), rgba(0, 0, 0, 0) 62%),
     radial-gradient(50% 48% at 60% 112%, rgba(214, 126, 71, 0.07), rgba(0, 0, 0, 0) 62%),
     radial-gradient(42% 44% at 6% 92%, rgba(136, 180, 139, 0.09), rgba(0, 0, 0, 0) 62%),
@@ -130,7 +128,7 @@ body {
 }
 
 html.dark {
-  /* Mörk canvas med hyper-subtil mörkblå nyans (#04070a är nästan svart
+  /* Mörk canvas med hyper-subtil kall nyans (#04070a är nästan svart
    * men med en aning kall ton). Rail + topbar + content delar exakt
    * samma bakgrund så att hela ytan ser ut som en enda yta. */
   --mx-canvas:     #050608;
@@ -151,17 +149,17 @@ html.dark {
   --mx-rail-fg:    #b6bbc1;
   --mx-rail-fg-strong: #f0f2f5;
   --mx-rail-fg-mute:   #6c7178;
-  --mx-rail-active-bg: rgba(79, 196, 234, 0.07);
+  --mx-rail-active-bg: rgba(242, 242, 242, 0.07);
   --mx-rail-hover-bg:  rgba(255, 255, 255, 0.035);
   --mx-rail-divider:   rgba(255, 255, 255, 0.045);
-  --mx-rail-accent:    #4fc4ea;
+  --mx-rail-accent:    #f2f2f2;
 
   /* "G · Aurora-pärlemor" i dark mode: samma komposition som i light,
    * men en aning högre alpha så banden/hörnen läser mot den nästan
    * svarta canvasen — fortfarande hyper-subtilt (dark-mode-principen i
    * tokens.css). Diagonalbandet slutar transparent (rgba .. 0). */
   --mx-app-gradient:
-    linear-gradient(135deg, rgba(0, 168, 222, 0.10) 0%, rgba(97, 56, 181, 0.09) 34%, rgba(74, 125, 74, 0.07) 60%, rgba(0, 0, 0, 0) 88%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(97, 56, 181, 0.09) 34%, rgba(74, 125, 74, 0.07) 60%, rgba(0, 0, 0, 0) 88%),
     radial-gradient(46% 44% at 96% 70%, rgba(240, 210, 46, 0.07), rgba(0, 0, 0, 0) 62%),
     radial-gradient(50% 48% at 60% 112%, rgba(214, 126, 71, 0.06), rgba(0, 0, 0, 0) 62%),
     radial-gradient(42% 44% at 6% 92%, rgba(136, 180, 139, 0.08), rgba(0, 0, 0, 0) 62%),
@@ -457,25 +455,25 @@ html.dark .mx-main-col[data-zone="impact"] {
     var(--mx-canvas);
 }
 
-/* Export Lab (§ 58) = internationaliseringsdelen i Movexums blå toner —
-   djupblå #005470, Movexum blå #00a8de, mörkblå #002c40 — samma komposition. */
+/* Export Lab (§ 58) = internationaliseringsdelen i svarta/grafit-toner
+   (2026-12: inget blått) — samma komposition som övriga zoner. */
 .mx-main-col[data-zone="export"] {
   --mx-app-gradient:
-    linear-gradient(135deg, rgba(0, 84, 112, 0.14) 0%, rgba(0, 168, 222, 0.12) 34%, rgba(0, 44, 64, 0.08) 60%, rgba(255, 255, 255, 0) 88%),
+    linear-gradient(135deg, rgba(18, 18, 18, 0.10) 0%, rgba(64, 64, 64, 0.07) 34%, rgba(18, 18, 18, 0.04) 60%, rgba(255, 255, 255, 0) 88%),
     radial-gradient(46% 44% at 96% 70%, rgba(240, 210, 46, 0.06), rgba(0, 0, 0, 0) 62%),
-    radial-gradient(50% 48% at 60% 112%, rgba(0, 84, 112, 0.10), rgba(0, 0, 0, 0) 62%),
-    radial-gradient(42% 44% at 6% 92%, rgba(0, 168, 222, 0.16), rgba(0, 0, 0, 0) 62%),
-    radial-gradient(40% 40% at 14% 8%, rgba(0, 168, 222, 0.11), rgba(0, 0, 0, 0) 60%),
+    radial-gradient(50% 48% at 60% 112%, rgba(18, 18, 18, 0.07), rgba(0, 0, 0, 0) 62%),
+    radial-gradient(42% 44% at 6% 92%, rgba(93, 93, 93, 0.10), rgba(0, 0, 0, 0) 62%),
+    radial-gradient(40% 40% at 14% 8%, rgba(18, 18, 18, 0.07), rgba(0, 0, 0, 0) 60%),
     var(--mx-canvas);
 }
 
 html.dark .mx-main-col[data-zone="export"] {
   --mx-app-gradient:
-    linear-gradient(135deg, rgba(0, 84, 112, 0.22) 0%, rgba(0, 168, 222, 0.10) 34%, rgba(0, 44, 64, 0.18) 60%, rgba(0, 0, 0, 0) 88%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.04) 34%, rgba(255, 255, 255, 0.02) 60%, rgba(0, 0, 0, 0) 88%),
     radial-gradient(46% 44% at 96% 70%, rgba(240, 210, 46, 0.05), rgba(0, 0, 0, 0) 62%),
-    radial-gradient(50% 48% at 60% 112%, rgba(0, 84, 112, 0.14), rgba(0, 0, 0, 0) 62%),
-    radial-gradient(42% 44% at 6% 92%, rgba(0, 168, 222, 0.10), rgba(0, 0, 0, 0) 62%),
-    radial-gradient(40% 40% at 14% 8%, rgba(0, 44, 64, 0.24), rgba(0, 0, 0, 0) 60%),
+    radial-gradient(50% 48% at 60% 112%, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0) 62%),
+    radial-gradient(42% 44% at 6% 92%, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0) 62%),
+    radial-gradient(40% 40% at 14% 8%, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0) 60%),
     var(--mx-canvas);
 }
 
@@ -718,15 +716,15 @@ html.dark .mx-main-col[data-zone="export"] {
 .mx-btn:hover { border-color: var(--mx-ink-3); background: var(--mx-paper-2); }
 
 .mx-btn.mx-primary {
-  background: #002c40;
-  border-color: #002c40;
+  background: #121212;
+  border-color: #121212;
   color: white;
   border-radius: 999px;
   padding-left: 18px;
   padding-right: 18px;
 }
 
-.mx-btn.mx-primary:hover { background: #003b54; border-color: #003b54; }
+.mx-btn.mx-primary:hover { background: #2a2a2a; border-color: #2a2a2a; }
 
 .mx-btn.mx-brand {
   background: #6138b5;
@@ -744,7 +742,7 @@ html.dark .mx-main-col[data-zone="export"] {
   border-color: transparent;
 }
 
-.mx-btn.mx-ghost:hover { background: rgba(0, 44, 64, 0.06); }
+.mx-btn.mx-ghost:hover { background: rgba(18, 18, 18, 0.06); }
 
 .mx-btn.mx-sm { padding: 4px 9px; font-size: 11px; }
 .mx-btn.mx-lg { padding: 9px 16px; font-size: 13px; }
@@ -767,7 +765,7 @@ html.dark .mx-main-col[data-zone="export"] {
 }
 
 .mx-card.mx-flat { border-color: var(--mx-line-soft); }
-.mx-card.mx-ink-card { background: #002c40; color: white; border-color: #002c40; }
+.mx-card.mx-ink-card { background: #121212; color: white; border-color: #121212; }
 
 .mx-hover-card { transition: box-shadow .14s ease, transform .14s ease, border-color .14s ease; }
 .mx-hover-card:hover {
@@ -904,7 +902,7 @@ select.mx-input:focus {
 .mx-chip.mx-draft   { background: var(--mx-st-draft-bg);   color: var(--mx-ink-soft); }
 .mx-chip.mx-active  { background: var(--mx-st-active-bg);  color: #1d3a1f; }
 .mx-chip.mx-review  { background: var(--mx-st-review-bg);  color: #4a3500; }
-.mx-chip.mx-done    { background: var(--mx-st-done-bg);    color: #002c40; }
+.mx-chip.mx-done    { background: var(--mx-st-done-bg);    color: #121212; }
 .mx-chip.mx-archive { background: var(--mx-st-archive-bg); color: var(--mx-ink-soft); }
 .mx-chip.mx-danger  { background: var(--mx-st-danger-bg);  color: #4b2718; }
 
@@ -913,8 +911,8 @@ select.mx-input:focus {
 .mx-chip.mx-brown  { background: var(--mx-brown-tint);  color: var(--mx-brown-ink); }
 .mx-chip.mx-copper { background: var(--mx-copper-tint); color: var(--mx-brown-ink); }
 .mx-chip.mx-yellow { background: var(--mx-yellow-tint); color: #4a3500; }
-.mx-chip.mx-cyan   { background: var(--mx-cyan-tint-2); color: #002c40; }
-.mx-chip.mx-ink-chip { background: #002c40; color: white; }
+.mx-chip.mx-cyan   { background: var(--mx-cyan-tint-2); color: #121212; }
+.mx-chip.mx-ink-chip { background: #121212; color: white; }
 
 .mx-chip .mx-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .65; }
 
@@ -933,7 +931,7 @@ select.mx-input:focus {
 .mx-av {
   width: 28px; height: 28px;
   border-radius: 50%;
-  background: #002c40;
+  background: #121212;
   color: white;
   display: grid;
   place-items: center;
@@ -951,8 +949,8 @@ select.mx-input:focus {
 .mx-av.mx-brown  { background: #4b2718; }
 .mx-av.mx-copper { background: #d67e47; }
 .mx-av.mx-yellow { background: #ca9323; color: #2a1d00; }
-.mx-av.mx-cyan   { background: #005470; }
-.mx-av.mx-ink    { background: #002c40; }
+.mx-av.mx-cyan   { background: #2a2a2a; }
+.mx-av.mx-ink    { background: #121212; }
 
 .mx-av-stack { display: flex; }
 .mx-av-stack .mx-av { border: 2px solid var(--mx-paper); margin-left: -6px; }
@@ -1106,7 +1104,7 @@ select.mx-input:focus {
 .mx-fadein { animation: mx-fadein .25s ease-out both; }
 
 /* ── Startupkompassen — chatt-yta (publik + förhandsgranskning) ──────
-   Paper/ink-känsla (§ 2.3). Mörkblå #002c40 = fast brand på besökarens
+   Paper/ink-känsla (§ 2.3). Svart #121212 = fast brand på besökarens
    bubblor/avatar; assistentens bubblor är paper-ytor. */
 .mx-chat {
   display: grid;
@@ -1134,12 +1132,12 @@ select.mx-input:focus {
   flex: none;
   display: grid;
   place-items: center;
-  background: #002c40;
+  background: #121212;
   color: #fff;
   font-family: var(--mx-display);
   font-weight: 700;
   font-size: 14px;
-  box-shadow: 0 3px 10px -3px rgba(0, 44, 64, 0.5);
+  box-shadow: 0 3px 10px -3px rgba(18, 18, 18, 0.5);
 }
 .mx-chat-log {
   padding: 20px 18px;
@@ -1148,7 +1146,7 @@ select.mx-input:focus {
   flex-direction: column;
   gap: 14px;
   background:
-    radial-gradient(130% 80% at 50% 0%, rgba(0, 44, 64, 0.03), transparent 62%),
+    radial-gradient(130% 80% at 50% 0%, rgba(18, 18, 18, 0.03), transparent 62%),
     var(--mx-paper-2);
 }
 .mx-chat-row { display: flex; align-items: flex-end; gap: 9px; }
@@ -1161,7 +1159,7 @@ select.mx-input:focus {
   flex: none;
   display: grid;
   place-items: center;
-  background: #002c40;
+  background: #121212;
   color: #fff;
   font-family: var(--mx-display);
   font-weight: 700;
@@ -1184,10 +1182,10 @@ select.mx-input:focus {
   box-shadow: var(--mx-sh-1);
 }
 .mx-bubble.user {
-  background: #002c40;
+  background: #121212;
   color: #fff;
   border-radius: 16px 16px 5px 16px;
-  box-shadow: 0 3px 12px -4px rgba(0, 44, 64, 0.55);
+  box-shadow: 0 3px 12px -4px rgba(18, 18, 18, 0.55);
 }
 .mx-chat-typing { display: inline-flex; align-items: center; gap: 5px; padding: 3px 2px; }
 .mx-chat-typing i {
@@ -1227,9 +1225,9 @@ select.mx-input:focus {
    (`data-layout`, CLAUDE.md § 23.7): classic | split_left | split_right |
    cover | panel | minimal. Gemensamt: luftig Sora-typografi, Movexums
    palett (§ 2.2), accentfärg via --mx-accent (modulens theme_color,
-   default mörkblå) och ett upphöjt kort för själva flödet. */
+   default svart) och ett upphöjt kort för själva flödet. */
 .mx-compass-landing {
-  --mx-accent: #002c40;
+  --mx-accent: #121212;
   --mx-compass-max: 920px;
   --mx-compass-radius: 26px;
   position: relative;
@@ -1261,7 +1259,7 @@ select.mx-input:focus {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(58% 48% at 86% -6%, rgba(0, 168, 222, 0.11), transparent 60%),
+    radial-gradient(58% 48% at 86% -6%, rgba(18, 18, 18, 0.11), transparent 60%),
     radial-gradient(52% 44% at 6% 6%, rgba(97, 56, 181, 0.08), transparent 60%),
     radial-gradient(60% 50% at 50% 114%, rgba(74, 125, 74, 0.07), transparent 62%),
     var(--mx-canvas);
@@ -1348,9 +1346,9 @@ select.mx-input:focus {
   line-height: 1;
 }
 .mx-compass-lang a:hover { background: var(--mx-paper-2); }
-.mx-compass-lang a:focus-visible { outline: 2px solid var(--mx-accent, #002c40); outline-offset: 2px; }
+.mx-compass-lang a:focus-visible { outline: 2px solid var(--mx-accent, #121212); outline-offset: 2px; }
 .mx-compass-lang a[aria-current='true'] {
-  background: var(--mx-accent, #002c40);
+  background: var(--mx-accent, #121212);
   color: #fff;
 }
 .mx-compass-landing[data-layout='cover'] .mx-compass-lang {
@@ -1395,9 +1393,9 @@ select.mx-input:focus {
   padding: 26px;
   color: #fff;
   background:
-    radial-gradient(70% 60% at 100% 0%, rgba(0, 168, 222, 0.35), transparent 60%),
+    radial-gradient(70% 60% at 100% 0%, rgba(255, 255, 255, 0.20), transparent 60%),
     radial-gradient(60% 50% at 0% 100%, rgba(97, 56, 181, 0.35), transparent 60%),
-    linear-gradient(160deg, var(--mx-accent), color-mix(in srgb, var(--mx-accent) 55%, #005470));
+    linear-gradient(160deg, var(--mx-accent), color-mix(in srgb, var(--mx-accent) 55%, #000000));
   overflow: hidden;
 }
 .mx-compass-rings {
@@ -1494,7 +1492,7 @@ select.mx-input:focus {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--mx-accent, #002c40);
+  background: var(--mx-accent, #121212);
   transition: width 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 /* Liten temarubrik ovanför frågan (§ 23.16). */
@@ -1542,18 +1540,18 @@ select.mx-input:focus {
   transition: border-color 140ms ease, background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
 }
 .mx-qchoice:hover {
-  border-color: color-mix(in srgb, var(--mx-accent, #002c40) 45%, var(--mx-line));
+  border-color: color-mix(in srgb, var(--mx-accent, #121212) 45%, var(--mx-line));
   transform: translateY(-1px);
   box-shadow: var(--mx-sh-1);
 }
 .mx-qchoice.is-selected {
-  border-color: var(--mx-accent, #002c40);
-  background: var(--mx-accent, #002c40);
+  border-color: var(--mx-accent, #121212);
+  background: var(--mx-accent, #121212);
   color: #fff;
-  box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--mx-accent, #002c40) 80%, transparent);
+  box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--mx-accent, #121212) 80%, transparent);
 }
 .mx-qchoice.is-selected.is-multi {
-  background: color-mix(in srgb, var(--mx-accent, #002c40) 8%, var(--mx-paper));
+  background: color-mix(in srgb, var(--mx-accent, #121212) 8%, var(--mx-paper));
   color: var(--mx-ink);
 }
 .mx-qchoice input { position: absolute; opacity: 0; pointer-events: none; }
@@ -1577,10 +1575,10 @@ select.mx-input:focus {
   color: #fff;
 }
 .mx-qchoice.is-selected.is-multi .mx-qchoice-key {
-  background: var(--mx-accent, #002c40);
+  background: var(--mx-accent, #121212);
   color: #fff;
 }
-.mx-qchoice:focus-within { outline: 2px solid color-mix(in srgb, var(--mx-accent, #002c40) 40%, transparent); outline-offset: 2px; }
+.mx-qchoice:focus-within { outline: 2px solid color-mix(in srgb, var(--mx-accent, #121212) 40%, transparent); outline-offset: 2px; }
 
 /* Samtyckesgrind + startsida (§ 23.11) */
 .mx-consent { display: grid; gap: 16px; }
@@ -1670,7 +1668,7 @@ select.mx-input:focus {
 .mx-compass-landing[data-layout='cover'] {
   --mx-compass-max: 1180px;
   color: #fff;
-  background: #002c40;
+  background: #121212;
 }
 .mx-compass-landing[data-layout='cover'] .mx-compass-content {
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
@@ -1690,9 +1688,9 @@ select.mx-input:focus {
   z-index: -1;
   overflow: hidden;
   background:
-    radial-gradient(70% 60% at 100% 0%, rgba(0, 168, 222, 0.30), transparent 60%),
+    radial-gradient(70% 60% at 100% 0%, rgba(255, 255, 255, 0.18), transparent 60%),
     radial-gradient(60% 50% at 0% 100%, rgba(97, 56, 181, 0.30), transparent 60%),
-    linear-gradient(160deg, var(--mx-accent), color-mix(in srgb, var(--mx-accent) 55%, #005470));
+    linear-gradient(160deg, var(--mx-accent), color-mix(in srgb, var(--mx-accent) 55%, #000000));
 }
 .mx-compass-cover-bg .mx-compass-media { position: absolute; inset: 0; }
 .mx-compass-cover-bg .mx-compass-media-el { transform: scale(1.02); }
@@ -1700,8 +1698,8 @@ select.mx-input:focus {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgba(0, 20, 30, 0.55) 0%, rgba(0, 20, 30, 0.25) 40%, rgba(0, 20, 30, 0.62) 100%),
-    linear-gradient(90deg, rgba(0, 20, 30, 0.35), transparent 60%);
+    linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.25) 40%, rgba(0, 0, 0, 0.62) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 60%);
 }
 .mx-compass-landing[data-layout='cover'] .mx-compass-brand { color: #fff; }
 .mx-compass-landing[data-layout='cover'] .mx-compass-eyebrow { color: rgba(255, 255, 255, 0.78); }
@@ -1728,9 +1726,9 @@ select.mx-input:focus {
   border-radius: var(--mx-compass-radius);
   color: #fff;
   background:
-    radial-gradient(70% 60% at 100% 0%, rgba(0, 168, 222, 0.28), transparent 60%),
+    radial-gradient(70% 60% at 100% 0%, rgba(255, 255, 255, 0.16), transparent 60%),
     radial-gradient(50% 60% at 0% 100%, rgba(97, 56, 181, 0.28), transparent 60%),
-    linear-gradient(160deg, var(--mx-accent), color-mix(in srgb, var(--mx-accent) 60%, #005470));
+    linear-gradient(160deg, var(--mx-accent), color-mix(in srgb, var(--mx-accent) 60%, #000000));
   overflow: hidden;
   box-shadow: var(--mx-sh-3);
 }
@@ -1887,7 +1885,7 @@ select.mx-input:focus {
   gap: 10px;
 }
 .mx-layoutpick-item {
-  --mx-accent-thumb: #002c40;
+  --mx-accent-thumb: #121212;
   position: relative;
   display: grid;
   gap: 10px;
@@ -1900,8 +1898,8 @@ select.mx-input:focus {
 }
 .mx-layoutpick-item:hover { border-color: var(--mx-line-strong); transform: translateY(-1px); box-shadow: var(--mx-sh-1); }
 .mx-layoutpick-item.is-active {
-  border-color: #002c40;
-  box-shadow: 0 0 0 3px rgba(0, 44, 64, 0.10), var(--mx-sh-1);
+  border-color: #121212;
+  box-shadow: 0 0 0 3px rgba(18, 18, 18, 0.10), var(--mx-sh-1);
 }
 .mx-layoutpick-item input { position: absolute; opacity: 0; pointer-events: none; }
 .mx-layoutpick-item:focus-within { outline: 2px solid var(--movexum-pastell-lila); outline-offset: 2px; }
@@ -1944,8 +1942,8 @@ select.mx-input:focus {
   line-height: 1.5;
   color: var(--mx-ink-soft);
 }
-.dark .mx-layoutpick-item.is-active { border-color: var(--mx-cyan-2); box-shadow: 0 0 0 3px rgba(79, 196, 234, 0.16); }
-.dark .mx-layoutpick-item { --mx-accent-thumb: #4fc4ea; }
+.dark .mx-layoutpick-item.is-active { border-color: var(--mx-cyan-2); box-shadow: 0 0 0 3px rgba(242, 242, 242, 0.16); }
+.dark .mx-layoutpick-item { --mx-accent-thumb: #f2f2f2; }
 
 /* Scrollbar polish för main view */
 .mx-view::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -2356,28 +2354,27 @@ html.dark .mx-card.mx-ink-card {
   border-color: var(--mx-line);
 }
 
-/* Primär CTA — mörkblå/ljusblå brand, inga lila glow */
+/* Primär CTA — svart/vit brand, inga lila glow */
 html.dark .mx-btn.mx-primary {
-  background: #002c40;
-  border-color: #003b54;
-  color: #ecf6fa;
-  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset;
+  background: #f2f2f2;
+  border-color: #f2f2f2;
+  color: #121212;
 }
 
 html.dark .mx-btn.mx-primary:hover {
-  background: #003b54;
-  border-color: #1d556a;
+  background: #ffffff;
+  border-color: #ffffff;
 }
 
 html.dark .mx-btn.mx-brand {
-  background: #4fc4ea;
-  border-color: #4fc4ea;
-  color: #001825;
+  background: #f2f2f2;
+  border-color: #f2f2f2;
+  color: #121212;
 }
 
 html.dark .mx-btn.mx-brand:hover {
-  background: #6fd1ee;
-  border-color: #6fd1ee;
+  background: #ffffff;
+  border-color: #ffffff;
 }
 
 /* Sekundära knappar — bara en aning lyft från canvas */
@@ -2393,15 +2390,15 @@ html.dark .mx-btn:hover {
   color: var(--mx-ink);
 }
 
-/* Focus-ring — diskret ljusblå (matchar dark mode brand) */
+/* Focus-ring — diskret (matchar brand) */
 html.dark .mx-input:focus,
 html.dark .mx-textarea:focus,
 html.dark select.mx-input:focus,
 html.dark .mx-field input:focus,
 html.dark .mx-field textarea:focus,
 html.dark .mx-field select:focus {
-  border-color: #4fc4ea;
-  box-shadow: 0 0 0 2px rgba(79, 196, 234, 0.18);
+  border-color: #f2f2f2;
+  box-shadow: 0 0 0 2px rgba(242, 242, 242, 0.18);
 }
 
 /* Topbar är transparent även i dark mode — bara sökvägen mot bakgrunden. */
@@ -2422,8 +2419,8 @@ html.dark .mx-chip.mx-purple {
 }
 
 html.dark .mx-chip.mx-ink-chip {
-  background: rgba(79, 196, 234, 0.10);
-  color: #8fdcf2;
+  background: rgba(242, 242, 242, 0.10);
+  color: #e6e6e6;
 }
 
 /* Ghost button in dark */
@@ -2633,7 +2630,7 @@ html.dark .mx-page-head h1 {
   right: 14px;
   bottom: -1px;
   height: 2px;
-  background: var(--mx-cyan-ink, #4fc4ea);
+  background: var(--mx-ink);
   border-radius: 2px;
 }
 
@@ -2645,7 +2642,7 @@ html.dark .mx-page-head h1 {
   height: 18px;
   padding: 0 5px;
   border-radius: 99px;
-  background: #002c40;
+  background: #121212;
   color: white;
   font-family: var(--mx-mono);
   font-size: 10px;
@@ -2653,8 +2650,8 @@ html.dark .mx-page-head h1 {
 }
 
 html.dark .mx-tab-badge {
-  background: #4fc4ea;
-  color: #002c40;
+  background: #f2f2f2;
+  color: #121212;
 }
 
 /* ============================================================
@@ -2739,7 +2736,7 @@ html.dark .mx-tab-badge {
   }
 
   .mx-bnav-item.active {
-    color: var(--mx-rail-accent, #002c40);
+    color: var(--mx-rail-accent, #121212);
   }
 
   .mx-bnav-ico {
@@ -2753,7 +2750,7 @@ html.dark .mx-tab-badge {
   }
 
   .mx-bnav-item.active .mx-bnav-ico {
-    background: var(--mx-rail-active-bg, rgba(0, 44, 64, 0.08));
+    background: var(--mx-rail-active-bg, rgba(18, 18, 18, 0.08));
   }
 
   .mx-bnav-item:active .mx-bnav-ico {
@@ -2778,7 +2775,7 @@ html.dark .mx-tab-badge {
     height: 17px;
     padding: 0 4px;
     border-radius: 999px;
-    background: #002c40;
+    background: #121212;
     color: #ffffff;
     font-size: 10px;
     font-weight: 700;
@@ -2807,11 +2804,11 @@ html.dark .mx-tab-badge {
     height: 54px;
     margin-top: -18px;
     border-radius: 999px;
-    background: #002c40;
+    background: #121212;
     color: #ffffff;
     box-shadow:
       0 0 0 5px var(--mx-canvas),
-      0 10px 24px -8px rgba(0, 44, 64, 0.55);
+      0 10px 24px -8px rgba(18, 18, 18, 0.55);
     transition: transform 140ms ease, box-shadow 140ms ease;
   }
 
@@ -2822,8 +2819,8 @@ html.dark .mx-tab-badge {
   .mx-bnav-center.active .mx-bnav-center-btn {
     box-shadow:
       0 0 0 5px var(--mx-canvas),
-      0 0 0 7px rgba(0, 44, 64, 0.22),
-      0 10px 24px -8px rgba(0, 44, 64, 0.55);
+      0 0 0 7px rgba(18, 18, 18, 0.22),
+      0 10px 24px -8px rgba(18, 18, 18, 0.55);
   }
 
   html.dark .mx-bnav {
@@ -2838,21 +2835,21 @@ html.dark .mx-tab-badge {
 
   html.dark .mx-bnav-badge,
   html.dark .mx-bnav-center-btn {
-    background: #4fc4ea;
-    color: #002c40;
+    background: #f2f2f2;
+    color: #121212;
   }
 
   html.dark .mx-bnav-center-btn {
     box-shadow:
       0 0 0 5px var(--mx-canvas),
-      0 10px 24px -8px rgba(79, 196, 234, 0.35);
+      0 10px 24px -8px rgba(242, 242, 242, 0.35);
   }
 
   html.dark .mx-bnav-center.active .mx-bnav-center-btn {
     box-shadow:
       0 0 0 5px var(--mx-canvas),
-      0 0 0 7px rgba(79, 196, 234, 0.25),
-      0 10px 24px -8px rgba(79, 196, 234, 0.35);
+      0 0 0 7px rgba(242, 242, 242, 0.25),
+      0 10px 24px -8px rgba(242, 242, 242, 0.35);
   }
 
   /* Innehållet slutar ovanför menyn. */
@@ -2919,7 +2916,7 @@ html.dark .mx-tab-badge {
     height: 40px;
     flex: none;
     border-radius: 11px;
-    background: #002c40;
+    background: #121212;
     color: #f2f2f2;
   }
 
@@ -3246,7 +3243,7 @@ html.dark .mx-tab-badge {
   transition: outline-color 0.12s;
 }
 .mx-doc-edit:hover { outline-color: color-mix(in srgb, currentColor 35%, transparent); }
-.mx-doc-edit:focus { outline: 2px solid var(--movexum-bla); }
+.mx-doc-edit:focus { outline: 2px solid var(--doc-ink); }
 .mx-doc-edit:empty::before {
   content: attr(data-placeholder);
   opacity: 0.4;
@@ -3366,7 +3363,7 @@ html.dark .mx-tab-badge {
 tr[data-drag-item]:hover > .mx-doc-rowgrip > .mx-doc-grip,
 tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5; }
 .mx-doc .mx-doc-grip:hover, .mx-doc .mx-doc-grip:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
-.mx-doc-grip:focus-visible { outline: 2px solid var(--movexum-bla); }
+.mx-doc-grip:focus-visible { outline: 2px solid var(--doc-ink); }
 .mx-doc-grip:active { cursor: grabbing; }
 /* Var handtaget sitter: rader närmast i vänstermarginalen, hela block ett steg
    längre ut (em följer bildens skala, så det ryms i marginalen). */
@@ -3377,19 +3374,19 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 .mx-doc-rowgrip > .mx-doc-grip { left: -20px; top: 50%; transform: translateY(-50%); }
 .mx-doc-block { position: relative; min-width: 0; }
 .mx-doc-block > .mx-doc-grip { left: max(-4.6em, -42px); top: 0; }
-/* Det som dras tonas ned; en blå linje visar var det hamnar. */
+/* Det som dras tonas ned; en linje visar var det hamnar. */
 .mx-doc [data-dragging='true'] { opacity: 0.35; }
-.mx-doc [data-drop='before'] { box-shadow: 0 -2px 0 var(--movexum-bla); }
-.mx-doc [data-drop='after'] { box-shadow: 0 2px 0 var(--movexum-bla); }
-.mx-doc [data-drop-axis='x'][data-drop='before'] { box-shadow: -2px 0 0 var(--movexum-bla); }
-.mx-doc [data-drop-axis='x'][data-drop='after'] { box-shadow: 2px 0 0 var(--movexum-bla); }
+.mx-doc [data-drop='before'] { box-shadow: 0 -2px 0 var(--doc-ink); }
+.mx-doc [data-drop='after'] { box-shadow: 0 2px 0 var(--doc-ink); }
+.mx-doc [data-drop-axis='x'][data-drop='before'] { box-shadow: -2px 0 0 var(--doc-ink); }
+.mx-doc [data-drop-axis='x'][data-drop='after'] { box-shadow: 2px 0 0 var(--doc-ink); }
 .mx-doc tr[data-drop] { box-shadow: none; }
-.mx-doc tr[data-drop='before'] > td { box-shadow: inset 0 2px 0 var(--movexum-bla); }
-.mx-doc tr[data-drop='after'] > td { box-shadow: inset 0 -2px 0 var(--movexum-bla); }
+.mx-doc tr[data-drop='before'] > td { box-shadow: inset 0 2px 0 var(--doc-ink); }
+.mx-doc tr[data-drop='after'] > td { box-shadow: inset 0 -2px 0 var(--doc-ink); }
 /* Bildlisten: en bild som tar emot en punkt/ett block ringas in. */
 .mx-doc-thumb { cursor: pointer; }
 .mx-doc-thumb[draggable='true'] { cursor: grab; }
-.mx-doc .mx-doc-thumb[data-drop='into'] { box-shadow: 0 0 0 2px var(--movexum-bla); }
+.mx-doc .mx-doc-thumb[data-drop='into'] { box-shadow: 0 0 0 2px var(--doc-ink); }
 .mx-doc-agenda > li { position: relative; }
 .mx-doc-agenda > li > .mx-doc-grip { left: -20px; top: calc(50% - 11px); }
 /* Medan något dras tar textfälten inte emot pekaren — släppet går till raden. */
@@ -3535,7 +3532,7 @@ tr[data-drag-item]:focus-within > .mx-doc-rowgrip > .mx-doc-grip { opacity: 0.5;
 /* ── Kalkylblad (§ 70) ─────────────────────────────────────── */
 /* Rutnätet är dokumentets yta (vit i båda teman, som filen); verktygsrad,
    formelfält och flikar ligger på appens yta och följer temat. */
-.mx-xl { display: flex; flex-direction: column; min-height: 0; flex: 1; --mx-xl-sel: var(--movexum-bla); }
+.mx-xl { display: flex; flex-direction: column; min-height: 0; flex: 1; --mx-xl-sel: var(--movexum-svart); }
 .mx-xl-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--doc-bg); outline: none; overscroll-behavior: contain; }
 .mx-xl-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; color: var(--doc-ink); user-select: none; }
 .mx-xl-colhead, .mx-xl-rowhead, .mx-xl-corner {

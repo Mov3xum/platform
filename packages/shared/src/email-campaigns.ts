@@ -473,10 +473,11 @@ export function blocksNeedSignup(blocks: readonly EmailBlock[]): boolean {
 // ── Utseende ─────────────────────────────────────────────────────────────────
 
 /** Accentfärger = Movexums brand-tokens (§ 2.2) — mejl kräver hex. */
-export const EMAIL_ACCENTS = ['morkbla', 'djupbla', 'morklila', 'lila', 'morkgron', 'gron', 'morkorange'] as const;
+export const EMAIL_ACCENTS = ['svart', 'morkbla', 'djupbla', 'morklila', 'lila', 'morkgron', 'gron', 'morkorange'] as const;
 export type EmailAccent = (typeof EMAIL_ACCENTS)[number];
 
 export const EMAIL_ACCENT_HEX: Record<EmailAccent, string> = {
+  svart: '#121212',
   morkbla: '#002c40',
   djupbla: '#005470',
   morklila: '#452e75',
@@ -487,6 +488,7 @@ export const EMAIL_ACCENT_HEX: Record<EmailAccent, string> = {
 };
 
 export const EMAIL_ACCENT_LABELS: Record<EmailAccent, string> = {
+  svart: 'Svart',
   morkbla: 'Mörkblå',
   djupbla: 'Djupblå',
   morklila: 'Mörklila',
@@ -528,7 +530,7 @@ export interface EmailDesign {
   personal_delivery: boolean;
 }
 
-export const DEFAULT_EMAIL_DESIGN: EmailDesign = { accent: 'morkbla', layout: 'card', show_logo: true, personal_delivery: false };
+export const DEFAULT_EMAIL_DESIGN: EmailDesign = { accent: 'svart', layout: 'card', show_logo: true, personal_delivery: false };
 
 export function normalizeEmailDesign(raw: unknown): EmailDesign {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
@@ -780,7 +782,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateStructure[] = [
     name: 'Eventinbjudan',
     summary: 'Rubrik, eventuppgifter, kort text och svarsknappar. Svaren hamnar direkt i eventets deltagarlista.',
     category: 'events',
-    design: { accent: 'morkbla', layout: 'card', show_logo: true, personal_delivery: true },
+    design: { accent: 'svart', layout: 'card', show_logo: true, personal_delivery: true },
     needsEvent: true,
     subject: 'Inbjudan: {{event.namn}}',
     preheader: '{{event.tid}} · {{event.plats}} — svara med ett klick.',
@@ -799,7 +801,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateStructure[] = [
     name: 'Påminnelse',
     summary: 'Kort påminnelse till dem som inte svarat, med eventuppgifter och svarsknappar.',
     category: 'events',
-    design: { accent: 'morkbla', layout: 'plain', show_logo: false, personal_delivery: true },
+    design: { accent: 'svart', layout: 'plain', show_logo: false, personal_delivery: true },
     needsEvent: true,
     subject: 'Påminnelse: {{event.namn}}',
     preheader: 'Platserna är begränsade — svara idag.',
@@ -832,7 +834,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateStructure[] = [
     name: 'Vi ses snart (anmälda)',
     summary: 'Påminnelse till dem som tackat ja: tid, plats, biljett med QR-kod och kalenderfil.',
     category: 'events',
-    design: { accent: 'morkbla', layout: 'card', show_logo: true, personal_delivery: true },
+    design: { accent: 'svart', layout: 'card', show_logo: true, personal_delivery: true },
     needsEvent: true,
     subject: 'Vi ses snart: {{event.namn}}',
     preheader: '{{event.tid}} · {{event.plats}} — här är din biljett.',
@@ -866,7 +868,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateStructure[] = [
     name: 'Enkät',
     summary: 'Kort personligt mejl med en knapp till den kopplade enkäten — för medarbetarenkäter, uppföljningar och utvärderingar utan event.',
     category: 'other',
-    design: { accent: 'morkbla', layout: 'plain', show_logo: false, personal_delivery: true },
+    design: { accent: 'svart', layout: 'plain', show_logo: false, personal_delivery: true },
     needsEvent: false,
     subject: 'Har du två minuter? Vi vill höra vad du tycker',
     preheader: 'En kort, anonym enkät.',
@@ -882,7 +884,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateStructure[] = [
     name: 'Nyhetsbrev',
     summary: 'Flera korta notiser med rubrik, text och länk. Kräver samtycke för privatpersoner.',
     category: 'newsletter',
-    design: { accent: 'morkbla', layout: 'card', show_logo: true, personal_delivery: false },
+    design: { accent: 'svart', layout: 'card', show_logo: true, personal_delivery: false },
     needsEvent: false,
     subject: 'Nytt från Movexum',
     preheader: 'Det viktigaste från inkubatorn den här månaden.',
@@ -906,7 +908,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplateStructure[] = [
     name: 'Personligt mejl',
     summary: 'Ren text från en person på Movexum, utan kort och bilder — det som oftast hamnar i Primär.',
     category: 'other',
-    design: { accent: 'morkbla', layout: 'plain', show_logo: false, personal_delivery: true },
+    design: { accent: 'svart', layout: 'plain', show_logo: false, personal_delivery: true },
     needsEvent: false,
     subject: '',
     preheader: '',

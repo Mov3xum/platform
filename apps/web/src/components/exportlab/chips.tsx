@@ -24,8 +24,8 @@ const TONE = {
   yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
   orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
-  blue: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla',
-  blueStrong: 'bg-movexum-djupbla text-movexum-vit dark:bg-movexum-bla dark:text-movexum-morkbla',
+  blue: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
+  blueStrong: 'bg-movexum-svart text-movexum-vit dark:bg-movexum-vit dark:text-movexum-svart',
   neutral: 'bg-canvas-muted text-foreground-muted'
 } as const;
 export type ChipTone = keyof typeof TONE;
@@ -79,7 +79,7 @@ export function MarketPriorityChip({ priority }: { priority: ExportMarketPriorit
 }
 
 export function MarketCodeBadge({ code }: { code: string }) {
-  return <span className="inline-flex shrink-0 items-center rounded border border-movexum-bla/40 bg-movexum-pastell-bla px-2 py-0.5 text-xs font-semibold text-movexum-djupbla mx-tnum dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla">{code}</span>;
+  return <span className="inline-flex shrink-0 items-center rounded border border-foreground/40 bg-canvas-muted px-2 py-0.5 text-xs font-semibold text-foreground mx-tnum dark:bg-movexum-vit/12 dark:text-movexum-vit">{code}</span>;
 }
 
 export function DimensionStatusChip({ status }: { status: ExportDimensionStatus }) {

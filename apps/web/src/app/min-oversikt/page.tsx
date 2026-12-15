@@ -285,7 +285,7 @@ export default async function MinOversiktPage() {
 
         {/* Om inkubatorprogrammet — bara för bolagsmedlemmar. */}
         {isPureMember ? (
-          <section className="rounded-3xl border border-default bg-gradient-to-br from-movexum-pastell-bla/50 to-surface p-6 dark:from-brand/10">
+          <section className="rounded-3xl border border-default bg-gradient-to-br from-canvas-muted/50 to-surface p-6 dark:from-brand/10">
             <div className="flex items-start gap-3">
               <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground">
                 <Icon name="cap" size={22} />

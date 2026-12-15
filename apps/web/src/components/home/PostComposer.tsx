@@ -87,7 +87,7 @@ export function draftFrom(post: OrgPost): Draft {
 }
 
 const KIND_CHIP: Record<OrgPostKind, string> = {
-  news: 'bg-movexum-pastell-bla text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla',
+  news: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
   notice: 'bg-canvas-muted text-foreground',
   instruction: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
   celebration: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul',

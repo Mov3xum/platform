@@ -86,7 +86,7 @@ export default async function RsvpPage({
   }
 
   return (
-    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-morkbla)' }}>
+    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-svart)' }}>
       <div className="mx-compass-wrap">
         <header className="mx-compass-topbar">
           <span className="mx-compass-brand">

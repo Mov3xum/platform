@@ -64,7 +64,7 @@ export default function GlobalError({
               fontSize: 24,
               fontWeight: 600,
               margin: 0,
-              color: '#002c40',
+              color: '#121212',
               fontFamily: '"Sora Variable", "Sora", system-ui, sans-serif'
             }}
           >
@@ -93,7 +93,7 @@ export default function GlobalError({
               padding: '10px 20px',
               borderRadius: 9999,
               border: 'none',
-              background: '#002c40',
+              background: '#121212',
               color: '#ffffff',
               fontSize: 14,
               fontWeight: 600,

@@ -76,7 +76,7 @@ export default async function ExportLabPage({ searchParams }: { searchParams: Pr
 
         <section aria-labelledby="companies-title">
           <p className={eyebrowAccent}>
-            <span className="h-1.5 w-1.5 rounded-full bg-movexum-bla" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 rounded-full bg-movexum-svart dark:bg-movexum-vit" aria-hidden="true" />
             Bolagsöversikt
           </p>
           <h2 id="companies-title" className="mt-2 font-heading text-2xl font-semibold text-foreground">
@@ -169,8 +169,8 @@ export default async function ExportLabPage({ searchParams }: { searchParams: Pr
 
 function CompanyCard({ company, level, pathway, hasPlan, canDelete }: { company: ExportCompany; level: string | null; pathway: ExportPathway | null; hasPlan: boolean; canDelete: boolean }) {
   return (
-    <article className="group relative flex min-h-[270px] flex-col overflow-hidden rounded-2xl border border-default bg-surface p-5 shadow-sm shadow-movexum-svart/5 transition duration-300 hover:-translate-y-1 hover:border-movexum-djupbla/40 hover:shadow-lg hover:shadow-movexum-svart/10">
-      <span aria-hidden="true" className="absolute inset-x-8 top-0 h-px origin-center scale-x-0 bg-gradient-to-r from-transparent via-movexum-bla to-transparent transition-transform duration-300 group-hover:scale-x-100" />
+    <article className="group relative flex min-h-[270px] flex-col overflow-hidden rounded-2xl border border-default bg-surface p-5 shadow-sm shadow-movexum-svart/5 transition duration-300 hover:-translate-y-1 hover:border-foreground/40 hover:shadow-lg hover:shadow-movexum-svart/10">
+      <span aria-hidden="true" className="absolute inset-x-8 top-0 h-px origin-center scale-x-0 bg-gradient-to-r from-transparent via-movexum-svart dark:via-movexum-vit to-transparent transition-transform duration-300 group-hover:scale-x-100" />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate font-heading text-lg font-semibold text-foreground">{company.name}</h3>

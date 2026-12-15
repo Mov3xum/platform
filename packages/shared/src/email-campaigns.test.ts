@@ -89,7 +89,7 @@ test('normalizeEmailCampaignContent + validering för utskick', () => {
   });
   assert.equal(c.title, 'Frukost');
   assert.equal(c.consent_mode, 'legitimate_interest');
-  assert.equal(c.design.accent, 'morkbla');
+  assert.equal(c.design.accent, 'svart');
   assert.equal(c.design.layout, 'plain');
   assert.deepEqual(c.audience.keys, ['c:abc', 'u:def']);
   const noEvent = validateEmailCampaignForSend(c, { hasEvent: false, recipients: 3 });
@@ -102,7 +102,7 @@ test('normalizeEmailCampaignContent + validering för utskick', () => {
 });
 
 test('normalizeEmailDesign + audience tolererar skräp', () => {
-  assert.deepEqual(normalizeEmailDesign(null), { accent: 'morkbla', layout: 'card', show_logo: true, personal_delivery: false });
+  assert.deepEqual(normalizeEmailDesign(null), { accent: 'svart', layout: 'card', show_logo: true, personal_delivery: false });
   assert.deepEqual(normalizeEmailDesign({ accent: 'gron', layout: 'plain', show_logo: false, personal_delivery: true }), {
     accent: 'gron',
     layout: 'plain',

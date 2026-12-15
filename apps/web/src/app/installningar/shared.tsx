@@ -97,7 +97,7 @@ export function SettingsCard({
       className="group flex flex-col rounded-2xl border border-default bg-surface p-5 transition hover:border-strong hover:shadow-lg hover:shadow-movexum-svart/5"
     >
       <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-movexum-pastell-bla text-brand dark:bg-[#001825] dark:text-[#4fc4ea]">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas-muted text-brand dark:bg-movexum-vit/10 dark:text-movexum-vit">
           <Icon name={section.icon} size={18} />
         </span>
         <div className="min-w-0 flex-1">

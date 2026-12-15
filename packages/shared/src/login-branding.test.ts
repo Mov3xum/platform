@@ -54,9 +54,9 @@ test('mallar som bygger på media', () => {
 test('accent: bara brand-tokens, aldrig hex; CSS-variabeln pekar på --movexum-*', () => {
   assert.equal(normalizeLoginAccent('lila'), 'lila');
   assert.equal(normalizeLoginAccent('#ff0000'), DEFAULT_LOGIN_ACCENT);
-  assert.equal(normalizeLoginAccent(null), 'morkbla');
+  assert.equal(normalizeLoginAccent(null), 'svart');
   assert.equal(loginAccentVar('gron'), 'var(--movexum-gron)');
-  assert.equal(loginAccentVar('nope'), 'var(--movexum-morkbla)');
+  assert.equal(loginAccentVar('nope'), 'var(--movexum-svart)');
 });
 
 test('cleanLoginText: trimmar, plattar radbrytningar och cappar', () => {
