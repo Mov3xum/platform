@@ -12,7 +12,15 @@ import {
 } from './validators';
 import type { Actor, WriteResult } from './types';
 import { fail, ok } from './types';
-import { writeWithFallback } from './helpers';
+import { getRecordInTenant, writeWithFallback } from './helpers';
+import { describePbError } from '@/lib/pb-error';
+import { findStartupByOrgNr } from '@/lib/startups/register.server';
+import {
+  changedRegisterFields,
+  STARTUP_REGISTER_FIELDS,
+  type StartupRegisterField,
+  type StartupRegisterValues
+} from '@/lib/integrations/company-registry/startup-register';
 import {
   isEmptyScreeningFacts,
   normalizeScreeningFacts,
@@ -226,4 +234,95 @@ export async function saveStartupScreeningFacts(
   });
 
   return ok({ startupId: params.startupId, schemaMissing });
+}
+
+// ─── Registeruppgifterna på bolagskortet (§ 72) ──────────────────────────────
+
+export interface UpdateStartupRegisterResult {
+  startupId: string;
+  /** Fälten som ändrades (tom lista = inget att spara). */
+  changed: StartupRegisterField[];
+  /** Fält som skickades men inte fastnade — de saknas i databasens schema. */
+  schemaMissing: StartupRegisterField[];
+}
+
+/** Registervärdena som PocketBase vill ha dem (tomt datum = tom sträng). */
+export function startupRegisterPayload(
+  values: StartupRegisterValues,
+  fields: readonly StartupRegisterField[] = STARTUP_REGISTER_FIELDS
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of fields) out[f] = values[f];
+  return out;
+}
+
+/** Skickade, icke-tomma fält som saknas på den sparade posten (PocketBase släpper okända fält tyst, § 24.4). */
+export function missingRegisterFields(
+  saved: Record<string, unknown>,
+  values: StartupRegisterValues,
+  fields: readonly StartupRegisterField[]
+): StartupRegisterField[] {
+  return fields.filter((f) => values[f] !== '' && values[f] !== false && !(f in saved));
+}
+
+/**
+ * Sparar avsnittet Bolagsregister (org-nr, bolagsform, SNI, adress, datum …)
+ * på ett befintligt bolag. Värdena är redan validerade av
+ * `parseStartupRegisterInput`. Bara fält som ändrats skrivs — ett fält som
+ * formuläret inte rört skrivs aldrig över. Auditen bär fältens NAMN, aldrig
+ * värdena (en enskild firmas org-nr och adress är personuppgifter).
+ */
+export async function updateStartupRegister(
+  pb: PocketBase,
+  actor: Actor,
+  params: { startupId: string; values: StartupRegisterValues }
+): Promise<WriteResult<UpdateStartupRegisterResult>> {
+  const policy = canWriteField(actor, 'startups', 'register');
+  if (!policy.ok) {
+    return fail(actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN', policy.reason ?? 'Skrivning nekad.');
+  }
+
+  const current = await getRecordInTenant<{ id: string; tenant?: string } & Record<string, unknown>>(
+    pb,
+    actor,
+    'startups',
+    params.startupId,
+    `id,tenant,${STARTUP_REGISTER_FIELDS.join(',')}`
+  );
+  if (!current) return fail('NOT_FOUND', 'Bolaget hittades inte.');
+
+  const changed = changedRegisterFields(current, params.values);
+  if (changed.length === 0) return ok({ startupId: params.startupId, changed, schemaMissing: [] });
+
+  if (changed.includes('org_nr') && params.values.org_nr) {
+    try {
+      const other = await findStartupByOrgNr(pb, actor.tenant, params.values.org_nr, { excludeId: params.startupId });
+      if (other) {
+        return fail('INVALID_VALUE', `Det finns redan ett bolag med det organisationsnumret: ${other.name}.`);
+      }
+    } catch {
+      // Läsfel: det unika indexet (tenant, org_nr) är den hårda gränsen.
+    }
+  }
+
+  let saved: Record<string, unknown>;
+  try {
+    saved = await writeWithFallback(pb, (client) =>
+      client.collection('startups').update(params.startupId, startupRegisterPayload(params.values, changed))
+    );
+  } catch (err) {
+    return fail('DB_ERROR', describePbError(err, 'Registeruppgifterna kunde inte sparas.'));
+  }
+  const schemaMissing = missingRegisterFields(saved, params.values, changed);
+
+  await logAgentAction(pb, {
+    actor,
+    action_type: 'update',
+    collection: 'startups',
+    record_id: params.startupId,
+    field: 'register',
+    after_value: { fields: changed, schema_missing: schemaMissing }
+  });
+
+  return ok({ startupId: params.startupId, changed, schemaMissing });
 }

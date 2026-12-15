@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getOneForTenant } from '@/lib/pb.server';
-import { requireUser } from '@/lib/auth.server';
+import { getServerPb, requireUser } from '@/lib/auth.server';
+import { listConnectedRegistries } from '@/lib/excellence/data.server';
 import { hasRole } from '@/lib/rbac';
 import { updateStartupAction, deleteStartupFormAction } from '@/lib/actions/startups';
 import { StartupForm } from '@/components/StartupForm';
@@ -27,6 +28,11 @@ interface StartupRecord {
   intagsdatum?: string;
   avslutsdatum?: string;
   bolag_status?: string;
+  sni_code?: string;
+  sni_description?: string;
+  street_address?: string;
+  postal_code?: string;
+  city?: string;
   // Movexum Bolagslista (1700000061)
   idea_name?: string;
   case_type?: string;
@@ -74,6 +80,12 @@ export default async function EditStartupPage({ params }: { params: Promise<{ id
   }
 
   const boundAction = updateStartupAction.bind(null, id);
+  // Grunddata från bolagsregistret (§ 72) — uppslag görs av inkubatorledningen.
+  const registry = hasRole(user.roles, ['admin', 'incubator_lead'])
+    ? (await listConnectedRegistries(await getServerPb(), user.tenant))
+        .filter((r) => r.parts.includes('basic'))
+        .map((r) => ({ slug: r.slug, name: r.name, extraParts: [], pricing: r.pricing }))
+    : [];
   const canDelete = hasRole(user.roles, ['admin', 'incubator_lead']);
 
   return (
@@ -92,6 +104,8 @@ export default async function EditStartupPage({ params }: { params: Promise<{ id
       <StartupForm
         action={boundAction}
         submitLabel="Spara ändringar"
+        startupId={id}
+        registry={registry}
         initial={{
           name: startup.name,
           description: startup.description,
@@ -107,6 +121,11 @@ export default async function EditStartupPage({ params }: { params: Promise<{ id
           intagsdatum: startup.intagsdatum,
           avslutsdatum: startup.avslutsdatum,
           bolag_status: startup.bolag_status,
+          sni_code: startup.sni_code,
+          sni_description: startup.sni_description,
+          street_address: startup.street_address,
+          postal_code: startup.postal_code,
+          city: startup.city,
           idea_name: startup.idea_name,
           case_type: startup.case_type,
           status_completion_pct: startup.status_completion_pct ?? null,

@@ -6,7 +6,22 @@ import { redirect } from 'next/navigation';
 import { getServerPb, requireUser } from '@/lib/auth.server';
 import { hasRole } from '@/lib/rbac';
 import { ALL_PHASES, type StartupPhase } from '@platform/shared';
-import { updateStartupField, type StartupWritableField } from '@/lib/core/write';
+import {
+  missingRegisterFields,
+  startupRegisterPayload,
+  updateStartupField,
+  updateStartupRegister,
+  type StartupWritableField
+} from '@/lib/core/write';
+import { describePbError } from '@/lib/pb-error';
+import { findStartupByOrgNr } from '@/lib/startups/register.server';
+import {
+  parseStartupRegisterInput,
+  STARTUP_REGISTER_FIELDS,
+  type StartupRegisterField,
+  type StartupRegisterValues
+} from '@/lib/integrations/company-registry/startup-register';
+import { syncStartupFromRegistryAction } from '@/lib/actions/integrations';
 
 const ALLOWED_STATUS = ['active', 'alumni', 'paused', 'rejected'] as const;
 type Status = (typeof ALLOWED_STATUS)[number];
@@ -22,12 +37,14 @@ type ScalarFieldError =
   | 'status_completion_pct'
   | 'phone'
   | 'founder_gender'
-  | 'company_registered_at'
-  | 'contacted_at';
+  | 'contacted_at'
+  | StartupRegisterField;
 
 export type StartupFormState = {
   error?: string;
   fieldErrors?: Partial<Record<ScalarFieldError, string>>;
+  /** Bolaget som redan har organisationsnumret (länkas från felet). */
+  existing?: { id: string; name: string };
 };
 
 // Avtals-fält som har ett bool-fält + ett matchande _at-datum. Om bool är
@@ -45,7 +62,6 @@ interface ParsedFields {
   idea_name: string;
   case_type: string;
   status_completion_pct: number | null;
-  company_registered_at: string | null;
   contacted_at: string | null;
   phone: string;
   signed_incubator_agreement: boolean;
@@ -68,9 +84,10 @@ interface ParsedFields {
   approved_de_minimis: boolean;
   sent_to: string;
   register_notes: string;
-  is_regional: boolean;
   signed_partner_agreement: boolean;
   signed_partner_agreement_at: string | null;
+  /** Avsnittet Bolagsregister (org-nr, bolagsform, SNI, adress, datum). */
+  register: StartupRegisterValues;
 }
 
 type ParseResult = { ok: true; data: ParsedFields } | { ok: false; state: StartupFormState };
@@ -108,7 +125,7 @@ function parseBoolField(formData: FormData, name: string): boolean {
   return s === '1' || s === 'true' || s === 'on' || s === 'yes';
 }
 
-function parseFormData(formData: FormData): ParseResult {
+function parseFormData(formData: FormData, options: { keepOrgNr?: string } = {}): ParseResult {
   const name = String(formData.get('name') || '').trim();
   const phase = String(formData.get('phase') || '');
   const status = String(formData.get('status') || 'active');
@@ -160,18 +177,14 @@ function parseFormData(formData: FormData): ParseResult {
   }
 
   const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-  const company_registered_at = parseDateField(
-    String(formData.get('company_registered_at') || '')
-  );
-  if (company_registered_at && !isoDate.test(company_registered_at)) {
-    fieldErrors.company_registered_at = 'Ogiltigt datumformat (YYYY-MM-DD).';
-  }
+  const register = parseStartupRegisterInput((f) => String(formData.get(f) ?? ''), options);
+  if (!register.ok) Object.assign(fieldErrors, register.fieldErrors);
   const contacted_at = parseDateField(String(formData.get('contacted_at') || ''));
   if (contacted_at && !isoDate.test(contacted_at)) {
     fieldErrors.contacted_at = 'Ogiltigt datumformat (YYYY-MM-DD).';
   }
 
-  if (Object.keys(fieldErrors).length > 0) {
+  if (!register.ok || Object.keys(fieldErrors).length > 0) {
     return { ok: false, state: { fieldErrors } };
   }
 
@@ -216,7 +229,6 @@ function parseFormData(formData: FormData): ParseResult {
       idea_name: textVal('idea_name'),
       case_type: textVal('case_type'),
       status_completion_pct,
-      company_registered_at,
       contacted_at,
       phone: phoneRaw,
       signed_incubator_agreement,
@@ -239,9 +251,9 @@ function parseFormData(formData: FormData): ParseResult {
       approved_de_minimis: parseBoolField(formData, 'approved_de_minimis'),
       sent_to: textVal('sent_to'),
       register_notes: textVal('register_notes'),
-      is_regional: parseBoolField(formData, 'is_regional'),
       signed_partner_agreement,
-      signed_partner_agreement_at
+      signed_partner_agreement_at,
+      register: register.values
     }
   };
 }
@@ -258,7 +270,6 @@ function toRecordPayload(data: ParsedFields): Record<string, unknown> {
     idea_name: data.idea_name,
     case_type: data.case_type,
     status_completion_pct: data.status_completion_pct ?? null,
-    company_registered_at: data.company_registered_at ?? '',
     contacted_at: data.contacted_at ?? '',
     phone: data.phone,
     signed_incubator_agreement: data.signed_incubator_agreement,
@@ -281,9 +292,9 @@ function toRecordPayload(data: ParsedFields): Record<string, unknown> {
     approved_de_minimis: data.approved_de_minimis,
     sent_to: data.sent_to,
     register_notes: data.register_notes,
-    is_regional: data.is_regional,
     signed_partner_agreement: data.signed_partner_agreement,
-    signed_partner_agreement_at: data.signed_partner_agreement_at ?? ''
+    signed_partner_agreement_at: data.signed_partner_agreement_at ?? '',
+    ...startupRegisterPayload(data.register)
   };
 }
 
@@ -332,6 +343,37 @@ async function recordPhaseTransition(ctx: PhaseHistoryWriteCtx): Promise<void> {
   }
 }
 
+/**
+ * Datadelar som ska hämtas från bolagsregistret direkt när bolaget skapats
+ * (bokslut, koncernstruktur, verklig huvudman — § 72). Går genom samma åtgärd
+ * som knappen "Synka från …" på bolagskortet: roll, tenant, valda delar,
+ * kostnad och logg prövas och skrivs där. Svaret är bara utfallet — orsaken
+ * till ett fel står i bolagets logg.
+ */
+async function fetchRegistryPartsForNewStartup(
+  startupId: string,
+  formData: FormData
+): Promise<'ok' | 'fel' | null> {
+  const providerSlug = String(formData.get('registry_provider') || '').trim();
+  const parts = formData.getAll('registry_parts').map((p) => String(p)).filter(Boolean);
+  if (!providerSlug || parts.length === 0) return null;
+  const fd = new FormData();
+  fd.set('startup_id', startupId);
+  fd.set('provider_slug', providerSlug);
+  fd.set('parts_present', '1');
+  for (const p of parts) fd.append('parts', p);
+  try {
+    const result = await syncStartupFromRegistryAction({}, fd);
+    return result.error ? 'fel' : 'ok';
+  } catch (err) {
+    console.error('[startups] registry fetch after create failed', {
+      startupId,
+      message: err instanceof Error ? err.message.slice(0, 200) : 'unknown'
+    });
+    return 'fel';
+  }
+}
+
 export async function createStartupAction(
   _prev: StartupFormState,
   formData: FormData
@@ -350,15 +392,37 @@ export async function createStartupAction(
   if (!parsed.ok) return parsed.state;
   const data = parsed.data;
 
+  // Ett org-nr får bara finnas på ett bolag per tenant (unikt index). Kollen
+  // här ger ett begripligt fel med länk; indexet är den hårda gränsen.
+  if (data.register.org_nr) {
+    try {
+      const existing = await findStartupByOrgNr(pb, user.tenant, data.register.org_nr);
+      if (existing) {
+        return {
+          fieldErrors: { org_nr: `Det finns redan ett bolag med det organisationsnumret: ${existing.name}.` },
+          existing
+        };
+      }
+    } catch {
+      // Läsfel — skapandet får ge sitt eget fel.
+    }
+  }
+
   let createdId: string | undefined;
+  let schemaMissing: StartupRegisterField[] = [];
   try {
     const record = await pb.collection('startups').create({
       tenant: user.tenant,
       ...toRecordPayload(data)
     });
     createdId = record.id;
+    schemaMissing = missingRegisterFields(record, data.register, STARTUP_REGISTER_FIELDS);
   } catch (err) {
-    return { error: formatStartupActionError(err, 'Kunde inte skapa bolaget.') };
+    return { error: describePbError(err, 'Kunde inte skapa bolaget.') };
+  }
+
+  if (schemaMissing.length > 0) {
+    console.error('[startups] register fields missing in schema', { startupId: createdId, fields: schemaMissing });
   }
 
   if (createdId) {
@@ -370,8 +434,11 @@ export async function createStartupAction(
     });
   }
 
+  const registry = createdId && data.register.org_nr ? await fetchRegistryPartsForNewStartup(createdId, formData) : null;
+
   revalidatePath('/startups');
-  redirect(`/startups/${createdId}`);
+  if (registry) redirect(`/startups/${createdId}/ekonomi?register=${registry}`);
+  redirect(schemaMissing.length > 0 ? `/startups/${createdId}?varning=registerfalt` : `/startups/${createdId}`);
 }
 
 export async function updateStartupAction(
@@ -386,7 +453,23 @@ export async function updateStartupAction(
   }
 
   const pb = await getServerPb();
-  const parsed = parseFormData(formData);
+
+  let priorPhase: string | undefined;
+  let priorTenant: string | undefined;
+  let priorOrgNr: string | undefined;
+  try {
+    const existing = await pb
+      .collection('startups')
+      .getOne<{ tenant: string; phase: string; org_nr?: string }>(id, { fields: 'id,tenant,phase,org_nr' });
+    priorPhase = existing.phase;
+    priorTenant = existing.tenant;
+    priorOrgNr = existing.org_nr ?? '';
+  } catch {
+    // fortsätt — update får ge sitt eget fel
+  }
+
+  // Ett org-nr som redan står på bolaget och lämnas orört godtas som det är.
+  const parsed = parseFormData(formData, { keepOrgNr: priorOrgNr });
   if (!parsed.ok) return parsed.state;
   const data = parsed.data;
 
@@ -400,18 +483,6 @@ export async function updateStartupAction(
     tenant: user.tenant,
     roles: user.roles
   };
-
-  let priorPhase: string | undefined;
-  let priorTenant: string | undefined;
-  try {
-    const existing = await pb.collection('startups').getOne<{ tenant: string; phase: string }>(id, {
-      fields: 'id,tenant,phase'
-    });
-    priorPhase = existing.phase;
-    priorTenant = existing.tenant;
-  } catch {
-    // fortsätt — update får ge sitt eget fel
-  }
 
   const fieldUpdates: Array<{ field: StartupWritableField; value: unknown }> = [
     { field: 'name', value: data.name },
@@ -434,6 +505,15 @@ export async function updateStartupAction(
     }
   }
 
+  // Avsnittet Bolagsregister (org-nr, bolagsform, SNI, adress, datum) — bara
+  // det som ändrats skrivs.
+  const registerResult = await updateStartupRegister(pb, actor, { startupId: id, values: data.register });
+  if (!registerResult.ok) {
+    return /organisationsnumret/.test(registerResult.error)
+      ? { fieldErrors: { org_nr: registerResult.error } }
+      : { error: registerResult.error };
+  }
+
   if (priorPhase && priorTenant && priorPhase !== data.phase) {
     await recordPhaseTransition({
       tenant: priorTenant,
@@ -446,7 +526,9 @@ export async function updateStartupAction(
 
   revalidatePath('/startups');
   revalidatePath(`/startups/${id}`);
-  redirect(`/startups/${id}`);
+  redirect(
+    registerResult.value.schemaMissing.length > 0 ? `/startups/${id}?varning=registerfalt` : `/startups/${id}`
+  );
 }
 
 export async function deleteStartupAction(id: string): Promise<{ error?: string }> {

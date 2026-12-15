@@ -1,6 +1,12 @@
 import 'server-only';
 
-export { updateStartupField, type StartupWritableField } from './startups';
+export {
+  updateStartupField,
+  updateStartupRegister,
+  startupRegisterPayload,
+  missingRegisterFields,
+  type StartupWritableField
+} from './startups';
 export { createActivity, updateActivityField } from './activities';
 export {
   createAnnualWheelItem,

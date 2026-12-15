@@ -14931,3 +14931,113 @@ gå igenom, för få gör funktionen tom.
 per ärende och egen standard per webbläsare), att assistenten skriver om
 instruktionerna åt handläggaren, filter på indirekta förslag, och förslag som
 bygger på flera rader tillsammans.
+
+---
+
+## 72. Nytt bolag — grunddata från bolagsregistret (2026-12)
+
+**Behov.** När ett bolag skapas ska grunddata hämtas från Roaring på
+organisationsnumret i stället för att skrivas in för hand.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/integrations/company-registry/startup-register.ts` (+ test) | REN: valfältens värden, `mapBolagsform`, förifyllnaden (`registryPrefillFromCompany`), validering av avsnittet Bolagsregister (`parseStartupRegisterInput`), `changedRegisterFields` |
+| `apps/web/src/lib/actions/startup-registry.ts` | `lookupStartupRegistryAction` — uppslaget bakom panelen |
+| `apps/web/src/components/startups/RegistryPrefillPanel.tsx` | Panelen "Hämta från bolagsregistret" |
+| `apps/web/src/components/StartupForm.tsx` | Formuläret: panelen, fälten SNI och adress, förifyllnad |
+| `apps/web/src/lib/actions/startups.ts` | Skapa och redigera sparar avsnittet Bolagsregister |
+| `apps/web/src/lib/core/write/startups.ts` | `updateStartupRegister` (redigering) |
+| `apps/web/src/lib/startups/register.server.ts` | `findStartupByOrgNr` |
+
+**Flödet (Startups → Nytt bolag).**
+1. Ledningen skriver org-numret i panelen överst och trycker **Hämta
+   grunddata**. Priset för uppslaget står vid knappen.
+2. Servern hämtar datadelen Grunddata (ett anrop, § 11.8) och svarar med
+   värden för formuläret: namn, org-nr, bolagsform, registreringsdatum,
+   status, SNI-kod och SNI-beskrivning, bransch, kommun, gatuadress,
+   postnummer och postort. Panelen säger vad som fylldes i, vad svaret
+   saknade och vad uppslaget kostade.
+3. Personalen granskar fälten och trycker **Skapa bolag**. Först då sparas
+   något.
+4. Valfritt: under panelen kan Bokslut, Koncernstruktur och Verklig huvudman
+   kryssas i (inget är förvalt, priset står per del). De hämtas och sparas
+   direkt när bolaget skapats, genom samma åtgärd som knappen "Synka från …"
+   på bolagskortet (`syncStartupFromRegistryAction`). Användaren landar då på
+   fliken Ekonomi med ett besked (`?register=ok|fel`); vad som hämtades och
+   vad det kostade står i bolagets logg.
+
+Samma panel finns på **Redigera bolag** (utan steg 4), så ett bolag som
+skapats på annat sätt — från ett lead, i Impact Navigator eller Export Lab —
+kan få sina grunddata i efterhand.
+
+**Regler (bindande).**
+- **Uppslaget sparar ingenting.** Värdena läggs i formulärets fält och
+  människan sparar. Namnet skrivs bara i ett tomt fält; övriga
+  registeruppgifter ersätter det som står i formuläret.
+- **Det registret inte svarade med gissas inte** — det listas under "Saknas i
+  svaret".
+- **Finns org-numret redan på ett bolag i tenanten görs inget uppslag** (och
+  inget debiteras); panelen länkar till bolaget. Samma kontroll görs när
+  bolaget skapas eller org-numret ändras; det unika indexet
+  `(tenant, org_nr)` är den hårda gränsen.
+- **Behörighet:** uppslag = admin/incubator_lead, som alla uppslag mot
+  bolagsregistret (§ 11.8 — varje anrop debiteras). En coach skapar bolag som
+  förut och ser inte panelen. Samma rate-limit och PII-fria audit som
+  "Testa mot org-nr" (`runRegistryLookup`).
+- **Enskild firma** slås inte upp (org-nr = personnummer) och får aldrig
+  adress ur registret. Bolagskortets översikt visar inte adressen för en
+  enskild firma.
+- **Org-nr valideras** (10 siffror, kontrollsiffra) och sparas som
+  `XXXXXX-XXXX`. Ett nummer som redan står på bolaget och lämnas orört godtas
+  som det är.
+- **Redigering skriver bara fält som ändrats** (`changedRegisterFields`).
+  Auditen (`agent_actions`, fält `register`) bär fältens namn, aldrig
+  värdena.
+- **Adressen sparas på bolagskortet** när ett bolag skapas eller redigeras —
+  människan har då sett den. Synken ("Synka från …") skriver fortfarande inte
+  adress (§ 51.13).
+- **E-post, telefon och företrädare i Roarings svar läses inte** (§ 11.4).
+
+**Rättat i samma ändring.**
+- Formuläret visade avsnittet Bolagsregister men sparade det inte, varken
+  vid skapande eller redigering. Org-nr gick alltså inte att lägga in för
+  hand, trots att synken svarar "Bolaget saknar org-nr. Fyll i innan synk."
+- `startups.bolagsform` är ett valfält. Synken skrev leverantörens text
+  ("Aktiebolag"), som PocketBase avvisar, och då föll hela uppdateringen av
+  bolagskortet. `writer.ts` mappar nu texten med `mapBolagsform`.
+- `strip_integration_config.pb.js` tog bort de krypterade nycklarna även när
+  webbappens server läste dem. Varje synk och uppslag svarade då "inga
+  sparade nycklar" så snart PocketBase körde repots hooks (§ 63). Superusern
+  är nu undantagen; övriga får `null` som förut.
+- Adressfälten från migration 1700000070 (`street_address`, `postal_code`,
+  `city`, `website`, `email`) speglades inte i `setup-via-api.mjs`. De läggs
+  nu till av synken och krävs av `verify-baseline.mjs`.
+- Formuläret tömdes vid ett valideringsfel (React nollställer ett formulär
+  när dess åtgärd är klar). Inskicket går nu i en egen transition (§ 54.6).
+- Redigera bolag gick inte att spara för ett bolag utan IRL-nivå (PocketBase
+  lagrar ett tomt tal som 0, fältet kräver minst 1), och datumfälten visades
+  tomma.
+
+**Schema-drift (§ 24.4).** Posten läses tillbaka efter skrivningen. Fastnade
+inte ett registerfält visas en gul rad på bolagskortet
+(`?varning=registerfalt`).
+
+**Regelefterlevnad.** Ingen AI; riskklass n/a. Ett aktiebolags registrerade
+adress, SNI-kod och status är publika registeruppgifter. `street_address`,
+`postal_code` och `org_nr` är oförändrat svartlistade i `lib/ai/context.ts`
+och fältmaskade för chatten. Inga nya kollektioner, fält eller migrationer.
+
+**Kvar sedan tidigare.** Redigera bolag sparar fortfarande bara Grundinfo
+(sju fält) och avsnittet Bolagsregister. Avsnitten Kontakt, Avtal &
+godkännanden, Profil & bedömning och Noteringar sparas inte vid redigering.
+
+**Verifierat** mot PocketBase 0.39.3 lokalt (schemat byggt av synken) med ett
+låtsas-Roaring som svarar i Roarings format: uppslag och förifyllnad, svar med
+luckor, fel kontrollsiffra, fel från leverantören, dubblett i uppslaget och
+vid skapande, skapande med Bokslut och Verklig huvudman, redigering, mörkt
+läge och mobilbredd. **Inte verifierat:** riktiga Roaring — fältnamnen för
+adress i grunddata är inte bekräftade (§ 51.13), så adressen kan saknas i
+svaret tills namnen stämts av — coachens vy i webbläsaren, och staging.
+
+**Inte byggt:** sök på bolagsnamn, uppslag för coacher, hemsida ur registret,
+och att synken skriver adress.

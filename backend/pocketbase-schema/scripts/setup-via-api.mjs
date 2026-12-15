@@ -6840,6 +6840,14 @@ await patchCollection('startups', [
   { name: 'export_desired_markets', type: 'text', required: false, max: 1000 },
   { name: 'export_status', type: 'select', required: false, maxSelect: 1, values: ['draft', 'market_review', 'info_collection', 'needs_more_info', 'planned'] },
   { name: 'export_assigned_to', type: 'relation', required: false, collectionId: 'users', cascadeDelete: false, minSelect: 0, maxSelect: 1 },
+  // Från 1700000070 (CRM-kontaktfält). Speglades inte här förut: en instans
+  // vars schema kommer från synken saknade då adressfälten, och adressen ur
+  // bolagsregistret "sparades" tyst bort när ett bolag skapades (§ 72).
+  { name: 'email', type: 'email', required: false },
+  { name: 'website', type: 'url', required: false },
+  { name: 'city', type: 'text', required: false, max: 100 },
+  { name: 'street_address', type: 'text', required: false, max: 200 },
+  { name: 'postal_code', type: 'text', required: false, max: 20 },
   // Från 1700000058
   { name: 'org_nr', type: 'text', required: false, max: 12 },
   { name: 'kommun', type: 'text', required: false, max: 100 },
