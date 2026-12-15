@@ -5,6 +5,7 @@ import { cleanContactValues, type ContactSectionConfig } from '@platform/shared'
 import type { Attribution, CompassQuestion } from '@/lib/compass/types';
 import { closingQuestions, missingClosingField } from '@/lib/compass/completion';
 import { QuestionInput } from './QuestionInput';
+import { QuestionHelp } from './QuestionHelp';
 import { ContactPreferencePicker } from './ContactPreferencePicker';
 import { ContactSection } from './ContactSection';
 import { ConsentNotice } from './ConsentNotice';
@@ -128,11 +129,7 @@ export function ChatClosingForm({ config, moduleSlug, sessionToken, consent, con
           <div className="mx-qprompt" style={{ fontSize: 15 }}>
             {q.prompt} *
           </div>
-          {q.help_text && (
-            <div className="mx-t-12 mx-muted" style={{ marginTop: 4, lineHeight: 1.5 }}>
-              {q.help_text}
-            </div>
-          )}
+          <QuestionHelp text={q.help_text} compact />
           <div style={{ marginTop: 8 }}>
             <QuestionInput
               question={q}

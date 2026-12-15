@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import type { CompassQuestion } from '@/lib/compass/types';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
 
 // Delad input-renderare för Startupkompassens fråge-flöden (ModuleWizard +
 // ModuleQuiz). Hanterar alla input_type:er. Brand-färgen #002c40 (mörkblå) är
@@ -20,11 +21,12 @@ export function QuestionInput({
   switch (question.input_type) {
     case 'long_text':
       return (
-        <textarea
-          className="mx-textarea"
+        // Stor ruta som växer med texten — den som skriver ska se hela sitt
+        // svar utan att scrolla inne i rutan.
+        <AutoGrowTextarea
           value={(value as string) || ''}
           onChange={(e) => onChange(e.target.value)}
-          rows={5}
+          minHeight={220}
           required={question.required}
           autoFocus={autoFocus}
         />
