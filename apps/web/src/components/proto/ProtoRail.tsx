@@ -11,7 +11,6 @@ import { canAccessModuleForUser, hasRole } from '@/lib/rbac';
 import { ModuleNavItem } from './ModuleNavItem';
 import { RailToggleButton } from './MobileRail';
 import { Logo } from '@/components/Logo';
-import { StartupSwitcher, type SwitchableStartup } from './StartupSwitcher';
 import { RailAccountMenu } from './RailAccountMenu';
 import { MODULE_ICONS } from '@/lib/module-icons';
 
@@ -29,10 +28,9 @@ interface ProtoRailProps {
     enabledModules?: string[];
   };
   counts?: Record<string, number>;
-  switchableStartups?: SwitchableStartup[];
 }
 
-export function ProtoRail({ user, counts = {}, switchableStartups = [] }: ProtoRailProps) {
+export function ProtoRail({ user, counts = {} }: ProtoRailProps) {
   const initial =
     (user.name || user.email)
       .split(' ')
@@ -66,10 +64,6 @@ export function ProtoRail({ user, counts = {}, switchableStartups = [] }: ProtoR
         />
         <RailToggleButton />
       </div>
-
-      {switchableStartups.length > 0 && (
-        <StartupSwitcher startups={switchableStartups} />
-      )}
 
       <nav className="mx-rail-nav">
         {isPureStartupMember(user.roles) ? (
