@@ -13,6 +13,7 @@ import { RegistryPartsPicker, useRegistryPartSelection } from '@/components/inte
 import { syncableParts, type RegistryPartId } from '@/lib/integrations/company-registry/parts';
 import type { RegistryPricing } from '@/lib/integrations/company-registry/pricing';
 import { logRegistryDiagnostics } from '@/lib/integrations/company-registry/console-diagnostics';
+import { registryAddressLines } from '@/lib/integrations/company-registry/address';
 import { AssessmentReport } from './AssessmentReport';
 
 interface StartupOption {
@@ -405,6 +406,7 @@ function AssessmentHeader({
     .filter(Boolean)
     .join(' · ');
   const sub = [org, subject?.bolagsform, subject?.kommun, subject?.industri].filter(Boolean).join(' · ');
+  const addressLines = registryAddressLines(subject?.address, subject?.visitingAddress);
   const saved = info?.lastAssessedAt ? `Senast sparad ${dateText(info.lastAssessedAt)}${info.lastAssessedByName ? ` av ${info.lastAssessedByName}` : ''}` : '';
   const completed = done && info?.completedAt ? `Klarmarkerat ${dateText(info.completedAt)}${info.completedByName ? ` av ${info.completedByName}` : ''}` : '';
   const SECONDARY = 'inline-flex items-center rounded-full border border-strong px-3 py-1.5 text-[12.5px] font-semibold text-foreground transition hover:bg-canvas-subtle';
@@ -430,6 +432,17 @@ function AssessmentHeader({
             )}
           </div>
           <p className="mt-0.5 text-[12.5px] text-foreground-muted mx-tnum">{sub}</p>
+          {addressLines.length > 0 && (
+            <p className="mt-0.5 text-[12.5px] text-foreground-muted mx-tnum">
+              {addressLines.map((l, i) => (
+                <span key={l.label}>
+                  {i > 0 ? ' · ' : ''}
+                  <span className="text-foreground-subtle">{l.label}: </span>
+                  {l.text}
+                </span>
+              ))}
+            </p>
+          )}
           {(saved || completed) && (
             <p className="mt-0.5 text-[12px] text-foreground-subtle mx-tnum">
               {saved}

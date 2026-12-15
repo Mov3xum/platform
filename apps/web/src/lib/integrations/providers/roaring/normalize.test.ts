@@ -5,6 +5,7 @@ import {
   describeRoaringError,
   describeShape,
   parseControlInterval,
+  normalizeRoaringAddress,
   normalizeRoaringBeneficialOwners,
   normalizeRoaringCompany,
   normalizeRoaringFinancials,
@@ -37,7 +38,8 @@ const overview = {
       statusTextHigh: 'Aktivt',
       statusTextDetailed: 'Bolaget är aktivt',
       commune: 'Gävle',
-      postalAddress: { town: 'GÄVLE' }
+      postalAddress: { street: 'Box 12', zipCode: '80102', town: 'GÄVLE' },
+      visitingAddress: { street: 'Storgatan 1', zipCode: '80320', town: 'GÄVLE' }
     }
   ]
 };
@@ -193,6 +195,60 @@ test('normalizeRoaringCompany: enskild firma får ingen ägarbild', () => {
   assert.equal(company.isPersonal, true);
   assert.equal(company.ownership.length, 0);
   assert.equal(company.startup.bolagsform, 'Aktiebolag');
+});
+
+test('adress: objektform (postalAddress/visitingAddress)', () => {
+  const ov = normalizeRoaringOverview(overview, []);
+  assert.deepEqual(ov.address, { street: 'Box 12', postalCode: '801 02', city: 'Gävle' });
+  assert.deepEqual(ov.visitingAddress, { street: 'Storgatan 1', postalCode: '803 20', city: 'Gävle' });
+});
+
+test('adress: platt form (address, coAddress, zipCode, town, visit…)', () => {
+  const a = normalizeRoaringAddress({
+    address: 'Nygatan 4',
+    coAddress: 'c/o Exempel Holding AB',
+    zipCode: '803 11',
+    town: 'GÄVLE',
+    visitStreet: 'Hamntorget 2',
+    visitZipCode: '80310',
+    visitTown: 'GÄVLE'
+  });
+  assert.deepEqual(a.address, { co: 'Exempel Holding AB', street: 'Nygatan 4', postalCode: '803 11', city: 'Gävle' });
+  assert.deepEqual(a.visitingAddress, { street: 'Hamntorget 2', postalCode: '803 10', city: 'Gävle' });
+});
+
+test('adress: `address` som objekt, och bara postort är ingen adress', () => {
+  assert.deepEqual(normalizeRoaringAddress({ address: { street: 'Nygatan 4', postalCode: '80311', city: 'Gävle' } }).address, {
+    street: 'Nygatan 4',
+    postalCode: '803 11',
+    city: 'Gävle'
+  });
+  assert.deepEqual(normalizeRoaringAddress({ postalAddress: { town: 'GÄVLE' }, town: 'GÄVLE' }), {});
+  const notes: string[] = [];
+  normalizeRoaringOverview({ records: [{ companyName: 'X AB', commune: 'Gävle' }] }, notes);
+  assert.ok(notes.some((n) => n.includes('adress saknas')));
+});
+
+test('adress: personers adress läses aldrig — bara bolagets egna fält', () => {
+  const a = normalizeRoaringAddress({
+    topDirectorAddress: 'Hemvägen 1',
+    companyHolder: { address: 'Hemvägen 2', zipCode: '80000', town: 'GÄVLE' },
+    beneficialOwners: [{ person: { address: 'Hemvägen 3', zipCode: '80001' } }]
+  });
+  assert.deepEqual(a, {});
+});
+
+test('normalizeRoaringCompany: adressen följer med för bolag, aldrig för enskild firma', () => {
+  const ab = normalizeRoaringCompany('5595728790', { overview }, { isPersonal: false });
+  assert.equal(ab.address?.street, 'Box 12');
+  assert.equal(ab.visitingAddress?.street, 'Storgatan 1');
+  const ef = normalizeRoaringCompany('8501011234', { overview }, { isPersonal: true });
+  assert.equal(ef.address, undefined);
+  assert.equal(ef.visitingAddress, undefined);
+  // Grunddata inte hämtad ⇒ ingen adress och ingen not om den.
+  const none = normalizeRoaringCompany('5595728790', {}, { isPersonal: false });
+  assert.equal(none.address, undefined);
+  assert.ok(!none.notes.some((n) => n.includes('adress')));
 });
 
 test('normalizeRoaringCompany: samlar notes från alla delar', () => {

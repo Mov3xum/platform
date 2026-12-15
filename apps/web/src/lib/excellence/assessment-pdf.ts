@@ -22,6 +22,7 @@ import {
   type ScreeningSource,
   type ScreeningVerdict
 } from '@platform/shared';
+import { registryAddressLines } from '@/lib/integrations/company-registry/address';
 import { formatRegistryCost } from '@/lib/integrations/company-registry/pricing';
 import type { ExcellenceAssessment } from './types';
 
@@ -354,6 +355,10 @@ export async function buildExcellenceAssessmentPdf(a: ExcellenceAssessment, bran
       .join(' · '),
     { size: 10, color: INK_SOFT, gap: 2 }
   );
+  const addressLines = registryAddressLines(subject.address, subject.visitingAddress);
+  if (addressLines.length > 0) {
+    drawLines(ctx, addressLines.map((l) => `${l.label}: ${l.text}`).join(' · '), { size: 10, color: INK_SOFT, gap: 2 });
+  }
   drawLines(
     ctx,
     `${a.mode === 'register' ? `${a.recomputed ? 'Omräknat på sparade registeruppslag från' : 'Färska registeruppslag från'} ${a.providerName ?? 'bolagsregistret'}` : 'Sparade data i plattformen'} · ${assessedAt}${

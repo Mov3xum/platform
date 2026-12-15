@@ -5,7 +5,8 @@
  * API:t (POST /organisationer) svarar med `{ organisationer: [ … ] }` där
  * varje organisation har nästlade objekt: organisationsnamn.organisationsnamnLista[],
  * organisationsform{kod,klartext}, organisationsdatum{registreringsdatum},
- * naringsgrenOrganisation.sni[], postadressOrganisation.postadress{postort},
+ * naringsgrenOrganisation.sni[],
+ * postadressOrganisation.postadress{utdelningsadress,coAdress,postnummer,postort},
  * avregistreradOrganisation, organisationsstatusar … Namnen läses från en
  * kandidatlista (`pickFirst`) eftersom schemat inte kan verifieras från
  * byggmiljön; saknade fält noteras PII-fritt i `notes` så
@@ -14,6 +15,7 @@
  * Bolagsverket ger INGEN ägarbild och inga bokslutsposter (årsredovisningar
  * levereras som dokument) → `ownership` och `financials` är alltid tomma.
  */
+import { cleanRegistryAddress } from '../../company-registry/address';
 import {
   asIsoDate,
   asString,
@@ -130,5 +132,16 @@ export function normalizeBolagsverketCompany(
   const status = statusOf(org, notes);
   if (status) patch.bolag_status = status;
 
-  return { org_nr: orgNr, isPersonal, name, startup: patch, financials: [], ownership: [], notes };
+  // Bolagets postadress (aldrig en enskild firmas — innehavarens hemadress).
+  const post = pickFirst(org, ['postadressOrganisation.postadress', 'postadress']);
+  const address = isPersonal
+    ? undefined
+    : cleanRegistryAddress({
+        street: asString(pickFirst(post, ['utdelningsadress', 'gatuadress', 'adress', 'utdelningsadress1'])),
+        co: asString(pickFirst(post, ['coAdress', 'coadress', 'co'])),
+        postalCode: asString(pickFirst(post, ['postnummer'])),
+        city: asString(pickFirst(post, ['postort']))
+      });
+
+  return { org_nr: orgNr, isPersonal, name, startup: patch, financials: [], ownership: [], ...(address ? { address } : {}), notes };
 }

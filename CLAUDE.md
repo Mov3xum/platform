@@ -1928,7 +1928,7 @@ med i uppslag och bedömning (§ 51.7, utökat i § 51.11):**
 "Testa mot org-nr" och Bedömning excellens (skärm, PDF, ärende, körningens
 underlag); `writer.ts` bygger raden utan fältet, så det når aldrig
 `startup_ownership` eller AI. Personnummer används bara inne i Roaring-
-handlern för sökningen av ägarnas andra bolag (§ 51.11) och lagras aldrig. Personnummer, födelsedatum och adress läses aldrig (`controlBasisCategory`: shares/
+handlern för sökningen av ägarnas andra bolag (§ 51.11) och lagras aldrig. Personnummer, födelsedatum och personers adress läses aldrig — bolagets egen registrerade adress läses ur grunddata (§ 51.13) (`controlBasisCategory`: shares/
 votes/board/agreement/other — leverantörens fritext kan bära namn och når
 aldrig databasen). En ägarrad utan giltigt org-nr för **juridisk** person
 (saknat, ogiltigt eller personnummer-derivat = enskild firma) behandlas
@@ -10758,6 +10758,60 @@ bolagsblock** — Ja/Nej/Okänt på varje punkt ska gå att läsa rakt av.
   koncernbolag), `OwnerEngagements`, `ThresholdsTable`, `FoundersTable`,
   `IrlTable`, `VerdictSummary`, `RegistryEvidence`, `ReportNav`. Ingen ny
   dataväg, inga nya fält, samma actions och samma skrivväg; riskklass n/a.
+
+### 51.13 Bolagets adress i bedömningen (2026-12-15)
+
+**Behov (controllern).** Adressen till det screenade bolaget saknades i
+bedömningens huvud, också för ett bolag som inte är upplagt i plattformen.
+
+- **Källa:** grunddata (datadelen `basic` — inget extra anrop, ingen extra
+  kostnad). `normalizeRoaringAddress` (`providers/roaring/normalize.ts`) läser
+  postadress och besöksadress ur både platt form (`address`, `coAddress`,
+  `zipCode`, `town`, `visitStreet`, `visitZipCode`, `visitTown`) och
+  objektform (`postalAddress{…}`, `visitingAddress{…}`). **Fältnamnen i
+  overview 2.0 är inte verifierade** (roaring.io nås inte från byggmiljön):
+  kan adressen inte tolkas noteras "adress saknas i svaret", och noten med
+  svarets fältnycklar (Underlag från registret) visar vilket namn som ska
+  läggas i kandidatlistan. Bolagsverket ger postadressen
+  (`postadressOrganisation.postadress`).
+- **Form:** `RegistryAddress` (`company-registry/address.ts`, ren +
+  enhetstestad: `cleanRegistryAddress`, `formatRegistryAddress`,
+  `registryAddressLines`) — c/o, gatuadress/box, postnummer ("803 20"),
+  postort. En ensam postort räknas inte som adress. `RegistryCompany.address`
+  / `visitingAddress`; `ExcellenceAssessmentSubject.address` /
+  `visitingAddress`.
+- **Visas** under bolagets rad i bedömningens huvud, i PDF:ns rubrik och i
+  "Testa mot org-nr". Besöksadressen visas bara när den skiljer sig från
+  postadressen. Bara det screenade bolaget — inte koncernbolagen.
+- **Sparade data / reserv:** läget "Bedöm sparade data" visar bolagskortets
+  adress (`startups.street_address`/`postal_code`/`city`, läst färskt vid
+  varje omräkning); i registerläget används bolagskortets bara när registret
+  inte gav någon.
+- **Skrivs inte till bolagskortet.** `writer.ts` skriver bara
+  `RegistryStartupPatch`; adressen följer med till skärmen, PDF:n och
+  ärendets underlag (`screening_cases.context` / `startup_screenings.context`,
+  tvättad om av `parseAssessmentContext`). Ett ärende som skapades före
+  ändringen får REGISTRETS adress vid nästa "Hämta på nytt"; för ett
+  portföljbolag visas bolagskortets adress redan när ärendet öppnas.
+- **GDPR § 5:** ett bolags registrerade adress är en publik registeruppgift
+  om en juridisk person. **Enskild firma** (adressen = innehavarens
+  hemadress) läses aldrig: normaliserarna, handler-fabriken
+  (`restrictToParts`), `parseAssessmentContext` (underlag från klienten) och
+  läsningen av bolagskortet släpper den — bolagskortets adress visas bara
+  när kortet har ett org-nr som inte är ett personnummer. Handels- och
+  kommanditbolag är juridiska personer och visas, även om den registrerade
+  adressen i praktiken kan vara en delägares. I "Testa mot org-nr" följer
+  adressen med i webbläsarkonsolens diagnostik, som resten av det tolkade
+  svaret (§ 51.11). c/o-raden
+  kan bära ett personnamn — den är en del av bolagets registrerade adress och
+  visas som den står. Personers adresser (verklig huvudman,
+  `topDirector…`, `companyHolder`) läses inte (fixturtest). Adressen når inte
+  AI: kollektionerna med underlaget är denylistade, och
+  `startups.street_address`/`postal_code` är oförändrat svartlistade i
+  `lib/ai/context.ts`. Riskklass n/a (ingen AI).
+- **Inte byggt:** adress per koncernbolag, och att synken skriver registrets
+  adress till bolagskortet (skulle skriva över en adress som lagts in för
+  hand).
 
 ## 52. Bolagskortet — flikar & KTH Innovation Readiness Level (2026-10)
 
