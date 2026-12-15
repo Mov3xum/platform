@@ -189,7 +189,7 @@ function statusFor(c?: ConvState): ThreadStatus | null {
 }
 
 const STATUS_DOT: Record<ThreadStatus, { cls: string; label: string }> = {
-  working: { cls: 'bg-movexum-bla animate-pulse', label: 'Agenten arbetar' },
+  working: { cls: 'bg-movexum-svart dark:bg-movexum-vit animate-pulse', label: 'Agenten arbetar' },
   action: { cls: 'bg-movexum-gul', label: 'Väntar på dig — godkännande eller möte' },
   error: { cls: 'bg-movexum-orange', label: 'Något gick fel — öppna chatten' },
   done: { cls: 'bg-movexum-gron', label: 'Klart — nytt svar att läsa' }
@@ -1311,13 +1311,13 @@ export default function ChattWorkspace({
           <div className="border-t border-default px-3 py-2.5">
             {workingCount > 0 && (
               <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-foreground-muted">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-movexum-bla" aria-hidden />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-movexum-svart dark:bg-movexum-vit" aria-hidden />
                 {workingCount === 1 ? '1 chatt arbetar' : `${workingCount} chattar arbetar`}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-foreground-subtle">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-movexum-bla" aria-hidden /> Arbetar
+                <span className="h-2 w-2 rounded-full bg-movexum-svart dark:bg-movexum-vit" aria-hidden /> Arbetar
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-movexum-gul" aria-hidden /> Väntar på dig

@@ -171,12 +171,12 @@ export default async function ToolDetailPage({
                   Kunde inte ladda bolagslistan for val just nu.
                 </div>
               ) : null}
-                <div className="mb-4 rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla px-4 py-3 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/30">
-                  <p className="text-xs text-movexum-morkbla dark:text-movexum-pastell-bla">
+                <div className="mb-4 rounded-2xl border border-foreground/30 bg-canvas-muted px-4 py-3 dark:border-movexum-vit/30 dark:bg-movexum-vit/6">
+                  <p className="text-xs text-foreground dark:text-movexum-vit">
                     ⚠️ {AI_OUTPUT_WARNING_TEXT}. Konfidentiella anteckningar exkluderas automatiskt.
                   </p>
                   {Array.isArray(tool.web_sources) && tool.web_sources.length > 0 && (
-                    <p className="mt-2 text-xs text-movexum-morkbla dark:text-movexum-pastell-bla">
+                    <p className="mt-2 text-xs text-foreground dark:text-movexum-vit">
                       📡 Hämtar live från:{' '}
                       <span className="font-medium">
                         {(tool.web_sources as WebSourceKey[])

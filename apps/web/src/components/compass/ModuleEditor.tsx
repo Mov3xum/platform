@@ -212,7 +212,7 @@ export function ModuleEditor({
                 textAlign: 'left',
                 padding: '8px 10px',
                 borderRadius: 10,
-                border: `1px solid ${active ? '#002c40' : 'var(--mx-line)'}`,
+                border: `1px solid ${active ? 'var(--mx-ink)' : 'var(--mx-line)'}`,
                 background: active ? 'var(--mx-cyan-tint-2)' : 'var(--mx-paper)',
                 cursor: 'pointer'
               }}
@@ -229,13 +229,13 @@ export function ModuleEditor({
                     borderRadius: 99,
                     fontSize: 11,
                     flexShrink: 0,
-                    background: active || done ? '#002c40' : 'var(--mx-line-soft)',
+                    background: active || done ? 'var(--mx-ink)' : 'var(--mx-line-soft)',
                     color: active || done ? '#fff' : 'var(--mx-ink-soft)'
                   }}
                 >
                   {done ? '✓' : i + 1}
                 </span>
-                <span className="mx-fw-6" style={{ color: active ? '#002c40' : 'inherit' }}>
+                <span className="mx-fw-6" style={{ color: active ? 'var(--mx-ink)' : 'inherit' }}>
                   {s.label}
                 </span>
               </div>
@@ -375,7 +375,7 @@ export function ModuleEditor({
                   defaultValue={mod.theme_color || ''}
                   className="mx-input"
                   style={{ marginTop: 4 }}
-                  placeholder="#002c40"
+                  placeholder="#121212"
                 />
                 <span className="mx-t-12 mx-muted" style={{ display: 'block', marginTop: 4 }}>
                   Färgar knappar, progress, färgpanel och heltäckande bakgrund. Tomt = Movexum mörkblå.
@@ -999,7 +999,7 @@ function FlowOption({
       style={{
         padding: 10,
         borderRadius: 12,
-        border: `1px solid ${active ? '#002c40' : 'var(--mx-line)'}`,
+        border: `1px solid ${active ? 'var(--mx-ink)' : 'var(--mx-line)'}`,
         background: active ? 'var(--mx-cyan-tint-2)' : 'var(--mx-paper)',
         cursor: 'pointer',
         display: 'flex',
@@ -1013,7 +1013,7 @@ function FlowOption({
         value={value}
         checked={active}
         onChange={() => onSelect(value)}
-        style={{ accentColor: '#002c40', marginTop: 3 }}
+        style={{ accentColor: 'var(--mx-ink)', marginTop: 3 }}
       />
       <span>
         <span className="mx-fw-6 mx-t-13" style={{ display: 'block' }}>

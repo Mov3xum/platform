@@ -220,7 +220,7 @@ export function MissionFlow({ mission, currentUserId, canAdvance }: {
           }}
         >
           <div className="mx-flex mx-items-c mx-gap-2 mx-mb-2">
-            <Icon name="sparkle" size={14} style={{ color: '#005470' }} />
+            <Icon name="sparkle" size={14} style={{ color: 'var(--mx-ink)' }} />
             <span className="mx-mono mx-t-xs mx-t-up mx-fw-6" style={{ color: '#0e3b44' }}>
               AI-FÖRSLAG
             </span>
@@ -273,7 +273,7 @@ function Stage({
       <div
         style={{
           height: 4,
-          background: stage.done ? '#002c40' : 'var(--mx-line)',
+          background: stage.done ? 'var(--mx-ink)' : 'var(--mx-line)',
           borderRadius: 999,
           position: 'relative',
           marginBottom: 10
@@ -287,8 +287,8 @@ function Stage({
             width: 12,
             height: 12,
             borderRadius: 50,
-            background: stage.done ? '#002c40' : 'var(--mx-paper)',
-            border: `2px solid ${stage.done ? '#002c40' : 'var(--mx-line-strong)'}`
+            background: stage.done ? 'var(--mx-ink)' : 'var(--mx-paper)',
+            border: `2px solid ${stage.done ? 'var(--mx-ink)' : 'var(--mx-line-strong)'}`
           }}
         />
       </div>

@@ -127,8 +127,8 @@ export default async function AiMinnePage({
         </span>
       }
     >
-      <div className="max-w-3xl rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla px-4 py-3 dark:border-movexum-bla/40 dark:bg-movexum-bla/10">
-        <p className="text-xs text-movexum-djupbla dark:text-movexum-bla">
+      <div className="max-w-3xl rounded-2xl border border-foreground/30 bg-canvas-muted px-4 py-3 dark:border-movexum-vit/30 dark:bg-movexum-vit/4">
+        <p className="text-xs text-foreground dark:text-movexum-vit">
           Minnet får bara innehålla generella regler och slutsatser — aldrig personuppgifter.
           Det syns för all Movexum-personal i din tenant.
         </p>

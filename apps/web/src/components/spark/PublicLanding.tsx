@@ -12,7 +12,7 @@ import { SparkInterviewForm } from './InterviewForm';
 const ROLES = [
   {
     icon: 'target',
-    tone: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
+    tone: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
     title: 'Ni har en energiutmaning',
     text: 'Höga effekttoppar, spillvärme som går förlorad, ont om elkraft eller stigande energikostnader. Vi letar efter lösningar som passar.'
   },
@@ -45,8 +45,8 @@ export function SparkPublicLanding({ tenantName, endpoint, via, referrerLabel }:
       </header>
 
       <section className="mx-auto max-w-5xl px-5">
-        <div className="relative overflow-hidden rounded-[2rem] bg-movexum-morkbla px-6 py-12 text-movexum-vit sm:px-12 sm:py-16">
-          <svg aria-hidden="true" viewBox="0 0 400 400" className="pointer-events-none absolute -right-44 -top-48 h-[26rem] w-[26rem] text-movexum-bla opacity-25 sm:-right-24 sm:-top-24 sm:opacity-40">
+        <div className="relative overflow-hidden rounded-[2rem] bg-movexum-svart px-6 py-12 text-movexum-vit sm:px-12 sm:py-16">
+          <svg aria-hidden="true" viewBox="0 0 400 400" className="pointer-events-none absolute -right-44 -top-48 h-[26rem] w-[26rem] text-foreground opacity-25 sm:-right-24 sm:-top-24 sm:opacity-40">
             {[60, 100, 140, 180].map((r) => (
               <circle key={r} cx="200" cy="200" r={r} fill="none" stroke="currentColor" strokeWidth="1" />
             ))}
@@ -67,7 +67,7 @@ export function SparkPublicLanding({ tenantName, endpoint, via, referrerLabel }:
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
               <a
                 href="#anmalan"
-                className="inline-flex items-center gap-2 rounded-full bg-movexum-vit px-6 py-3 text-sm font-semibold text-movexum-morkbla transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
+                className="inline-flex items-center gap-2 rounded-full bg-movexum-vit px-6 py-3 text-sm font-semibold text-foreground transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
               >
                 Berätta om ert företag <Icon name="arrow" size={14} />
               </a>

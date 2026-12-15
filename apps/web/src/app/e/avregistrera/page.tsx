@@ -24,7 +24,7 @@ export default async function UnsubscribePage({
   const { k, klart, fel, alla: allaParam, test } = await searchParams;
   if (test) {
     return (
-      <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-morkbla)' }}>
+      <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-svart)' }}>
         <div className="mx-compass-wrap">
           <header className="mx-compass-topbar">
             <span className="mx-compass-brand">
@@ -53,7 +53,7 @@ export default async function UnsubscribePage({
   const error = fel && ERROR_TEXT[fel] ? ERROR_TEXT[fel] : !klart && !valid ? ERROR_TEXT.lank : null;
 
   return (
-    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-morkbla)' }}>
+    <main className="mx-compass-landing" style={{ ['--mx-accent' as string]: 'var(--movexum-svart)' }}>
       <div className="mx-compass-wrap">
         <header className="mx-compass-topbar">
           <span className="mx-compass-brand">

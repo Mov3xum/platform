@@ -20,7 +20,7 @@ export type AssignStatusIcon =
 export const ASSIGN_STATUS: Record<string, AssignStatusVisual> = {
   assigned: {
     label: 'Tilldelad',
-    bgClass: 'bg-movexum-pastell-bla',
+    bgClass: 'bg-canvas-muted',
     fgClass: 'text-brand',
     iconName: 'inbox'
   },
@@ -63,7 +63,7 @@ export const ASSIGN_STATUS: Record<string, AssignStatusVisual> = {
   },
   running: {
     label: 'Kör',
-    bgClass: 'bg-movexum-pastell-bla',
+    bgClass: 'bg-canvas-muted',
     fgClass: 'text-brand',
     iconName: 'hourglass'
   },

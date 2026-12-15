@@ -66,8 +66,8 @@ function flowWord(flow: FlowType): string {
  * den följer aktiv/inaktiv-tillstånd och dark mode.
  */
 function LayoutThumb({ layout, active }: { layout: CompassLayout; active: boolean }) {
-  const ink = active ? 'var(--mx-accent-thumb, #002c40)' : 'var(--mx-ink-soft)';
-  const media = active ? 'var(--mx-accent-thumb, #002c40)' : 'var(--mx-muted-2)';
+  const ink = active ? 'var(--mx-accent-thumb, #121212)' : 'var(--mx-ink-soft)';
+  const media = active ? 'var(--mx-accent-thumb, #121212)' : 'var(--mx-muted-2)';
   const card = 'var(--mx-paper)';
   const line = 'var(--mx-line-strong)';
 

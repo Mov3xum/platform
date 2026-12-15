@@ -165,7 +165,7 @@ function FlowOption({
         name="flow_type"
         value={value}
         defaultChecked={defaultChecked}
-        style={{ accentColor: '#002c40', marginTop: 4 }}
+        style={{ accentColor: 'var(--mx-ink)', marginTop: 4 }}
       />
       <div>
         <div className="mx-disp mx-fw-6 mx-t-13" style={{ marginBottom: 2 }}>

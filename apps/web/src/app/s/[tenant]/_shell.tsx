@@ -49,7 +49,7 @@ export function TalentPublicShell({
       className="mx-compass-landing mx-torg-page"
       data-layout="classic"
       data-wide={wide ? 'true' : undefined}
-      style={{ ['--mx-accent' as string]: 'var(--movexum-morkbla)' }}
+      style={{ ['--mx-accent' as string]: 'var(--movexum-svart)' }}
     >
       <div className="mx-compass-wrap">
         <header className="mx-compass-topbar">

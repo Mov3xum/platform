@@ -25,7 +25,7 @@ export const btnDanger =
 const CHIP = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold';
 const TONE = {
   neutral: 'border border-default bg-canvas-subtle text-foreground-muted',
-  info: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
+  info: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   success: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
   warning: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
   danger: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',

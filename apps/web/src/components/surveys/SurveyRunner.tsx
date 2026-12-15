@@ -15,7 +15,7 @@ import {
 // villkor (`show_if`) visar och döljer frågor efter tidigare svar. Servern
 // validerar om allt — klienten är aldrig säkerhetsgränsen.
 
-const ACCENT = 'var(--mx-accent, var(--movexum-morkbla))';
+const ACCENT = 'var(--mx-accent, var(--movexum-svart))';
 
 function ScaleButtons({
   from,

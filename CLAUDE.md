@@ -119,12 +119,23 @@ ritas ingenting.
 > reserverad för länkar/info. Mörkblå är ny primär brand-färg; lila
 > blir sekundär accent.
 
-- **Mörkblå (`#002c40`)** är primär brand. CTA, fokusring, rail,
-  knappar, top-of-page-accent. I dark mode lyfts den till ljusblå
-  (`#4fc4ea`) för kontrast.
-- **Djupblå (`#005470`)** används för länkar i light mode.
-- **Movexum blå (`#00a8de`)** används som info-accent och länkfärg i
-  dark mode. **Aldrig som stor bakgrundsyta.**
+> **Svart-skiftet (beslut av maintainer 2026-12-15).** Blått används inte
+> längre i gränssnittet. **Svart (`#121212`)** är primär brand — CTA,
+> fokusring, rail, knappar, länkar, diagrammens huvudserie — och i dark mode
+> vit (`#f2f2f2`). Info-chips som var pastell-blå är neutralt grå
+> (`bg-canvas-muted text-foreground`). Bakgrundens aurora-gradient har
+> grafit i stället för blått, och Export Labs zon är grafit/svart.
+> **Använd aldrig `movexum-morkbla`/`djupbla`/`bla`/`pastell-bla` i UI-kod**
+> (råtokens finns kvar för profilen och för valbara accenter i genererade
+> dokument, sparade mejl-/inloggningsaccenter och årshjulets kategorier —
+> användarens egna val). Ny UI ⇒ `bg-brand`/`text-brand-foreground`,
+> `text-foreground`, `text-link` eller `movexum-svart`/`movexum-vit` med
+> `dark:`-par.
+
+- **Svart (`#121212`)** är primär brand (dark mode: vit `#f2f2f2`).
+- **Mörkblå/djupblå/Movexum blå** — bara som valbar accent där användaren
+  själv väljer färg (dokument, mejl, inloggningssidan, årshjulet).
+  **Aldrig som stor bakgrundsyta.**
 - **Movexum lila (`#6138b5`)** är nu sekundär accent — avatars, chips,
   utbildningsmoduler. **Inte** standard-CTA längre.
 - **Ljuslila (`#8e6fd6`)** är sekundär accent i dark mode.
@@ -212,10 +223,10 @@ exponerar två sorters tokens:
 | `--color-surface`       | Vit `#ffffff`                  | `#161616`                      |
 | `--color-foreground`    | Ink `#0a0a0a`                  | `#f5f5f5`                      |
 | `--color-foreground-muted` | `#3f3f3f`                   | `#cccccc`                      |
-| `--color-brand`         | Mörkblå `#002c40`              | Ljusblå `#4fc4ea`              |
-| `--color-brand-foreground` | Vit `#ffffff`               | Mörkblå `#002c40`              |
-| `--color-link`          | Djupblå `#005470`              | Ljusblå `#4fc4ea`              |
-| `--color-chart-seq-1…4` (ordnad skala: toner av brand-färgen 38/58/78/100 %, diagram § 37.7) | `#9eafb6` → `#6b8590` → `#385a6a` → `#002c40` (ljust → mörkt) | `#214b59` → `#2f6f85` → `#3e98b5` → `#4fc4ea` (mörkt → ljust) |
+| `--color-brand`         | Svart `#121212`                | Vit `#f2f2f2`                  |
+| `--color-brand-foreground` | Vit `#ffffff`               | Svart `#121212`                |
+| `--color-link`          | Svart `#121212`                | Vit `#f2f2f2`                  |
+| `--color-chart-seq-1…4` (ordnad skala: gråtoner mot brand-färgen, diagram § 37.7) | `#c4c4c4` → `#8c8c8c` → `#4f4f4f` → `#121212` (ljust → mörkt) | `#3a3a3a` → `#6b6b6b` → `#a3a3a3` → `#f2f2f2` (mörkt → ljust) |
 | `--color-chart-context` (jämförelseserie, "ej startad") | `#a8a8a8` | `#5d6269` |
 | `--color-chart-grid` (rutnät i diagram) | `#ececec` | `#1c2026` |
 
@@ -394,7 +405,8 @@ på den nya staging-hosten; resolutionen är ren och enhetstestad
 | `border-slate-200` / `border-slate-100` | `border-default`                              |
 | `border-slate-300`                   | `border-strong`                                  |
 | `text-cyan-700`                      | `text-link`                                      |
-| `bg-cyan-600`                        | `bg-movexum-bla` (eller `bg-brand`)              |
+| `bg-cyan-600`                        | `bg-brand` + `text-brand-foreground`             |
+| `bg-movexum-pastell-bla text-movexum-djupbla` (info-chip) | `bg-canvas-muted text-foreground` (+ `dark:bg-movexum-vit/10 dark:text-movexum-vit`) |
 | `bg-emerald-50 text-emerald-700`     | `bg-movexum-pastell-gron text-movexum-morkgron` |
 | `bg-amber-50 text-amber-700`         | `bg-movexum-pastell-gul text-movexum-morkgul`   |
 | `bg-red-50 text-red-700`             | `bg-movexum-pastell-orange text-movexum-morkorange` (Movexum saknar röd) |
@@ -7375,8 +7387,8 @@ service workern och manifestet är handskrivna och versionerade i repot.
 - **Ren `startup_member`** (§ 22): Aktiviteter · Filer · **Översikt**
   (`min_oversikt` — chatten finns inte för medlemmar, § 21.5) · De minimis ·
   Mer. Chatten exponeras aldrig (enhetstestat).
-- **Mittknappen** är en upphöjd cirkel i mörkblå (`#002c40`, vit ikon); i dark
-  mode ljusblå (`#4fc4ea`, mörkblå ikon) — samma mappning som `--color-brand`
+- **Mittknappen** är en upphöjd cirkel i svart (`#121212`, vit ikon); i dark
+  mode vit (`#f2f2f2`, svart ikon) — samma mappning som `--color-brand`
   (§ 3.2). Aktiv sida markeras med accentfärg; inga ad-hoc-färger.
 - **Tangentbord:** när ett textfält får fokus sätts `body.mx-bnav-hidden` →
   menyn glider ned och `--mx-bnav-total` nollas så chattens komposer får hela
@@ -8018,7 +8030,7 @@ Sidan är nu en dashboard med kort (ersätter den boxlösa förstasidan från
   (`--color-chart-seq-1…4`, § 3.2 — toner av brand-färgen), validerad som
   ordinalskala i båda lägena. Lägg inte in faspalettens sju färger här.
 - **Två accenter på hela sidan (beslut av maintainer 2026-12-15).**
-  Brand-blått bär all data och allt som går bra; orange bär det som kräver
+  Brand-färgen (svart sedan 2026-12) bär all data och allt som går bra; orange bär det som kräver
   uppmärksamhet (försenad uppgift, mål i risk, nedgång mot perioden före,
   källa som inte svarar). Allt annat är svart, vitt och grått. Grönt, gult,
   lila och ljusblått används inte på Översikt — inte heller i kalendern
@@ -9752,8 +9764,8 @@ instans utan migrationen ändrar aldrig utseendet. Media-mallar utan bild
 visar en dekorativ panel i accentfärgen — sidan ser aldrig tom ut. Finns
 både bild och video spelas videon ljudlöst i slinga med bilden som
 startbild. Accentfärgen är en **select över brand-tokens**
-(`morkbla` default, `djupbla`, `morklila`, `lila`, `morkgron`, `gron`,
-`morkorange`, `orange`) och renderas som `var(--movexum-<token>)` — ingen
+(`svart` default sedan 2026-12 — migration 1700000241 — `morkbla`,
+`djupbla`, `morklila`, `lila`, `morkgron`, `gron`, `morkorange`, `orange`) och renderas som `var(--movexum-<token>)` — ingen
 fri hex i kod eller data (§ 2.2/§ 5). Bara toner som bär vit text får
 väljas. Vit text på panel/omslag använder `text-movexum-vit` (§ 4 p. 1).
 
@@ -11976,7 +11988,7 @@ sidan av — skapa en mall (`EMAIL_TEMPLATES`) och gå via kampanjmotorn.
   `{{event.namn}}`, `{{event.tid}}`, `{{event.plats}}`, `{{utvärdering.länk}}`,
   `{{avsändare}}` — i ämnesrad och text; okända tas bort, en tom länk tar
   bort knappen (aldrig en trasig knapp).
-- **Design**: accent ur brand-tokens (hex krävs i mejl), layout `card`
+- **Design**: accent ur brand-tokens (hex krävs i mejl; `svart` är standard sedan 2026-12), layout `card`
   (kort med accentbalk och logotypen som bild, § 66.4) eller `plain`
   (personligt mejl, ingen logotyp).
   Systemtypsnitt som reserv — webbfonter laddas inte i mejl.
@@ -12461,7 +12473,7 @@ innovation och en första exportplan** — anpassad till bolagets framdrift
 (KTH IRL, § 52.2) och grundad i beprövade modeller för internationalisering.
 Byggd som en syster till Impact Navigator (§ 56): samma fyrstegsflöde,
 samma lease/mock/robusthet, samma RLS- och auditmönster, men egen
-domänmodell, egna promptar och Movexums BLÅ toner (zon `export`,
+domänmodell, egna promptar och svarta/grafit-toner (zon `export`, inget blått sedan 2026-12,
 `lib/app-zone.ts`). Forskningsgrund + kodkarta: `docs/ai/export-lab.md`.
 
 - **Forskningsramverken är namngivna i koden och i prompten**

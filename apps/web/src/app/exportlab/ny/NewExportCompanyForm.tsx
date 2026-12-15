@@ -87,8 +87,8 @@ export function NewExportCompanyForm({ startups, preselectedStartup, allowNewCom
     <div id="company-form" className="scroll-mt-6">
       <div className="mb-6">
         <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-movexum-djupbla text-sm font-semibold text-movexum-vit dark:bg-movexum-bla dark:text-movexum-morkbla">1</span>
-          <p className="text-sm font-medium uppercase tracking-wide text-movexum-djupbla dark:text-movexum-bla">Steg 1 av 4</p>
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-movexum-svart text-sm font-semibold text-movexum-vit dark:bg-movexum-vit dark:text-movexum-svart">1</span>
+          <p className="text-sm font-medium uppercase tracking-wide text-foreground dark:text-movexum-vit">Steg 1 av 4</p>
         </div>
         <h2 className="mt-3 font-heading text-3xl font-semibold tracking-tight text-foreground">Berätta om innovationen och ambitionen</h2>
         <p className="mt-2 max-w-3xl leading-7 text-foreground-muted">
@@ -220,7 +220,7 @@ export function NewExportCompanyForm({ startups, preselectedStartup, allowNewCom
 function SectionHeading({ id, icon, title, text, note }: { id: string; icon: string; title: string; text: string; note?: string }) {
   return (
     <div className="mb-4 flex items-center gap-3 border-b border-default pb-4">
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-morkbla/50 dark:text-movexum-pastell-bla">
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-canvas-muted text-foreground dark:bg-movexum-vit/10 dark:text-movexum-vit">
         <Icon name={icon} size={18} />
       </span>
       <div>
@@ -236,7 +236,7 @@ function SectionHeading({ id, icon, title, text, note }: { id: string; icon: str
 
 function ModeButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${active ? 'bg-movexum-djupbla text-movexum-vit dark:bg-movexum-bla dark:text-movexum-morkbla' : 'border border-default text-foreground-muted hover:bg-canvas-subtle'}`}>
+    <button type="button" onClick={onClick} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${active ? 'bg-movexum-svart text-movexum-vit dark:bg-movexum-vit dark:text-movexum-svart' : 'border border-default text-foreground-muted hover:bg-canvas-subtle'}`}>
       {children}
     </button>
   );

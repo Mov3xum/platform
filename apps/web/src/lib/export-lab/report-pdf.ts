@@ -16,7 +16,6 @@ import {
   EXPORT_READINESS_LEVEL_LABELS,
   KTH_IRL_AXES,
   evaluateExportIrlGates,
-  movexumPalette,
   type ExportPlan,
   type IrlProfile
 } from '@platform/shared';
@@ -43,7 +42,7 @@ export interface ExportPlanReportInput {
 const A4: [number, number] = [595.28, 841.89];
 const MARGIN = 54;
 const PRIMARY = rgb01(BRAND.deep);
-const ACCENT = rgb01(movexumPalette.bla);
+const ACCENT = rgb01('#5d5d5d');
 const INK = rgb01(BRAND.ink);
 const INK_SOFT = rgb01(BRAND.inkSoft);
 const MUTED = rgb01(BRAND.muted);

@@ -199,7 +199,7 @@ export function Spark({
 
 const RADAR_COLORS: Record<string, string> = {
   funding: '#ca9323',
-  intl: '#005470',
+  intl: 'var(--mx-ink)',
   sustain: '#4a7d4a',
   team: '#6138b5'
 };
@@ -343,7 +343,7 @@ export function ProgressBar({ pct, accent = 'ink' }: { pct: number; accent?: str
     brown: '#4b2718',
     copper: '#d67e47',
     yellow: '#ca9323',
-    cyan: '#005470'
+    cyan: 'var(--mx-ink)'
   };
   return (
     <div

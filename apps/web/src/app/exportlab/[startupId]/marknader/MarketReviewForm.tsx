@@ -143,7 +143,7 @@ export function MarketReviewForm({ startupId, assessmentId, profile, editable }:
             {profile.consideredButNotPrioritized.map((m) => {
               const isPromoted = promotedSet.has(m.code);
               return (
-                <article key={m.code} className={`rounded-xl p-4 text-sm ${isPromoted ? 'border border-movexum-bla/40 bg-movexum-pastell-bla/50 dark:bg-movexum-morkbla/30' : 'bg-canvas-subtle'}`}>
+                <article key={m.code} className={`rounded-xl p-4 text-sm ${isPromoted ? 'border border-foreground/40 bg-canvas-muted/50 dark:bg-movexum-vit/6' : 'bg-canvas-subtle'}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">

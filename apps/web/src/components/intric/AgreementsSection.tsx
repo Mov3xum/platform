@@ -57,7 +57,7 @@ function fmt(iso?: string): string {
 
 function statusVariant(status: AgreementStatus): string {
   if (status === 'signed') return 'bg-movexum-pastell-gron text-movexum-morkgron';
-  if (status === 'partially_signed') return 'bg-movexum-pastell-bla text-movexum-morkbla';
+  if (status === 'partially_signed') return 'bg-canvas-muted text-foreground';
   if (status === 'expired' || status === 'terminated')
     return 'bg-movexum-pastell-orange text-movexum-morkorange';
   return 'bg-canvas-muted text-foreground-muted';

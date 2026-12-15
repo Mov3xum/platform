@@ -5,7 +5,7 @@ import type { CompassQuestion } from '@/lib/compass/types';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 
 // Delad input-renderare för Startupkompassens fråge-flöden (ModuleWizard +
-// ModuleQuiz). Hanterar alla input_type:er. Brand-färgen #002c40 (mörkblå) är
+// ModuleQuiz). Hanterar alla input_type:er. Brand-färgen #121212 (svart) är
 // signaturfärgen (CLAUDE.md § 2.3).
 export function QuestionInput({
   question,
@@ -150,7 +150,7 @@ function ScaleInput({
         max={10}
         value={num}
         onChange={(e) => onChange(e.target.value)}
-        style={{ width: '100%', accentColor: 'var(--mx-accent, #002c40)' }}
+        style={{ width: '100%', accentColor: 'var(--mx-accent, #121212)' }}
       />
       <div
         className="mx-flex mx-mono mx-t-xs mx-muted"

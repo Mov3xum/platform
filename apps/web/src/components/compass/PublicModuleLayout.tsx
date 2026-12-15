@@ -56,7 +56,7 @@ export function PublicModuleLayout({
   const accent =
     module.theme_color && /^#[0-9a-fA-F]{3,8}$/.test(module.theme_color)
       ? module.theme_color
-      : '#002c40';
+      : '#121212';
   const imageUrl = meta.media === 'none' ? null : moduleHeroImageUrl(module);
   const videoUrl = meta.media === 'none' ? null : moduleHeroVideoUrl(module);
   const hasMedia = Boolean(imageUrl || videoUrl);

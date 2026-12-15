@@ -99,8 +99,8 @@ export default async function WorkshopAssignmentPage({
         {workshop?.goal ? <p className="mt-3 text-sm text-foreground-muted">{workshop.goal}</p> : null}
       </header>
 
-      <div className="mb-6 rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla px-4 py-3 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/30">
-        <p className="text-xs text-movexum-morkbla dark:text-movexum-pastell-bla">
+      <div className="mb-6 rounded-2xl border border-foreground/30 bg-canvas-muted px-4 py-3 dark:border-movexum-vit/30 dark:bg-movexum-vit/6">
+        <p className="text-xs text-foreground dark:text-movexum-vit">
           🔒 AI-verktyg drivs av <strong>Mistral / Le Chat</strong> (Frankrike, EU-suveränt).
           Konfidentiella anteckningar exkluderas alltid.
         </p>

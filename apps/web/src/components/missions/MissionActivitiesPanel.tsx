@@ -160,7 +160,7 @@ export function MissionActivitiesPanel(p: MissionActivitiesPanelProps) {
                         <input
                           type="checkbox"
                           className="mt-1"
-                          style={{ accentColor: 'var(--movexum-morkbla)' }}
+                          style={{ accentColor: 'var(--color-brand)' }}
                           checked={checked}
                           disabled={pending || (!checked && selected.length >= MISSION_MAX_ACTIVITIES)}
                           onChange={(e) =>

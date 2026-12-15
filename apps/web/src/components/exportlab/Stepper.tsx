@@ -19,7 +19,7 @@ export function ExportStepper({ current, startupId }: { current: 1 | 2 | 3; star
         const active = number === currentStep;
         const content = (
           <>
-            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold mx-tnum ${active || completed ? 'bg-movexum-djupbla text-movexum-vit dark:bg-movexum-bla dark:text-movexum-morkbla' : 'bg-canvas-muted text-foreground-subtle'}`}>
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold mx-tnum ${active || completed ? 'bg-movexum-svart text-movexum-vit dark:bg-movexum-vit dark:text-movexum-svart' : 'bg-canvas-muted text-foreground-subtle'}`}>
               {number}
             </span>
             <span className="min-w-0">
@@ -28,9 +28,9 @@ export function ExportStepper({ current, startupId }: { current: 1 | 2 | 3; star
             </span>
           </>
         );
-        const className = `group flex items-center gap-3 rounded-xl border p-3 transition ${active ? 'border-movexum-djupbla/40 bg-movexum-pastell-bla/50 shadow-sm shadow-movexum-svart/5 dark:bg-movexum-morkbla/30' : 'border-default bg-surface'}`;
+        const className = `group flex items-center gap-3 rounded-xl border p-3 transition ${active ? 'border-foreground/40 bg-canvas-muted/50 shadow-sm shadow-movexum-svart/5 dark:bg-movexum-vit/6' : 'border-default bg-surface'}`;
         return step.href ? (
-          <Link key={step.label} href={exportHref(startupId, step.href)} aria-current={active ? 'step' : undefined} className={`${className} hover:border-movexum-djupbla/40 hover:bg-movexum-pastell-bla/40 dark:hover:bg-movexum-morkbla/30`}>
+          <Link key={step.label} href={exportHref(startupId, step.href)} aria-current={active ? 'step' : undefined} className={`${className} hover:border-foreground/40 hover:bg-canvas-muted/40 dark:hover:bg-movexum-vit/6`}>
             {content}
           </Link>
         ) : (
