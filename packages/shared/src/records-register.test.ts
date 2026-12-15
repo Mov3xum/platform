@@ -104,7 +104,7 @@ test('arkivförteckningen grupperar per process och räknar inte makulerade', ()
 });
 
 test('källänkar byggs bara för giltiga id:n', () => {
-  assert.equal(registerSourceHref('compass_leads', 'abc123'), '/inflode/leads/abc123');
+  assert.equal(registerSourceHref('compass_leads', 'abc123'), '/startupkompassen/leads/abc123');
   assert.equal(registerSourceHref('compass_leads', '../x'), null);
   assert.equal(registerSourceHref('agreements', 'abc', null), null);
 });

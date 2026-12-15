@@ -40,8 +40,8 @@ export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
 };
 
 /**
- * Lead-källa för INTERNA förhandsgranskningar (admin-preview på /inflode/m/…
- * och staff-test-chatten /inflode/chat). Leads med den här källan skapas så
+ * Lead-källa för INTERNA förhandsgranskningar (admin-preview på /startupkompassen/m/…
+ * och staff-test-chatten /startupkompassen/chat). Leads med den här källan skapas så
  * att staff kan verifiera hela pipelinen, men EXKLUDERAS från all statistik
  * (dashboard, analys, CSV-export) — de är test, inte inflöde.
  */

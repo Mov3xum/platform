@@ -11,12 +11,17 @@ import { fail, ok } from './types';
 import {
   SURVEY_KINDS,
   SURVEY_LINK_KINDS,
+  SURVEY_QUESTION_TYPES,
   SURVEY_TEMPLATES,
+  canManageSurveyAudience,
   getSurveyStarterTemplate,
   isSurveyKind,
   isSurveyLinkKind,
   mergeSurveyQuestions,
+  normalizeSurveyAudience,
   normalizeSurveyQuestions,
+  starterTemplateAudience,
+  type SurveyAudience,
   type SurveyKind,
   type SurveyLinkKind,
   type SurveyQuestion
@@ -70,12 +75,15 @@ export interface CreateSurveyParams {
   linkId?: string;
   /** Egen mall (§ 53.3) att utgå från i stället för den inbyggda för `kind`. */
   templateId?: string | null;
+  /** Målgrupp (§ 72). `staff` = intern enkät — kräver ledningsroll. */
+  audience?: string;
 }
 
 export interface CreatedSurveyResult {
   surveyId: string;
   name: string;
   kind: SurveyKind;
+  audience: SurveyAudience;
   questionCount: number;
   /** Byggaren + resultatvyn — hit skickas personalen för att granska och publicera. */
   adminPath: string;
@@ -85,13 +93,21 @@ export interface CreatedSurveyResult {
   linkLabel: string;
 }
 
-function sanitizeQuestions(questions: SurveyQuestion[]): SurveyQuestion[] {
+export function sanitizeQuestions(questions: SurveyQuestion[]): SurveyQuestion[] {
   return questions.map((q) => ({
     ...q,
     prompt: sanitizePersonnummer(q.prompt),
+    ...(q.help ? { help: sanitizePersonnummer(q.help) } : {}),
+    ...(q.low_label ? { low_label: sanitizePersonnummer(q.low_label) } : {}),
+    ...(q.high_label ? { high_label: sanitizePersonnummer(q.high_label) } : {}),
+    ...(q.rows ? { rows: q.rows.map((r) => ({ ...r, label: sanitizePersonnummer(r.label) })) } : {}),
     ...(q.choices ? { choices: q.choices.map((c) => sanitizePersonnummer(c)) } : {})
   }));
 }
+
+/** Felet när en intern enkät inte kunde märkas som intern (schemat saknar fältet). */
+export const SURVEY_AUDIENCE_MIGRATION_HINT =
+  'PocketBase saknar fältet för målgrupp (migration 1700000239). En intern enkät kan inte skapas förrän migrationen körts — annars hade den blivit läsbar för fler än ledningen.';
 
 export function surveyPath(id: string): string {
   return `/inflode/utvardering/${id}`;
@@ -100,6 +116,8 @@ export function surveyPath(id: string): string {
 /** Utgångsinnehållet för en ny enkät — ur en egen mall eller en inbyggd. */
 export interface SurveySeed {
   kind: SurveyKind;
+  /** Mallens målgrupp (§ 72) — en intern mall ger alltid en intern enkät. */
+  audience: SurveyAudience;
   /** Mallens namn — förval för en ny enkäts/mallens namn. */
   label: string;
   /** Eventtyper (bara standardmallar) — följer med när mallen kopieras som egen. */
@@ -129,6 +147,7 @@ export async function resolveSurveySeed(
     const tpl = SURVEY_TEMPLATES[opts.kind];
     return ok({
       kind: opts.kind,
+      audience: opts.kind === 'staff' ? 'staff' : 'external',
       label: tpl.label,
       template_for: [],
       description: tpl.description,
@@ -143,6 +162,7 @@ export async function resolveSurveySeed(
     if (!starter) return fail('NOT_FOUND', 'Standardmallen finns inte.');
     return ok({
       kind: starter.kind,
+      audience: starterTemplateAudience(starter),
       label: starter.name,
       template_for: [...starter.template_for],
       description: starter.description,
@@ -159,12 +179,13 @@ export async function resolveSurveySeed(
     is_template?: boolean;
     name?: string;
     kind?: string;
+    audience?: string;
     description?: string;
     welcome_title?: string;
     welcome_body?: string;
     thank_you_message?: string;
     questions?: unknown;
-  }>(pb, actor, COLLECTION, templateId, 'id,tenant,is_template,name,kind,description,welcome_title,welcome_body,thank_you_message,questions');
+  }>(pb, actor, COLLECTION, templateId, 'id,tenant,is_template,name,kind,audience,description,welcome_title,welcome_body,thank_you_message,questions');
   if (!row || row.is_template !== true) {
     return fail('NOT_FOUND', 'Mallen hittades inte i er organisation.');
   }
@@ -172,6 +193,7 @@ export async function resolveSurveySeed(
   if (questions.length === 0) return fail('INVALID_VALUE', 'Mallen har inga frågor ännu — lägg till frågor i mallen först.');
   return ok({
     kind: isSurveyKind(row.kind) ? row.kind : 'custom',
+    audience: normalizeSurveyAudience(row.audience),
     label: row.name || 'Mall',
     template_for: [],
     description: row.description || '',
@@ -213,6 +235,19 @@ export async function createSurvey(
   if (!seed.ok) return seed;
   const tpl = seed.value;
   const kind: SurveyKind = tpl.kind;
+  // Målgrupp: uttryckligt val ELLER mallens. En intern enkät byggs bara av
+  // ledningen — agenten ärver den inloggades roller.
+  const audienceRaw = String(params.audience ?? '').trim();
+  if (audienceRaw && audienceRaw !== 'external' && audienceRaw !== 'staff') {
+    return fail('INVALID_VALUE', 'Ogiltig målgrupp. Giltiga: external (deltagare och bolag), staff (personal).');
+  }
+  const audience: SurveyAudience = audienceRaw === 'staff' || tpl.audience === 'staff' ? 'staff' : 'external';
+  if (!canManageSurveyAudience(actor.roles, audience)) {
+    return fail(
+      actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN',
+      'Interna enkäter till personalen skapas av ledningen (admin eller inkubatorledare).'
+    );
+  }
 
   const description = validateOptionalText(params.description, 'description', 500);
   if (!description.ok) return fail('INVALID_VALUE', description.error);
@@ -231,7 +266,7 @@ export async function createSurvey(
     if (questions.length === 0) {
       return fail(
         'INVALID_VALUE',
-        'Ingen av frågorna kunde tolkas. Varje fråga behöver `type` (rating, nps, yes_no, choice, multi_choice, short_text, long_text) och `prompt`; choice/multi_choice behöver minst två `choices`.'
+        `Ingen av frågorna kunde tolkas. Varje fråga behöver \`type\` (${SURVEY_QUESTION_TYPES.join(', ')}) och \`prompt\`; choice/multi_choice behöver minst två \`choices\` och matrix minst en rad i \`rows\`.`
       );
     }
   } else {
@@ -276,6 +311,7 @@ export async function createSurvey(
     tenant: actor.tenant,
     name: sanitizePersonnummer(name.value),
     kind,
+    audience,
     description: sanitizePersonnummer(description.value || tpl.description),
     welcome_title: sanitizePersonnummer(welcomeTitle.value || tpl.welcome_title),
     welcome_body: sanitizePersonnummer(welcomeBody.value || tpl.welcome_body),
@@ -312,6 +348,16 @@ export async function createSurvey(
     });
     return fail('DB_ERROR', 'Kunde inte skapa enkäten. Har migration 1700000149 körts?');
   }
+  // Schema-drift (§ 24.4): PocketBase släpper okända fält tyst. En intern
+  // enkät som inte blev märkt som intern tas bort i stället för att ligga
+  // kvar som en vanlig enkät.
+  if (audience === 'staff') {
+    const back = await getSurvey(pb, actor.tenant, String(record.id));
+    if (!back || back.audience !== 'staff') {
+      await writeWithFallback(pb, (client) => client.collection(COLLECTION).delete(String(record!.id))).catch(() => undefined);
+      return fail('DB_ERROR', SURVEY_AUDIENCE_MIGRATION_HINT);
+    }
+  }
 
   await logAgentAction(pb, {
     actor,
@@ -321,6 +367,7 @@ export async function createSurvey(
     after_value: {
       name: basePayload.name,
       kind,
+      audience,
       questions: questions.length,
       is_active: false,
       link_kind: linkKind ?? undefined,
@@ -332,6 +379,7 @@ export async function createSurvey(
     surveyId: String(record.id),
     name: basePayload.name,
     kind,
+    audience,
     questionCount: questions.length,
     adminPath: surveyPath(String(record.id)),
     publicPath: `/u/${slug}`,
@@ -380,6 +428,9 @@ export async function updateSurveyContent(
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return fail('INVALID_VALUE', 'Ogiltigt enkät-id.');
   const current = await getSurvey(pb, actor.tenant, id);
   if (!current) return fail('NOT_FOUND', 'Enkäten hittades inte i din organisation.');
+  if (!canManageSurveyAudience(actor.roles, current.audience)) {
+    return fail(actor.kind === 'agent' ? 'FIELD_NOT_WRITABLE' : 'FORBIDDEN', 'Interna enkäter till personalen ändras av ledningen.');
+  }
   // En publicerad enkät visas för svarande direkt, och en schemalagd går ut av
   // sig själv — en ändring från agenten skulle alltså nå externa personer utan
   // att en människa sett den (§ 10.1, § 65.2). Agenten ändrar bara utkast.
@@ -423,7 +474,7 @@ export async function updateSurveyContent(
       if (Array.isArray(r.choices)) r.choices = r.choices.map((c) => (typeof c === 'string' ? sanitizePersonnummer(c) : c));
       return r;
     });
-    questions = normalizeSurveyQuestions(incoming);
+    questions = sanitizeQuestions(normalizeSurveyQuestions(incoming));
     if (params.questions.length > 0 && questions.length === 0) {
       return fail('INVALID_VALUE', 'Ingen av frågorna gick att tolka — varje fråga behöver type och prompt, och val-frågor minst två alternativ.');
     }

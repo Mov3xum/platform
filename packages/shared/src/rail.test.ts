@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MARKETING_TOOL_MODULES, MEMBER_RAIL, RAIL_GROUPS, coreModules, marketingToolsEntry } from './index';
+import { MODULE_ID_ALIASES, isModuleEnabled } from './module-access';
 
 // Låser att varje modul med en egen sida faktiskt har en plats i sidmenyn.
 // Bakgrund (2026-10): "Önskemål & buggar" (§ 49) försvann ur railen när två
@@ -59,6 +60,19 @@ test('Events och Community bor under Marknadsverktyg, inte som egna rail-poster'
     assert.ok(mod, id);
     assert.ok(mod.route.startsWith('/inflode'), `${id} ska ligga under /inflode`);
   }
+});
+
+test('Startupkompassen är en egen post i sidmenyn och följer Marknadsverktygets aktivering (§ 72)', () => {
+  const all = RAIL_GROUPS.flatMap((g) => g.modules);
+  assert.ok(all.includes('startupkompassen'));
+  const mod = coreModules.find((m) => m.id === 'startupkompassen');
+  assert.ok(mod);
+  assert.equal(mod.route, '/startupkompassen');
+  assert.ok(!(MARKETING_TOOL_MODULES as readonly string[]).includes('startupkompassen'));
+  assert.equal(MODULE_ID_ALIASES.startupkompassen, 'inflode');
+  // Sparad sidmeny med Marknadsverktyget ⇒ Startupkompassen syns också.
+  assert.equal(isModuleEnabled(['inflode'], 'startupkompassen'), true);
+  assert.equal(isModuleEnabled(['events'], 'startupkompassen'), false);
 });
 
 test('marketingToolsEntry leder till första modulen användaren når', () => {

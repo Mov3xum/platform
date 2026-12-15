@@ -106,7 +106,7 @@ export default async function EventInvitationsPage({
 
   // Utvärderingen efter eventet (§ 53.3): egen mall för typen, annars
   // Movexums standardmall — samma val som när eventet skapas.
-  const templates = await listSurveyTemplates(pb, user.tenant);
+  const templates = await listSurveyTemplates(pb, user.tenant, { audience: 'external' });
   const defaultTemplate = defaultEvaluationTemplateRef(templates, event.type);
   const defaultTemplateName =
     getSurveyStarterTemplate(defaultTemplate)?.name ?? templates.find((t) => t.id === defaultTemplate)?.name ?? '';

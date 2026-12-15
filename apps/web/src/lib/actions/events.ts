@@ -165,7 +165,7 @@ async function createEvaluationDraft(
   choice: string
 ): Promise<{ ok: boolean; surveyId: string | null }> {
   if (choice === 'none') return { ok: true, surveyId: null };
-  const templates = await listSurveyTemplates(pb, user.tenant);
+  const templates = await listSurveyTemplates(pb, user.tenant, { audience: 'external' });
   const templateId =
     choice === 'auto'
       ? defaultEvaluationTemplateRef(templates, event.type)

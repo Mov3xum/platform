@@ -144,7 +144,9 @@ export const NOTIFICATION_KINDS = [
   'talent_need_published',
   'talent_student_response',
   // SPARK – energimatchning (§ 61)
-  'spark_interview_submitted'
+  'spark_interview_submitted',
+  // Utvärdering — interna enkäter till personalen (§ 72)
+  'survey_invite'
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -460,6 +462,15 @@ export const NOTIFICATION_CATALOG: Record<NotificationKind, NotificationKindMeta
     priority: 'normal',
     audience: 'staff',
     groupable: true,
+    defaults: NORMAL_DEFAULTS
+  },
+  survey_invite: {
+    label: 'Intern enkät att besvara',
+    description: 'När ledningen skickar en intern enkät till personalen, till exempel en medarbetarenkät eller en pulsmätning. Svaren är anonyma.',
+    icon: 'check',
+    category: 'plattform',
+    priority: 'normal',
+    audience: 'staff',
     defaults: NORMAL_DEFAULTS
   }
 };

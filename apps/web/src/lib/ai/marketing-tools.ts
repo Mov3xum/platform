@@ -23,6 +23,7 @@ import {
   instantiateEmailTemplate,
   normalizeEventRsvpSettings,
   summarizeEmailAudience,
+  canManageSurveyAudience,
   surveyQuestionsForModel,
   tallyInvites,
   type EmailBlock
@@ -293,10 +294,16 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
                 type: 'object',
                 properties: {
                   id: { type: 'string', description: 'Frågans id från read_survey (utelämna för en ny fråga).' },
-                  type: { type: 'string', enum: ['rating', 'nps', 'yes_no', 'choice', 'multi_choice', 'short_text', 'long_text'] },
+                  type: { type: 'string', enum: ['rating', 'nps', 'scale', 'matrix', 'yes_no', 'choice', 'multi_choice', 'short_text', 'long_text', 'section'] },
                   prompt: { type: 'string' },
+                  help: { type: 'string' },
                   required: { type: 'boolean' },
-                  choices: { type: 'array', items: { type: 'string' } }
+                  choices: { type: 'array', items: { type: 'string' } },
+                  rows: { type: 'array', description: 'matrix: påståendena. Behåll radernas id från read_survey ({ id, label }) så att inkomna svar följer med.', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' } }, required: ['label'] } },
+                  scale_max: { type: 'number', description: 'scale/matrix: 4, 5, 6, 7 eller 10.' },
+                  low_label: { type: 'string' },
+                  high_label: { type: 'string' },
+                  show_if: { type: 'object', description: 'Visa bara när en tidigare yes_no/choice/multi_choice-fråga har något av svaren.', properties: { question: { type: 'string' }, values: { type: 'array', items: { type: 'string' } } }, required: ['question', 'values'] }
                 },
                 required: ['type', 'prompt']
               }
@@ -794,6 +801,10 @@ async function runReadSurvey(args: Record<string, unknown>, ctx: ToolDispatchCon
   if (!ID_RE.test(id)) return { ok: false, error: 'Ogiltigt survey_id. Slå upp enkäten med query_collection på surveys.' };
   const survey = await getSurvey(ctx.pb, ctx.tenantId, id);
   if (!survey) return { ok: false, error: 'Enkäten hittades inte.' };
+  // En intern enkät till personalen (§ 72) läses bara av ledningen.
+  if (!canManageSurveyAudience(actor.roles, survey.audience)) {
+    return { ok: false, error: 'Det här är en intern enkät till personalen — den läses och ändras bara av ledningen.' };
+  }
   let responses: number | null = null;
   try {
     const page = await ctx.pb
@@ -809,6 +820,7 @@ async function runReadSurvey(args: Record<string, unknown>, ctx: ToolDispatchCon
       survey_id: survey.id,
       name: survey.name,
       kind: survey.kind,
+      audience: survey.audience,
       is_template: survey.is_template,
       published: survey.is_active,
       description: survey.description,

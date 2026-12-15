@@ -1004,6 +1004,21 @@ function verifyStartupMemberIsolation(collections) {
       }
     }
   }
+  // § 72 (migration 1700000239): svaren på en intern enkät till personalen
+  // läses bara av ledningen — regeln måste pröva enkätens målgrupp.
+  {
+    const col = collections.get('survey_responses');
+    if (col) {
+      for (const ruleName of ['listRule', 'viewRule']) {
+        if (!includesText(col[ruleName], 'survey.audience')) {
+          fail(
+            `Interna enkäter: survey_responses.${ruleName} prövar inte enkätens målgrupp ` +
+              '(survey.audience) — kör migration 1700000239 eller "Sync PocketBase".'
+          );
+        }
+      }
+    }
+  }
   for (const { name, token } of MUST_SCOPE_CROSS_TENANT) {
     const col = collections.get(name);
     if (!col) continue; // kollektion saknas i denna instans — hoppa
@@ -1480,7 +1495,7 @@ const REQUIRED_APP_FIELDS = [
   { collection: 'incubator_events', fields: ['wheel_item'] },
   // Utvärderingsmallar (§ 53.3, migration 1700000195): utan fälten "sparas"
   // en mall tyst som en vanlig (publicerbar) enkät.
-  { collection: 'surveys', fields: ['is_template', 'template_for'] },
+  { collection: 'surveys', fields: ['is_template', 'template_for', 'audience'] },
   // Mål som drivs av aktiviteter (§ 53.4, migration 1700000196): utan fälten
   // "sparas" koppling/plan/utfall tyst bort och målen uppdateras aldrig.
   { collection: 'goal_indicators', fields: ['activity_measure'] },
@@ -1604,6 +1619,8 @@ const REQUIRED_TEXT_MAX = [
 const REQUIRED_SELECT_VALUES = [
   { collection: 'org_posts', field: 'audience', values: ['staff', 'all', 'startups'], migration: '1700000171' },
   { collection: 'goal_indicators', field: 'source', values: ['computed', 'manual', 'survey', 'activities'], migration: '1700000196' },
+  { collection: 'surveys', field: 'kind', values: ['staff'], migration: '1700000239' },
+  { collection: 'surveys', field: 'audience', values: ['external', 'staff'], migration: '1700000239' },
   { collection: 'goals', field: 'focus_area', values: ['projekt'], migration: '1700000198' },
   { collection: 'goal_status_entries', field: 'status', values: ['risk'], migration: '1700000198' },
   { collection: 'event_signups', field: 'stage', values: ['invited', 'declined'], migration: '1700000197' },

@@ -298,7 +298,7 @@ export const CHAT_WORK_ITEM_LABEL: Record<ChatWorkItemKind, string> = {
 
 const WORK_ITEM_ROUTES: Array<{ kind: ChatWorkItemKind; re: RegExp; reserved: readonly string[] }> = [
   { kind: 'campaign', re: /^\/inflode\/kampanjer\/([a-zA-Z0-9_-]{1,64})\/?(?:[?#].*)?$/, reserved: ['ny'] },
-  { kind: 'survey', re: /^\/inflode\/utvardering\/([a-zA-Z0-9_-]{1,64})\/?(?:[?#].*)?$/, reserved: ['new', 'ny'] }
+  { kind: 'survey', re: /^\/inflode\/utvardering\/([a-zA-Z0-9_-]{1,64})\/?(?:[?#].*)?$/, reserved: ['new', 'ny', 'personal', 'mallar'] }
 ];
 
 export function isChatWorkItemKind(v: unknown): v is ChatWorkItemKind {

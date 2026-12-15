@@ -17,58 +17,201 @@ export type SurveyQuestionType =
   | 'choice'
   | 'multi_choice'
   | 'short_text'
-  | 'long_text';
+  | 'long_text'
+  | 'scale'
+  | 'matrix'
+  | 'section';
 
 export const SURVEY_QUESTION_TYPES: SurveyQuestionType[] = [
   'rating',
   'nps',
+  'scale',
+  'matrix',
   'yes_no',
   'choice',
   'multi_choice',
   'short_text',
-  'long_text'
+  'long_text',
+  'section'
 ];
 
 export const SURVEY_QUESTION_TYPE_LABEL: Record<SurveyQuestionType, string> = {
   rating: 'Betyg 1–5',
   nps: 'Rekommendation 0–10 (NPS)',
+  scale: 'Skala med egna ändpunkter',
+  matrix: 'Matris (flera påståenden)',
   yes_no: 'Ja / Nej',
   choice: 'Envalsfråga',
   multi_choice: 'Flervalsfråga',
   short_text: 'Kort text',
-  long_text: 'Lång text'
+  long_text: 'Lång text',
+  section: 'Avsnitt (ny sida)'
 };
 
-export type SurveyKind = 'course' | 'event' | 'program' | 'followup' | 'custom';
+/** `staff` = intern enkät till personalen (§ 72). */
+export type SurveyKind = 'course' | 'event' | 'program' | 'followup' | 'staff' | 'custom';
 
-export const SURVEY_KINDS: SurveyKind[] = ['course', 'event', 'program', 'followup', 'custom'];
+export const SURVEY_KINDS: SurveyKind[] = ['course', 'event', 'program', 'followup', 'staff', 'custom'];
 
 export const SURVEY_KIND_LABEL: Record<SurveyKind, string> = {
   course: 'Utbildning / workshop',
   event: 'Event',
   program: 'Inkubatorprogram',
   followup: 'Uppföljning',
+  staff: 'Personal',
   custom: 'Egen enkät'
 };
+
+// ── Målgrupp (§ 72) ──────────────────────────────────────────────────────────
+//
+// `external` = deltagare, bolag och andra utanför organisationen (som förut).
+// `staff` = intern enkät till personalen. En intern enkät byggs och läses bara
+// av ledningen, och resultatet visas först när minst `SURVEY_MIN_GROUP` har
+// svarat. Saknat/okänt värde ⇒ `external`, så en instans utan migration
+// 1700000239 beter sig som förut.
+
+export type SurveyAudience = 'external' | 'staff';
+
+export const SURVEY_AUDIENCES: SurveyAudience[] = ['external', 'staff'];
+
+export const SURVEY_AUDIENCE_LABEL: Record<SurveyAudience, string> = {
+  external: 'Deltagare och bolag',
+  staff: 'Personal (internt)'
+};
+
+export function normalizeSurveyAudience(v: unknown): SurveyAudience {
+  return v === 'staff' ? 'staff' : 'external';
+}
+
+/** Roller som bygger enkäter till deltagare och bolag. */
+export const SURVEY_MANAGE_ROLES = ['admin', 'incubator_lead', 'coach'] as const;
+/** Roller som bygger interna enkäter och läser deras resultat. */
+export const STAFF_SURVEY_MANAGE_ROLES = ['admin', 'incubator_lead'] as const;
+/** Roller som räknas som personal och får interna enkäter. */
+export const STAFF_SURVEY_RECIPIENT_ROLES = ['admin', 'incubator_lead', 'coach', 'mentor'] as const;
+
+/** Får användaren bygga enkäten och läsa resultatet? */
+export function canManageSurveyAudience(roles: readonly string[] | undefined, audience: SurveyAudience): boolean {
+  const allowed: readonly string[] = audience === 'staff' ? STAFF_SURVEY_MANAGE_ROLES : SURVEY_MANAGE_ROLES;
+  return (roles ?? []).some((r) => allowed.includes(r));
+}
+
+/** Minsta antal svar innan en intern enkäts resultat visas (k-anonymitet). */
+export const SURVEY_MIN_GROUP = 5;
+
+export interface SurveyMatrixRow {
+  /** Stabil nyckel — svaret per rad lagras under den. */
+  id: string;
+  label: string;
+}
+
+/** Villkor: frågan visas bara när en tidigare fråga har något av svaren. */
+export interface SurveyShowIf {
+  question: string;
+  values: string[];
+}
 
 export interface SurveyQuestion {
   /** Stabil nyckel (slug) — svaren lagras under den. Ändras aldrig efter skapande. */
   id: string;
   type: SurveyQuestionType;
+  /** Frågetext. För `section`: avsnittets rubrik. */
   prompt: string;
   required: boolean;
   /** Bara för choice/multi_choice. */
   choices?: string[];
+  /** Hjälptext under frågan. För `section`: avsnittets ingress. */
+  help?: string;
+  /** scale/matrix: högsta värdet (skalan börjar alltid på 1). */
+  scale_max?: number;
+  /** scale/matrix: text vid skalans lägsta respektive högsta värde. */
+  low_label?: string;
+  high_label?: string;
+  /** matrix: påståendena som bedöms på samma skala. */
+  rows?: SurveyMatrixRow[];
+  show_if?: SurveyShowIf;
 }
 
-export type SurveyAnswerValue = string | number | string[];
+/** Matrisens svar: värde per rad-id. */
+export type SurveyMatrixAnswer = Record<string, number>;
+export type SurveyAnswerValue = string | number | string[] | SurveyMatrixAnswer;
 export type SurveyAnswers = Record<string, SurveyAnswerValue>;
 
-export const SURVEY_MAX_QUESTIONS = 40;
+export const SURVEY_MAX_QUESTIONS = 60;
 export const SURVEY_MAX_CHOICES = 12;
 export const SURVEY_MAX_PROMPT = 300;
 export const SURVEY_MAX_CHOICE_LEN = 120;
 export const SURVEY_MAX_TEXT_ANSWER = 2000;
+export const SURVEY_MAX_HELP = 400;
+export const SURVEY_MAX_MATRIX_ROWS = 15;
+export const SURVEY_MAX_SCALE_LABEL = 40;
+/** Tillåtna skalor för `scale` och `matrix`. */
+export const SURVEY_SCALE_MAX_OPTIONS = [4, 5, 6, 7, 10] as const;
+export const SURVEY_DEFAULT_SCALE_MAX = 5;
+
+/** Frågetyper som kan styra ett villkor (`show_if`). */
+const SHOW_IF_CONTROLLERS = new Set<SurveyQuestionType>(['choice', 'multi_choice', 'yes_no']);
+
+export function isSurveyAnswerQuestion(q: Pick<SurveyQuestion, 'type'>): boolean {
+  return q.type !== 'section';
+}
+
+export function surveyScaleMax(q: Pick<SurveyQuestion, 'type' | 'scale_max'>): number {
+  if (q.type === 'rating') return 5;
+  if (q.type === 'nps') return 10;
+  const n = Number(q.scale_max);
+  return (SURVEY_SCALE_MAX_OPTIONS as readonly number[]).includes(n) ? n : SURVEY_DEFAULT_SCALE_MAX;
+}
+
+/** Svarsvärden en fråga kan styra ett villkor med (värde + etikett). */
+export function surveyShowIfValues(q: SurveyQuestion): { value: string; label: string }[] {
+  if (q.type === 'yes_no') return [{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nej' }];
+  if (q.type === 'choice' || q.type === 'multi_choice') return (q.choices ?? []).map((c) => ({ value: c, label: c }));
+  return [];
+}
+
+export function canControlSurveyVisibility(q: Pick<SurveyQuestion, 'type'>): boolean {
+  return SHOW_IF_CONTROLLERS.has(q.type);
+}
+
+function isEmptyAnswer(v: unknown): boolean {
+  if (v === undefined || v === null || v === '') return true;
+  if (Array.isArray(v)) return v.length === 0;
+  if (typeof v === 'object') return Object.keys(v as object).length === 0;
+  return false;
+}
+
+/**
+ * Visas frågan med de här svaren? En fråga utan villkor visas alltid. Villkoret
+ * pekar alltid på en TIDIGARE fråga; är den obesvarad (eller själv dold)
+ * visas frågan inte.
+ */
+export function isSurveyQuestionVisible(q: SurveyQuestion, answers: SurveyAnswers): boolean {
+  if (!q.show_if) return true;
+  const v = answers[q.show_if.question];
+  if (isEmptyAnswer(v)) return false;
+  if (Array.isArray(v)) return v.some((x) => q.show_if!.values.includes(x));
+  if (typeof v === 'object') return false;
+  return q.show_if.values.includes(String(v));
+}
+
+/**
+ * Delar frågorna i sidor: varje `section` börjar en ny sida och står först på
+ * den. Utan avsnitt blir allt en sida.
+ */
+export function splitSurveyPages(questions: SurveyQuestion[]): SurveyQuestion[][] {
+  const pages: SurveyQuestion[][] = [];
+  let cur: SurveyQuestion[] = [];
+  for (const q of questions) {
+    if (q.type === 'section' && cur.length > 0) {
+      pages.push(cur);
+      cur = [];
+    }
+    cur.push(q);
+  }
+  if (cur.length > 0) pages.push(cur);
+  return pages;
+}
 
 const TYPE_SET = new Set<string>(SURVEY_QUESTION_TYPES);
 
@@ -89,14 +232,22 @@ export function slugifySurveyText(input: string, max = 40): string {
     .replace(/-+$/g, '');
 }
 
+function cleanLine(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+}
+
 /**
  * Normaliserar en (opålitlig) frågelista från klienten/DB: okända typer och
- * tomma frågor släpps, id:n görs unika, val trimmas och cappas. Aldrig throw.
+ * tomma frågor släpps, id:n görs unika, val trimmas och cappas, och ett villkor
+ * som inte pekar på en tidigare val-fråga med giltiga värden tas bort. Aldrig
+ * throw.
  */
 export function normalizeSurveyQuestions(raw: unknown): SurveyQuestion[] {
   if (!Array.isArray(raw)) return [];
   const out: SurveyQuestion[] = [];
   const used = new Set<string>();
+  // Inskickat id → slutligt id (dedupe kan byta det) — villkor följer med.
+  const idMap = new Map<string, string>();
   for (const item of raw) {
     if (out.length >= SURVEY_MAX_QUESTIONS) break;
     if (!item || typeof item !== 'object') continue;
@@ -110,9 +261,11 @@ export function normalizeSurveyQuestions(raw: unknown): SurveyQuestion[] {
     let id = base;
     let n = 2;
     while (used.has(id)) id = `${base}-${n++}`;
-    used.add(id);
 
-    const q: SurveyQuestion = { id, type, prompt, required: r.required === true };
+    const q: SurveyQuestion = { id, type, prompt, required: type !== 'section' && r.required === true };
+    const help = typeof r.help === 'string' ? r.help.trim().slice(0, SURVEY_MAX_HELP) : '';
+    if (help) q.help = help;
+
     if (type === 'choice' || type === 'multi_choice') {
       const seen = new Set<string>();
       const choices: string[] = [];
@@ -130,6 +283,54 @@ export function normalizeSurveyQuestions(raw: unknown): SurveyQuestion[] {
       if (choices.length < 2) continue;
       q.choices = choices;
     }
+    if (type === 'scale' || type === 'matrix') {
+      q.scale_max = surveyScaleMax({ type, scale_max: Number(r.scale_max) });
+      const low = cleanLine(r.low_label, SURVEY_MAX_SCALE_LABEL);
+      const high = cleanLine(r.high_label, SURVEY_MAX_SCALE_LABEL);
+      if (low) q.low_label = low;
+      if (high) q.high_label = high;
+    }
+    if (type === 'matrix') {
+      const rows: SurveyMatrixRow[] = [];
+      const rowIds = new Set<string>();
+      if (Array.isArray(r.rows)) {
+        for (const row of r.rows) {
+          if (rows.length >= SURVEY_MAX_MATRIX_ROWS) break;
+          const rr = typeof row === 'string' ? { label: row } : row && typeof row === 'object' ? (row as Record<string, unknown>) : null;
+          if (!rr) continue;
+          const label = cleanLine(rr.label, SURVEY_MAX_PROMPT);
+          if (!label) continue;
+          let rb = typeof rr.id === 'string' ? slugifySurveyText(rr.id, 30) : '';
+          if (!rb) rb = slugifySurveyText(label, 24) || `rad-${rows.length + 1}`;
+          let rid = rb;
+          let k = 2;
+          while (rowIds.has(rid)) rid = `${rb}-${k++}`;
+          rowIds.add(rid);
+          rows.push({ id: rid, label });
+        }
+      }
+      // En matris utan påståenden är obesvarbar → släpp den.
+      if (rows.length === 0) continue;
+      q.rows = rows;
+    }
+
+    // Villkor: bara mot en TIDIGARE val-fråga och bara med värden den har.
+    const si = r.show_if && typeof r.show_if === 'object' ? (r.show_if as Record<string, unknown>) : null;
+    if (si && typeof si.question === 'string' && type !== 'section') {
+      const target = idMap.get(si.question) ?? idMap.get(slugifySurveyText(si.question, 30));
+      const controller = target ? out.find((x) => x.id === target) : undefined;
+      if (controller && canControlSurveyVisibility(controller)) {
+        const allowed = new Set(surveyShowIfValues(controller).map((v) => v.value));
+        const values = Array.isArray(si.values)
+          ? Array.from(new Set(si.values.filter((v): v is string => typeof v === 'string' && allowed.has(v))))
+          : [];
+        if (values.length > 0) q.show_if = { question: controller.id, values };
+      }
+    }
+
+    used.add(id);
+    if (typeof r.id === 'string' && r.id) idMap.set(r.id, id);
+    idMap.set(id, id);
     out.push(q);
   }
   return out;
@@ -142,7 +343,9 @@ export type SurveyValidation =
 /**
  * Validerar besökarens svar mot frågelistan och returnerar en RENSAD kopia
  * (bara kända frågor, rätt typ, cappad text). Obligatoriska frågor måste vara
- * besvarade; okända nycklar kastas tyst. En helt tom inlämning avvisas.
+ * besvarade; okända nycklar kastas tyst. En fråga som är dold av sitt villkor
+ * (`show_if`) hoppas över — även om den är obligatorisk — och ett inskickat
+ * svar på den kastas. En helt tom inlämning avvisas.
  */
 export function validateSurveyAnswers(
   questions: SurveyQuestion[],
@@ -150,51 +353,67 @@ export function validateSurveyAnswers(
 ): SurveyValidation {
   const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const answers: SurveyAnswers = {};
+  const invalid = (q: SurveyQuestion): SurveyValidation => ({ ok: false, error: `Ogiltigt svar på "${q.prompt}".` });
+  const missing = (q: SurveyQuestion): SurveyValidation => ({ ok: false, error: `Frågan "${q.prompt}" är obligatorisk.` });
 
   for (const q of questions) {
+    if (q.type === 'section') continue;
+    // Villkoret prövas mot de REDAN rensade svaren (styrfrågan står alltid före).
+    if (!isSurveyQuestionVisible(q, answers)) continue;
     const v = input[q.id];
-    const empty =
-      v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
-    if (empty) {
-      if (q.required) return { ok: false, error: `Frågan "${q.prompt}" är obligatorisk.` };
+    if (isEmptyAnswer(v)) {
+      if (q.required) return missing(q);
       continue;
     }
     switch (q.type) {
       case 'rating':
-      case 'nps': {
+      case 'nps':
+      case 'scale': {
         const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
-        const [lo, hi] = q.type === 'rating' ? [1, 5] : [0, 10];
-        if (!Number.isInteger(n) || n < lo || n > hi) {
-          return { ok: false, error: `Ogiltigt svar på "${q.prompt}".` };
-        }
+        const lo = q.type === 'nps' ? 0 : 1;
+        const hi = surveyScaleMax(q);
+        if (!Number.isInteger(n) || n < lo || n > hi) return invalid(q);
         answers[q.id] = n;
         break;
       }
+      case 'matrix': {
+        if (typeof v !== 'object' || Array.isArray(v)) return invalid(q);
+        const hi = surveyScaleMax(q);
+        const src = v as Record<string, unknown>;
+        const clean: SurveyMatrixAnswer = {};
+        for (const row of q.rows ?? []) {
+          const rv = src[row.id];
+          if (rv === undefined || rv === null || rv === '') continue;
+          const n = typeof rv === 'number' ? rv : typeof rv === 'string' ? Number(rv) : NaN;
+          if (!Number.isInteger(n) || n < 1 || n > hi) return invalid(q);
+          clean[row.id] = n;
+        }
+        const answered = Object.keys(clean).length;
+        if (q.required && answered < (q.rows ?? []).length) return missing(q);
+        if (answered > 0) answers[q.id] = clean;
+        break;
+      }
       case 'yes_no': {
-        if (v !== 'yes' && v !== 'no') return { ok: false, error: `Ogiltigt svar på "${q.prompt}".` };
+        if (v !== 'yes' && v !== 'no') return invalid(q);
         answers[q.id] = v;
         break;
       }
       case 'choice': {
-        if (typeof v !== 'string' || !q.choices?.includes(v)) {
-          return { ok: false, error: `Ogiltigt svar på "${q.prompt}".` };
-        }
+        if (typeof v !== 'string' || !q.choices?.includes(v)) return invalid(q);
         answers[q.id] = v;
         break;
       }
       case 'multi_choice': {
-        if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !q.choices?.includes(x))) {
-          return { ok: false, error: `Ogiltigt svar på "${q.prompt}".` };
-        }
+        if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !q.choices?.includes(x))) return invalid(q);
         answers[q.id] = Array.from(new Set(v as string[]));
         break;
       }
       case 'short_text':
       case 'long_text': {
-        if (typeof v !== 'string') return { ok: false, error: `Ogiltigt svar på "${q.prompt}".` };
+        if (typeof v !== 'string') return invalid(q);
         const t = v.trim().slice(0, q.type === 'short_text' ? 200 : SURVEY_MAX_TEXT_ANSWER);
         if (!t) {
-          if (q.required) return { ok: false, error: `Frågan "${q.prompt}" är obligatorisk.` };
+          if (q.required) return missing(q);
           break;
         }
         answers[q.id] = t;
@@ -234,18 +453,30 @@ export function computeNps(values: number[]): NpsResult {
   return { score, promoters, passives, detractors, total };
 }
 
+export interface SurveyMatrixRowStats {
+  id: string;
+  label: string;
+  answered: number;
+  average?: number;
+  distribution: { label: string; count: number }[];
+}
+
 export interface SurveyQuestionStats {
   id: string;
   type: SurveyQuestionType;
   prompt: string;
   /** Antal som besvarat just den här frågan. */
   answered: number;
-  /** rating/nps: medelvärde. */
+  /** rating/nps/scale: medelvärde. matrix: medel över alla rader. */
   average?: number;
-  /** rating: 1–5, nps: 0–10, choice/yes_no/multi_choice: per alternativ. */
+  /** Skalans högsta värde (rating 5, nps 10, scale/matrix enligt frågan). */
+  scaleMax?: number;
+  /** rating: 1–5, nps: 0–10, scale: 1–max, choice/yes_no/multi_choice: per alternativ. */
   distribution?: { label: string; count: number }[];
   nps?: NpsResult;
-  /** Fritext: de senaste svaren (nyast först — ordning från indata). */
+  /** matrix: statistik per påstående. */
+  rows?: SurveyMatrixRowStats[];
+  /** Fritext: svaren (ordning från indata, eller sorterade när `sortTexts`). */
   texts?: string[];
 }
 
@@ -256,34 +487,58 @@ export interface SurveySummary {
 
 const TEXT_SAMPLE_LIMIT = 50;
 
-/** Aggregerar svar (redan validerade vid inskick) till statistik per fråga. */
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+function mean(nums: number[]): number | undefined {
+  return nums.length ? round1(nums.reduce((a, b) => a + b, 0) / nums.length) : undefined;
+}
+
+function numberDistribution(nums: number[], lo: number, hi: number): { label: string; count: number }[] {
+  const out: { label: string; count: number }[] = [];
+  for (let i = lo; i <= hi; i++) out.push({ label: String(i), count: nums.filter((n) => n === i).length });
+  return out;
+}
+
+/**
+ * Aggregerar svar (redan validerade vid inskick) till statistik per fråga.
+ * Avsnitt (`section`) ingår inte. `sortTexts` sorterar fritextsvaren i
+ * bokstavsordning i stället för i den ordning de kom in — används för interna
+ * enkäter så att ordningen inte visar vem som svarade när (§ 72).
+ */
 export function aggregateSurvey(
   questions: SurveyQuestion[],
-  responses: SurveyAnswers[]
+  responses: SurveyAnswers[],
+  opts: { sortTexts?: boolean } = {}
 ): SurveySummary {
-  const stats: SurveyQuestionStats[] = questions.map((q) => {
-    const vals = responses
-      .map((r) => r[q.id])
-      .filter((v) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0));
+  const stats: SurveyQuestionStats[] = questions.filter(isSurveyAnswerQuestion).map((q) => {
+    const vals = responses.map((r) => r[q.id]).filter((v) => !isEmptyAnswer(v));
     const base = { id: q.id, type: q.type, prompt: q.prompt, answered: vals.length };
 
-    if (q.type === 'rating' || q.type === 'nps') {
+    if (q.type === 'rating' || q.type === 'nps' || q.type === 'scale') {
       const nums = vals.filter((v): v is number => typeof v === 'number');
-      const [lo, hi] = q.type === 'rating' ? [1, 5] : [0, 10];
-      const distribution: { label: string; count: number }[] = [];
-      for (let i = lo; i <= hi; i++) {
-        distribution.push({ label: String(i), count: nums.filter((n) => n === i).length });
-      }
-      const average = nums.length
-        ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10
-        : undefined;
+      const lo = q.type === 'nps' ? 0 : 1;
+      const hi = surveyScaleMax(q);
       return {
         ...base,
         answered: nums.length,
-        average,
-        distribution,
+        average: mean(nums),
+        scaleMax: hi,
+        distribution: numberDistribution(nums, lo, hi),
         nps: q.type === 'nps' ? computeNps(nums) : undefined
       };
+    }
+    if (q.type === 'matrix') {
+      const hi = surveyScaleMax(q);
+      const objs = vals.filter((v): v is SurveyMatrixAnswer => typeof v === 'object' && !Array.isArray(v));
+      const all: number[] = [];
+      const rows: SurveyMatrixRowStats[] = (q.rows ?? []).map((row) => {
+        const nums = objs.map((o) => o[row.id]).filter((n): n is number => typeof n === 'number');
+        all.push(...nums);
+        return { id: row.id, label: row.label, answered: nums.length, average: mean(nums), distribution: numberDistribution(nums, 1, hi) };
+      });
+      return { ...base, answered: objs.length, average: mean(all), scaleMax: hi, rows };
     }
     if (q.type === 'yes_no') {
       return {
@@ -304,12 +559,138 @@ export function aggregateSurvey(
         }))
       };
     }
-    return {
-      ...base,
-      texts: vals.filter((v): v is string => typeof v === 'string').slice(0, TEXT_SAMPLE_LIMIT)
-    };
+    let texts = vals.filter((v): v is string => typeof v === 'string');
+    if (opts.sortTexts) texts = [...texts].sort((x, y) => x.localeCompare(y, 'sv'));
+    return { ...base, texts: texts.slice(0, TEXT_SAMPLE_LIMIT) };
   });
   return { responses: responses.length, questions: stats };
+}
+
+// ── Urval i resultatet (§ 72) ────────────────────────────────────────────────
+//
+// Resultatet kan avgränsas på period, kanal och på svaret på en val-fråga
+// ("visa bara de som svarade Ja på …"). Ren logik: laddaren hämtar raderna,
+// de här funktionerna väljer och avgör om urvalet får visas.
+
+export interface SurveyResponseRow {
+  answers: SurveyAnswers;
+  channel?: string;
+  /** ISO-tid då svaret kom in. */
+  created?: string;
+}
+
+export interface SurveyResultFilter {
+  /** ISO-datum (YYYY-MM-DD), inklusive. */
+  from?: string;
+  /** ISO-datum (YYYY-MM-DD), inklusive. */
+  to?: string;
+  channel?: string;
+  /** Bara svar där frågan `question` har värdet `value`. */
+  segment?: { question: string; value: string };
+}
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Tolkar filtret ur query-parametrar. Okända/ogiltiga värden släpps. */
+export function parseSurveyResultFilter(
+  questions: SurveyQuestion[],
+  raw: { fran?: unknown; till?: unknown; kanal?: unknown; fraga?: unknown; svar?: unknown }
+): SurveyResultFilter {
+  const f: SurveyResultFilter = {};
+  if (typeof raw.fran === 'string' && DATE_KEY_RE.test(raw.fran)) f.from = raw.fran;
+  if (typeof raw.till === 'string' && DATE_KEY_RE.test(raw.till)) f.to = raw.till;
+  if (typeof raw.kanal === 'string' && /^[a-zA-Z0-9_.\-]{1,80}$/.test(raw.kanal)) f.channel = raw.kanal;
+  if (typeof raw.fraga === 'string' && typeof raw.svar === 'string') {
+    const q = questions.find((x) => x.id === raw.fraga);
+    if (q && surveyShowIfValues(q).some((v) => v.value === raw.svar)) {
+      f.segment = { question: q.id, value: raw.svar };
+    }
+  }
+  return f;
+}
+
+export function isSurveyResultFilterActive(f: SurveyResultFilter): boolean {
+  return Boolean(f.from || f.to || f.channel || f.segment);
+}
+
+export function filterSurveyResponses<T extends SurveyResponseRow>(rows: readonly T[], f: SurveyResultFilter): T[] {
+  return rows.filter((r) => {
+    const day = (r.created || '').slice(0, 10);
+    if (f.from && (!day || day < f.from)) return false;
+    if (f.to && (!day || day > f.to)) return false;
+    if (f.channel && (r.channel || '') !== f.channel) return false;
+    if (f.segment) {
+      const v = r.answers[f.segment.question];
+      if (Array.isArray(v)) return v.includes(f.segment.value);
+      return typeof v === 'string' && v === f.segment.value;
+    }
+    return true;
+  });
+}
+
+/** Frågor som resultatet kan delas upp på, med sina svarsvärden. */
+export function surveySegmentQuestions(questions: SurveyQuestion[]): { id: string; prompt: string; values: { value: string; label: string }[] }[] {
+  return questions
+    .filter(canControlSurveyVisibility)
+    .map((q) => ({ id: q.id, prompt: q.prompt, values: surveyShowIfValues(q) }));
+}
+
+export type SurveyAnonymityGate = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Får resultatet visas? Enkäter till deltagare och bolag visas alltid. En
+ * intern enkät visas först vid `SURVEY_MIN_GROUP` svar, och ett urval visas
+ * bara när både urvalet och resten är minst så stora (annars går en enskilds
+ * svar att räkna fram som skillnaden mellan två vyer).
+ */
+export function surveyAnonymityGate(
+  audience: SurveyAudience,
+  total: number,
+  selected: number,
+  filtered: boolean
+): SurveyAnonymityGate {
+  if (audience !== 'staff') return { ok: true };
+  if (total < SURVEY_MIN_GROUP) {
+    return {
+      ok: false,
+      reason: `Resultatet visas när minst ${SURVEY_MIN_GROUP} har svarat. Hittills ${total} svar.`
+    };
+  }
+  if (!filtered) return { ok: true };
+  const rest = total - selected;
+  if (selected < SURVEY_MIN_GROUP || (rest > 0 && rest < SURVEY_MIN_GROUP)) {
+    return {
+      ok: false,
+      reason: `Urvalet kan inte visas: både urvalet och resten måste vara minst ${SURVEY_MIN_GROUP} svar, annars går enskilda svar att räkna fram.`
+    };
+  }
+  return { ok: true };
+}
+
+/** Samlade nyckeltal överst i resultatet. */
+export interface SurveyHeadline {
+  /** Helhetsbetyget (frågan `helhet`, annars första betygsfrågan). */
+  overall: { average: number; scaleMax: number; prompt: string } | null;
+  nps: { score: number; prompt: string } | null;
+  /** Medel över alla matris- och skalfrågor, omräknat till 0–100. */
+  index: number | null;
+}
+
+export function surveyHeadline(summary: SurveySummary): SurveyHeadline {
+  const rated = summary.questions.filter((q) => q.type === 'rating' && q.average !== undefined);
+  const overallQ = rated.find((q) => q.id === 'helhet') ?? rated[0];
+  const npsQ = summary.questions.find((q) => q.nps && q.nps.score !== null);
+  const parts = summary.questions.filter(
+    (q) => (q.type === 'matrix' || q.type === 'scale') && q.average !== undefined && (q.scaleMax ?? 0) > 1
+  );
+  const index = parts.length
+    ? Math.round((parts.reduce((a, q) => a + ((q.average! - 1) / (q.scaleMax! - 1)) * 100, 0) / parts.length))
+    : null;
+  return {
+    overall: overallQ ? { average: overallQ.average!, scaleMax: overallQ.scaleMax ?? 5, prompt: overallQ.prompt } : null,
+    nps: npsQ ? { score: npsQ.nps!.score!, prompt: npsQ.prompt } : null,
+    index
+  };
 }
 
 // ── Mallar ────────────────────────────────────────────────────────────────────
@@ -409,6 +790,19 @@ export const SURVEY_TEMPLATES: Record<SurveyKind, SurveyTemplate> = {
       q('fritt', 'long_text', 'Något du vill dela med oss?')
     ]
   },
+  staff: {
+    kind: 'staff',
+    label: SURVEY_KIND_LABEL.staff,
+    description: 'Kort intern enkät till personalen — helhetsbetyg, vad som fungerar och vad som kan bli bättre.',
+    welcome_title: 'Hur har du det på jobbet?',
+    welcome_body: 'Tre frågor, helt anonymt. Resultatet visas först när minst fem har svarat.',
+    thank_you_message: 'Tack — dina svar hjälper oss bli en bättre arbetsplats.',
+    questions: [
+      q('helhet', 'rating', 'Hur trivs du på jobbet just nu?', true),
+      q('bra', 'long_text', 'Vad fungerar bra?'),
+      q('battre', 'long_text', 'Vad skulle göra störst skillnad om vi ändrade det?')
+    ]
+  },
   custom: {
     kind: 'custom',
     label: SURVEY_KIND_LABEL.custom,
@@ -504,8 +898,8 @@ export function surveyLinkHref(ref: SurveyLinkRef, slug?: string): string {
       return `/startups/${encodeURIComponent(ref.id)}`;
     case 'compass_module':
       return slug
-        ? `/inflode/admin/modules/${encodeURIComponent(slug)}`
-        : '/inflode/admin/modules';
+        ? `/startupkompassen/admin/modules/${encodeURIComponent(slug)}`
+        : '/startupkompassen/admin/modules';
   }
 }
 

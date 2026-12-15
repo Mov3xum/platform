@@ -1461,7 +1461,7 @@ export interface ModuleGroup {
 }
 
 export const RAIL_GROUPS: ModuleGroup[] = [
-  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'filer', 'inflode', 'uppdrag'] },
+  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'filer', 'inflode', 'startupkompassen', 'uppdrag'] },
   { label: 'Portfölj', modules: ['startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare'] },
   { label: 'Innehåll', modules: ['education', 'kommunikation', 'howspace', 'rapporter'] },
   { label: 'System', modules: ['agenter', 'kunskapsbas', 'diarium', 'onskemal', 'installningar', 'min_profil'] }
@@ -1469,12 +1469,12 @@ export const RAIL_GROUPS: ModuleGroup[] = [
 
 /**
  * Moduler som bor som flikar under **Marknadsverktyg** (`/inflode`) i stället
- * för som egna poster i sidmenyn: själva marknadsverktyget (Dashboard, Analys,
- * Leads, Startupkompassen, Inbjudningar, Utvärdering) samt Events och
- * Community. Varje modul behåller sin egen behörighet — railens post
- * "Marknadsverktyg" visas för den som når NÅGON av dem och leder till den
- * första den når (`marketingToolsEntry`). En ren bolagsmedlem når fortfarande
- * Community via sin egen rail (`MEMBER_RAIL`).
+ * för som egna poster i sidmenyn: själva marknadsverktyget (Inbjudningar,
+ * Kampanjer, Utvärdering) samt Events och Community. Varje modul behåller sin
+ * egen behörighet — railens post "Marknadsverktyg" visas för den som når NÅGON
+ * av dem och leder till den första den når (`marketingToolsEntry`). En ren
+ * bolagsmedlem når fortfarande Community via sin egen rail (`MEMBER_RAIL`).
+ * Startupkompassen är sedan 2026-12 en egen post (`startupkompassen`, § 72).
  */
 export const MARKETING_TOOL_MODULES = ['inflode', 'events', 'community'] as const;
 
@@ -1613,9 +1613,16 @@ export const coreModules: ModuleDefinition[] = [
   {
     id: 'inflode',
     title: 'Marknadsverktyg',
-    description: 'Inkubatorns marknads- och uppföljningsverktyg — fånga, kvalificera och konvertera leads med Startupkompassen (quiz, formulär och AI-chattar på publika URL:er med QR-koder), planera Events och bjud in under Inbjudningar, följ upp med digitala enkäter i Utvärdering och vårda nätverket i Community. Hanteras av admin, coach och incubator_lead.',
+    description: 'Inkubatorns marknads- och uppföljningsverktyg — planera Events och bjud in under Inbjudningar, gör utskick under Kampanjer, följ upp med enkäter i Utvärdering (till deltagare, bolag och personal) och vårda nätverket i Community. Hanteras av admin, coach och incubator_lead.',
     rolesAllowed: ['admin', 'incubator_lead', 'coach'],
     route: '/inflode'
+  },
+  {
+    id: 'startupkompassen',
+    title: 'Startupkompassen',
+    description: 'Inflödet till inkubatorn — fånga, kvalificera och konvertera leads med intag-moduler (quiz, formulär och AI-chattar på publika adresser med QR-kod), följ leads, dashboard och analys. Följer Marknadsverktygets aktivering (§ 72). Hanteras av admin, coach och incubator_lead.',
+    rolesAllowed: ['admin', 'incubator_lead', 'coach'],
+    route: '/startupkompassen'
   },
   {
     id: 'startups',

@@ -51,7 +51,7 @@ export async function notifyNewInflow(module: CompassModule, lead: Lead): Promis
     if (recipients.length === 0) return;
 
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/+$/, '');
-    const leadUrl = appUrl ? `${appUrl}/inflode/leads/${lead.id}` : undefined;
+    const leadUrl = appUrl ? `${appUrl}/startupkompassen/leads/${lead.id}` : undefined;
 
     await sendInflowNotification(recipients, {
       moduleName: module.name,

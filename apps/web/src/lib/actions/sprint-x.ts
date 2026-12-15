@@ -102,7 +102,7 @@ export async function logCheckin(
       /* activity logging is best-effort */
     }
 
-    revalidatePath('/inflode');
+    revalidatePath('/startupkompassen');
     revalidatePath(`/inflode/${startupId}`);
     revalidatePath('/aktivitet');
     revalidatePath('/chatt');
@@ -147,7 +147,7 @@ export async function updateScores(
     await pb.collection('startups').update(startupId, {
       sprint_x_json: merged
     });
-    revalidatePath('/inflode');
+    revalidatePath('/startupkompassen');
     revalidatePath(`/inflode/${startupId}`);
     return {};
   } catch (err) {

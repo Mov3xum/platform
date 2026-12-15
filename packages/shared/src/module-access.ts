@@ -66,10 +66,19 @@ export const ALWAYS_ON_MODULE_IDS: readonly string[] = [
   'partners'
 ];
 
-/** Legacy-id → det id som faktiskt bockas i/ur (följer målets status). */
+/**
+ * Id → det id som faktiskt bockas i/ur (följer målets status). `toolbox` och
+ * `dashboard` är legacy-id:n. `startupkompassen` (§ 72) flyttades ut ur
+ * Marknadsverktyget 2026-12 och följer `inflode`: den som har
+ * Marknadsverktyget ibockat ser även Startupkompassen. Det är medvetet ett
+ * alias och inte ett eget kryss — datamigrationer som fyller på sparade
+ * sidmenyer körs inte i drift (§ 63), så ett nytt eget id hade tagit bort
+ * sidan ur menyn för alla med en sparad lista.
+ */
 export const MODULE_ID_ALIASES: Record<string, string> = {
   toolbox: 'agenter',
-  dashboard: 'idag'
+  dashboard: 'idag',
+  startupkompassen: 'inflode'
 };
 
 /** Kan modulen bockas i/ur per användare? (Alltid-på och alias-id:n kan inte.) */

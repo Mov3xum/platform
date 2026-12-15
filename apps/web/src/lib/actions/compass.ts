@@ -68,9 +68,9 @@ export async function updateLeadStatusAction(formData: FormData) {
     meta: { from: previous.status, to: status }
   });
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/leads');
-  revalidatePath(`/inflode/leads/${id}`);
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/leads');
+  revalidatePath(`/startupkompassen/leads/${id}`);
 }
 
 export async function updateLeadNotesAction(formData: FormData) {
@@ -84,7 +84,7 @@ export async function updateLeadNotesAction(formData: FormData) {
 
   const pb = await getServerPb();
   await updateLead(pb, user.tenant, id, { notes });
-  revalidatePath(`/inflode/leads/${id}`);
+  revalidatePath(`/startupkompassen/leads/${id}`);
 }
 
 /**
@@ -136,7 +136,7 @@ export async function rescoreLeadAction(formData: FormData) {
   await logLeadUsages(pb, user, usages);
   await updateLead(pb, user.tenant, id, { score, score_reasoning: reasoning });
 
-  revalidatePath(`/inflode/leads/${id}`);
+  revalidatePath(`/startupkompassen/leads/${id}`);
 }
 
 export async function deleteLeadAction(formData: FormData) {
@@ -150,7 +150,7 @@ export async function deleteLeadAction(formData: FormData) {
   const pb = await getServerPb();
   const lead = await getLead(pb, user.tenant, id);
   if (!lead) {
-    redirect('/inflode/leads');
+    redirect('/startupkompassen/leads');
   }
   try {
     await pb.collection('compass_leads').delete(id);
@@ -164,9 +164,9 @@ export async function deleteLeadAction(formData: FormData) {
     meta: { name: lead.name }
   });
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/leads');
-  redirect('/inflode/leads');
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/leads');
+  redirect('/startupkompassen/leads');
 }
 
 export async function createManualLeadAction(formData: FormData) {
@@ -181,7 +181,7 @@ export async function createManualLeadAction(formData: FormData) {
   const idea = String(formData.get('idea_summary') || '').trim() || undefined;
   const source = String(formData.get('source_key') || 'call');
   if (!name) {
-    redirect('/inflode/leads/new?error=missing_name');
+    redirect('/startupkompassen/leads/new?error=missing_name');
   }
 
   const pb = await getServerPb();
@@ -194,12 +194,12 @@ export async function createManualLeadAction(formData: FormData) {
     source_key: source
   });
   if (!lead) {
-    redirect('/inflode/leads/new?error=creation_failed');
+    redirect('/startupkompassen/leads/new?error=creation_failed');
   }
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/leads');
-  redirect(`/inflode/leads/${lead.id}`);
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/leads');
+  redirect(`/startupkompassen/leads/${lead.id}`);
 }
 
 /* ────────────────────────────────────────────────────────────────────
@@ -239,7 +239,7 @@ export async function runAiReviewAction(formData: FormData) {
   const review = await reviewLead(leadToExtractedData(lead), (u) => usages.push(u));
   await logLeadUsages(pb, user, usages);
   await updateLead(pb, user.tenant, id, { ai_review: review });
-  revalidatePath(`/inflode/leads/${id}`);
+  revalidatePath(`/startupkompassen/leads/${id}`);
 }
 
 export async function runMarketScanAction(formData: FormData) {
@@ -257,7 +257,7 @@ export async function runMarketScanAction(formData: FormData) {
   const scan = await marketScanLead(leadToExtractedData(lead), (u) => usages.push(u));
   await logLeadUsages(pb, user, usages);
   await updateLead(pb, user.tenant, id, { market_scan: scan });
-  revalidatePath(`/inflode/leads/${id}`);
+  revalidatePath(`/startupkompassen/leads/${id}`);
 }
 
 /* ────────────────────────────────────────────────────────────────────
@@ -368,9 +368,9 @@ export async function convertLeadToStartupAction(formData: FormData) {
     meta: { event: 'lead_converted', startup: createdId, name, phase }
   });
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/leads');
-  revalidatePath(`/inflode/leads/${id}`);
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/leads');
+  revalidatePath(`/startupkompassen/leads/${id}`);
   revalidatePath('/startups');
   revalidatePath('/startups/inkubator');
   revalidatePath('/startups/inflode');
@@ -412,9 +412,9 @@ export async function declineLeadAction(formData: FormData) {
     meta: { event: 'lead_declined', from: lead.status }
   });
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/leads');
-  revalidatePath(`/inflode/leads/${id}`);
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/leads');
+  revalidatePath(`/startupkompassen/leads/${id}`);
   revalidatePath('/startups/inflode');
 }
 
@@ -546,7 +546,7 @@ export async function createModuleAction(formData: FormData) {
 
   const slug = slugify(slugRaw || name);
   if (!slug) {
-    redirect('/inflode/admin/modules/new?error=slug_invalid');
+    redirect('/startupkompassen/admin/modules/new?error=slug_invalid');
   }
   const publicSlugRaw = slugify(String(formData.get('public_slug') || '') || slug);
 
@@ -646,7 +646,7 @@ export async function createModuleAction(formData: FormData) {
   if (createError) {
     // redirect() kastar — måste ligga UTANFÖR try/catch.
     const qs = new URLSearchParams({ error: createError.code, detail: createError.detail });
-    redirect(`/inflode/admin/modules/new?${qs.toString()}`);
+    redirect(`/startupkompassen/admin/modules/new?${qs.toString()}`);
   }
 
   // Ändringslogg (CLAUDE.md § 32): UI-skapade moduler loggas i `agent_actions`
@@ -667,9 +667,9 @@ export async function createModuleAction(formData: FormData) {
     meta: { event: 'module_created', name, flow_type: flowType }
   });
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/admin/modules');
-  redirect(`/inflode/admin/modules/${createdSlug}`);
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/admin/modules');
+  redirect(`/startupkompassen/admin/modules/${createdSlug}`);
 }
 
 // Vad Spara-knappen ska göra utöver att spara fälten. `publish` bockar i
@@ -713,9 +713,9 @@ export async function updateModuleAction(formData: FormData): Promise<ModuleSave
     errorMessage = err instanceof Error ? err.message : 'Okänt fel';
   }
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/admin/modules');
-  revalidatePath(`/inflode/admin/modules/${existing.slug}`);
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/admin/modules');
+  revalidatePath(`/startupkompassen/admin/modules/${existing.slug}`);
 
   if (errorMessage) return { ok: false, error: errorMessage.slice(0, 300) };
   return {
@@ -1043,16 +1043,16 @@ export async function setModulePublishedAction(formData: FormData) {
     errorMessage = err instanceof Error ? err.message : 'Okänt fel';
   }
 
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/admin/modules');
-  revalidatePath(`/inflode/admin/modules/${existing.slug}`);
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/admin/modules');
+  revalidatePath(`/startupkompassen/admin/modules/${existing.slug}`);
 
   const params = new URLSearchParams(
     errorMessage
       ? { error: errorMessage.slice(0, 300) }
       : { ok: publish ? 'published' : 'unpublished', module: existing.slug }
   );
-  redirect(`/inflode/admin/modules?${params.toString()}`);
+  redirect(`/startupkompassen/admin/modules?${params.toString()}`);
 }
 
 export async function deleteModuleAction(formData: FormData) {
@@ -1078,9 +1078,9 @@ export async function deleteModuleAction(formData: FormData) {
     subject: existing.slug,
     meta: { event: 'module_deleted' }
   });
-  revalidatePath('/inflode');
-  revalidatePath('/inflode/admin/modules');
-  redirect('/inflode/admin/modules');
+  revalidatePath('/startupkompassen');
+  revalidatePath('/startupkompassen/admin/modules');
+  redirect('/startupkompassen/admin/modules');
 }
 
 /* ────────────────────────────────────────────────────────────────────
@@ -1278,7 +1278,7 @@ export async function addQuestionAction(formData: FormData) {
     throw new Error(`Kunde inte skapa fråga: ${msg}`);
   }
 
-  revalidatePath(`/inflode/admin/modules/${moduleSlug}`);
+  revalidatePath(`/startupkompassen/admin/modules/${moduleSlug}`);
 }
 
 export async function updateQuestionAction(formData: FormData) {
@@ -1349,7 +1349,7 @@ export async function updateQuestionAction(formData: FormData) {
     throw new Error(`Kunde inte uppdatera fråga: ${msg}`);
   }
 
-  revalidatePath(`/inflode/admin/modules/${moduleSlug}`);
+  revalidatePath(`/startupkompassen/admin/modules/${moduleSlug}`);
 }
 
 /**
@@ -1397,7 +1397,7 @@ export async function reorderQuestionsAction(formData: FormData) {
     });
   }
 
-  revalidatePath(`/inflode/admin/modules/${moduleSlug}`);
+  revalidatePath(`/startupkompassen/admin/modules/${moduleSlug}`);
 }
 
 export async function deleteQuestionAction(formData: FormData) {
@@ -1438,5 +1438,5 @@ export async function deleteQuestionAction(formData: FormData) {
     const msg = err instanceof Error ? err.message : 'Okänt fel';
     throw new Error(`Kunde inte radera frågan: ${msg}`);
   }
-  revalidatePath(`/inflode/admin/modules/${moduleSlug}`);
+  revalidatePath(`/startupkompassen/admin/modules/${moduleSlug}`);
 }

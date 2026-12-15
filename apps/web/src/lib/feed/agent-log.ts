@@ -275,7 +275,7 @@ function mapRow(
       const mod = row.record_id ? moduleById.get(row.record_id) : undefined;
       const name = str(after.name) || mod?.name || '';
       const slug = mod?.slug || str(after.slug);
-      const href = slug ? `/inflode/admin/modules/${slug}` : '/inflode/admin/modules';
+      const href = slug ? `/startupkompassen/admin/modules/${slug}` : '/startupkompassen/admin/modules';
       if (action === 'create') {
         const flow = FLOW_LABELS[str(after.flow_type)];
         return {
@@ -298,7 +298,7 @@ function mapRow(
     case 'compass_questions': {
       const moduleId = str(after.module);
       const mod = moduleId ? moduleById.get(moduleId) : undefined;
-      const href = mod?.slug ? `/inflode/admin/modules/${mod.slug}` : '/inflode/admin/modules';
+      const href = mod?.slug ? `/startupkompassen/admin/modules/${mod.slug}` : '/startupkompassen/admin/modules';
       return {
         title: mod?.name
           ? `Ny fråga i modulen "${mod.name}"`
@@ -315,8 +315,21 @@ function mapRow(
       if (action === 'create') {
         return {
           title: `Ny enkät under Utvärdering: "${name || 'utan namn'}"`,
-          detail: after.link_label ? `följer upp ${str(after.link_label)}` : 'opublicerad',
+          detail: after.link_label
+            ? `följer upp ${str(after.link_label)}`
+            : after.audience === 'staff'
+              ? 'intern enkät till personalen · opublicerad'
+              : 'opublicerad',
           href,
+          icon: 'compass'
+        };
+      }
+      if (row.field === 'export') {
+        const n = typeof after.exported === 'number' ? after.exported : null;
+        return {
+          title: name ? `Utvärdering: resultatet för "${name}" exporterades` : 'Utvärdering: ett resultat exporterades',
+          detail: n !== null ? `${n} inskick till Excel` : 'Excel',
+          href: `${href}?vy=resultat`,
           icon: 'compass'
         };
       }
@@ -893,7 +906,7 @@ function mapRow(
     }
     // Leads (§ 23, § 65): PII-fritt — aldrig leadets namn, bara vad som hände.
     case 'compass_leads': {
-      const href = row.record_id ? `/inflode/leads/${row.record_id}` : '/inflode/leads';
+      const href = row.record_id ? `/startupkompassen/leads/${row.record_id}` : '/startupkompassen/leads';
       const status = str(after.status);
       return {
         title: status ? `Ett lead flyttades i uppföljningen (${status})` : 'En anteckning lades till på ett lead',

@@ -197,7 +197,7 @@ export function HomeFrontPage({
                 value={newLeads}
                 delta={leadsDelta}
                 hint="senaste 7 dagarna"
-                href="/inflode/leads"
+                href="/startupkompassen/leads"
               />
               <StatFigure label="Mina uppgifter" value={myOpenTasks} hint="öppna, tilldelade dig" href="/inkorg" />
               <StatFigure label="På agendan" value={agendaCount} hint={homeWindowLabel(windowDays).toLowerCase()} href="/arshjul" />

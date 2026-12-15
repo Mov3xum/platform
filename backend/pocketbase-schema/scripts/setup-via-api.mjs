@@ -4250,7 +4250,9 @@ await ensureCollection({
     { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
     { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
     { name: 'name', type: 'text', required: true, min: 1, max: 160 },
-    { name: 'kind', type: 'select', required: false, maxSelect: 1, values: ['course', 'event', 'program', 'followup', 'custom'] },
+    { name: 'kind', type: 'select', required: false, maxSelect: 1, values: ['course', 'event', 'program', 'followup', 'staff', 'custom'] },
+    // 1700000239 — målgrupp (§ 72): `staff` = intern enkät till personalen.
+    { name: 'audience', type: 'select', required: false, maxSelect: 1, values: ['external', 'staff'] },
     { name: 'description', type: 'text', required: false, max: 500 },
     { name: 'welcome_title', type: 'text', required: false, max: 160 },
     { name: 'welcome_body', type: 'text', required: false, max: 2000 },
@@ -4298,12 +4300,19 @@ await ensureCollection({
     'CREATE INDEX idx_survey_responses_survey ON survey_responses (survey)',
     'CREATE INDEX idx_survey_responses_tenant ON survey_responses (tenant)'
   ],
-  listRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_READ}`,
-  viewRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_READ}`,
+  // 1700000239 (§ 72): svaren på en INTERN enkät (surveys.audience = "staff")
+  // läses bara av ledningen — fritext från kollegor kan peka ut en person.
+  listRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_READ} && (survey.audience != "staff" || ${STAFF_OR_LEAD_EACH})`,
+  viewRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_READ} && (survey.audience != "staff" || ${STAFF_OR_LEAD_EACH})`,
   createRule: null,
   updateRule: null,
   deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_ROLES}`
 });
+// Migration 1700000239 (§ 72): `ensureCollection` lägger till fältet `audience`
+// men ändrar inte select-värdena på ett fält som redan finns — `kind` får
+// värdet `staff` här (patchCollection ERSÄTTER values, därför hela listan).
+await patchCollection('surveys', [], { kind: { values: ['course', 'event', 'program', 'followup', 'staff', 'custom'] } });
+
 
 // Migrationer 1700000149–152: upphandlingar & excellens-insatser (§ 39).
 // procurements → procurement_calloffs (avrop per bolag) → procurement_rules

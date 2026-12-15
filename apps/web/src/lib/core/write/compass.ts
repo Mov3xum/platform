@@ -49,7 +49,7 @@ import {
  *
  * Vad agenten INTE får: publicera modulen (`is_active`) eller slå på den
  * publika URL:en (`public_url_enabled`). En modul som en AI skapat måste
- * granskas och publiceras av en människa i `/inflode/admin/modules`
+ * granskas och publiceras av en människa i `/startupkompassen/admin/modules`
  * (människa-i-loopen, EU AI Act art. 14).
  *
  * PII: modul- och frågekonfiguration innehåller ingen besökardata. Leads som
@@ -339,7 +339,7 @@ export async function createCompassModule(
     slug,
     name: name.value,
     flowType: flowType.value,
-    adminPath: `/inflode/admin/modules/${slug}`,
+    adminPath: `/startupkompassen/admin/modules/${slug}`,
     purpose,
     templateQuestions
   });

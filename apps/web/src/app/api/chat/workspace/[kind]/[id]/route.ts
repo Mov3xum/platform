@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
   if (!isChatWorkItemKind(kind) || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return json({ error: 'Okänd post.' }, 404);
 
   const pb = await getServerPb();
-  const viewer = { tenant: user.tenant, tenantName: user.tenantName, email: user.email };
+  const viewer = { tenant: user.tenant, tenantName: user.tenantName, email: user.email, roles: user.roles };
   try {
     if (kind === 'campaign') {
       const data = await loadCampaignWorkspace(pb, viewer, id);

@@ -3910,8 +3910,10 @@ enda utloggningsvägen för en inloggad användare.
 
 ### 23.1 Översikt
 
-`/inflode`-modulen heter i sidmenyn **"Startupkompassen"** (id `inflode`,
-route `/inflode`, `rolesAllowed: ['admin','incubator_lead','coach']`). Den är
+**Startupkompassen** är sedan 2026-12 en egen post i sidmenyn (modul
+`startupkompassen`, route `/startupkompassen`, `rolesAllowed:
+['admin','incubator_lead','coach']` — § 72; den låg dessförinnan som flikar
+under Marknadsverktyg, `/inflode`). Den är
 inkubatorns inflöde: bygg intag-moduler i tre flödestyper — **quiz** (poäng +
 resultatprofiler), **formulär/wizard** (frågor) och **AI-chatt** (Mistral) —
 och deploya dem PUBLIKT (oinloggat) på en **globalt unik slug** `/m/<public_slug>`
@@ -3999,7 +4001,7 @@ hinkarnas `min`/`max`). Per-val `score`/`bucket` lagras i
 - **Robusthet (§ 10.3 A.8.x):** de publika routarna rate-limitas per IP
   (`lib/rate-limit.ts`): chat 30/5 min, submit 10/min, quiz 15/min.
 - **Riskklass:** quiz/wizard n/a (ingen AI); publik AI-chatt = begränsad
-  (människa-i-loopen granskar genererade leads i `/inflode/leads`).
+  (människa-i-loopen granskar genererade leads i `/startupkompassen/leads`).
 - **Migrationer** (1700000108–109) är nya, oföränderliga filnummer.
   **compass skapas BARA av migrationerna** (`1700000039` + utökningar) — det
   speglas medvetet inte i `scripts/setup-via-api.mjs` (som inte är den
@@ -4040,7 +4042,7 @@ redigeras i modul-admin under "Notifiera inflöde till"), med fallback på env
   att notisen inte gick fram.
 - **GDPR §5/§6:** mejlet är en **intern staff-notis** (rättslig grund =
   berättigat intresse, inkubatordrift) och innehåller endast den kontakt-/idé-
-  data besökaren själv lämnade samt en direktlänk till `/inflode/leads/<id>`.
+  data besökaren själv lämnade samt en direktlänk till `/startupkompassen/leads/<id>`.
   Notisen i sig är ingen AI-väg (deterministiskt mejl). Compass-data är sedan
   2026-06 läsbar för den staff-only chattens `query_collection` med RLS +
   fältmaskning (§ 9.3), men inte via detta notisflöde. Lead-data HTML-escapas
@@ -4052,7 +4054,7 @@ redigeras i modul-admin under "Notifiera inflöde till"), med fallback på env
 ### 23.6 Lead-garanti — slutförd modul eller chatt ⇒ lead i Startupkompassen
 
 **Invariant:** varje slutförd intag-modul OCH varje intag-chatt ska ALLTID
-resultera i en lead som syns i Startupkompassen (`/inflode/leads`).
+resultera i en lead som syns i Startupkompassen (`/startupkompassen/leads`).
 Människa-i-loopen följer sedan upp (status sätts manuellt).
 
 - **Quiz / formulär (wizard):** `quiz-result`/`submit`-routarna skapar en lead
@@ -4092,7 +4094,7 @@ Människa-i-loopen följer sedan upp (status sätts manuellt).
   leadet skapats, så garantin blockeras aldrig. Personnummer-saneras
   (§ 15.6-regexen) före både AI-anropet och lagringen; visas i lead-vyn och i
   inflödesmejlet med art. 50-disclaimer. Riskklass: begränsad (sammanfattning
-  av besökarens egna svar, människa-i-loopen granskar i `/inflode/leads`).
+  av besökarens egna svar, människa-i-loopen granskar i `/startupkompassen/leads`).
 - **Kontaktpreferens (`compass_leads.contact_preference`, migration
   1700000125):** besökaren väljer frivilligt `contact_me` (Movexum hör av
   sig) eller `self_reach` (hör av sig själv när hen är redo) i
@@ -4119,7 +4121,7 @@ Människa-i-loopen följer sedan upp (status sätts manuellt).
   Varje export audit-loggas med `lead_export` i `compass_security_events`
   (PII lämnar systemet — ISO 27001 A.8.15). För uppföljning/rapportering till
   intressenter och ägare.
-- **Quiz-resultatfördelning** i `/inflode/analysis` (vy "Quiz-resultat"):
+- **Quiz-resultatfördelning** i `/startupkompassen/analysis` (vy "Quiz-resultat"):
   aggregerar `quiz_result_bucket` per modul (`byQuizBucket` i
   `getLeadAnalytics`) — beslutsdata om inflödets kvalitet per kanal/modul.
   Ingen ny kollektion, inga nya fält.
@@ -4127,7 +4129,7 @@ Människa-i-loopen följer sedan upp (status sätts manuellt).
   interna slug — dashboard, analys och modulkorten mappar/summerar nu båda
   (tidigare visade modulkortet 0 leads när `public_slug` ≠ `slug`).
 - **Förhandsgranskningar exkluderas ur statistiken:** interna testkörningar
-  (admin-preview `/inflode/m/…` + staff-test-chatten `/inflode/chat`) stämplar
+  (admin-preview `/startupkompassen/m/…` + staff-test-chatten `/startupkompassen/chat`) stämplar
   `source_key='preview'` (`PREVIEW_SOURCE_KEY`). Lead-garantin (§ 23.6) består
   — leadet skapas så pipelinen kan verifieras — men ALL statistik (dashboard-
   KPI:er/tratt/trend, analys, modulkort) och CSV-exporten filtrerar bort dem
@@ -4142,7 +4144,7 @@ Människa-i-loopen följer sedan upp (status sätts manuellt).
   (1700000039) utan `created`/`updated` — PB v0.23 auto-lägger dem inte vid
   `new Collection(...)` (samma grundorsak som RAG-fixen 1700000125). Följden:
   `listLeads` (sort `-created`) fick 400 → **leads skapades men listan var
-  tyst tom** ("Visa mitt resultat" gav lead, `/inflode/leads` visade inget).
+  tyst tom** ("Visa mitt resultat" gav lead, `/startupkompassen/leads` visade inget).
   Träffade även CSV-export, chatt-historik, säkerhetslogg och dashboard/analys
   (filter `created >=`). 1700000126 backfillar fälten idempotent; läsvägarna i
   `lib/compass/store.ts` är dessutom fail-soft (osorterad retry) mot ett ännu
@@ -4187,7 +4189,7 @@ fallback på interna `slug` — resolvePublicModule matchar båda) och renderar
   orörda.
 
 **Stegindelad setup-UI (omgjord 2026-08).** Modul-redigeringssidan
-(`/inflode/admin/modules/[slug]`) är en stegvis editor i **fem steg**
+(`/startupkompassen/admin/modules/[slug]`) är en stegvis editor i **fem steg**
 (`components/compass/ModuleEditor.tsx`, client) där ETT steg syns i taget:
 1) Grunder (namn, typ, intern beskrivning), 2) Landningssida (rubrik,
 beskrivning, bild + video), 3) Frågor — `QuestionsManager` +
@@ -4296,7 +4298,7 @@ n/a — ren presentation, ingen ny dataväg, ingen PII.
 tidigare varje fel till "Kunde inte skapa modulen. Försök igen." och gjorde
 dessutom ett andra, likadant försök (suffixad `public_slug`) oavsett orsak.
 Nu loggas status + PB-fältkoder PII-fritt och orsaken (via
-`describePbError`) visas under bannern på `/inflode/admin/modules/new`
+`describePbError`) visas under bannern på `/startupkompassen/admin/modules/new`
 (`?detail=`). **Namnkollision:** `compass_modules` har ett unikt index på
 `(tenant, slug)` (utöver det partiella på `public_slug`), så en ny modul med
 samma namn som en befintlig svarade `slug: Value must be unique.; tenant:
@@ -4573,7 +4575,7 @@ formuläret hade inget avslutssteg alls.
 - **Riskklass:** oförändrad (publik AI-chatt = begränsad; formulär/quiz n/a)
   — ingen ny AI-funktion, bara fler validerade fält i leadet.
 - **Inte byggt:** aggregerad statistik per kommun/kontaktväg i
-  `/inflode/analysis` och k-anonym könsfördelning per period — nästa steg när
+  `/startupkompassen/analysis` och k-anonym könsfördelning per period — nästa steg när
   underlaget finns.
 
 ### 23.12 Hemsida, övrig information och bilagor i "Dina uppgifter" (2026-11-11)
@@ -4612,7 +4614,7 @@ därför tre nya fält, konfigurerbara per modul i steg 4 som de övriga
   räknar sessionens filer i databasen innan valideringen — klientens siffra
   litas aldrig på. Admin-förhandsgranskningen laddar inte upp (fältet visar
   en not) och kravet hoppas över där.
-- **Personalen:** lead-vyn (`/inflode/leads/<id>`) listar bilagorna med
+- **Personalen:** lead-vyn (`/startupkompassen/leads/<id>`) listar bilagorna med
   storlek; nedladdning via den tenant-scopade proxyn
   `/api/inflode/leads/<id>/attachments/<aid>` (admin/incubator_lead/coach,
   bilagan måste höra till leadet, alltid `Content-Disposition: attachment` —
@@ -4680,7 +4682,7 @@ granskning och publicering; det togs bort).
   varje led:** saknad nyckel, nått tak, modellfel eller ett schema utan
   fältet ⇒ det som redan är översatt + resten på svenska; sidan går aldrig
   sönder. Tokens loggas anonymt i `ai_usage_events` (surface `suggestions`,
-  § 21.8). Förhandsgranskningen (`/inflode/m/<slug>?lang=en`, knappen
+  § 21.8). Förhandsgranskningen (`/startupkompassen/m/<slug>?lang=en`, knappen
   English) kör samma funktion och sparar — personalen kan alltså se
   engelskan (och värma upp den) innan första besökaren.
 - **Publika routar:** `visitorLocale(module, body.lang)`
@@ -4775,7 +4777,7 @@ resultatprofilen besökaren får.
   profil.
 - **Inte byggt:** bedömningsmall per fråga, valbar vikt, promptversion på
   leadet. Flödet är inte kört mot Mistral från byggmiljön — testa i
-  förhandsgranskningen (`/inflode/m/<slug>`) innan publicering.
+  förhandsgranskningen (`/startupkompassen/m/<slug>`) innan publicering.
 
 ### 23.15 Publika sidans sidhuvud, samtycke i slutet & sparning i modul-admin (2026-11-25)
 
@@ -6641,7 +6643,7 @@ två befintliga källor:
    uppdrags-utkast, de minimis-stöd, KPI:er, kapital, agent-scheman,
    anteckningar — `workshop_assignments` hoppas över eftersom tilldelningen
    redan skapar en egen activities-rad).
-   Varje rad får en intern länk (`/arshjul`, `/inflode/admin/modules/<slug>`,
+   Varje rad får en intern länk (`/arshjul`, `/startupkompassen/admin/modules/<slug>`,
    `/education`, `/startups/<id>`, `/uppdrag/<id>`, `/events/<id>`,
    `/de-minimis/<id>`, `/toolbox/<id>` …) och en "AI"-markering när åtgärden
    utfördes av chatt-agenten (`actor_kind='agent'`, art. 13-transparens).
@@ -9227,9 +9229,10 @@ finansieringsblocket. "Ny ansökan" finns för staff och länkad medlem.
 
 ### 47.1 Översikt
 
-`/inflode` (Marknadsverktyg) har flikarna Dashboard · Analys · Leads ·
-**Startupkompassen** (intag-moduler, § 23) · **Events** (§ 53) ·
-**Inbjudningar** (§ 53.5) · **Utvärdering** · **Community**.
+`/inflode` (Marknadsverktyg) har flikarna **Events** (§ 53) ·
+**Inbjudningar** (§ 53.5) · **Kampanjer** (§ 55) · **Utvärdering** ·
+**Community**. Dashboard, Analys, Leads och intag-modulerna hör till
+**Startupkompassen**, som sedan 2026-12 är en egen post i sidmenyn (§ 72).
 
 **Events och Community bor under Marknadsverktyg (2026-10).** Sidorna ligger
 på `/inflode/events/**` och `/inflode/community/**` (modulernas `route`); de
@@ -14845,3 +14848,179 @@ gå igenom, för få gör funktionen tom.
 per ärende och egen standard per webbläsare), att assistenten skriver om
 instruktionerna åt handläggaren, filter på indirekta förslag, och förslag som
 bygger på flera rader tillsammans.
+
+---
+
+## 72. Startupkompassen som egen sida & Utvärdering för deltagare och personal (2026-12)
+
+**Behov.** Enkätarbetet saknade gemensamma rutiner, och plattformen hade två
+ställen att bygga enkäter på. Startupkompassen (inflödet) låg dessutom som
+flikar inne i Marknadsverktyget. Nu är Startupkompassen en egen sida, och
+Utvärdering är platsen för enkäter — till deltagare och bolag, och till
+Movexums egen personal — på en och samma motor (`surveys`).
+
+### 72.1 Sidmenyn
+
+| Post | Adress | Flikar |
+|---|---|---|
+| **Marknadsverktyg** (`inflode`) | `/inflode` | Events · Inbjudningar · Kampanjer · Utvärdering · Community |
+| **Startupkompassen** (`startupkompassen`) | `/startupkompassen` | Dashboard · Analys · Leads · Moduler |
+
+- Sidorna är flyttade: `/startupkompassen` (dashboard), `/analysis`, `/leads`,
+  `/admin/**` (moduler, varumärke, säkerhet), `/chat` och `/m/<slug>`
+  (förhandsgranskning). API-routarna ligger kvar under `/api/inflode/**`.
+  De gamla adresserna under `/inflode` (och `/kompassen`) 308-omdirigeras i
+  `next.config.mjs` — sparade notiser, mejl med länk till ett lead och
+  bokmärken fungerar. `/inflode` själv skickar vidare till den första flik
+  användaren når (`app/inflode/page.tsx`, `MARKETING_TABS`).
+- **`startupkompassen` följer `inflode`** (`MODULE_ID_ALIASES` i
+  `module-access.ts`): den som har Marknadsverktyget ibockat ser även
+  Startupkompassen. Det är ett alias och inte ett eget kryss, eftersom
+  datamigrationer som fyller på sparade sidmenyer inte körs i drift (§ 63) —
+  ett nytt eget id hade tagit bort sidan ur menyn för alla med en sparad
+  lista. Följd: sidorna kan inte slås av och på var för sig, och besök i
+  Startupkompassen räknas till Marknadsverktyget i användarstatistiken.
+  `rail.test.ts` låser posten och aliaset.
+- Flikarna: `app/startupkompassen/_tabs.ts` (`buildKompassTabs`) och
+  `app/inflode/_tabs.ts` (`buildInflodeTabs`, `MARKETING_TABS`).
+
+### 72.2 Utvärdering — en motor, tre sidor
+
+| Sida | Adress | Innehåll |
+|---|---|---|
+| Deltagare och bolag | `/inflode/utvardering` | Enkäter som går utanför organisationen (§ 47) |
+| Personal | `/inflode/utvardering/personal` | Interna enkäter till Movexums medarbetare |
+| Mallar | `/inflode/utvardering/mallar` | Standardmallar för båda målgrupperna och egna mallar |
+
+- **Målgrupp** (`surveys.audience`, migration **1700000239**): `external`
+  (saknat värde räknas hit) eller `staff`. Sätts när enkäten skapas — av
+  formulärets val eller av mallen — och ändras inte efteråt. `kind` har fått
+  värdet `staff`.
+- **Interna enkäter byggs och läses bara av ledningen**
+  (admin/incubator_lead, `canManageSurveyAudience`). Prövas på sidorna, i
+  server-actions, i skrivlagret, i exporten, i chattens panel och i
+  `read_survey`. Coacher ser bara vilka interna enkäter som är öppna att
+  besvara. **PocketBase-regeln** på `survey_responses` (list/view) kräver
+  ledning när `survey.audience = "staff"`; lagrets superuser-reserv går förbi
+  regeln, så kontrollen i koden är gränsen (`getSurveyResults` tar
+  `viewerRoles`).
+- **Anonymitetsregeln** (`surveyAnonymityGate`, `SURVEY_MIN_GROUP` = 5):
+  en intern enkäts resultat visas först vid fem svar, och ett urval visas
+  bara när både urvalet och resten är minst fem — annars går en enskilds svar
+  att räkna fram som skillnaden mellan två vyer. Fritextsvar visas i
+  bokstavsordning, inte i den ordning de kom in. Enkäter till deltagare
+  visas som förut, utan gräns.
+- **Skicka till personalen** (`StaffSendPanel` → `notifyStaffSurveyAction` →
+  `lib/surveys/staff-dispatch.ts`): alla med rollen admin, incubator_lead,
+  coach eller mentor får en notis i plattformen (`survey_invite`, § 50) med
+  länk till `/u/<slug>`. Ingen e-post. Ingen vet vem som svarat, så "Påminn
+  alla" går till hela personalen.
+- **Schemadrift (§ 24.4):** utan migrationen släpper PocketBase fältet
+  `audience` tyst, och en intern enkät hade blivit en vanlig. Skapandet läser
+  därför tillbaka raden, tar bort den och svarar med ett fel som namnger
+  migrationen.
+
+### 72.3 Färdiga mallar till personalen
+
+`SURVEY_STAFF_STARTER_TEMPLATES` (`survey-starters.ts`): Medarbetarenkät
+(fem delar i matrisform, eNPS), Pulsmätning, Arbetsmiljö (krav och resurser,
+arbetstid, kränkande särbehandling), Personaldag & konferens, Internutbildning
+och Introduktion för ny medarbetare. De hör inte till någon eventtyp och
+erbjuds aldrig när ett event skapas; `ALL_SURVEY_STARTER_TEMPLATES` är båda
+listorna. Testet låser att varje mall går oförändrad genom normaliseringen.
+Frågorna är Movexums egna formuleringar — de är inte ett validerat
+mätinstrument. Arbetsmiljömallen är ett underlag till det systematiska
+arbetsmiljöarbetet, inte en ersättning för det.
+
+### 72.4 Frågetyper, sidor och villkor
+
+Källa: `packages/shared/src/survey.ts` (ren, enhetstestad).
+
+| Tillägg | Vad |
+|---|---|
+| `scale` | Skala 1–4, 5, 6, 7 eller 10 med egen text vid ändpunkterna |
+| `matrix` | Flera påståenden (`rows`, högst 15) på samma skala; svaret är ett värde per rad-id |
+| `section` | Avsnittsrubrik som börjar en ny sida; inget svar |
+| `help` | Hjälptext under frågan |
+| `show_if` | Frågan visas bara när en TIDIGARE ja/nej- eller val-fråga har något av svaren |
+
+- **Radernas id är stabila.** Byggaren redigerar påståendena som rader med
+  id — inte som fri text — så att inkomna svar följer med när texten ändras.
+- **Villkoret prövas på servern.** `validateSurveyAnswers` hoppar över en
+  dold fråga även om den är obligatorisk och kastar ett inskickat svar på
+  den. Normaliseringen tar bort ett villkor som pekar framåt, på en fritext-
+  fråga eller på ett värde som inte finns.
+- Högst 60 frågor per enkät (var 40). Enkätvyn (`SurveyRunner`) visar en
+  sida i taget med förloppsrad när enkäten har avsnitt.
+- Chatten: `create_survey` tar `audience`, `template` (`starter:<nyckel>`)
+  och de nya frågefälten; `update_survey` likaså.
+
+### 72.5 Resultat och export
+
+- **Urval** i resultatvyn: period, kanal och "bara de som svarade X" på en
+  ja/nej- eller val-fråga (`parseSurveyResultFilter`,
+  `filterSurveyResponses`). Vanligt GET-formulär; sidan läser om och prövar
+  anonymitetsregeln på servern.
+- **Nyckeltal** överst (`surveyHeadline`): helhetsbetyg, NPS (eNPS för
+  interna enkäter) och ett index 0–100 över matris- och skalfrågor.
+- **Excel** (`/api/inflode/utvardering/<id>/export`, exceljs): bladet
+  Sammanställning och — bara för enkäter till deltagare — bladet Svar med en
+  rad per inskick. En intern enkät exporteras aldrig rad för rad. Samma
+  roller och samma anonymitetsregel som vyn, 20 exporter per 10 minuter och
+  användare, celler som börjar med `= + - @` skrivs som text. Varje export
+  loggas i `agent_actions` (`field: 'export'`, namn och antal) och syns i
+  aktivitetsloggen.
+
+### 72.6 Regelefterlevnad
+
+- **GDPR.** Svaren är anonyma som förut: ingen användarrelation, ingen
+  e-post, ingen IP (§ 47.2). Interna enkäter gäller en liten grupp, och
+  fritext kan peka ut en kollega — därför ledningskravet, femgränsen,
+  bokstavsordningen och exporten utan rader. Arbetsmiljömallen frågar om
+  kränkande särbehandling och ber om inga namn. Rättslig grund: berättigat
+  intresse (arbetsmiljö och verksamhetsutveckling). **En dataskyddsbedömning
+  för medarbetarenkäter är inte skriven** — gör den innan den första
+  skarpa medarbetarenkäten skickas.
+- **Samma länk för alla.** En intern enkät besvaras på den anonyma adressen
+  `/u/<slug>`. Den som har länken kan svara, även flera gånger — det är
+  priset för att inget kopplar svaret till en person.
+- **AI.** `survey_responses` är fortsatt denylistad; ingen AI läser svaren.
+  Riskklass n/a för allt i avsnittet (ingen inferens).
+- **Speglat** i `setup-via-api.mjs` (fältet, `kind`-värdet, läsregeln) och
+  asserterat i `verify-baseline.mjs` (`REQUIRED_APP_FIELDS`,
+  `REQUIRED_SELECT_VALUES`, och att `survey_responses`-reglerna prövar
+  `survey.audience`).
+
+### 72.7 Verifierat och inte byggt
+
+Verifierat mot PocketBase 0.39.3 lokalt: synkskriptet och baslinjekontrollen;
+migrationen upp, ned och upp; läsregeln med fyra roller (admin och
+inkubatorledare läser interna svar, coach och mentor får noll rader, ingen
+kan skapa ett svar med användartoken).
+
+I Chromium mot produktionsbygget: sidmenyn och omdirigeringarna från de gamla
+adresserna; mallsidan; en intern enkät skapad ur medarbetarmallen, öppnad och
+besvarad på mobilbredd utan sidscroll; obligatorisk matris stoppar nästa
+sida; ett ogiltigt matrisvärde avvisas (400); spärren vid fyra svar (även
+exporten, 409) och resultat med eNPS vid sex; Excel-exporten; notis till
+personalen; mörkt läge. Som coach: den interna enkäten går att besvara men
+inte öppna, exportera (403) eller läsa i chattens panel (404), och notisen
+kommer fram.
+
+**Inte verifierat:** chattens `create_survey` med de nya fälten mot Mistral,
+utskick och villkorsfrågor i en riktig enkät till deltagare, och
+driftmiljön.
+
+**Inte byggt:**
+- **Mål & VP läser inte Utvärderingens enkäter.** En indikator med källan
+  enkät pekar fortfarande på en Startupkompass-modul med syftet enkät (§ 43),
+  så det syftet finns kvar i modulredigeraren med en hänvisning hit. Först
+  när `goal_indicators` kan peka på en `surveys`-rad är det en enda motor
+  även för målen.
+- AI-analys av fritextsvar och AI-utkast till enkät från en beskrivning
+  utanför chatten.
+- Personliga länkar och påminnelse bara till dem som inte svarat, e-post
+  till personalen, automatiska utskick vid händelser, frågebank, spärr mot
+  för många enkäter till samma person, jämförelse mellan perioder i en vy,
+  rangordnings- och datumfrågor, fler språk i enkäterna, och inläsning av
+  historik från Webropol.

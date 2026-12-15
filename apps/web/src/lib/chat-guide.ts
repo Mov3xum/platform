@@ -216,7 +216,7 @@ const GUIDE: ChatGuideSection[] = [
           'Bygg intag-moduler (quiz, formulär eller AI-chatt) med frågor — som opublicerade utkast. Publicering görs i modul-admin.',
         roles: COMPASS_MANAGE,
         examples: [
-          'Gör ett quiz i Startupkompassen (Marknadsverktyg) som heter "Är du redo för inkubator?" med fem frågor'
+          'Gör ett quiz i Startupkompassen som heter "Är du redo för inkubator?" med fem frågor'
         ]
       },
       {
@@ -227,6 +227,16 @@ const GUIDE: ChatGuideSection[] = [
         examples: [
           'Skapa en enkät under Utvärdering för communityfrukosten med tre betygsfrågor och en fritextfråga',
           'Gör en uppföljningsenkät till workshopen om prissättning'
+        ]
+      },
+      {
+        title: 'Interna enkäter till personalen',
+        description:
+          'Skapa en medarbetarenkät, pulsmätning, arbetsmiljöenkät eller en utvärdering av en personaldag från en färdig mall. Svaren är anonyma, bara ledningen ser resultatet och det visas först när minst fem har svarat. Du öppnar enkäten och skickar den till personalen själv.',
+        roles: ['admin', 'incubator_lead'],
+        examples: [
+          'Skapa en pulsmätning till personalen för december',
+          'Gör en medarbetarenkät från mallen och lägg till en fråga om distansarbete'
         ]
       },
       {
