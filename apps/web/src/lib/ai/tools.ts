@@ -5262,9 +5262,12 @@ async function runCreateSurvey(
       link_label: result.value.linkLabel || undefined,
       published: false,
       next_step:
-        'Enkäten ligger under Marknadsverktyget → Utvärdering som OPUBLICERAD. ' +
-        'Personalen granskar frågorna, publicerar den i byggaren (då börjar den ' +
-        'publika länken ta emot svar) och kan skicka ut den till eventets deltagare.',
+        'Enkäten är öppen bredvid chatten som ett OPUBLICERAT utkast och kan ' +
+        'ändras där eller med update_survey. Användaren publicerar den med knappen ' +
+        '"Publicera…" (en ruta med kontrollpunkter) och skickar ut den med ' +
+        '"Skicka ut som mejl…" — eller så förbereder du mejlet med create_campaign ' +
+        '(template=survey_invite, survey_id, include_staff för kollegor). Ge aldrig ' +
+        'ut den publika länken innan enkäten är publicerad.',
       logged_in: 'agent_actions'
     }
   };

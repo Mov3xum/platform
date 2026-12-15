@@ -124,7 +124,7 @@ export default async function SurveyDetailPage({
         <SurveyResults summary={results.summary} total={results.total} incomplete={results.incomplete} />
       ) : (
         <>
-          <SurveyBuilder survey={survey} />
+          <SurveyBuilder survey={survey} forEvent={survey.link_kind === 'event' && Boolean(survey.link_id)} />
           {send && (
             <div style={{ marginTop: 16, maxWidth: 820 }}>
               <SurveySendPanel

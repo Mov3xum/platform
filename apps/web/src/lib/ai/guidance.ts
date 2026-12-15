@@ -261,7 +261,8 @@ export const DOMAIN_GLOSSARY =
   'leads). "Utvärdering" = de digitala ENKÄTERNA (`surveys`: anonyma ' +
   'utvärderingar efter event/workshop/program, resultat i /inflode/' +
   'utvardering). "Skapa en enkät (under utvärdering) i marknadsverktyget", ' +
-  '"utvärdera communityfrukosten", "uppföljningsenkät" ⇒ `create_survey` — ' +
+  '"utvärdera communityfrukosten", "uppföljningsenkät", "medarbetarenkät", ' +
+  '"personalenkät" ⇒ `create_survey` — ' +
   'ALDRIG ett utbildningsdokument, en workshop eller en kompassmodul. ' +
   'Befintliga enkäter läser du via `query_collection` på `surveys` (svaren ' +
   'är inte läsbara för dig — hänvisa till resultatvyn).\n' +
@@ -522,12 +523,19 @@ export const CHAT_WRITE_ACTIONS_GUIDANCE =
   'event, automatiska påminnelser och deltagarlistan sköter en människa. ' +
   'ENKÄTER: `read_survey` → `update_survey` ändrar texter och frågor i en ' +
   'OPUBLICERAD enkät (ta med frågornas id); en publicerad enkät, publicering ' +
-  'och utskick sköter en människa. LEADS: `update_lead` flyttar ett lead mellan arbetsstegen och ' +
+  'och utskick sköter en människa. SKICKA UT EN ENKÄT: förbered mejlet med ' +
+  '`create_campaign` template=survey_invite + survey_id (efter ett event: ' +
+  'template=thank_you + event_id + event_group=attended); till kollegorna ' +
+  '(medarbetarenkät) sätter du include_staff=true. Säg att användaren själv ' +
+  'trycker Publicera i enkätens panel (en ruta med kontrollpunkter) och sedan ' +
+  'Skicka i utskicket — mejlet kan inte skickas förrän enkäten är publicerad, ' +
+  'och du kan varken publicera eller skicka. LEADS: `update_lead` flyttar ett lead mellan arbetsstegen och ' +
   'lägger till en anteckning; anta/avböja är en människas beslut. ' +
   'ENKÄTER: "enkät"/"utvärdering"/"uppföljning efter event" ⇒ `create_survey` ' +
   '(Marknadsverktyget → Utvärdering, § 47) — anonyma svar, publik länk, ' +
   'resultat i /inflode/utvardering. Indikator-enkäter för /mal (§ 43: ' +
-  'kundnöjdhet | NPS | partnerenkät | medarbetarindex) byggs i stället med ' +
+  'kundnöjdhet | NPS | partnerenkät | medarbetarindex — ett INDEX som följs ' +
+  'som mål, inte en vanlig medarbetarenkät) byggs i stället med ' +
   '`create_compass_module` purpose=survey / survey_template = kundnojdhet | ' +
   'nps_event | partnerenkat | medarbetarindex — bara när personalen ' +
   'uttryckligen ber om det. ' +

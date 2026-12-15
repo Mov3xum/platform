@@ -227,10 +227,18 @@ export const WorkItemPanel = forwardRef<WorkItemPanelHandle, Props>(function Wor
           )
         ) : loaded?.kind === 'survey' ? (
           <div className="pb-4">
-            <SurveyBuilder key={`${loaded.data.survey.id}:${epoch}`} survey={loaded.data.survey} embedded registerSave={registerSave} onDirtyChange={onDirtyChange} />
+            <SurveyBuilder
+              key={`${loaded.data.survey.id}:${epoch}`}
+              survey={loaded.data.survey}
+              embedded
+              registerSave={registerSave}
+              onDirtyChange={onDirtyChange}
+              forEvent={loaded.data.forEvent}
+              onOpenPath={navigate}
+            />
             {!loaded.data.survey.is_template && (
               <p className="mt-4 text-[12.5px] text-foreground-subtle">
-                Utskick till deltagare och resultat finns på{' '}
+                Resultaten finns på{' '}
                 <Link href={chatWorkItemHref(item)} className="text-link underline">
                   enkätens sida under Utvärdering
                 </Link>
@@ -244,7 +252,7 @@ export const WorkItemPanel = forwardRef<WorkItemPanelHandle, Props>(function Wor
       <footer className="shrink-0 border-t border-default bg-surface px-4 py-1.5 text-[11px] text-foreground-subtle">
         {item.kind === 'campaign'
           ? 'Chatten skapar och ändrar utkast. Att skicka och schemalägga gör du själv här.'
-          : 'Chatten ändrar texter och frågor. Att publicera och skicka ut enkäten gör du själv.'}
+          : 'Chatten ändrar texter och frågor. Publicera och skicka ut gör du själv här — publicering kräver en bekräftelse.'}
       </footer>
     </section>
   );

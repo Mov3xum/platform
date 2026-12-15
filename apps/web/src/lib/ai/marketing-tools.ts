@@ -101,6 +101,11 @@ const RECIPIENT_PROPS = {
     type: 'array',
     items: { type: 'string' },
     description: 'Egna grupper i kontaktboken (id från query_collection på contact_groups) — alla kontakter i gruppen läggs till.'
+  },
+  include_staff: {
+    type: 'boolean',
+    description:
+      'true = hela Movexums personal (admin, ledning, coacher, mentorer) i organisationen som mottagare — t.ex. en medarbetarenkät. Du ser bara antalet.'
   }
 } as const;
 
@@ -143,7 +148,7 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
                 EMAIL_EVENT_GROUPS.map((g) => `${g} = ${EMAIL_EVENT_GROUP_LABELS[g]}`).join('; ') +
                 '. Kräver event_id. Påminnelse ⇒ unanswered, "vi ses snart" ⇒ confirmed, tack ⇒ attended.'
             },
-            survey_id: { type: 'string', description: 'Utvärdering som {{utvärdering.länk}} ska peka på (mallen thank_you).' },
+            survey_id: { type: 'string', description: 'Enkät under Utvärdering som {{utvärdering.länk}} ska peka på (mallarna thank_you och survey_invite). Enkäten måste vara publicerad innan utskicket kan skickas — det gör användaren med knappen Publicera.' },
             ...RECIPIENT_PROPS
           },
           required: ['template', 'title']
@@ -436,8 +441,9 @@ async function recipientKeys(
   const contactIds = cleanRecordIds(args.contact_ids);
   const startupIds = cleanRecordIds(args.startup_ids);
   const groupIds = cleanRecordIds(args.contact_group_ids, 20);
-  if (!contactIds.length && !startupIds.length && !groupIds.length) return { ok: true, keys: [] };
-  const res = await resolveCampaignRecipientKeys(ctx.pb, actor, { contactIds, startupIds, groupIds });
+  const includeStaff = args.include_staff === true;
+  if (!contactIds.length && !startupIds.length && !groupIds.length && !includeStaff) return { ok: true, keys: [] };
+  const res = await resolveCampaignRecipientKeys(ctx.pb, actor, { contactIds, startupIds, groupIds, includeStaff });
   if (!res.ok) return { ok: false, error: res.error };
   if (res.value.keys.length === 0) {
     return { ok: false, error: 'Ingen av de angivna mottagarna finns i organisationen. Slå upp id:n med search_records och försök igen.' };
@@ -448,6 +454,7 @@ async function recipientKeys(
     summary: {
       contacts_added: res.value.contacts,
       startups_added: res.value.startups,
+      ...(res.value.staff ? { staff_added: res.value.staff } : {}),
       ...(res.value.groups.length ? { groups_added: res.value.groups } : {}),
       ...(res.value.notFound ? { not_found: res.value.notFound, not_found_note: 'Dessa id:n fanns inte i organisationen och lades inte till.' } : {})
     }

@@ -100,8 +100,8 @@ export function SurveySendPanel({
         )}
         {!isActive && (
           <div className="mx-t-12 mx-muted">
-            Enkäten är stängd. Schemaläggning öppnar den automatiskt; &ldquo;Skicka nu&rdquo; kräver att du
-            öppnar och sparar den först.
+            Enkäten är inte publicerad. Publicera den med knappen överst i byggaren innan du schemalägger
+            eller skickar — annars fungerar länken i mejlet inte.
           </div>
         )}
 
@@ -119,7 +119,7 @@ export function SurveySendPanel({
             <button
               type="button"
               className="mx-btn"
-              disabled={pending || registeredCount === 0}
+              disabled={pending || registeredCount === 0 || !isActive}
               onClick={() => run(scheduleSurveySendAction, fd({ send_at: when }))}
             >
               <Icon name="clock" size={12} /> Schemalägg

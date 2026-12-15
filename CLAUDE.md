@@ -9562,6 +9562,54 @@ och ordlistan kände inte till flikarna. Nu:
   byggaren (`lib/unpublished-preview.server.ts`, användarens token, aldrig
   superuser). Anonyma besökare får oförändrat 404 — ett utkast avslöjas inte.
 
+### 47.7 Publicera och skicka ut — med säkerhetssteg (2026-12-15)
+
+**Behov.** Det fanns ingen synlig publicera-knapp (bara en kryssruta längst
+ned som sparades med Spara), utskick fanns bara för enkäter kopplade till ett
+event, och ett mejl med enkätlänk kunde skickas medan enkäten var opublicerad
+— mottagarna fick en länk som svarade "finns inte".
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/survey.ts` (+ test) | REN: `surveyPublishChecklist`/`surveyPublishBlocked` (kontrollpunkterna), `surveyLinkProblem` (när en länk får skickas) |
+| `apps/web/src/components/surveys/SurveyPublishBar.tsx` | Statusraden överst i byggaren + rutan "Publicera enkäten" |
+| `apps/web/src/lib/actions/surveys.ts` | `setSurveyPublishedAction`, `createSurveyMailAction` |
+| `apps/web/src/lib/email/campaign-dispatch.ts` | `campaignSurveyLink` — spärren vid utskick |
+
+- **Publicering är ett eget steg.** Byggaren har en statusrad (Utkast /
+  Publicerad) med **Publicera…**, **Publicera och skicka ut…** och
+  **Förhandsgranska**. Rutan visar kontrollpunkterna (minst en fråga med text,
+  inte en mall; varningar för ofullständiga frågor och saknad rubrik) och
+  kräver kryssrutan "Jag har gått igenom frågorna och förhandsgranskat
+  enkäten". `setSurveyPublishedAction` prövar samma regler på det SPARADE
+  läget och kräver `confirmed`. **`saveSurveyAction` ändrar aldrig
+  publiceringen**, och schemaläggningen av eventutskicket publicerar inte
+  längre i smyg (den kräver en publicerad enkät). Publicera/stäng auditeras
+  (`field: is_active`) → feeden "enkäten … publicerades / stängdes för svar".
+- **Skicka ut** skapar ett mejlutskick (§ 55) med länk till enkäten och
+  öppnar det — på sidan via navigering, i panelen bredvid chatten (§ 65.3)
+  direkt i panelen. Mall `survey_invite` (nytt, personligt mejl), eller
+  `thank_you` + eventets närvarande när enkäten följer upp ett event.
+  Mottagare väljs och mejlet skickas i kampanjeditorn som vanligt.
+- **Spärren:** ett utskick vars kopplade enkät är opublicerad, en mall, saknar
+  frågor eller inte finns kan varken skickas eller schemaläggas
+  (`readyToSend`), och prövas igen vid själva sändningen (`dispatchLocked`) —
+  ett schemalagt utskick går då tillbaka till utkast med orsaken i
+  `last_error`. Testmejlet till sig själv är undantaget.
+- **Chatten** förbereder: `create_survey` (öppnas bredvid chatten),
+  `update_survey`, `create_campaign` med `template=survey_invite`,
+  `survey_id` och nya `include_staff=true` (hela Movexums personal som
+  mottagare — bara antal når modellen). Publicera och skicka är fortfarande
+  människans klick (§ 65.2). "Medarbetarenkät" ⇒ `create_survey`;
+  medarbetarindex (§ 43) bara när det ska följas som mål.
+- Ingen ny dataväg, inga nya fält eller migrationer; riskklass n/a.
+- **Verifierat** lokalt mot PocketBase 0.39.3: publicera med och utan
+  bekräftelse, publik länk 200 efter publicering och 404 efter stängning,
+  "Skicka ut som mejl" öppnar ett utskick med enkätlänken, utskick med stängd
+  enkät stoppas med orsaken, mobilbredd utan sidscroll. **Inte verifierat:**
+  panelen bredvid chatten och `include_staff` mot Mistral (ingen nyckel), och
+  ett riktigt mejlutskick.
+
 ### 47.4 Uppföljning från en källa (aktivitet, kampanj, event, workshop …)
 
 En enkät kan skapas **från det den ska följa upp** i stället för fristående.
