@@ -379,6 +379,32 @@ export async function saveSurveyAction(input: SaveSurveyInput): Promise<SaveSurv
   return { ok: true, questions };
 }
 
+/**
+ * Publicera eller stäng en enkät direkt från listan. Mänskligt klick; samma
+ * behörighet som att spara enkäten. En mall publiceras aldrig (§ 53.3).
+ */
+export async function setSurveyActiveAction(id: string, active: boolean): Promise<SendSurveyState> {
+  const user = await requireManager();
+  const pb = await getServerPb();
+  const existing = await getSurvey(pb, user.tenant, String(id || ''));
+  if (!existing) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, existing.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
+  if (existing.is_template) return { ok: false, error: 'En mall kan inte publiceras. Skapa en enkät från mallen.' };
+  const next = active === true;
+  if (next && existing.questions.filter((q) => q.type !== 'section').length === 0) {
+    return { ok: false, error: 'Lägg till minst en fråga innan du publicerar.' };
+  }
+  try {
+    await writeWithFallback(pb, (c) => c.collection('surveys').update(existing.id, { is_active: next }));
+  } catch (err) {
+    console.error('[surveys] set active failed', (err as { status?: number })?.status);
+    return { ok: false, error: next ? 'Kunde inte publicera enkäten.' : 'Kunde inte stänga enkäten.' };
+  }
+  revalidateSurveyLists();
+  revalidatePath(`/inflode/utvardering/${existing.id}`);
+  return { ok: true, message: next ? 'Enkäten är publicerad.' : 'Enkäten är stängd.' };
+}
+
 export async function deleteSurveyAction(formData: FormData) {
   const user = await requireManager();
   const id = String(formData.get('id') || '');

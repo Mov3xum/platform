@@ -14904,6 +14904,12 @@ Movexums egen personal — på en och samma motor (`surveys`).
   ledning när `survey.audience = "staff"`; lagrets superuser-reserv går förbi
   regeln, så kontrollen i koden är gränsen (`getSurveyResults` tar
   `viewerRoles`).
+- **Publicera i listan (2026-12-15).** Varje rad har knappen **Publicera**
+  (eller **Stäng** när enkäten är öppen) — `SurveyPublishButton` →
+  `setSurveyActiveAction`, samma behörighet som att spara enkäten, med
+  bekräftelse. En enkät som aldrig varit öppen (inga svar, inget utskick)
+  heter **Utkast** i listan; **Stängd** visas bara när den har tagit emot
+  svar eller skickats ut. Chatten skapar alltid utkast (§ 47.6).
 - **Anonymitetsregeln** (`surveyAnonymityGate`, `SURVEY_MIN_GROUP` = 5):
   en intern enkäts resultat visas först vid fem svar, och ett urval visas
   bara när både urvalet och resten är minst fem — annars går en enskilds svar
