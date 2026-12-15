@@ -7198,7 +7198,7 @@ await patchTenantsCollection([
 // `login_caption` (bildtexten över bilden, för sig) = migration 1700000175.
 await patchTenantsCollection([
   { name: 'login_layout', type: 'select', required: false, maxSelect: 1, values: ['centered', 'split_left', 'split_right', 'cover', 'panel'] },
-  { name: 'login_accent', type: 'select', required: false, maxSelect: 1, values: ['morkbla', 'djupbla', 'morklila', 'lila', 'morkgron', 'gron', 'morkorange', 'orange'] },
+  { name: 'login_accent', type: 'select', required: false, maxSelect: 1, values: ['svart', 'morkbla', 'djupbla', 'morklila', 'lila', 'morkgron', 'gron', 'morkorange', 'orange'] },
   { name: 'login_headline', type: 'text', required: false, max: 120 },
   { name: 'login_tagline', type: 'text', required: false, max: 300 },
   { name: 'login_caption', type: 'text', required: false, max: 200 },
@@ -7221,6 +7221,11 @@ await patchTenantsCollection([
     thumbs: []
   }
 ]);
+// Migration 1700000241: accenten "svart" (standard sedan 2026-12). patchTenants
+// lägger bara till saknade fält — select-värdet patchas på befintliga instanser.
+await patchCollection('tenants', [], {
+  login_accent: { values: ['svart', 'morkbla', 'djupbla', 'morklila', 'lila', 'morkgron', 'gron', 'morkorange', 'orange'] }
+});
 
 // 18b. andra passet: kollektioner som väntade på sina relationsmål ----------
 for (let pass = 0; deferredCollections.length > 0; pass++) {

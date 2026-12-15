@@ -81,6 +81,7 @@ export function loginLayoutFeaturesMedia(layout: LoginLayout): boolean {
 // toner som bär vit text med god kontrast får väljas — panelen/omslaget
 // lägger rubrik och logotyp i vitt ovanpå färgen.
 export const LOGIN_ACCENTS = [
+  'svart',
   'morkbla',
   'djupbla',
   'morklila',
@@ -91,9 +92,11 @@ export const LOGIN_ACCENTS = [
   'orange'
 ] as const;
 export type LoginAccent = (typeof LOGIN_ACCENTS)[number];
-export const DEFAULT_LOGIN_ACCENT: LoginAccent = 'morkbla';
+// Svart är standard sedan 2026-12 (inget blått i gränssnittet, CLAUDE.md § 2.3).
+export const DEFAULT_LOGIN_ACCENT: LoginAccent = 'svart';
 
 export const LOGIN_ACCENT_LABELS: Record<LoginAccent, string> = {
+  svart: 'Svart',
   morkbla: 'Mörkblå',
   djupbla: 'Djupblå',
   morklila: 'Mörklila',

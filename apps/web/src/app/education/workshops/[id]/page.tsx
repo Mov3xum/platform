@@ -184,7 +184,7 @@ export default async function WorkshopDetailPage({ params }: { params: Promise<{
                               <span className="text-sm">
                                 {BLOCK_TYPE_EMOJIS[block.type] ?? '▪️'}
                               </span>
-                              <span className="inline-flex rounded-full bg-movexum-pastell-bla px-2 py-0.5 text-xs font-medium text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla">
+                              <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-xs font-medium text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit">
                                 {block.type}
                               </span>
                               {block.required ? (

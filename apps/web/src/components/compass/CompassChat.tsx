@@ -194,7 +194,7 @@ export function CompassChat({
         {showAiBadge && (
           <span
             className="mx-chip mx-mono"
-            style={{ background: 'var(--mx-cyan-tint-2)', color: '#002c40' }}
+            style={{ background: 'var(--mx-cyan-tint-2)', color: '#121212' }}
           >
             {t.aiBadge}
           </span>

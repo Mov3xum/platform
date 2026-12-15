@@ -168,7 +168,7 @@ export function SurveyPublishDialog({ intent, checks, dirty, busy, error, onCanc
             checked={confirmed}
             disabled={blocked}
             onChange={(e) => setConfirmed(e.target.checked)}
-            style={{ accentColor: 'var(--movexum-morkbla)' }}
+            style={{ accentColor: 'var(--color-brand)' }}
           />
           <span>
             Jag har gått igenom frågorna och{' '}

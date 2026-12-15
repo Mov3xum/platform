@@ -39,10 +39,10 @@ test('visualiseringen följer formspråket: Sora och Nunito Sans, inga kort elle
 
 test('diagrammet har EN accent och gråskala — aldrig hela paletten', () => {
   const v = buildInlineVisualSvg({ chart: CHART, date: '2026-12-03' });
-  // Mörkblå accent + grå andraserie; inte lila, grön eller orange.
-  assert.match(v.svg, /fill="#002c40"/i);
+  // Svart accent + grå andraserie; inte lila, grön, orange eller blå.
+  assert.match(v.svg, /fill="#121212"/i);
   assert.match(v.svg, /fill="#a1a1aa"/i);
-  assert.doesNotMatch(v.svg, /#6138b5|#4a7d4a|#d67e47|#00a8de/i);
+  assert.doesNotMatch(v.svg, /#6138b5|#4a7d4a|#d67e47|#00a8de|#002c40/i);
   // En serie utan värde i raden ritas inte (ingen ministapel för 0 kr),
   // och värdena står utskrivna vid staplarna.
   assert.equal((v.svg.match(/<rect [^>]*rx="5\.0"/g) || []).length, 2);

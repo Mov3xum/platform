@@ -18,7 +18,7 @@ const LOOK: Record<string, { icon: IconName; tone: string; ink: string }> = {
   frukost: { icon: 'sun', tone: 'var(--movexum-pastell-gul)', ink: 'var(--movexum-morkgul)' },
   workshop: { icon: 'cap', tone: 'var(--movexum-pastell-gron)', ink: 'var(--movexum-morkgron)' },
   pitch: { icon: 'target', tone: 'var(--movexum-pastell-lila)', ink: 'var(--movexum-morklila)' },
-  konferens: { icon: 'people', tone: 'var(--movexum-pastell-bla)', ink: 'var(--movexum-djupbla)' },
+  konferens: { icon: 'people', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground)' },
   hackathon: { icon: 'bolt', tone: 'var(--movexum-pastell-orange)', ink: 'var(--movexum-morkorange)' },
   kort: { icon: 'zap', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground-muted)' }
 };

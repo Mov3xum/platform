@@ -11,7 +11,7 @@ import { Icon } from '@/components/proto/Icon';
 export type HrTone = 'blue' | 'purple' | 'green' | 'yellow' | 'orange' | 'ink';
 
 export const HR_TONE_TILE: Record<HrTone, string> = {
-  blue: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
+  blue: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila',
   green: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/70 dark:text-movexum-pastell-gron',
   yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-gul',
@@ -21,7 +21,7 @@ export const HR_TONE_TILE: Record<HrTone, string> = {
 
 /** Färgen som mätare och staplar ritas i (CSS-variabel, följer inte temat). */
 export const HR_TONE_VAR: Record<HrTone, string> = {
-  blue: 'var(--movexum-bla)',
+  blue: 'var(--color-foreground)',
   purple: 'var(--movexum-lila)',
   green: 'var(--movexum-gron)',
   yellow: 'var(--movexum-gul)',
@@ -163,7 +163,7 @@ const CHIP: Record<ChipTone, string> = {
   green: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/70 dark:text-movexum-pastell-gron',
   yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-gul',
   orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/70 dark:text-movexum-pastell-orange',
-  blue: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
+  blue: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila'
 };
 
@@ -208,7 +208,7 @@ export function Notice({
     tone === 'orange'
       ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/50 dark:text-movexum-pastell-orange'
       : tone === 'blue'
-        ? 'border-movexum-bla/30 bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/30 dark:text-movexum-pastell-bla'
+        ? 'border-foreground/30 bg-canvas-muted text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit'
         : tone === 'green'
           ? 'border-movexum-gron/40 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/60 dark:text-movexum-pastell-gron'
           : 'border-movexum-gul/60 bg-movexum-pastell-gul text-movexum-morkorange dark:bg-movexum-morkgul/20 dark:text-movexum-gul';

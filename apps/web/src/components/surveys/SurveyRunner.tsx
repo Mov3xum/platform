@@ -6,7 +6,7 @@ import type { SurveyAnswers, SurveyAnswerValue, SurveyQuestion } from '@platform
 // Publik enkät-renderare (CLAUDE.md § 39). Alla frågor på en sida; servern
 // validerar om allt — klienten är aldrig säkerhetsgränsen.
 
-const ACCENT = 'var(--mx-accent, var(--movexum-morkbla))';
+const ACCENT = 'var(--mx-accent, var(--movexum-svart))';
 
 function ScaleButtons({
   from,

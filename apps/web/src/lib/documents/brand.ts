@@ -7,13 +7,13 @@ import type { DocumentAccent, CalloutVariant } from './types';
 // i Office-format; PDF bäddar in TTF om de finns (annars Helvetica).
 
 export const BRAND = {
-  // Primär signaturfärg (Movexum mörkblå).
-  primary: movexumPalette.morkbla,
+  // Primär signaturfärg (Movexum svart — inget blått sedan 2026-12).
+  primary: movexumPalette.svart,
   // Sekundär accent (Movexum lila).
   accent: movexumPalette.lila,
-  // Info/länk.
-  info: movexumPalette.bla,
-  deep: movexumPalette.djupbla,
+  // Info/länk (grafit).
+  info: '#5d5d5d',
+  deep: '#2a2a2a',
   ink: '#16161a',
   // Mjuk brödtext.
   inkSoft: '#3f3f46',
@@ -26,7 +26,7 @@ export const BRAND = {
   surface: '#fafafa',
   surfaceDeep: '#f4f4f5',
   // Pastell-ytor (sparsamt — kort/chips, § 2.3).
-  pastellBla: movexumPalette.pastellBla,
+  pastellBla: '#f4f4f5',
   pastellLila: movexumPalette.pastellLila,
   pastellGron: movexumPalette.pastellGron,
   pastellOrange: movexumPalette.pastellOrange,
@@ -78,13 +78,13 @@ export function calloutTheme(variant?: CalloutVariant): CalloutTheme {
 
 // Diagram-seriefärger (speglar charts/echarts-theme för visuell konsistens).
 export const CHART_COLORS = [
-  movexumPalette.morkbla,
+  movexumPalette.svart,
   movexumPalette.lila,
-  movexumPalette.bla,
+  '#828282',
   movexumPalette.gron,
   movexumPalette.orange,
   movexumPalette.gul,
-  movexumPalette.djupbla,
+  '#404040',
   movexumPalette.ljuslila
 ] as const;
 

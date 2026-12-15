@@ -1657,7 +1657,9 @@ const REQUIRED_SELECT_VALUES = [
   // Kommunikationsportalens logotyper (§ 62): uppladdade logotypfiler.
   { collection: 'comm_resources', field: 'section', values: ['logotyper'], migration: '1700000229' },
   // Studenter & talang (§ 54.6): Co-op-period som uppdragstyp.
-  { collection: 'talent_needs', field: 'kind', values: ['coop'], migration: '1700000232' }
+  { collection: 'talent_needs', field: 'kind', values: ['coop'], migration: '1700000232' },
+  // Inloggningssidans accent (§ 48): svart är standard sedan 2026-12.
+  { collection: 'tenants', field: 'login_accent', values: ['svart'], migration: '1700000241' }
 ];
 
 const MUST_NOT_BE_REQUIRED = [

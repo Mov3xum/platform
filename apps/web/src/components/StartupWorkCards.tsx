@@ -133,7 +133,7 @@ function PendingCard({ card }: { card: WorkCard }) {
           <p className="mt-0.5 truncate text-xs text-foreground-subtle">{card.subtitle}</p>
         ) : null}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="inline-flex items-center rounded-md bg-movexum-pastell-bla px-1.5 py-0.5 font-medium text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla">
+          <span className="inline-flex items-center rounded-md bg-canvas-muted px-1.5 py-0.5 font-medium text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit">
             {card.statusLabel}
           </span>
           {card.dateLabel ? (

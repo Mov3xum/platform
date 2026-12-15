@@ -236,7 +236,7 @@ export function WorkshopRunner({
                   <span className="inline-flex rounded-full bg-canvas-subtle px-2 py-0.5 text-xs font-medium text-foreground-muted">
                     {modIdx + 1}.{blockIdx + 1}
                   </span>
-                  <span className="inline-flex rounded-full bg-movexum-pastell-bla px-2 py-0.5 text-xs font-medium text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla">
+                  <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-xs font-medium text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit">
                     {block.type}
                   </span>
                   {block.required ? (
@@ -386,8 +386,8 @@ export function WorkshopRunner({
                           </div>
                         ) : existingOutput ? (
                           <>
-                            <div className="rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla p-5 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/20">
-                              <p className="mb-2 text-xs font-medium text-movexum-morkbla dark:text-movexum-pastell-bla">
+                            <div className="rounded-2xl border border-foreground/30 bg-canvas-muted p-5 dark:border-movexum-vit/30 dark:bg-movexum-vit/5">
+                              <p className="mb-2 text-xs font-medium text-foreground dark:text-movexum-vit">
                                 Genererat av AI – verifiera innan delning
                               </p>
                               <pre className="whitespace-pre-wrap text-sm leading-relaxed text-foreground-muted">
@@ -534,7 +534,7 @@ export function WorkshopRunner({
                         </button>
                       </div>
                     ) : coachReviewSubmitted ? (
-                      <p className="rounded-xl bg-movexum-pastell-bla px-3 py-2 text-sm text-movexum-morkbla dark:bg-movexum-morkbla/40 dark:text-movexum-pastell-bla">
+                      <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                         ⏳ Skickad till coach – inväntar granskning.
                       </p>
                     ) : (
@@ -792,7 +792,7 @@ export function WorkshopRunner({
 
       {/* Generated report */}
       {generatedReport ? (
-        <section className="rounded-3xl border border-movexum-bla/30 bg-movexum-pastell-bla p-6 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/20">
+        <section className="rounded-3xl border border-foreground/30 bg-canvas-muted p-6 dark:border-movexum-vit/30 dark:bg-movexum-vit/5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-foreground">📄 Workshoprapport</h2>
             <span className="text-xs text-foreground-subtle">Genererat av AI – verifiera innan delning</span>

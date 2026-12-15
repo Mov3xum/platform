@@ -448,7 +448,7 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
                   type="checkbox"
                   checked={q.required}
                   onChange={(e) => update(i, { required: e.target.checked })}
-                  style={{ accentColor: 'var(--movexum-morkbla)' }}
+                  style={{ accentColor: 'var(--color-brand)' }}
                 />
                 Obligatorisk
               </label>
@@ -485,7 +485,7 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
                         e.target.checked ? [...cur, t] : cur.filter((x) => x !== t)
                       )
                     }
-                    style={{ accentColor: 'var(--movexum-morkbla)' }}
+                    style={{ accentColor: 'var(--color-brand)' }}
                   />
                   {EVENT_TYPE_LABEL[t]}
                 </label>

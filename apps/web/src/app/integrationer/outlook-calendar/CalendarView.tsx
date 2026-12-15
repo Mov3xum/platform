@@ -147,7 +147,7 @@ function EventRow({ event, logTarget }: { event: OutlookEvent; logTarget?: Calen
             </span>
           ) : null}
           {event.isOnline ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-movexum-pastell-bla px-2 py-0.5 text-[10.5px] text-movexum-djupbla">
+            <span className="inline-flex items-center gap-1 rounded-full bg-canvas-muted px-2 py-0.5 text-[10.5px] text-foreground">
               <Video className="h-3 w-3" />
               Online
             </span>

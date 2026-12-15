@@ -237,7 +237,7 @@ export function MaskLayer({
             key={m.id}
             data-mask={m.id}
             className={`absolute ${solid ? 'bg-movexum-svart' : 'bg-movexum-svart/60'} ${
-              selected ? 'outline outline-2 outline-movexum-bla' : ''
+              selected ? 'outline outline-2 outline-foreground' : ''
             } ${readOnly ? '' : 'cursor-move touch-none'}`}
             style={{ left: pct(m.x), top: pct(m.y), width: pct(m.w), height: pct(m.h) }}
             title={REDACTION_BASIS_LABELS[m.basis]}
@@ -268,7 +268,7 @@ export function MaskLayer({
                 <span
                   key={h.key}
                   data-handle={h.key}
-                  className={`absolute rounded-full border border-movexum-bla bg-movexum-vit ${
+                  className={`absolute rounded-full border border-foreground bg-movexum-vit ${
                     touchDraw ? 'h-5 w-5' : 'h-3 w-3'
                   } ${h.className}`}
                 />
@@ -278,7 +278,7 @@ export function MaskLayer({
       })}
       {draft && (
         <div
-          className="pointer-events-none absolute bg-movexum-svart/50 outline outline-1 outline-movexum-bla"
+          className="pointer-events-none absolute bg-movexum-svart/50 outline outline-1 outline-foreground"
           style={{ left: pct(draft.x), top: pct(draft.y), width: pct(draft.w), height: pct(draft.h) }}
         />
       )}

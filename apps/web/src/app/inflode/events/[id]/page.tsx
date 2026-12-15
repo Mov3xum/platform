@@ -42,8 +42,8 @@ import {
 } from '@platform/shared';
 
 const STAGE_ACCENT: Record<EventFunnelStage, string> = {
-  signup: '#005470',
-  attended: '#00a8de',
+  signup: '#121212',
+  attended: '#828282',
   meeting: '#6138b5',
   application: '#d67e47',
   admitted: '#4a7d4a'

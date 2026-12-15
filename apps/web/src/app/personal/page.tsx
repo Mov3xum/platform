@@ -46,7 +46,7 @@ export default async function PersonalPage() {
     <HrShell access={access}>
       <div className="space-y-6">
         {/* Hälsning och snabbval */}
-        <section className="overflow-hidden rounded-3xl bg-movexum-morkbla p-6 text-movexum-vit sm:p-8 dark:border dark:border-default">
+        <section className="overflow-hidden rounded-3xl bg-movexum-svart p-6 text-movexum-vit sm:p-8 dark:border dark:border-default">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
               <p className="text-[12px] font-semibold uppercase tracking-[0.14em] opacity-70">
@@ -228,7 +228,7 @@ function QuickAction({ href, icon, label }: { href: string; icon: string; label:
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-2 rounded-xl bg-movexum-vit px-4 py-2.5 text-sm font-semibold text-movexum-morkbla transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
+      className="inline-flex items-center gap-2 rounded-xl bg-movexum-vit px-4 py-2.5 text-sm font-semibold text-foreground transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
     >
       <Icon name={icon} size={16} stroke={1.8} />
       {label}

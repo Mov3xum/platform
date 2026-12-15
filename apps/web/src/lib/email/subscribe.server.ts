@@ -71,7 +71,7 @@ export async function startSubscription(input: {
       { type: 'button', label: 'Ja, jag vill ha nyhetsbrevet', url: confirmUrl, style: 'primary' },
       { type: 'paragraph', text: `Länken gäller i 48 timmar. Fungerar inte knappen, kopiera adressen: ${confirmUrl}` }
     ]),
-    design: normalizeEmailDesign({ accent: 'morkbla', layout: 'plain', show_logo: false }),
+    design: normalizeEmailDesign({ accent: 'svart', layout: 'plain', show_logo: false }),
     merge: { first_name: name ? splitFullName(name).first || name : '', name },
     links: {},
     reasonText: 'Du får det här mejlet eftersom någon bett om nyhetsbrevet med din adress. Om det inte var du kan du ignorera mejlet.',
