@@ -1530,7 +1530,7 @@ export const coreModules: ModuleDefinition[] = [
     id: 'hem',
     title: 'Översikt',
     description:
-      'Organisationens startsida — anslagstavla med nyheter, info och instruktioner, bolagsnytt, omvärldsbevakning och veckans agenda.',
+      'Organisationens startsida — nyckeltal och diagram över inflöde, portfölj, mål och aktivitet, kommande dagar, anslagstavla, bolagsnytt och omvärldsbevakning.',
     rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor', 'observer'],
     route: '/hem'
   },
@@ -1951,6 +1951,7 @@ export * from './email-suppression-import';
 export * from './marketing-chat';
 export * from './org-posts';
 export * from './home';
+export * from './home-insights';
 export * from './followup-rules';
 export * from './metrics';
 export * from './goals';

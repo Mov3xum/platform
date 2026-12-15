@@ -215,6 +215,9 @@ exponerar två sorters tokens:
 | `--color-brand`         | Mörkblå `#002c40`              | Ljusblå `#4fc4ea`              |
 | `--color-brand-foreground` | Vit `#ffffff`               | Mörkblå `#002c40`              |
 | `--color-link`          | Djupblå `#005470`              | Ljusblå `#4fc4ea`              |
+| `--color-chart-seq-1…4` (ordnad skala: toner av brand-färgen 38/58/78/100 %, diagram § 37.7) | `#9eafb6` → `#6b8590` → `#385a6a` → `#002c40` (ljust → mörkt) | `#214b59` → `#2f6f85` → `#3e98b5` → `#4fc4ea` (mörkt → ljust) |
+| `--color-chart-context` (jämförelseserie, "ej startad") | `#a8a8a8` | `#5d6269` |
+| `--color-chart-grid` (rutnät i diagram) | `#ececec` | `#1c2026` |
 
 ### 3.3 Tailwind utility-klasser
 
@@ -7577,12 +7580,18 @@ roll**:
 `/hem` (modul `hem`, titel **Dashboard**, först i "Översikt"-railen) är den
 sida personalen landar på efter inloggning (`/` och `/dashboard` redirectar
 dit; PWA:ns `start_url` pekar dit). En ren `startup_member` redirectas
-oförändrat till `/min-oversikt` (§ 22). **Uttryck (2026-09): en redaktionell
-förstasida, inte en dashboard** — inga kort, inga boxar; allt flyter inline
-på canvasen med hårlinjer, och typskalan är **samma som chatten** (hälsning
-28/34 px, sektionsrubriker 16 px, brödtext 13 px).
+oförändrat till `/min-oversikt` (§ 22).
 `components/home/HomeFrontPage.tsx` äger layouten; `app/hem/page.tsx` äger
-all IO och skickar färdig data:
+all IO och skickar färdig data.
+
+**Sidan gjordes om 2026-12 till en dashboard med kort och interaktiva diagram
+— § 37.7 beskriver layouten som gäller.** Punkterna 1–4 nedan beskriver den
+tidigare redaktionella förstasidan (2026-09: inga kort, siffer-rad,
+sidospalt). Det som står kvar därifrån är innehållet i delarna: kalenderns
+tidslinje och kategori-synligheten (p. 2), avdelningarna Anslagstavla ·
+Internutbildningar (p. 3) och listorna Bolagsnytt och Omvärld (p. 4, § 37.4).
+Siffer-raden (p. 1), kalenderns fönster som länk med sidladdning och
+sidospalten finns inte längre:
 
 1. **Masthead** — folio-rad (datum · ISO-vecka · "Översikt") under en
    ink-linje och hälsningen i Sora. (Den dekorativa årsringen och
@@ -7912,6 +7921,146 @@ renderarens delmängd:
 - **Riskklass (EU AI Act):** n/a — ren redigerings-/presentationsfunktion,
   ingen AI-inferens. Emoji-/mediadata når aldrig AI-kontexten annat än som
   brödtext i `org_posts.body` (redan läsbar via `query_collection`, § 37.5).
+
+### 37.7 Dashboarden — nyckeltal, diagram och paneler (2026-12)
+
+**Behov.** Översikt ska visa hur verksamheten går med den data plattformen
+själv skapar — inflöde, fasbyten, portfölj, årshjul, mål, aktivitet — som
+interaktiva diagram, tillsammans med nyhetsflödena och de kommande dagarna.
+Sidan är nu en dashboard med kort (ersätter den boxlösa förstasidan från
+2026-09).
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/home-insights.ts` (+ `.test.ts`) | REN: dagliga serier (`buildDailySeries`, `sumSeriesRange`), perioder med jämförelse (`bucketSeries`, `trendTotals`), pulskartan (`buildPulseGrid`), målens läge (`summarizeGoalsForHome`), axelsteg (`niceScale`) |
+| `apps/web/src/lib/metrics/registry.ts` | `computeMetricDailySeries` — ett periodiskt nyckeltal som daglig serie (§ 41) |
+| `apps/web/src/lib/home/insights.server.ts` | ENDA läsvägen för diagrammens underlag (`loadHomeInsights`) |
+| `apps/web/src/lib/home/types.ts` | Typerna som går mellan server och klient |
+| `apps/web/src/components/home/insights/HomeInsights.tsx` | Klient: periodväljare, nyckeltal, trenddiagram, panelerna |
+| `…/insights/{TrendChart,PulseHeatmap,PortfolioPanel,WheelPanel,GoalsPanel,Panel}.tsx`, `chart-utils.ts` | Diagrammen och kortet (`Panel`, `Segmented`) |
+| `apps/web/src/components/home/{MyDay,HomeCalendar}.tsx` | Min dag; kalendern med fönsterval i webbläsaren |
+
+**Layouten, uppifrån och ned** (kort: `.mx-dash-card` i `prototype.css`):
+
+1. **Hälsning** med datum, dagens läge i korta led ("2 saker på agendan idag ·
+   1 försenad uppgift · 2 nya leads idag") och **periodväljaren**
+   30 dagar · 90 dagar · 12 månader (standard 90 dagar; valet sparas per
+   webbläsare i `localStorage` `movexum-home-period`).
+2. **Nyckeltal** i en rad: Aktiva bolag · Nya leads · Gått vidare · Mål i fas
+   · Mina uppgifter · På agendan. Leads och Gått vidare har gnistlinje och
+   förändring mot perioden före. Varje ruta länkar till sin vy.
+3. **Trenddiagram** (Inflöde · Gått vidare) bredvid **Min dag** (dagens
+   agenda och mina närmaste uppgifter, försenade först).
+4. **Kalendern** — tidslinjen ur § 37.1 p. 2. Servern läser alltid 30 dagar;
+   fönstret 7 · 14 · månad byts i webbläsaren. `?dagar=` anger bara
+   startvärdet.
+5. **Portföljen per programsteg** · **årshjulet i enkel form** · **målens
+   läge**.
+6. **Pulskartan** — aktiviteter kring bolagen per dag, en ruta per dag.
+7. **Nyhetsflödena**: Från Movexum (§ 37.1 p. 3), Bolagsnytt och Omvärld
+   (§ 37.4).
+
+**Regler (bindande):**
+
+- **Periodväljaren styr allt under sig och räknar i webbläsaren.** Servern
+  läser dagliga serier (`DailySeries`, 765 dagar = 12 månader + samma månader
+  året före) en gång; nyckeltal och diagram räknas om ur dem utan nya anrop.
+  Ett filter per diagram läggs aldrig till — numren ska stämma med varandra.
+- **Diagrammets summa är nyckeltalets värde.** Serierna läses ur
+  metrikregistret (`computeMetricDailySeries`) med samma urval som
+  periodvärdet (§ 41). Lägg aldrig en egen räkning i en komponent.
+- **Perioderna** (`bucketSeries`): 30 dagar = 30 dagshinkar; 90 dagar = 13
+  rullande sjudagarsfönster som slutar idag; 12 månader = kalendermånader,
+  där innevarande månad är märkt "hittills", ritas streckad med öppen
+  slutpunkt och jämförs med lika många dagar i samma månad året före.
+- **Ärliga värden.** En källa som inte kan läsas ger `null` — panelen visas
+  inte och en rad längst ned i diagramdelen säger vad som saknas. Ett kapat
+  underlag (`complete: false`) sägs ut som nedre gräns. En tom organisation
+  får tomma lägen med en väg vidare, aldrig påhittade tal.
+- **Paneler följer modulerna** användaren når (`canAccessModuleForUser`,
+  samma kurering som sidmenyn): leads kräver Marknadsverktyg, portfölj/
+  fasbyten/puls kräver Startups, mål kräver Måluppföljning, uppgifter Mina
+  uppgifter, årshjulskortet Årshjul, kalendern Årshjul eller Events. Raden fylls av de paneler som
+  finns kvar. RLS (§ 21) är den hårda gränsen — allt läses med användarens
+  token.
+- **Målens läge** räknar bara ÖVERGRIPANDE mål (inte personliga) och visar
+  det senaste kvartalet som har minst en rapporterad status — i början av
+  ett kvartal har ingen hunnit rapportera.
+- **Portföljen** räknas på aktiva bolag. **IRL visas inte på Översikt**
+  (beslut av maintainer 2026-12-15) — varken som eget kort eller per
+  programsteg; bedömningarna läses inte för sidan. IRL finns på
+  bolagskortet (§ 52.2) och i portföljöversikten (`/startups`).
+- **Årshjulet i enkel form** (`WheelPanel`): tolv månader i en ring, januari
+  överst och året medurs som i `/arshjul`. Varje månad tonas efter hur många
+  poster som pågår i den (en period räknas i varje månad den löper,
+  `monthsForAnnualWheelItem`), en visare markerar idag och månaden under
+  pekaren läses av i mitten. Inga kategorier, band eller listor — det som
+  händer härnäst står i Min dag och kalendern. Kategorier som inte visas på
+  Översikt (§ 37.1 p. 2) räknas inte. Ett klick öppnar `/arshjul`.
+- **Pulskartan** räknar rader i `activities` per dag (bara `created` hämtas)
+  och visar så många veckor som ryms med läsbara rutor: ett år på bred
+  skärm, färre på en telefon. Rubrik och summor gäller de veckor som visas.
+
+**Diagrammen** (inline-SVG, inga beroenden):
+
+- Linjen är mjuk men monoton (`smoothPath`) — den går aldrig under noll eller
+  över en datapunkt. Perioden i `--color-brand`, perioden före i
+  `--color-chart-context`. Text bär aldrig seriens färg.
+- **Avläsning:** hårkors som följer pekaren och snäpper till närmaste punkt;
+  piltangenter när diagrammet har fokus. Knappen bredvid lägesväljaren visar
+  samma värden som **tabell** — avläsningen är aldrig enda vägen till ett tal.
+- **Programstegen** är en ordnad kedja och ritas i EN nyans
+  (`--color-chart-seq-1…4`, § 3.2 — toner av brand-färgen), validerad som
+  ordinalskala i båda lägena. Lägg inte in faspalettens sju färger här.
+- **Två accenter på hela sidan (beslut av maintainer 2026-12-15).**
+  Brand-blått bär all data och allt som går bra; orange bär det som kräver
+  uppmärksamhet (försenad uppgift, mål i risk, nedgång mot perioden före,
+  källa som inte svarar). Allt annat är svart, vitt och grått. Grönt, gult,
+  lila och ljusblått används inte på Översikt — inte heller i kalendern
+  (event i brand, årshjulet neutralt), nyhetslistornas prickar eller
+  anslagstavlans etiketter. Målens läge är därmed ett medvetet avsteg från
+  § 2.3:s statusfärger: klar = brand, i fas = ljusare brand, risk = orange,
+  försenad = ljusare orange, ej startad = grå, ej rapporterad = kontur.
+  Färgen står aldrig ensam — varje status har namn och antal bredvid.
+  Lägg inte in en tredje färg i en ny panel.
+- Inga cirkel- eller munkdiagram, inga dubbla y-axlar, inget tal på varje
+  punkt.
+- Ny panel ⇒ `Panel` + samma tokens. Ny serie i trenddiagrammet ⇒ ett
+  periodiskt nyckeltal i registret med en rad i `SERIES_COMPUTERS`.
+
+**Följdrättningar:** `TimeAgo` skriver tooltipens tid i svensk tid (servern
+och webbläsaren skrev olika klockslag, vilket gav en hydreringsvarning på
+varje sida med komponenten). Omvärldens felrad går att läsa i mörkt läge.
+En server-renderad nod som skickas som prop till en klientkomponent ska
+ligga i ett eget element (`<div>{slot}</div>`), inte direkt bland
+syskonen — annars varnar React om saknad `key`.
+
+**Regelefterlevnad.** Ingen AI-inferens → riskklass n/a. Inga nya
+kollektioner, fält eller migrationer. Bara räknare och etiketter lämnar
+servern — inga rader; uppgifternas rubriker i Min dag är användarens egna.
+Art. 9-aggregatet (`women_led_share`) visas inte på sidan. Inga nya fält i
+`lib/ai/context.ts`.
+
+**Skalning.** Leads läses som `created` (500 per sida, tak 8 000 rader,
+nyast först — taket kapar de äldsta dagarna och sägs ut), aktiviteter på
+samma sätt (tak 8 000), fashistoriken en gång per sidladdning (delas med
+registrets övriga mått), portföljen som `id,phase,status` (tak 5 000).
+
+**Verifierat** lokalt mot PocketBase 0.39.3 med påhittade exempelbolag:
+ljust och mörkt läge, 1 280–1 680 px och 390 px (ingen sidscroll),
+perioderna 90 dagar och 12 månader, båda serierna, avläsning med hårkors,
+årshjulskortet och en organisation utan data. Typkontroll, lint, tester och
+produktionsbygge går igenom. **Inte verifierat:** perioden 30 dagar, tabellvyn
+och det ackumulerade läget i webbläsaren (hinkarna är enhetstestade),
+Omvärld i den nya uppställningen (testmiljön når inte nyhetskällorna),
+tangentbordsnavigering i diagrammen, riktiga datamängder,
+Safari och Firefox, och pekskärm (hårkorset följer fingret via
+pekhändelser men är inte provat på en telefon).
+
+**Inte byggt:** egen ordning eller egna paneler per person, export av
+diagram som bild, kapital till bolagen som nyckeltal (kräver en enhet för
+kronor i registret, § 41), fasbyten per fas, och en tidsserie för pulsen
+längre än ett år.
 
 ## 38. Svensk tid i kalender & events (Europe/Stockholm)
 
@@ -8248,6 +8397,16 @@ programansvarig-cockpiten och rapporterna konsumerar **samma** definition och
   får inte användas som tenant-mål.
 - **Perioder** är ISO-datum, `from` inklusive och `to` exklusive.
   `trailingPeriods` inkluderar dagens datum.
+- **Dagliga serier (2026-12, § 37.7).** `computeMetricDailySeries(key, ctx,
+  days)` ger ett periodiskt nyckeltal som antal per dag (`DailySeries`) med
+  SAMMA urval som periodvärdet, så summan över en period är samma tal.
+  Finns för `leads_in_period` och `phase_advances` (`SERIES_METRIC_KEYS`).
+  Läsfel ger `null`, aldrig en nollserie.
+- **`phase_advances`** ("Bolag som gått vidare", 2026-12): inträden i Boost
+  Chamber, inkubation, prescale, acceleration eller alumni under perioden
+  (`phaseAdvanceDays`, ren + enhetstestad). Ett bolag som byter fas två
+  gånger räknas två gånger. Fashistorikens läsning tar därför även med
+  `prescale`.
 
 ### 41.3 Regelefterlevnad
 

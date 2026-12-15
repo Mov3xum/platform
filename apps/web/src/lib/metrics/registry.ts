@@ -4,13 +4,16 @@ import {
   AGGREGATE_MIN_GROUP,
   METRIC_DEFINITIONS,
   PROGRAM_PHASES,
+  buildDailySeries,
   countPhaseEntries,
+  phaseAdvanceDays,
   phaseConversion,
   sharePct,
   shareWithThreshold,
   parseDateTimeInput,
   stockholmDateKey,
   toPocketBaseDateTime,
+  type DailySeries,
   type MetricKey,
   type MetricPeriod,
   type MetricValue,
@@ -71,10 +74,10 @@ function requirePeriod(ctx: MetricContext, key: MetricKey): MetricPeriod {
 
 /**
  * Faserna registrets beräkningar läser ur fashistoriken (alumni_count,
- * conv_bc_to_inc, conv_inc_to_acc_8m). Lägg till en fas här om en ny
+ * conv_bc_to_inc, conv_inc_to_acc_8m, phase_advances). Lägg till en fas här om en ny
  * beräkning behöver den — andra faser hämtas aldrig.
  */
-const PHASE_HISTORY_PHASES = ['boost_chamber', 'incubation', 'acceleration', 'alumni'] as const;
+const PHASE_HISTORY_PHASES = ['boost_chamber', 'incubation', 'prescale', 'acceleration', 'alumni'] as const;
 
 /**
  * Minnet per beräkningskontext: de tre fashistorik-måtten delar EN läsning
@@ -179,6 +182,15 @@ const COMPUTERS: Record<MetricKey, Computer> = {
       denominator: r.denominator,
       complete,
       note: r.pending > 0 ? `${r.pending} bolag har inte haft 8 månader än och räknas inte.` : undefined
+    });
+  },
+
+  async phase_advances(ctx) {
+    const period = requirePeriod(ctx, 'phase_advances');
+    const { rows, complete } = await readPhaseHistory(ctx);
+    return value('phase_advances', phaseAdvanceDays(rows, period).length, {
+      complete,
+      note: complete ? undefined : 'Fashistoriken kapades — värdet är en nedre gräns.'
     });
   },
 
@@ -304,6 +316,77 @@ export async function computeMetrics<K extends MetricKey>(
 ): Promise<Record<K, MetricValue>> {
   const values = await Promise.all(keys.map((k) => computeMetric(k, ctx)));
   return Object.fromEntries(keys.map((k, i) => [k, values[i]])) as Record<K, MetricValue>;
+}
+
+// ─── Dagliga serier ─────────────────────────────────────────────────────────
+
+/** Nyckeltal som också kan läsas som daglig serie (diagrammen på Översikt, § 37.7). */
+export const SERIES_METRIC_KEYS = ['leads_in_period', 'phase_advances'] as const;
+export type SeriesMetricKey = (typeof SERIES_METRIC_KEYS)[number];
+
+const LEAD_SERIES_BATCH = 500;
+const LEAD_SERIES_MAX_ROWS = 8_000;
+
+type SeriesComputer = (ctx: MetricContext, end: string, days: number) => Promise<DailySeries>;
+
+function addDaysKey(day: string, delta: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const out = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + delta));
+  return out.toISOString().slice(0, 10);
+}
+
+const SERIES_COMPUTERS: Record<SeriesMetricKey, SeriesComputer> = {
+  // Samma urval som `leads_in_period` (förhandsgranskningar exkluderade) —
+  // bara `created` hämtas, nyast först, så ett tak kapar de ÄLDSTA dagarna.
+  async leads_in_period(ctx, end, days) {
+    const from = addDaysKey(end, -(days - 1));
+    const filter = ctx.pb.filter('tenant = {:t} && created >= {:from} && source_key != "preview"', {
+      t: ctx.tenant,
+      from: pbDay(from)
+    });
+    const keys: string[] = [];
+    let complete = true;
+    for (let page = 1; ; page++) {
+      const res = await ctx.pb.collection('compass_leads').getList<{ created: string }>(page, LEAD_SERIES_BATCH, {
+        filter,
+        fields: 'created',
+        sort: '-created'
+      });
+      for (const row of res.items) {
+        const at = new Date(row.created);
+        if (!Number.isNaN(at.getTime())) keys.push(stockholmDateKey(at));
+      }
+      if (res.items.length === 0 || keys.length >= res.totalItems) break;
+      if (keys.length >= LEAD_SERIES_MAX_ROWS) {
+        complete = false;
+        break;
+      }
+    }
+    return buildDailySeries(keys, end, days, complete);
+  },
+
+  async phase_advances(ctx, end, days) {
+    const { rows, complete } = await readPhaseHistory(ctx);
+    return buildDailySeries(phaseAdvanceDays(rows), end, days, complete);
+  }
+};
+
+/**
+ * Ett periodiskt nyckeltal som daglig serie t.o.m. `ctx.today` (antal per
+ * dag, svensk kalender). Samma urval som nyckeltalets periodvärde, så
+ * summan över en period är samma tal. Läsfel ger `null`, aldrig en nollserie.
+ */
+export async function computeMetricDailySeries(
+  key: SeriesMetricKey,
+  ctx: MetricContext,
+  days: number
+): Promise<DailySeries | null> {
+  try {
+    return await SERIES_COMPUTERS[key](ctx, ctx.today ?? stockholmDateKey(new Date()), days);
+  } catch (err) {
+    console.warn('[metrics] series failed', { key, tenant: ctx.tenant, error: err instanceof Error ? err.message : err });
+    return null;
+  }
 }
 
 export { METRIC_DEFINITIONS };

@@ -92,6 +92,68 @@ export async function listGoalPeriods(pb: PocketBase, tenantId: string): Promise
 }
 
 /**
+ * Årets mål, indikatorer och kvartalsstatusar — delas av cockpiten
+ * (`loadGoalWorkspace`) och startsidans sammanfattning (`loadGoalTree`).
+ * Ett läsfel ger tomma listor + loggrad, aldrig ett kast.
+ */
+async function readGoalRows(
+  pb: PocketBase,
+  tenantId: string,
+  periodId: string
+): Promise<{ goals: Goal[]; indicators: GoalIndicator[]; entries: GoalStatusEntry[]; failed: boolean }> {
+  let goals: Goal[] = [];
+  let indicators: GoalIndicator[] = [];
+  let entries: GoalStatusEntry[] = [];
+  let failed = false;
+  try {
+    goals = await listAll<Goal>(pb, GOALS, pb.filter('tenant = {:t} && period = {:p}', { t: tenantId, p: periodId }), 'sort_order,title');
+    if (goals.length > 0) {
+      indicators = (
+        await listAll<IndicatorRow>(
+          pb,
+          INDICATORS,
+          pb.filter('tenant = {:t} && goal.period = {:p}', { t: tenantId, p: periodId }),
+          'sort_order,label'
+        )
+      ).map(normalizeIndicator);
+    }
+    if (indicators.length > 0) {
+      entries = (
+        await listAll<EntryRow>(
+          pb,
+          ENTRIES,
+          pb.filter('tenant = {:t} && indicator.goal.period = {:p}', { t: tenantId, p: periodId }),
+          'quarter'
+        )
+      ).map(normalizeEntry);
+    }
+  } catch (err) {
+    failed = true;
+    console.warn('[goals] could not read goal tree', {
+      tenant: tenantId,
+      error: err instanceof Error ? err.message : err
+    });
+  }
+  return { goals, indicators, entries, failed };
+}
+
+/**
+ * Bara målträdet för det aktiva verksamhetsåret (annars det senaste) — utan
+ * live-värden, enkäter och aktiviteter. För startsidans sammanfattning
+ * (§ 37.7), som bara räknar rapporterade statusar. `null` = inget år finns.
+ */
+export async function loadGoalTree(
+  pb: PocketBase,
+  tenantId: string
+): Promise<{ period: GoalPeriod; tree: GoalTree; failed: boolean } | null> {
+  const { periods } = await listGoalPeriods(pb, tenantId);
+  const period = periods.find((p) => p.status === 'active') ?? periods[0] ?? null;
+  if (!period) return null;
+  const { goals, indicators, entries, failed } = await readGoalRows(pb, tenantId, period.id);
+  return { period, tree: buildGoalTree(goals, indicators, entries), failed };
+}
+
+/**
  * Laddar hela målträdet för ett år + live-värden för dess beräknade
  * indikatorer. `year` tomt ⇒ senaste aktiva året, annars senaste året.
  * `roles` styr om art. 9-aggregat räknas (bara admin/incubator_lead/coach).
@@ -115,37 +177,7 @@ export async function loadGoalWorkspace(
     return { periods, period: null, tree: buildGoalTree([], [], []), metrics: {}, surveys: {}, activities: {}, surveyModules, people, schemaMissing };
   }
 
-  let goals: Goal[] = [];
-  let indicators: GoalIndicator[] = [];
-  let entries: GoalStatusEntry[] = [];
-  try {
-    goals = await listAll<Goal>(pb, GOALS, pb.filter('tenant = {:t} && period = {:p}', { t: tenantId, p: period.id }), 'sort_order,title');
-    if (goals.length > 0) {
-      indicators = (
-        await listAll<IndicatorRow>(
-          pb,
-          INDICATORS,
-          pb.filter('tenant = {:t} && goal.period = {:p}', { t: tenantId, p: period.id }),
-          'sort_order,label'
-        )
-      ).map(normalizeIndicator);
-    }
-    if (indicators.length > 0) {
-      entries = (
-        await listAll<EntryRow>(
-          pb,
-          ENTRIES,
-          pb.filter('tenant = {:t} && indicator.goal.period = {:p}', { t: tenantId, p: period.id }),
-          'quarter'
-        )
-      ).map(normalizeEntry);
-    }
-  } catch (err) {
-    console.warn('[goals] could not read goal tree', {
-      tenant: tenantId,
-      error: err instanceof Error ? err.message : err
-    });
-  }
+  const { goals, indicators, entries } = await readGoalRows(pb, tenantId, period.id);
 
   const tree = buildGoalTree(goals, indicators, entries);
 

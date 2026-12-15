@@ -35,13 +35,6 @@ function activityIcon(act: DashboardActivity): string {
   }
 }
 
-function dotTone(act: DashboardActivity): string {
-  if (act.viaAgent || act.kind === 'tool_run') return 'bg-movexum-lila dark:bg-movexum-ljuslila';
-  if (act.kind === 'workshop_run' || act.kind === 'workshop_assignment' || act.kind === 'education_document')
-    return 'bg-movexum-gron dark:bg-movexum-ljusgron';
-  if (act.kind === 'agreement' || act.kind === 'meeting') return 'bg-movexum-morkgul';
-  return 'bg-brand';
-}
 
 export function CompanyNews({ feed }: { feed: DashboardActivity[] }) {
   if (feed.length === 0) {
@@ -60,7 +53,7 @@ export function CompanyNews({ feed }: { feed: DashboardActivity[] }) {
           <>
             <span
               aria-hidden
-              className={`absolute -left-[25px] top-[7px] h-[9px] w-[9px] rounded-full ring-4 ring-canvas ${dotTone(act)}`}
+              className={`absolute -left-[25px] top-[7px] h-[9px] w-[9px] rounded-full ring-4 ring-surface bg-brand`}
             />
             <span className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.12em] text-foreground-subtle">
               <TimeAgo iso={act.created} />
@@ -71,7 +64,7 @@ export function CompanyNews({ feed }: { feed: DashboardActivity[] }) {
                 </>
               )}
               {act.viaAgent && (
-                <span className="inline-flex items-center gap-0.5 normal-case tracking-normal text-movexum-lila dark:text-movexum-ljuslila" title="Utfört via AI-chatten">
+                <span className="inline-flex items-center gap-0.5 normal-case tracking-normal text-foreground-muted" title="Utfört via AI-chatten">
                   <Icon name="sparkle" size={9} />
                   AI
                 </span>
