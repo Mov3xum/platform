@@ -55,6 +55,12 @@ export default async function ChattPage({
     // Bolagsmedlemmens hemvy är "Min översikt" (CLAUDE.md § 22).
     redirect('/min-oversikt');
   }
+  if (!isStaff) {
+    // Chatten är bara för Movexum-personal (trådarna kräver det och kastade
+    // annars "Åtkomst nekad"). Partner och observatör — som `/hem` skickar
+    // hit — landar på Mina uppgifter, som alla roller har.
+    redirect('/inkorg');
+  }
 
   const pb = await getServerPb();
 

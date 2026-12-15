@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import PocketBase from 'pocketbase';
 import { pbAuthGateHeaders } from '@/lib/pb-auth-gate';
 import { AUTH_COOKIE } from '@/lib/auth.server';
+import { ROLE_VIEW_COOKIE, roleViewCookieOptions } from '@/lib/role-switch';
 import { getServerPbUrl } from '@/lib/pb-url';
 import { describeLoginInfraError, probePocketBase, probeSummary } from '@/lib/pb-health';
 import { checkRateLimit, clearFailures, recordFailure } from '@/lib/rate-limit';
@@ -145,6 +146,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   );
   // Inför nästa inloggning: valet, och e-postadressen när rutan var ikryssad.
   res.cookies.set(LOGIN_HINT_COOKIE, serializeLoginHint({ remember, email }), loginHintCookieOptions(secure));
+  // En ny inloggning börjar alltid i kontots egna roller (rollväxlaren, § 72).
+  res.cookies.set(ROLE_VIEW_COOKIE, '', roleViewCookieOptions(secure, 0));
 
   return res;
 }

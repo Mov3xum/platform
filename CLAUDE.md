@@ -15262,3 +15262,58 @@ läsare av filen.
 **Inte byggt:** en vy som höjer kontrasten så att nästan osynlig text syns
 vid granskningen (§ 71.5), och kontroll av en uppladdad fil mot
 strukturkontrollen (jämförelsen räknar bara kontrollsumma och avslutningar).
+
+---
+
+## 72. Rollväxlaren — se plattformen som en annan roll (2026-12)
+
+En administratör kan se plattformen som en annan roll utan att byta konto:
+knappen **Visa som** (öga) i sidhuvudet bredvid tema- och notisknapparna.
+Rollerna är bolagsmedlem (med valt bolag), partner, coach, mentor,
+inkubatorledning och observatör. När en annan roll visas är knappen gul och
+säger "Visar som partner"; "Administratör (din egen roll)" går tillbaka.
+"Investerare" är ingen egen roll — en investerare bjuds in som partner.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/lib/role-switch.ts` (+ test) | REN: rollerna, cookien `mx_view_as`, vem som får växla, sidmenyn per roll |
+| `apps/web/src/lib/auth.server.ts` | `getCurrentUser` byter roller, bolag och sidmeny när ett val finns; `SessionUser.roleSwitch` |
+| `apps/web/src/app/api/auth/view-as/route.ts` | POST: sätt/ta bort valet (303 till `/`). GET: bolagen att välja bland |
+| `apps/web/src/components/proto/RoleSwitcher.tsx` | Knappen och panelen |
+
+**Så fungerar det.** Valet ligger i cookien `mx_view_as` (httpOnly, 12 timmar,
+tas bort vid in- och utloggning). `getCurrentUser` ger då `roles` = den valda
+rollen, `linkedStartups` = det valda bolaget och `enabledModules` = rollens
+standardmeny (`defaultModulesForRoles`, § 36.3 — det en nyss inbjuden person
+ser). Allt i webbappen som läser sessionen — sidmeny, sidornas grindar,
+server actions, RBAC — följer den valda rollen. Valet är formulär-POST mot en
+route handler (samma mönster som utloggningen, § 22.2), så sidan laddas om.
+
+**Säkerhet (bindande).**
+- Cookien är osignerad. Den läses BARA när kontots riktiga roller, färskt ur
+  PocketBase, innehåller `admin`, och den kan aldrig välja `admin`. Den kan
+  alltså bara sänka en administratörs behörighet i appen, aldrig höja någons.
+  Routen svarar 404 för alla andra.
+- Bolaget för "bolagsmedlem" läses ur PocketBase med administratörens token
+  vid varje request och måste ligga i samma tenant; annars gäller den egna
+  rollen. Provat med förfalskad cookie (admin-roll, bolag i annan tenant).
+- `MOVEXUM_ROLE_SWITCH_EMAILS` på web-appen: tomt = alla administratörer, en
+  lista med e-postadresser = bara de, `off` = ingen.
+- **Begränsning:** PocketBase ser fortfarande administratörens token. Sidor
+  som filtrerar i koden (`startupScopeFilter`, § 21.2) visar rätt, men en
+  läsning som bara förlitar sig på PB-reglerna (RLS) kan visa mer än rollen
+  själv skulle se, och en superuser-reserv efter en rollkontroll skriver som
+  admin. Det som görs i en annan roll sparas på riktigt och auditeras med
+  administratörens id. För att prova exakt vad en roll får: bjud in ett eget
+  testkonto. Panelen säger det.
+- Loggen bär rollen, aldrig vem eller vilket bolag.
+
+**Följdrättning.** `/chatt` skickade partner och observatör vidare till
+trådar som kräver personal ("Åtkomst nekad", 500). De landar nu på Mina
+uppgifter (`/inkorg`). Upptäckt med rollväxlaren.
+
+Ingen ny kollektion, inga nya fält, ingen migration; riskklass n/a (ingen AI).
+Verifierat mot PocketBase 0.39.3 lokalt i Chromium: alla sju roller,
+tillbaka till admin, bolagsmedlem med valt bolag, en coach ser ingen knapp
+och får 404 från routen, mörkt läge och mobilbredd utan sidscroll.
+**Inte verifierat:** staging/produktion.
