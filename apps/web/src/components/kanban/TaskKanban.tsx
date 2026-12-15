@@ -285,7 +285,7 @@ function KanbanCard({
             <span
               key={a.id}
               title={a.name}
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-movexum-pastell-lila text-[9px] font-semibold text-movexum-lila ring-2 ring-surface"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-canvas-muted text-[9px] font-semibold text-foreground ring-2 ring-surface"
             >
               {initials(a.name)}
             </span>
@@ -304,7 +304,7 @@ function KanbanCard({
             type="button"
             disabled={pending}
             onClick={() => setAssignOpen((o) => !o)}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-foreground-subtle transition hover:bg-movexum-pastell-lila hover:text-movexum-lila disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-50"
           >
             <Icon name="people" size={11} /> Tilldela
           </button>

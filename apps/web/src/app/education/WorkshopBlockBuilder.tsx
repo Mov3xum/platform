@@ -392,7 +392,7 @@ export function WorkshopBlockBuilder({ initialModules }: WorkshopBlockBuilderPro
                       placeholder="Blocktitel"
                       className="min-w-0 flex-1 rounded-lg border border-default bg-surface px-2 py-1 text-sm text-foreground focus:border-brand focus:outline-none"
                     />
-                    <span className="shrink-0 rounded-full bg-movexum-pastell-bla px-2 py-0.5 text-xs font-medium text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla">
+                    <span className="shrink-0 rounded-full bg-canvas-muted px-2 py-0.5 text-xs font-medium text-foreground ">
                       {meta?.label ?? block.type}
                     </span>
                     <div className="flex shrink-0 gap-1">
@@ -609,8 +609,8 @@ export function WorkshopBlockBuilder({ initialModules }: WorkshopBlockBuilderPro
 
                       {/* ai_pipeline configuration */}
                       {block.type === 'ai_pipeline' && (
-                        <div className="space-y-3 rounded-2xl border border-movexum-lila/30 bg-movexum-pastell-lila/20 p-3 dark:border-movexum-morklila/30 dark:bg-movexum-morklila/10">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-movexum-lila dark:text-movexum-ljuslila">
+                        <div className="space-y-3 rounded-2xl border border-default bg-canvas-subtle p-3 ">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
                             AI-pipeline-konfiguration
                           </p>
                           <div>

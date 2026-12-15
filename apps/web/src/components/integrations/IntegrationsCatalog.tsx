@@ -609,7 +609,7 @@ function StatusBadge({
   }
   if (availability === 'beta') {
     return (
-      <span className="shrink-0 rounded-md bg-movexum-pastell-lila px-2 py-0.5 text-[11px] font-medium text-movexum-morklila dark:bg-[#1f1a3d] dark:text-[#c9b6fb]">
+      <span className="shrink-0 rounded-md bg-canvas-muted px-2 py-0.5 text-[11px] font-medium text-foreground ">
         Beta
       </span>
     );

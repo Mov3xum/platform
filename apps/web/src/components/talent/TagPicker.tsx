@@ -40,8 +40,8 @@ interface Props {
 }
 
 const LEVEL_TONE: Record<CompetenceLevel, string> = {
-  contribute: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
-  strong: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+  contribute: 'bg-canvas-muted text-foreground ',
+  strong: 'bg-canvas-muted text-foreground ',
   expert: 'bg-brand text-brand-foreground'
 };
 

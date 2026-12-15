@@ -124,7 +124,7 @@ export default async function KontaktPage({
                 {subtitle && <div className="text-sm text-foreground-muted">{subtitle}</div>}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {contact.category && (
-                    <span className="inline-flex rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[11px] font-semibold text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila">
+                    <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-[11px] font-semibold text-foreground ">
                       {CONTACT_CATEGORY_LABELS[contact.category]}
                     </span>
                   )}

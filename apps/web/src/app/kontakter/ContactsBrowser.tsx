@@ -101,7 +101,7 @@ function CategoryCell({
       }}
       className={`${inputClass} w-auto max-w-[180px] py-1 text-xs ${
         value
-          ? 'border-transparent bg-movexum-pastell-lila font-semibold text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila'
+          ? 'border-transparent bg-canvas-muted font-semibold text-foreground '
           : 'text-foreground-subtle'
       }`}
     >

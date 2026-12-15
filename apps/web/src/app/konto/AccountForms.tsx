@@ -53,8 +53,8 @@ export function ProfileForm({
   return (
     <section className="rounded-3xl border border-default bg-surface p-6 shadow-sm shadow-movexum-svart/5">
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-movexum-pastell-lila">
-          <User className="h-4 w-4 text-movexum-lila" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-canvas-muted">
+          <User className="h-4 w-4 text-foreground-muted" />
         </div>
         <div>
           <h2 className="text-base font-semibold text-foreground">Profil</h2>
@@ -166,8 +166,8 @@ export function PasswordForm() {
   return (
     <section className="rounded-3xl border border-default bg-surface p-6 shadow-sm shadow-movexum-svart/5">
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-movexum-pastell-lila">
-          <KeyRound className="h-4 w-4 text-movexum-lila" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-canvas-muted">
+          <KeyRound className="h-4 w-4 text-foreground-muted" />
         </div>
         <div>
           <h2 className="text-base font-semibold text-foreground">Lösenord</h2>

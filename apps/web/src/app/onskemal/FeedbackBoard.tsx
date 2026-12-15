@@ -92,9 +92,9 @@ const btnWarn =
 
 const KIND_TONE: Record<FeedbackKind, string> = {
   bug: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
-  feature: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+  feature: 'bg-canvas-muted text-foreground ',
   change: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
-  question: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla'
+  question: 'bg-canvas-muted text-foreground '
 };
 
 /** Statusfärg: neutral → brand → gul → grön (ingen röd, § 2.3). */

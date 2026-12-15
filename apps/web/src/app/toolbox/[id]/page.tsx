@@ -171,7 +171,7 @@ export default async function ToolDetailPage({
                   Kunde inte ladda bolagslistan for val just nu.
                 </div>
               ) : null}
-                <div className="mb-4 rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla px-4 py-3 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/30">
+                <div className="mb-4 rounded-2xl border border-default bg-canvas-muted px-4 py-3 ">
                   <p className="text-xs text-movexum-morkbla dark:text-movexum-pastell-bla">
                     ⚠️ {AI_OUTPUT_WARNING_TEXT}. Konfidentiella anteckningar exkluderas automatiskt.
                   </p>

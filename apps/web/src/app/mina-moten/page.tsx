@@ -15,8 +15,8 @@ export const dynamic = 'force-dynamic';
  */
 
 const KIND_TONE: Record<string, string> = {
-  startup: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
-  internal: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+  startup: 'bg-canvas-muted text-foreground ',
+  internal: 'bg-canvas-muted text-foreground ',
   external: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
 };
 

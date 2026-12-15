@@ -28,7 +28,7 @@ const kindIcon: Record<KnowledgeItem['kind'], string> = {
 };
 
 const kindIconClass: Partial<Record<KnowledgeItem['kind'], string>> = {
-  tool_run: 'bg-movexum-pastell-lila text-movexum-lila',
+  tool_run: 'bg-canvas-muted text-foreground',
   milestone: 'bg-movexum-pastell-gron text-movexum-gron'
 };
 

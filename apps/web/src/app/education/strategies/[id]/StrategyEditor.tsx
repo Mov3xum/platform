@@ -137,8 +137,8 @@ export function StrategyEditor({ strategy, isStaff }: StrategyEditorProps) {
 
         {/* Coach notes */}
         {(isStaff || coachNotes) && coachNotes && (
-          <section className="rounded-3xl border border-movexum-lila/30 bg-movexum-pastell-lila/30 p-6 dark:border-movexum-morklila/30 dark:bg-movexum-morklila/10">
-            <h2 className="mb-2 text-base font-semibold text-movexum-lila dark:text-movexum-ljuslila">
+          <section className="rounded-3xl border border-default bg-canvas-subtle p-6 ">
+            <h2 className="mb-2 text-base font-semibold text-foreground">
               Coach-anteckningar
             </h2>
             <p className="whitespace-pre-line text-sm text-foreground-muted">{coachNotes}</p>
@@ -148,7 +148,7 @@ export function StrategyEditor({ strategy, isStaff }: StrategyEditorProps) {
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-movexum-pastell-lila/40 px-5 py-2.5 text-sm font-semibold text-brand transition hover:bg-movexum-pastell-lila dark:border-movexum-morklila/40 dark:bg-movexum-morklila/10 dark:text-movexum-ljuslila dark:hover:bg-movexum-morklila/20"
+          className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-canvas-muted px-5 py-2.5 text-sm font-semibold text-brand transition hover:bg-canvas-muted "
         >
           ✏️ Redigera strategi
         </button>
@@ -159,8 +159,8 @@ export function StrategyEditor({ strategy, isStaff }: StrategyEditorProps) {
   // Edit mode
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 rounded-2xl border border-brand/30 bg-movexum-pastell-lila/30 px-4 py-3 dark:border-movexum-morklila/30 dark:bg-movexum-morklila/10">
-        <span className="text-sm font-medium text-brand dark:text-movexum-ljuslila">
+      <div className="flex items-center gap-3 rounded-2xl border border-brand/30 bg-canvas-subtle px-4 py-3 ">
+        <span className="text-sm font-medium text-brand">
           ✏️ Redigeringsläge
         </span>
         <span className="text-xs text-foreground-subtle">
@@ -177,7 +177,7 @@ export function StrategyEditor({ strategy, isStaff }: StrategyEditorProps) {
               key={opt.value}
               className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${
                 band === opt.value
-                  ? 'border-brand bg-movexum-pastell-lila/40 dark:border-movexum-morklila dark:bg-movexum-morklila/20'
+                  ? 'border-brand bg-canvas-muted '
                   : 'border-default hover:bg-canvas-subtle'
               }`}
             >
@@ -256,8 +256,8 @@ export function StrategyEditor({ strategy, isStaff }: StrategyEditorProps) {
 
       {/* Coach notes (staff only) */}
       {isStaff && (
-        <section className="rounded-3xl border border-movexum-lila/30 bg-movexum-pastell-lila/20 p-6 dark:border-movexum-morklila/30 dark:bg-movexum-morklila/10">
-          <h2 className="mb-1 text-lg font-semibold text-movexum-lila dark:text-movexum-ljuslila">
+        <section className="rounded-3xl border border-default bg-canvas-subtle p-6 ">
+          <h2 className="mb-1 text-lg font-semibold text-foreground">
             Coach-anteckningar
           </h2>
           <textarea

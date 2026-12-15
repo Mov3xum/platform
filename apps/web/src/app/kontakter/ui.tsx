@@ -40,7 +40,7 @@ export function RequestStatusChip({ status }: { status: ContactRequestStatus }) 
 export function CategoryChip({ category }: { category: ContactCategory | null }) {
   if (!category) return null;
   return (
-    <span className="inline-flex rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[11px] font-semibold text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila">
+    <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-[11px] font-semibold text-foreground ">
       {CONTACT_CATEGORY_LABELS[category]}
     </span>
   );
@@ -118,7 +118,7 @@ export function Initials({ name }: { name: string }) {
   const parts = name.split(/\s+/).filter(Boolean);
   const initials = (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '');
   return (
-    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-movexum-pastell-lila font-heading text-sm font-semibold text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila">
+    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-canvas-muted font-heading text-sm font-semibold text-foreground ">
       {initials.toUpperCase() || '?'}
     </span>
   );

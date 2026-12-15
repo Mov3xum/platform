@@ -22,9 +22,9 @@ export const btnGhost =
 
 const STATUS_TONE: Record<ProcurementStatus, string> = {
   planning: 'bg-canvas-muted text-foreground-muted',
-  tender_open: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
+  tender_open: 'bg-canvas-muted text-foreground ',
   evaluation: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
-  awarded: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+  awarded: 'bg-canvas-muted text-foreground ',
   active: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
   ended: 'bg-canvas-muted text-foreground-subtle',
   cancelled: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange'
@@ -32,8 +32,8 @@ const STATUS_TONE: Record<ProcurementStatus, string> = {
 
 const PHASE_TONE: Record<CalloffPhase, string> = {
   planned: 'bg-canvas-muted text-foreground-muted',
-  setup: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
-  coaching: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+  setup: 'bg-canvas-muted text-foreground ',
+  coaching: 'bg-canvas-muted text-foreground ',
   awaiting_report: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
   awaiting_evaluation: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
   done: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',

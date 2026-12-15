@@ -176,7 +176,7 @@ export function WorkItemCard({
             {showOwner && (
               <div
                 title={item.ownerName}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-movexum-pastell-lila text-[9px] font-semibold text-movexum-lila"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-canvas-muted text-[9px] font-semibold text-foreground"
               >
                 {initials(item.ownerName)}
               </div>

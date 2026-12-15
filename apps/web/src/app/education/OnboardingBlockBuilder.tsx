@@ -310,7 +310,7 @@ export function OnboardingBlockBuilder({ initialModules }: OnboardingBlockBuilde
                       placeholder="Blocktitel"
                       className="min-w-0 flex-1 rounded-lg border border-default bg-surface px-2 py-1 text-sm text-foreground focus:border-brand focus:outline-none"
                     />
-                    <span className="shrink-0 rounded-full bg-movexum-pastell-bla px-2 py-0.5 text-xs font-medium text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla">
+                    <span className="shrink-0 rounded-full bg-canvas-muted px-2 py-0.5 text-xs font-medium text-foreground ">
                       {label}
                     </span>
                     <div className="flex shrink-0 gap-1">

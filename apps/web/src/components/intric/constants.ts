@@ -20,7 +20,7 @@ export type AssignStatusIcon =
 export const ASSIGN_STATUS: Record<string, AssignStatusVisual> = {
   assigned: {
     label: 'Tilldelad',
-    bgClass: 'bg-movexum-pastell-bla',
+    bgClass: 'bg-canvas-muted',
     fgClass: 'text-brand',
     iconName: 'inbox'
   },
@@ -32,8 +32,8 @@ export const ASSIGN_STATUS: Record<string, AssignStatusVisual> = {
   },
   ready_for_review: {
     label: 'Att granska',
-    bgClass: 'bg-movexum-pastell-lila',
-    fgClass: 'text-movexum-lila',
+    bgClass: 'bg-canvas-muted',
+    fgClass: 'text-foreground',
     iconName: 'badge-check'
   },
   approved: {
@@ -63,7 +63,7 @@ export const ASSIGN_STATUS: Record<string, AssignStatusVisual> = {
   },
   running: {
     label: 'Kör',
-    bgClass: 'bg-movexum-pastell-bla',
+    bgClass: 'bg-canvas-muted',
     fgClass: 'text-brand',
     iconName: 'hourglass'
   },
@@ -95,7 +95,7 @@ export interface LogKindVisual {
 
 export const LOG_KIND: Record<string, LogKindVisual> = {
   assignment: { label: 'Tilldelning', iconName: 'inbox', fgClass: 'text-brand' },
-  tool_run: { label: 'AI-körning', iconName: 'sparkle', fgClass: 'text-movexum-lila' },
+  tool_run: { label: 'AI-körning', iconName: 'sparkle', fgClass: 'text-foreground' },
   chat: { label: 'Chat', iconName: 'sparkle', fgClass: 'text-brand' },
   milestone: { label: 'Milstolpe', iconName: 'check', fgClass: 'text-movexum-gron' },
   meeting: { label: 'Möte', iconName: 'people', fgClass: 'text-foreground-muted' },
@@ -103,7 +103,7 @@ export const LOG_KIND: Record<string, LogKindVisual> = {
   irl: { label: 'IRL-rörelse', iconName: 'graph', fgClass: 'text-movexum-gron' },
   approval: { label: 'Godkännande', iconName: 'badge-check', fgClass: 'text-movexum-gron' },
   phase: { label: 'Fas-skifte', iconName: 'compass', fgClass: 'text-brand' },
-  kompass: { label: 'Kompassen', iconName: 'compass', fgClass: 'text-movexum-lila' },
+  kompass: { label: 'Kompassen', iconName: 'compass', fgClass: 'text-foreground' },
   onboarding: { label: 'Onboarding', iconName: 'plus', fgClass: 'text-foreground-muted' },
   manual: { label: 'Aktivitet', iconName: 'dot', fgClass: 'text-foreground-muted' }
 };

@@ -101,7 +101,7 @@ export default async function WorkshopPreviewPage({
         ) : null}
       </header>
 
-      <div className="mb-6 rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla px-4 py-3 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/30">
+      <div className="mb-6 rounded-2xl border border-default bg-canvas-muted px-4 py-3 ">
         <p className="text-xs text-movexum-morkbla dark:text-movexum-pastell-bla">
           🔒 AI-verktyg drivs av <strong>Mistral / Le Chat</strong> (Frankrike, EU-suveränt).
           Konfidentiella anteckningar exkluderas alltid.

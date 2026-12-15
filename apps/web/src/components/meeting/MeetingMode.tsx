@@ -1116,12 +1116,12 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-default px-5 py-3.5">
           <span className="inline-flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-movexum-pastell-lila text-movexum-morklila">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-canvas-muted text-foreground">
               <Icon name="mic" size={15} />
             </span>
             <span className="font-heading text-[15px] font-semibold text-foreground">{heading}</span>
             {phase === 'recording' && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-movexum-lila px-2.5 py-0.5 text-[12px] font-medium tabular-nums text-movexum-vit">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-2.5 py-0.5 text-[12px] font-medium tabular-nums text-foreground-inverse">
                 <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-movexum-vit" aria-hidden="true" />
                 {formatMeetingClock(elapsed)}
               </span>
@@ -1166,7 +1166,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 granskning sparas som anteckning på ett bolagskort. Ljudet lagras aldrig.
               </p>
               {prefillNote && (
-                <p className="rounded-xl bg-movexum-pastell-bla px-3 py-2 text-[12.5px] text-movexum-djupbla">
+                <p className="rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground">
                   {prefillNote}
                 </p>
               )}
@@ -1506,7 +1506,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 </div>
               )}
               {lateNote && (
-                <p className="rounded-xl bg-movexum-pastell-bla px-3 py-2 text-[12.5px] text-movexum-djupbla">
+                <p className="rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground">
                   {lateNote}
                 </p>
               )}
@@ -1671,7 +1671,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     type="button"
                     onClick={runProtocol}
                     disabled={aiBusy !== null || !transcript.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-movexum-pastell-lila px-2.5 py-1 text-[12px] font-medium text-movexum-morklila transition hover:bg-movexum-lila hover:text-movexum-vit disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-canvas-muted px-2.5 py-1 text-[12px] font-medium text-foreground transition hover:bg-foreground hover:text-foreground-inverse disabled:opacity-40"
                     title="Generera ett protokollutkast (sammanfattning, beslut, åtgärdspunkter) med AI — granska och redigera innan du sparar"
                   >
                     {aiBusy === 'protocol' ? (

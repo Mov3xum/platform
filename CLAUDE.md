@@ -15438,5 +15438,16 @@ startvyn, byte av namn och omladdning, modellväljaren och Personal-översikten.
 läge på alla Personal-undersidor, och Higgsfield-filmen själv (den fanns inte
 bland de senaste genereringarna — designen bygger på skärmbilden).
 
+**Samma uttryck i övriga moduler (2026-12-15).** Ljusblå och lila
+bakgrunder som inte betydde något (chips för "info", "tilldelad", "kör",
+"att granska", källor, ikonrutor, avatarer, rubriker, rutor med tips) är
+neutrala i 53 filer — `bg-canvas-muted`/`bg-canvas-subtle` med
+`text-foreground`, utan egna `dark:`-varianter. Grönt, gult och orange är
+kvar där de visar status. Medvetet orörda: `Badges.tsx` (fas och status),
+Impact Navigator (grön zon) och Export Lab (blå zon), fokusringarna
+(`ring-movexum-pastell-lila`, § 3.4), den publika SPARK-sidan och
+statusprickar som "Agenten arbetar". Regeln för ny kod: blått och lila
+används inte som bakgrund för etiketter, rutor eller ikoner.
+
 **Inte byggt:** namnbyte från Mitt konto, eget namn per agent, och samma
-genomgång av övriga moduler med många färger.
+genomgång av fasfärgerna i `Badges.tsx`.

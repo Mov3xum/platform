@@ -142,7 +142,7 @@ export function ArtefactView({
 
       {/* Title strip */}
       <div className="flex flex-wrap items-start gap-4 border-b border-default px-5 py-4 lg:px-8">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-movexum-pastell-lila text-movexum-lila">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-canvas-muted text-foreground">
           <Icon name="sparkle" size={20} />
         </div>
         <div className="min-w-0 flex-1">
@@ -269,7 +269,7 @@ export function ArtefactView({
                   {run.threadDisplay.map((t, i) => (
                     <div key={i} className="flex gap-2.5">
                       <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-heading text-[10px] font-semibold ${t.role === 'coach' ? 'bg-brand text-brand-foreground' : 'bg-movexum-lila text-white'}`}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-heading text-[10px] font-semibold ${t.role === 'coach' ? 'bg-brand text-brand-foreground' : 'bg-canvas-muted text-foreground'}`}
                       >
                         {(t.displayName || '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
                       </div>

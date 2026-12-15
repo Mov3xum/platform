@@ -60,7 +60,7 @@ export default async function StrategyPage({
   const bandColors: Record<string, string> = {
     wait: 'bg-movexum-pastell-gul text-movexum-morkgul ring-movexum-gul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul dark:ring-movexum-morkgul',
     discovery:
-      'bg-movexum-pastell-bla text-movexum-morkbla ring-movexum-bla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla dark:ring-movexum-djupbla',
+      'bg-canvas-muted text-foreground ring-default ',
     execution:
       'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron'
   };
@@ -126,7 +126,7 @@ export default async function StrategyPage({
         )}
       </header>
 
-      <div className="mb-6 rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla px-4 py-3 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/30">
+      <div className="mb-6 rounded-2xl border border-default bg-canvas-muted px-4 py-3 ">
         <p className="text-xs text-movexum-morkbla dark:text-movexum-pastell-bla">
           Genererat av AI (Mistral / Le Chat, EU-suveränt) – verifiera resonemang innan delning.
           Konfidentiella anteckningar exkluderades ur analysen.
@@ -154,7 +154,7 @@ export default async function StrategyPage({
                 className="rounded-2xl border border-default bg-canvas-subtle/40 p-4"
               >
                 <div className="mb-2 flex flex-wrap items-center gap-3">
-                  <span className="inline-flex rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-xs font-medium text-movexum-morklila dark:bg-movexum-morklila/30 dark:text-movexum-pastell-lila">
+                  <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-xs font-medium text-foreground ">
                     {rev.revision_type === 'initial'
                       ? 'Initial'
                       : rev.revision_type === 'quarterly'

@@ -32,8 +32,8 @@ const ACCENT_DOT: Record<Accent, string> = {
 const ACCENT_PLACEHOLDER: Record<Accent, string> = {
   yellow: 'bg-movexum-pastell-gul text-movexum-morkgul',
   green: 'bg-movexum-pastell-gron text-movexum-morkgron',
-  cyan: 'bg-movexum-pastell-bla text-movexum-morkbla',
-  purple: 'bg-movexum-pastell-lila text-movexum-lila'
+  cyan: 'bg-canvas-muted text-foreground',
+  purple: 'bg-canvas-muted text-foreground'
 };
 
 const ACCENT_ACTIVE_BORDER: Record<Accent, string> = {

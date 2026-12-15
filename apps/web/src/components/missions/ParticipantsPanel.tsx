@@ -122,7 +122,7 @@ export function ParticipantsPanel({
           const label = u?.label || p.user_id;
           return (
             <li key={p.user_id} className="flex items-center gap-3 py-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-movexum-pastell-lila text-[11px] font-semibold uppercase text-movexum-lila">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas-muted text-[11px] font-semibold uppercase text-foreground">
                 {initials(label)}
               </div>
               <div className="min-w-0 flex-1">

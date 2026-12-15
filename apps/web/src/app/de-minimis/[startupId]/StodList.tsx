@@ -123,7 +123,7 @@ export function StodList({ rows, canManage }: { rows: StodRow[]; canManage: bool
                       {forordningLabels[r.forordning]}
                     </span>
                     {r.registrerad_i_eair ? (
-                      <span className="rounded-full bg-movexum-pastell-bla px-2 py-0.5 text-[11px] text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla">
+                      <span className="rounded-full bg-canvas-muted px-2 py-0.5 text-[11px] text-foreground ">
                         eAir
                       </span>
                     ) : null}

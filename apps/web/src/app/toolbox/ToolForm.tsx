@@ -176,7 +176,7 @@ export function ToolForm({ mode, tool, canEditPrompt = false, models }: ToolForm
         <label htmlFor="model" className={labelClass}>
           AI-modell (lämna tomt för statisk agent)
           {!canEditPrompt && (
-            <span className="ml-2 inline-block rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-movexum-lila dark:bg-movexum-morklila/40 dark:text-movexum-ljuslila">
+            <span className="ml-2 inline-block rounded-full bg-canvas-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground ">
               Endast admin/incubator_lead
             </span>
           )}
@@ -238,7 +238,7 @@ export function ToolForm({ mode, tool, canEditPrompt = false, models }: ToolForm
         <label htmlFor="system_prompt" className={labelClass}>
           Agentens roll & scope (systemprompt)
           {!canEditPrompt && (
-            <span className="ml-2 inline-block rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-movexum-lila dark:bg-movexum-morklila/40 dark:text-movexum-ljuslila">
+            <span className="ml-2 inline-block rounded-full bg-canvas-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground ">
               Endast admin/incubator_lead
             </span>
           )}
@@ -267,7 +267,7 @@ export function ToolForm({ mode, tool, canEditPrompt = false, models }: ToolForm
         <label htmlFor="prompt_template" className={labelClass}>
           Uppgiftsmall / datamall (statiskt innehåll för mallar)
           {!canEditPrompt && (
-            <span className="ml-2 inline-block rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-movexum-lila dark:bg-movexum-morklila/40 dark:text-movexum-ljuslila">
+            <span className="ml-2 inline-block rounded-full bg-canvas-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground ">
               Endast admin/incubator_lead
             </span>
           )}

@@ -12,7 +12,7 @@ import { SparkInterviewForm } from './InterviewForm';
 const ROLES = [
   {
     icon: 'target',
-    tone: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla',
+    tone: 'bg-canvas-muted text-foreground ',
     title: 'Ni har en energiutmaning',
     text: 'Höga effekttoppar, spillvärme som går förlorad, ont om elkraft eller stigande energikostnader. Vi letar efter lösningar som passar.'
   },
@@ -24,7 +24,7 @@ const ROLES = [
   },
   {
     icon: 'compass',
-    tone: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+    tone: 'bg-canvas-muted text-foreground ',
     title: 'Ni kan vara testmiljö',
     text: 'En anläggning, en produktionslina eller viljan att vara först. Nya lösningar behöver prövas på riktigt innan de når marknaden.'
   }

@@ -606,7 +606,7 @@ function GoalGroup({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <span className={`h-2 w-2 rounded-full ${kind === 'overall' ? 'bg-brand' : 'bg-movexum-lila'}`} aria-hidden />
+        <span className={`h-2 w-2 rounded-full ${kind === 'overall' ? 'bg-brand' : 'bg-foreground-subtle'}`} aria-hidden />
         <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
           {kind === 'overall' ? 'Övergripande mål' : 'Personliga mål'}
         </h3>
@@ -723,7 +723,7 @@ function GoalCard({
             </span>
           )}
           {kind === 'personal' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[11px] font-semibold text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila">
+            <span className="inline-flex items-center gap-1 rounded-full bg-canvas-muted px-2 py-0.5 text-[11px] font-semibold text-foreground ">
               <Icon name="user" size={10} /> {owner ?? 'Personligt mål'}
             </span>
           )}

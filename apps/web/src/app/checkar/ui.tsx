@@ -19,8 +19,8 @@ export { AlertChip, BackLink, ExcellenceChip, Notice, Panel, btnGhost, btnPrimar
 const GREEN = 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron';
 const YELLOW = 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul';
 const ORANGE = 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange';
-const BLUE = 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-djupbla/40 dark:text-movexum-pastell-bla';
-const PURPLE = 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila';
+const BLUE = 'bg-canvas-muted text-foreground ';
+const PURPLE = 'bg-canvas-muted text-foreground ';
 const NEUTRAL = 'bg-canvas-muted text-foreground-muted';
 
 const PHASE_TONE: Record<SupportCheckPhase, string> = {

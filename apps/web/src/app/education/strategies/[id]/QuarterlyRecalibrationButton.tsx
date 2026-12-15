@@ -28,7 +28,7 @@ export function QuarterlyRecalibrationButton({ strategyId }: QuarterlyRecalibrat
         type="button"
         disabled={pending}
         onClick={handleRun}
-        className="inline-flex items-center gap-2 rounded-full border border-movexum-lila/40 bg-movexum-pastell-lila/40 px-5 py-2.5 text-sm font-semibold text-movexum-lila transition hover:bg-movexum-pastell-lila dark:border-movexum-morklila/40 dark:bg-movexum-morklila/10 dark:text-movexum-ljuslila dark:hover:bg-movexum-morklila/20 disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex items-center gap-2 rounded-full border border-default bg-canvas-muted px-5 py-2.5 text-sm font-semibold text-foreground transition hover:bg-canvas-muted disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? '🔄 Kalibrerar…' : '🔄 Kör kvartalsvis omkalibrering'}
       </button>
@@ -40,7 +40,7 @@ export function QuarterlyRecalibrationButton({ strategyId }: QuarterlyRecalibrat
       )}
 
       {output && (
-        <div className="rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla p-5 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/20">
+        <div className="rounded-2xl border border-default bg-canvas-muted p-5 ">
           <p className="mb-2 text-xs font-medium text-movexum-morkbla dark:text-movexum-pastell-bla">
             Genererat av AI – verifiera innan delning
           </p>

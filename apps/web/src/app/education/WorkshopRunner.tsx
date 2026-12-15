@@ -236,7 +236,7 @@ export function WorkshopRunner({
                   <span className="inline-flex rounded-full bg-canvas-subtle px-2 py-0.5 text-xs font-medium text-foreground-muted">
                     {modIdx + 1}.{blockIdx + 1}
                   </span>
-                  <span className="inline-flex rounded-full bg-movexum-pastell-bla px-2 py-0.5 text-xs font-medium text-movexum-morkbla dark:bg-movexum-morkbla/60 dark:text-movexum-pastell-bla">
+                  <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-xs font-medium text-foreground ">
                     {block.type}
                   </span>
                   {block.required ? (
@@ -386,7 +386,7 @@ export function WorkshopRunner({
                           </div>
                         ) : existingOutput ? (
                           <>
-                            <div className="rounded-2xl border border-movexum-bla/30 bg-movexum-pastell-bla p-5 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/20">
+                            <div className="rounded-2xl border border-default bg-canvas-muted p-5 ">
                               <p className="mb-2 text-xs font-medium text-movexum-morkbla dark:text-movexum-pastell-bla">
                                 Genererat av AI – verifiera innan delning
                               </p>
@@ -534,7 +534,7 @@ export function WorkshopRunner({
                         </button>
                       </div>
                     ) : coachReviewSubmitted ? (
-                      <p className="rounded-xl bg-movexum-pastell-bla px-3 py-2 text-sm text-movexum-morkbla dark:bg-movexum-morkbla/40 dark:text-movexum-pastell-bla">
+                      <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm text-foreground ">
                         ⏳ Skickad till coach – inväntar granskning.
                       </p>
                     ) : (
@@ -564,8 +564,8 @@ export function WorkshopRunner({
 
                     {/* Staff coach review form */}
                     {isStaff && coachReviewSubmitted && !isCommitted && (
-                      <div className="mt-4 space-y-3 rounded-2xl border border-movexum-lila/30 bg-movexum-pastell-lila/40 p-4 dark:border-movexum-morklila/30 dark:bg-movexum-morklila/10">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-movexum-lila dark:text-movexum-ljuslila">
+                      <div className="mt-4 space-y-3 rounded-2xl border border-default bg-canvas-muted p-4 ">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
                           🎓 Coach-granskning
                         </p>
                         <textarea
@@ -792,7 +792,7 @@ export function WorkshopRunner({
 
       {/* Generated report */}
       {generatedReport ? (
-        <section className="rounded-3xl border border-movexum-bla/30 bg-movexum-pastell-bla p-6 dark:border-movexum-djupbla/50 dark:bg-movexum-morkbla/20">
+        <section className="rounded-3xl border border-default bg-canvas-muted p-6 ">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-foreground">📄 Workshoprapport</h2>
             <span className="text-xs text-foreground-subtle">Genererat av AI – verifiera innan delning</span>

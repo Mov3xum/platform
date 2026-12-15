@@ -22,9 +22,9 @@ export function StartupListDashboard({
   stages: ProgramStagesOverview;
 }) {
   const stageTone: Record<ProgramStage, string> = {
-    formation: 'bg-movexum-pastell-lila text-movexum-morklila',
+    formation: 'bg-canvas-muted text-foreground',
     incubation: 'bg-movexum-pastell-gul text-movexum-morkgul',
-    acceleration: 'bg-movexum-pastell-bla text-movexum-djupbla',
+    acceleration: 'bg-canvas-muted text-foreground',
     alumni: 'bg-movexum-pastell-gron text-movexum-morkgron'
   };
   const fmt = (v: number | null) => (v === null ? '—' : v.toLocaleString('sv-SE', { maximumFractionDigits: 1 }));
@@ -55,7 +55,7 @@ export function StartupListDashboard({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-default bg-movexum-pastell-lila/20 p-4">
+        <div className="rounded-2xl border border-default bg-canvas-subtle p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-movexum-morklila">IRL Snitt</p>
           <p className="mt-2 text-3xl font-bold text-movexum-morklila mx-tnum">{fmt(metrics.avgIRLLevel)}</p>
           <p className="mt-1 text-xs text-foreground-muted">

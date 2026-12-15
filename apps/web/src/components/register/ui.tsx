@@ -18,7 +18,7 @@ const TONES = {
   good: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron',
   warn: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-pastell-gul',
   bad: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange',
-  info: 'bg-movexum-pastell-bla text-movexum-djupbla dark:bg-movexum-morkbla/40 dark:text-movexum-pastell-bla'
+  info: 'bg-canvas-muted text-foreground '
 } as const;
 export type Tone = keyof typeof TONES;
 
