@@ -386,7 +386,7 @@ const CHART_TYPES: Array<{ id: ChartSpec['type']; label: string }> = [
 ];
 
 const FIELD =
-  'rounded-md border border-default bg-surface px-2 py-1 text-[12.5px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'rounded-md border border-default bg-surface px-2 py-1 text-[12.5px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 /** Dataredigerare för ett diagram — appens gränssnitt (inte dokumentets yta). */
 export function ChartDataEditor({

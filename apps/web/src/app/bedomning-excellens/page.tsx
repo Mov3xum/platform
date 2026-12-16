@@ -45,7 +45,7 @@ function Flash({ code }: { code?: string }) {
     <p
       className={`rounded-xl px-3 py-2 text-[12.5px] ${
         f.tone === 'ok'
-          ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+          ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
           : 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
       }`}
     >

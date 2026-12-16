@@ -27,7 +27,7 @@ export default async function EditReportPage({ params }: { params: Promise<{ id:
   if (report.tenant !== user.tenant) redirect('/rapporter');
 
   const inputClass =
-    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-10 lg:px-8">

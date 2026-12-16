@@ -57,13 +57,13 @@ const COLLAPSED_CHARS = 420;
 
 const inputClass =
   'w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground ' +
-  'focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila ' +
-  'dark:focus:ring-movexum-morklila';
+  'focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 ' +
+  'dark:focus:ring-movexum-vit/30';
 
 const selectClass =
   'rounded-full border border-default bg-surface px-3 py-1.5 text-xs text-foreground ' +
-  'focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila ' +
-  'dark:focus:ring-movexum-morklila';
+  'focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 ' +
+  'dark:focus:ring-movexum-vit/30';
 
 function formatDate(iso: string): string {
   if (!iso) return '–';
@@ -262,7 +262,7 @@ export function AgentMemoryManager({
         </p>
       )}
       {warning && (
-        <p className="rounded-2xl bg-movexum-pastell-gul px-4 py-3 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="rounded-2xl bg-movexum-pastell-orange px-4 py-3 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           {warning}
         </p>
       )}

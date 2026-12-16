@@ -44,7 +44,7 @@ import { CELL_GRID, Cell, LABEL, LINK, LOGO_GRID, LogoFrame, Notice, QUIET } fro
 
 const FIELD = 'block text-[12px] font-semibold text-foreground';
 const INPUT =
-  'mt-1 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-[13px] font-normal focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'mt-1 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-[13px] font-normal focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 const PHOTO_ACCEPT = '.jpg,.jpeg,.png';
 const LOGO_ACCEPT = '.svg,.png,.jpg,.jpeg,.webp,.eps,.ai,.pdf,.zip';

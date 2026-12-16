@@ -228,7 +228,7 @@ function QuickAction({ href, icon, label }: { href: string; icon: string; label:
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-2 rounded-xl bg-movexum-vit px-4 py-2.5 text-sm font-semibold text-foreground transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
+      className="inline-flex items-center gap-2 rounded-xl bg-movexum-vit px-4 py-2.5 text-sm font-semibold text-foreground transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-foreground/15"
     >
       <Icon name={icon} size={16} stroke={1.8} />
       {label}

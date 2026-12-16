@@ -89,9 +89,9 @@ export function draftFrom(post: OrgPost): Draft {
 const KIND_CHIP: Record<OrgPostKind, string> = {
   news: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
   notice: 'bg-canvas-muted text-foreground',
-  instruction: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
-  celebration: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul',
-  training: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+  instruction: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  celebration: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  training: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
 };
 
 const KIND_ICON: Record<OrgPostKind, string> = {
@@ -386,7 +386,7 @@ export function PostComposer({ initial, editing, onDone, onCancel, kinds = ORG_P
   const previewHtml = useMemo(() => (preview ? chatMarkdownToHtml(draft.body) : ''), [preview, draft.body]);
 
   const field =
-    'w-full rounded-xl border border-default bg-surface px-3 py-2 text-[13.5px] text-foreground outline-none transition placeholder:text-foreground-subtle focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'w-full rounded-xl border border-default bg-surface px-3 py-2 text-[13.5px] text-foreground outline-none transition placeholder:text-foreground-subtle focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
   const toolBtn =
     'flex h-8 w-8 items-center justify-center rounded-lg text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-40';
 
@@ -401,7 +401,7 @@ export function PostComposer({ initial, editing, onDone, onCancel, kinds = ORG_P
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       className={`relative rounded-2xl border bg-surface p-4 shadow-md shadow-movexum-svart/5 transition sm:p-5 ${
-        dragging ? 'border-brand ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'border-default'
+        dragging ? 'border-brand ring-2 ring-foreground/15 dark:ring-movexum-vit/30' : 'border-default'
       }`}
       aria-label={editing ? 'Redigera inlägg' : 'Nytt inlägg'}
     >

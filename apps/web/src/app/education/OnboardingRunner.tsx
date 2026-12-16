@@ -50,7 +50,7 @@ export function OnboardingRunner({
   const pct = useMemo(() => onboardingProgressPct(modules, answers), [modules, answers]);
 
   const textareaClass =
-    'mt-3 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'mt-3 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   // Preview är fullt interaktivt (staff testar flödet som ett bolag) — bara en
   // slutförd körning låser fälten. Inga svar sparas i preview: spara-/slutför-
@@ -64,7 +64,7 @@ export function OnboardingRunner({
         <div className="mb-2 flex items-center justify-between text-sm text-foreground-muted">
           <span>
             {completed ? (
-              <span className="font-semibold text-movexum-morkgron dark:text-movexum-gron">
+              <span className="font-semibold text-foreground dark:text-movexum-vit">
                 ✓ Onboarding slutförd
               </span>
             ) : (
@@ -85,7 +85,7 @@ export function OnboardingRunner({
       </div>
 
       {preview ? (
-        <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           Förhandsgranskning/testläge — testa flödet fritt, precis som ett bolag ser det. Inga svar
           sparas.
         </p>
@@ -120,7 +120,7 @@ export function OnboardingRunner({
                     {modIdx + 1}.{blockIdx + 1}
                   </span>
                   {block.required ? (
-                    <span className="inline-flex rounded-full bg-movexum-pastell-gul px-2 py-0.5 text-xs font-medium text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+                    <span className="inline-flex rounded-full bg-movexum-pastell-orange px-2 py-0.5 text-xs font-medium text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
                       Obligatorisk
                     </span>
                   ) : null}
@@ -299,7 +299,7 @@ export function OnboardingRunner({
         </p>
       ) : null}
       {message ? (
-        <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+        <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
           {message}
         </p>
       ) : null}

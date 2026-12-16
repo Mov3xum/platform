@@ -69,8 +69,8 @@ export function CheckDialog({
         {blocked.length > 0 ? (
           <CheckGroup heading="Måste fyllas i" tone="var(--movexum-morkorange)" mark="!" items={blocked} />
         ) : null}
-        {missing.length > 0 ? <CheckGroup heading="Inte ifyllt (valfritt)" tone="var(--movexum-morkgul)" mark="–" items={missing} /> : null}
-        {done.length > 0 ? <CheckGroup heading="Ifyllt" tone="var(--movexum-morkgron)" mark="✓" items={done} /> : null}
+        {missing.length > 0 ? <CheckGroup heading="Inte ifyllt (valfritt)" tone="var(--movexum-morkorange)" mark="–" items={missing} /> : null}
+        {done.length > 0 ? <CheckGroup heading="Ifyllt" tone="var(--color-foreground)" mark="✓" items={done} /> : null}
         {children}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <button type="button" className="mx-btn" onClick={onClose} disabled={pending}>

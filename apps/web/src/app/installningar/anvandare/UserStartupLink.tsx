@@ -7,7 +7,7 @@ import type { StartupOption } from './UserForm';
 const initialState: UpdateUserState = { status: 'idle' };
 
 const selectClass =
-  'rounded-xl border border-default bg-surface px-3 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'rounded-xl border border-default bg-surface px-3 py-1.5 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 /**
  * Kompakt editor per användarrad: koppla en befintlig bolagsmedlem till ett
@@ -57,7 +57,7 @@ export function UserStartupLink({
         <p className="text-xs text-movexum-morkorange">{state.message}</p>
       )}
       {state.status === 'ok' && (
-        <p className="text-xs text-movexum-morkgron dark:text-movexum-gron">{state.message}</p>
+        <p className="text-xs text-foreground dark:text-movexum-vit">{state.message}</p>
       )}
     </form>
   );

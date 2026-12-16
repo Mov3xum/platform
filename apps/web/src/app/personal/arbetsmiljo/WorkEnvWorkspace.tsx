@@ -334,7 +334,7 @@ export function WorkEnvWorkspace({ view }: { view: WorkEnvPageView }) {
                     onClick={() => setKind(k)}
                     aria-pressed={selected}
                     title={meta.description}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[13px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila ${
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-[13px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 ${
                       selected ? 'border-brand bg-canvas-muted text-foreground' : 'border-default bg-surface text-foreground-muted hover:border-strong'
                     }`}
                   >

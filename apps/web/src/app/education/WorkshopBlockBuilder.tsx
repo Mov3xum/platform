@@ -290,7 +290,7 @@ export function WorkshopBlockBuilder({ initialModules }: WorkshopBlockBuilderPro
   // ── Shared styles ────────────────────────────────────────────────────────
 
   const inputClass =
-    'mt-1 w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'mt-1 w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
   const labelClass = 'block text-xs font-medium text-foreground-muted';
   const iconBtnClass =
     'inline-flex items-center justify-center rounded-lg border border-default bg-surface px-2 py-1 text-xs text-foreground-muted transition hover:bg-canvas-subtle disabled:cursor-not-allowed disabled:opacity-40';
@@ -318,14 +318,14 @@ export function WorkshopBlockBuilder({ initialModules }: WorkshopBlockBuilderPro
                 value={mod.title}
                 onChange={(e) => updateModule(mod.id, { title: e.target.value })}
                 placeholder="Modulrubrik"
-                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-sm font-semibold text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-sm font-semibold text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
               />
               <input
                 type="text"
                 value={mod.description ?? ''}
                 onChange={(e) => updateModule(mod.id, { description: e.target.value })}
                 placeholder="Beskrivning (valfritt)"
-                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-xs text-foreground-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-xs text-foreground-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
               />
             </div>
             <div className="flex shrink-0 gap-1">
@@ -609,8 +609,8 @@ export function WorkshopBlockBuilder({ initialModules }: WorkshopBlockBuilderPro
 
                       {/* ai_pipeline configuration */}
                       {block.type === 'ai_pipeline' && (
-                        <div className="space-y-3 rounded-2xl border border-movexum-lila/30 bg-movexum-pastell-lila/20 p-3 dark:border-movexum-morklila/30 dark:bg-movexum-morklila/10">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-movexum-lila dark:text-movexum-ljuslila">
+                        <div className="space-y-3 rounded-2xl border border-foreground/30 bg-canvas-muted/20 p-3 dark:border-movexum-vit/30 dark:bg-movexum-vit/4">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-foreground dark:text-movexum-vit">
                             AI-pipeline-konfiguration
                           </p>
                           <div>

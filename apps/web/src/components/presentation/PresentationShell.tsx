@@ -107,7 +107,7 @@ export function Hint({ keys, label }: { keys: string; label: string }) {
 }
 
 export const presentationIconButton =
-  'inline-flex items-center gap-1.5 rounded-lg border border-default px-3 py-1.5 text-[13px] font-medium text-foreground-muted hover:border-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'inline-flex items-center gap-1.5 rounded-lg border border-default px-3 py-1.5 text-[13px] font-medium text-foreground-muted hover:border-strong hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 
 export function PresentationFrame({
   logoHref,

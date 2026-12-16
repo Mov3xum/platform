@@ -118,7 +118,7 @@ export function NotificationItem({
         <button
           type="button"
           onClick={open}
-          className="mt-0.5 block w-full rounded text-left text-[13px] font-medium text-foreground hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+          className="mt-0.5 block w-full rounded text-left text-[13px] font-medium text-foreground hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
         >
           {item.title}
         </button>
@@ -136,7 +136,7 @@ export function NotificationItem({
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Fler val för notisen"
           aria-expanded={menuOpen}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
         >
           <Icon name="more" size={14} />
         </button>

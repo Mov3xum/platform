@@ -155,7 +155,7 @@ export default async function OrganisationPage() {
           <h3 className="mb-3 font-heading text-[15px] font-semibold text-foreground">Dataresidens</h3>
           <ul className="space-y-3 text-[13px]">
             <li className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-movexum-pastell-gron text-movexum-morkgron dark:bg-[#152916] dark:text-[#88b48b]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas-muted text-foreground dark:bg-movexum-vit/10 dark:text-movexum-vit">
                 <Icon name="globe" size={14} />
               </span>
               <div>

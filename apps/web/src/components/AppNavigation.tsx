@@ -73,7 +73,7 @@ function NavLinks({
                   className={
                     'group flex items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium transition ' +
                     (active
-                      ? 'bg-brand text-brand-foreground shadow-sm shadow-movexum-lila/25'
+                      ? 'bg-brand text-brand-foreground shadow-sm shadow-movexum-svart/25'
                       : 'text-foreground-muted hover:bg-canvas-subtle hover:text-foreground')
                   }
                 >
@@ -92,7 +92,7 @@ function NavLinks({
                 className={
                   'group flex items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium transition ' +
                   (active
-                    ? 'bg-brand text-brand-foreground shadow-sm shadow-movexum-lila/25'
+                    ? 'bg-brand text-brand-foreground shadow-sm shadow-movexum-svart/25'
                     : 'text-foreground-muted hover:bg-canvas-subtle hover:text-foreground')
                 }
               >

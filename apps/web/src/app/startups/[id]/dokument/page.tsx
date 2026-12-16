@@ -130,7 +130,7 @@ export default async function StartupDocumentsPage({ params }: { params: Promise
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
                       {completed ? (
-                        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+                        <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                           <Icon name="check" size={22} stroke={2.4} />
                         </span>
                       ) : (
@@ -173,7 +173,7 @@ export default async function StartupDocumentsPage({ params }: { params: Promise
                     {canCompleteDocs ? (
                       <DocumentCompleteButton assignmentId={assignment.id} completed={completed} canReopen={canManageDocs} />
                     ) : completed ? (
-                      <span className="text-xs font-medium text-movexum-morkgron dark:text-movexum-gron">Slutförd</span>
+                      <span className="text-xs font-medium text-foreground dark:text-movexum-vit">Slutförd</span>
                     ) : null}
                   </div>
                 </li>

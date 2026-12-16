@@ -161,7 +161,7 @@ export default async function StartupNetworkPage({ params }: { params: Promise<{
                 <p className="font-medium text-foreground">
                   {m.name}
                   {m.is_founder ? (
-                    <span className="ml-2 rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[11px] font-medium text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila">
+                    <span className="ml-2 rounded-full bg-canvas-muted px-2 py-0.5 text-[11px] font-medium text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                       Grundare
                     </span>
                   ) : null}

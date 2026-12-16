@@ -56,7 +56,7 @@ export function StaffSendPanel({
           ingen vet vem som svarat går en påminnelse till alla.
         </div>
         {!isActive && (
-          <div className="mx-t-12" style={{ color: 'var(--movexum-morkgul)' }}>
+          <div className="mx-t-12" style={{ color: 'var(--movexum-morkorange)' }}>
             Enkäten är stängd. Öppna den för svar under Publicering och spara innan du skickar.
           </div>
         )}
@@ -78,8 +78,8 @@ export function StaffSendPanel({
             style={{
               padding: '8px 12px',
               borderRadius: 10,
-              background: state.ok ? 'var(--movexum-pastell-gron)' : 'var(--movexum-pastell-orange)',
-              color: state.ok ? 'var(--movexum-morkgron)' : 'var(--movexum-morkorange)'
+              background: state.ok ? 'var(--color-canvas-muted)' : 'var(--movexum-pastell-orange)',
+              color: state.ok ? 'var(--color-foreground)' : 'var(--movexum-morkorange)'
             }}
           >
             {state.ok ? state.message : state.error}

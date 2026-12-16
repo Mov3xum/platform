@@ -27,8 +27,8 @@ import { findOpenScreeningCase } from '@/lib/excellence/cases.server';
 // sektionen — bolagskortets sidguard + list/view-reglerna).
 
 const STATE_AID_TONE: Record<StateAidOutcome, string> = {
-  art22_possible: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
-  de_minimis: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
+  art22_possible: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  de_minimis: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   not_eligible: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   undetermined: 'bg-canvas-muted text-foreground-muted'
 };
@@ -43,7 +43,7 @@ const VERDICT_TONE: Record<ScreeningVerdict, string> = {
   unknown: STATE_AID_TONE.undetermined
 };
 const CHANGE_TONE: Record<ScreeningRunChange['tone'], string> = {
-  better: 'text-movexum-morkgron dark:text-movexum-pastell-gron',
+  better: 'text-foreground dark:text-movexum-vit',
   worse: 'text-movexum-morkorange dark:text-movexum-pastell-orange',
   neutral: 'text-foreground-muted'
 };
@@ -149,12 +149,12 @@ export async function StartupScreeningSection({
       )}
 
       {feedback === 'arende' && (
-        <p className="mb-3 rounded-xl bg-movexum-pastell-gron px-3 py-2 text-[12.5px] text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron">
+        <p className="mb-3 rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit">
           Det pågående ärendet räknades om med svaren. Slutbedömningen sparas här när ärendet klarmarkeras.
         </p>
       )}
       {feedback === 'ok' && (
-        <p className="mb-3 rounded-xl bg-movexum-pastell-gron px-3 py-2 text-[12.5px] text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron">
+        <p className="mb-3 rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit">
           Bedömningen räknades om med svaren — ny körning och PDF sparad nedan (och i dina Filer).
         </p>
       )}
@@ -169,7 +169,7 @@ export async function StartupScreeningSection({
       )}
 
       {(error || reqError) && (
-        <p className="mb-3 rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="mb-3 rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           {error ?? reqError}
         </p>
       )}

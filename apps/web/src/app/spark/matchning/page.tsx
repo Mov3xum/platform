@@ -33,7 +33,7 @@ function Reasons({ s }: { s: SparkSuggestion<unknown> }) {
         </li>
       ))}
       {s.cautions.map((c) => (
-        <li key={c} className="text-movexum-morkgul dark:text-movexum-pastell-gul">
+        <li key={c} className="text-movexum-morkorange dark:text-movexum-pastell-orange">
           ! {c}
         </li>
       ))}

@@ -152,7 +152,7 @@ function LogoUploadPanel({
         </p>
       )}
       {anySuccess && (
-        <p className="flex items-center gap-1.5 rounded-xl bg-movexum-pastell-gron px-3 py-2 text-xs text-movexum-morkgron">
+        <p className="flex items-center gap-1.5 rounded-xl bg-canvas-muted px-3 py-2 text-xs text-foreground">
           <Check className="h-3.5 w-3.5" /> Logotypen sparades!
         </p>
       )}

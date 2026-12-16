@@ -638,14 +638,14 @@ export function CampaignEditor({
           {campaign.last_test_at ? ` · test skickat ${formatStockholmDateTime(campaign.last_test_at)}` : ''}
         </span>
         <span style={{ flex: 1 }} />
-        {dirty && <span className="mx-t-xs" style={{ color: 'var(--movexum-morkgul)' }}>Osparade ändringar</span>}
+        {dirty && <span className="mx-t-xs" style={{ color: 'var(--movexum-morkorange)' }}>Osparade ändringar</span>}
         <button type="button" className="mx-btn mx-sm mx-primary" disabled={busy || !editable} onClick={() => save()}>
           Spara
         </button>
       </div>
       {noticeAt === 'top' && <Notice state={state} />}
       {!editable && (
-        <div className="mx-t-13" style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-gul)', color: 'var(--movexum-morkgul)' }}>
+        <div className="mx-t-13" style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-orange)', color: 'var(--movexum-morkorange)' }}>
           Utskicket är {EMAIL_CAMPAIGN_STATUS_LABELS[campaign.status].toLowerCase()} och kan inte ändras. Duplicera det för att skicka igen.
         </div>
       )}
@@ -762,7 +762,7 @@ export function CampaignEditor({
                   }}
                   style={
                     justAdded === b.id
-                      ? { borderRadius: 12, boxShadow: '0 0 0 3px var(--movexum-pastell-lila)', transition: 'box-shadow .3s' }
+                      ? { borderRadius: 12, boxShadow: '0 0 0 3px var(--color-canvas-muted)', transition: 'box-shadow .3s' }
                       : { borderRadius: 12, transition: 'box-shadow .6s' }
                   }
                 >
@@ -978,7 +978,7 @@ export function CampaignEditor({
                     ))}
                   </ul>
                   {consentMode === 'consent_only' && recipientPreview.blocked.some((b) => /samtycke/i.test(b.why)) && (
-                    <p className="mx-t-xs" style={{ margin: '8px 0 0', color: 'var(--movexum-morkgul)' }}>
+                    <p className="mx-t-xs" style={{ margin: '8px 0 0', color: 'var(--movexum-morkorange)' }}>
                       Rättslig grund är &quot;Bara samtycke&quot;: bara kontakter med registrerat nyhetsbrevssamtycke får mejlet. Registrera samtycket på kontaktkortet under
                       &quot;Utskick &amp; samtycke&quot; (eller låt personen bekräfta via nyhetsbrevsformuläret), eller byt till &quot;Berättigat intresse&quot; ovan om listan är ren B2B.
                       Användare och bolag kan bara nås på berättigat intresse.
@@ -1045,7 +1045,7 @@ export function CampaignEditor({
             ) : (
               <ul className="mx-t-13" style={{ margin: 0, paddingLeft: 18 }}>
                 {findings.map((f, i) => (
-                  <li key={i} style={{ color: f.level === 'alert' ? 'var(--movexum-morkorange)' : f.level === 'warn' ? 'var(--movexum-morkgul)' : 'inherit' }}>
+                  <li key={i} style={{ color: f.level === 'alert' ? 'var(--movexum-morkorange)' : f.level === 'warn' ? 'var(--movexum-morkorange)' : 'inherit' }}>
                     {f.text}
                   </li>
                 ))}

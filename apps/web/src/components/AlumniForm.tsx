@@ -32,7 +32,7 @@ export function AlumniForm({ action, initial, submitLabel = 'Spara' }: Props) {
   const [state, formAction, pending] = useActionState(action, {} as CommunityActionState);
 
   const inputClass =
-    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   return (
     <form action={formAction} className="space-y-5">
@@ -96,7 +96,7 @@ export function AlumniForm({ action, initial, submitLabel = 'Spara' }: Props) {
           type="checkbox"
           name="active_mentor"
           defaultChecked={initial?.active_mentor}
-          className="h-4 w-4 rounded border-default accent-movexum-lila"
+          className="h-4 w-4 rounded border-default accent-foreground"
         />
         Aktiv mentor
       </label>

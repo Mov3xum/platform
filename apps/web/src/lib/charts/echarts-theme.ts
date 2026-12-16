@@ -7,17 +7,17 @@ import { movexumPalette } from '@platform/shared';
 
 const P = movexumPalette;
 
-// Serie-färgordning: svart (primär) → lila → grå → grön → orange → gul → grafit.
-// Inget blått sedan 2026-12.
+// Serie-färgordning: svart (primär) → gråtoner som växlar ljus/mörk så
+// grannserier skiljs åt. Inga färgglada toner sedan 2026-12.
 export const CHART_SERIES_COLORS = [
   P.svart,
-  P.lila,
   '#828282',
-  P.gron,
-  P.orange,
-  P.gul,
   '#404040',
-  P.ljuslila
+  '#a8a8a8',
+  '#5d5d5d',
+  '#cccccc',
+  '#2a2a2a',
+  '#6b6b6b'
 ] as const;
 
 const INK = '#1a1a1a';

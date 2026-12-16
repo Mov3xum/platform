@@ -121,7 +121,7 @@ export function RegistryLookupForm({ providerSlug, providerName, registryParts, 
             <input
               name="org_nr"
               placeholder="559572-8790"
-              className="mt-1 block w-48 rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="mt-1 block w-48 rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             />
           </label>
           <button

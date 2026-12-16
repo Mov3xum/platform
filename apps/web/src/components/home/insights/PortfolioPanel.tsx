@@ -75,7 +75,7 @@ export function PortfolioPanel({ portfolio }: { portfolio: HomePortfolio }) {
               onFocus={() => setHover(st.stage)}
               onBlur={() => setHover(null)}
               title={STAGE_HINT[st.stage]}
-              className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-canvas-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+              className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-canvas-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
             >
               <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: STAGE_COLOR[st.stage] }} />
               <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{st.label}</span>

@@ -8,19 +8,19 @@
  * att byta klassnamn.
  */
 export const inputClass =
-  'w-full rounded-xl border border-default bg-surface px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-foreground/50 focus:ring-2 focus:ring-movexum-pastell-lila disabled:bg-canvas-muted disabled:text-foreground-muted dark:focus:ring-movexum-morklila';
+  'w-full rounded-xl border border-default bg-surface px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-foreground/50 focus:ring-2 focus:ring-foreground/15 disabled:bg-canvas-muted disabled:text-foreground-muted dark:focus:ring-movexum-vit/30';
 export const labelClass = 'block text-sm font-medium text-foreground';
 export const hintClass = 'text-xs text-foreground-subtle';
 export const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-movexum-svart px-4 py-2.5 text-sm font-semibold text-movexum-vit shadow-sm shadow-movexum-svart/20 transition hover:-translate-y-0.5 hover:bg-movexum-svart hover:shadow-md focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila disabled:cursor-wait disabled:opacity-60 disabled:hover:translate-y-0 dark:bg-movexum-vit dark:text-movexum-svart dark:hover:bg-movexum-vit/10 dark:focus:ring-movexum-morklila';
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-movexum-svart px-4 py-2.5 text-sm font-semibold text-movexum-vit shadow-sm shadow-movexum-svart/20 transition hover:-translate-y-0.5 hover:bg-movexum-svart hover:shadow-md focus:outline-none focus:ring-2 focus:ring-foreground/15 disabled:cursor-wait disabled:opacity-60 disabled:hover:translate-y-0 dark:bg-movexum-vit dark:text-movexum-svart dark:hover:bg-movexum-vit/10 dark:focus:ring-movexum-vit/30';
 export const btnSecondary =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-default bg-surface px-3 py-2 text-sm font-semibold text-foreground-muted shadow-sm transition hover:border-foreground/40 hover:bg-canvas-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila disabled:opacity-60 dark:hover:bg-movexum-vit/8 dark:hover:text-movexum-vit dark:focus:ring-movexum-morklila';
+  'inline-flex items-center justify-center gap-2 rounded-xl border border-default bg-surface px-3 py-2 text-sm font-semibold text-foreground-muted shadow-sm transition hover:border-foreground/40 hover:bg-canvas-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 disabled:opacity-60 dark:hover:bg-movexum-vit/8 dark:hover:text-movexum-vit dark:focus:ring-movexum-vit/30';
 export const btnDanger =
   'inline-flex items-center justify-center gap-2 rounded-xl border border-movexum-orange/40 bg-surface px-3 py-2 text-sm font-semibold text-movexum-morkorange transition hover:bg-movexum-pastell-orange disabled:opacity-60';
 export const card = 'rounded-2xl border border-default bg-surface p-5 shadow-sm shadow-movexum-svart/5';
-export const noticeWarn = 'rounded-xl border border-movexum-gul/40 bg-movexum-pastell-gul px-4 py-3 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/20 dark:text-movexum-pastell-gul';
+export const noticeWarn = 'rounded-xl border border-movexum-orange/40 bg-movexum-pastell-orange px-4 py-3 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange';
 export const noticeError = 'rounded-xl border border-movexum-orange/40 bg-movexum-pastell-orange px-4 py-3 text-sm font-medium text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange';
-export const noticeGood = 'rounded-xl border border-movexum-gron/40 bg-movexum-pastell-gron px-4 py-3 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/20 dark:text-movexum-pastell-gron';
+export const noticeGood = 'rounded-xl border border-foreground/40 bg-canvas-muted px-4 py-3 text-sm text-foreground dark:bg-movexum-vit/5 dark:text-movexum-vit';
 export const noticeInfo = 'rounded-xl border border-foreground/30 bg-canvas-muted px-4 py-3 text-sm text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit';
 export const eyebrow = 'text-xs font-semibold uppercase tracking-[0.14em] text-foreground-subtle';
 export const eyebrowAccent = 'flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-foreground dark:text-movexum-vit';

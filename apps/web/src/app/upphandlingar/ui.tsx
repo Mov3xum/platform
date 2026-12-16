@@ -13,7 +13,7 @@ import {
  */
 
 export const inputClass =
-  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 export const labelClass = 'mb-1 block text-xs font-semibold text-foreground-muted';
 export const btnPrimary =
   'inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60';
@@ -23,9 +23,9 @@ export const btnGhost =
 const STATUS_TONE: Record<ProcurementStatus, string> = {
   planning: 'bg-canvas-muted text-foreground-muted',
   tender_open: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
-  evaluation: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
-  awarded: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
-  active: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
+  evaluation: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
+  awarded: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  active: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   ended: 'bg-canvas-muted text-foreground-subtle',
   cancelled: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange'
 };
@@ -33,10 +33,10 @@ const STATUS_TONE: Record<ProcurementStatus, string> = {
 const PHASE_TONE: Record<CalloffPhase, string> = {
   planned: 'bg-canvas-muted text-foreground-muted',
   setup: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
-  coaching: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
-  awaiting_report: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
-  awaiting_evaluation: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
-  done: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
+  coaching: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  awaiting_report: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
+  awaiting_evaluation: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
+  done: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   cancelled: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange'
 };
 
@@ -66,7 +66,7 @@ export function AlertChip({ label }: { label: string }) {
 
 export function ExcellenceChip() {
   return (
-    <span className="inline-flex rounded-full bg-movexum-pastell-gul px-2 py-0.5 text-[11px] font-semibold text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul">
+    <span className="inline-flex rounded-full bg-movexum-pastell-orange px-2 py-0.5 text-[11px] font-semibold text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
       Excellens
     </span>
   );
@@ -77,8 +77,8 @@ export function Notice({ kind, children }: { kind: 'error' | 'warning' | 'notice
     kind === 'error'
       ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
       : kind === 'warning'
-        ? 'border-movexum-gul/40 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul'
-        : 'border-movexum-gron/40 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron';
+        ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
+        : 'border-foreground/40 bg-canvas-muted text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit';
   return <div className={`rounded-xl border px-3 py-2 text-sm ${tone}`}>{children}</div>;
 }
 

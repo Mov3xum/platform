@@ -94,7 +94,7 @@ function Tile({
   return (
     <Link
       href={href}
-      className="group relative flex min-w-0 flex-col justify-between gap-3 bg-surface px-4 py-4 transition hover:bg-canvas-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila sm:px-5"
+      className="group relative flex min-w-0 flex-col justify-between gap-3 bg-surface px-4 py-4 transition hover:bg-canvas-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 sm:px-5"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-[10.5px] font-semibold uppercase tracking-[0.1em] text-foreground-subtle">{label}</span>
@@ -357,7 +357,7 @@ export function HomeInsights({
                         type="button"
                         aria-pressed={on}
                         onClick={() => setSeriesKey(c.def.key)}
-                        className={`relative pb-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+                        className={`relative pb-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                           on ? 'text-foreground' : 'text-foreground-subtle hover:text-foreground'
                         }`}
                       >
@@ -391,7 +391,7 @@ export function HomeInsights({
                   aria-pressed={table}
                   onClick={() => setTable((t) => !t)}
                   title={table ? 'Visa som diagram' : 'Visa som tabell'}
-                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                     table ? 'border-brand text-brand' : 'border-default text-foreground-subtle hover:text-foreground'
                   }`}
                 >

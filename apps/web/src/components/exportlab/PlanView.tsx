@@ -185,7 +185,7 @@ export function PlanView({ plan: p, delta }: { plan: ExportPlan; delta?: ExportU
           <SoftList title="Antaganden" items={p.assumptions} />
           <SoftList title="Begränsningar" items={p.limitations} />
         </div>
-        <p className="mt-4 rounded-xl bg-movexum-pastell-gul p-3 text-xs text-movexum-morkgul dark:bg-movexum-morkgul/20 dark:text-movexum-pastell-gul">{p.disclaimer}</p>
+        <p className="mt-4 rounded-xl bg-movexum-pastell-orange p-3 text-xs text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange">{p.disclaimer}</p>
       </section>
     </div>
   );

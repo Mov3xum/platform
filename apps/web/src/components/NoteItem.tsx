@@ -63,7 +63,7 @@ export function NoteItem({ noteId, body, transcript, confidential, isAuthor }: P
         rows={4}
         required
         defaultValue={body}
-        className="block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+        className="block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
       />
       <div className="flex items-center justify-between gap-3">
         <label className="inline-flex items-center gap-2 text-sm text-foreground-muted">
@@ -71,7 +71,7 @@ export function NoteItem({ noteId, body, transcript, confidential, isAuthor }: P
             type="checkbox"
             name="confidential"
             defaultChecked={confidential}
-            className="h-4 w-4 rounded border-default accent-movexum-lila"
+            className="h-4 w-4 rounded border-default accent-foreground"
           />
           Konfidentiell
         </label>

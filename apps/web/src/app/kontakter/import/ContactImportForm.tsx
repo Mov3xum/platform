@@ -14,7 +14,7 @@ import { Notice, btnGhost, btnPrimary, labelClass } from '../ui';
 
 const idle: ContactImportState = { status: 'idle' };
 const fileInputClass =
-  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground file:mr-3 file:rounded-xl file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:bg-brand-hover focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground file:mr-3 file:rounded-xl file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:bg-brand-hover focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 /**
  * Import av befintliga kontakter (§ 45.5): CSV eller Excel → förhandsgranskning
@@ -84,7 +84,7 @@ export function ContactImportForm({ owners, meId }: { owners: { id: string; name
           </div>
           <div className="flex flex-wrap gap-1 text-xs">
             {preview.preview.mappedFields.map((f) => (
-              <span key={f} className="rounded-full bg-movexum-pastell-gron px-2 py-0.5 font-semibold text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+              <span key={f} className="rounded-full bg-canvas-muted px-2 py-0.5 font-semibold text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                 {CONTACT_IMPORT_FIELD_LABELS[f as ContactImportField] ?? f}
               </span>
             ))}

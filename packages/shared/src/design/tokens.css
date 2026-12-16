@@ -37,17 +37,17 @@
   --movexum-svart: #121212;
   --movexum-vit: #f2f2f2;
 
-  /* === Semantic palette — primary (Movexum lila) ==================== */
-  --color-primary-50: #f3eefe;
-  --color-primary-100: #e4dbfe;
-  --color-primary-200: #c9b6fb;
-  --color-primary-300: #a98ce8;
-  --color-primary-400: #8e6fd6;
-  --color-primary-500: #6138b5;
-  --color-primary-600: #532ea0;
-  --color-primary-700: #452e75;
-  --color-primary-800: #36215a;
-  --color-primary-900: #221339;
+  /* === Semantic palette — primary (grafit, 2026-12: inga färgglada toner i UI) */
+  --color-primary-50: #f4f4f5;
+  --color-primary-100: #e6e6e6;
+  --color-primary-200: #cccccc;
+  --color-primary-300: #a8a8a8;
+  --color-primary-400: #828282;
+  --color-primary-500: #5d5d5d;
+  --color-primary-600: #404040;
+  --color-primary-700: #2a2a2a;
+  --color-primary-800: #1c1c1c;
+  --color-primary-900: #121212;
 
   /* === Semantic palette — accent (grafit, 2026-12: inget blått i UI) == */
   --color-accent-50: #f4f4f5;
@@ -61,23 +61,23 @@
   --color-accent-800: #1c1c1c;
   --color-accent-900: #121212;
 
-  /* === Semantic palette — success (Movexum grön) ==================== */
-  --color-success-50: #d9eddd;
-  --color-success-100: #b6dab9;
-  --color-success-200: #88b48b;
-  --color-success-300: #6a9c6e;
-  --color-success-400: #4a7d4a;
-  --color-success-500: #3c6a3c;
-  --color-success-600: #2f5530;
-  --color-success-700: #244524;
-  --color-success-800: #1d3a1f;
-  --color-success-900: #112112;
+  /* === Semantic palette — success (grafit — positiv status är neutral) == */
+  --color-success-50: #f4f4f5;
+  --color-success-100: #e6e6e6;
+  --color-success-200: #cccccc;
+  --color-success-300: #a8a8a8;
+  --color-success-400: #828282;
+  --color-success-500: #5d5d5d;
+  --color-success-600: #404040;
+  --color-success-700: #2a2a2a;
+  --color-success-800: #1c1c1c;
+  --color-success-900: #121212;
 
-  /* === Semantic palette — warning (Movexum gul/orange) ============== */
-  --color-warning-50: #f8f1da;
-  --color-warning-100: #f1e5df;
-  --color-warning-200: #f0d22e;
-  --color-warning-300: #ca9323;
+  /* === Semantic palette — warning (Movexum orange — ingen gul i UI) ==== */
+  --color-warning-50: #f1e5df;
+  --color-warning-100: #ead4c8;
+  --color-warning-200: #e8b394;
+  --color-warning-300: #df9a6c;
   --color-warning-400: #d67e47;
   --color-warning-500: #b86432;
   --color-warning-600: #8b4a26;
@@ -112,8 +112,8 @@
   /* === Semantic surface tokens (light mode) ========================
    * Movexum OS · Startupkompass-skiftet (2026-05), svart-skiftet (2026-12):
    * Canvas är ren vit, paper-ytor neutrala. Svart (#121212) är signatur-
-   * och brand-färg; inget blått i gränssnittet. Lila finns kvar som
-   * sekundär accent.
+   * och brand-färg. Gränssnittet är svart/vitt/grått; orange är enda
+   * färgen och betyder "kräver uppmärksamhet" (fel, risk, varning).
    */
   --color-canvas: #ffffff;            /* Ren vit */
   --color-canvas-subtle: #fafafa;     /* Paper — neutral */
@@ -144,14 +144,14 @@
   --color-chart-grid: #ececec;
 
   /* === Startup-faser (mappade mot brand) =========================== */
-  --color-phase-paus: #5d5d5d;            /* Neutral */
-  --color-phase-inflode: #a8a8a8;         /* Ljusgrå */
-  --color-phase-lead: #6138b5;            /* Movexum lila */
-  --color-phase-boost-chamber: #4a7d4a;   /* Movexum grön */
-  --color-phase-incubation: #f0d22e;      /* Movexum gul */
-  --color-phase-prescale: #d67e47;        /* Movexum orange */
+  --color-phase-paus: #a8a8a8;            /* Ljusgrå */
+  --color-phase-inflode: #cccccc;         /* Ljusgrå */
+  --color-phase-lead: #a8a8a8;            /* Grå */
+  --color-phase-boost-chamber: #828282;   /* Grå */
+  --color-phase-incubation: #5d5d5d;      /* Mellangrå */
+  --color-phase-prescale: #404040;        /* Mörkgrå */
   --color-phase-acceleration: #121212;    /* Svart */
-  --color-phase-alumni: #5d5d5d;          /* Neutral */
+  --color-phase-alumni: #8c8c8c;          /* Grå */
 }
 
 /* === Dark mode (klassbaserat på <html>) =============================
@@ -186,21 +186,28 @@
   --color-chart-context: #5d6269;
   --color-chart-grid: #1c2026;
 
-  /* Fasfärger: svart blir vit på mörk canvas. */
+  /* Fasfärger: gråskalan vänds på mörk canvas. */
+  --color-phase-inflode: #404040;
+  --color-phase-lead: #5d5d5d;
+  --color-phase-boost-chamber: #828282;
+  --color-phase-incubation: #a8a8a8;
+  --color-phase-prescale: #cccccc;
   --color-phase-acceleration: #f2f2f2;
+  --color-phase-alumni: #6b6b6b;
+  --color-phase-paus: #5d5d5d;
 
-  --color-primary-50: #14102a;
-  --color-primary-100: #1f1a3d;
-  --color-primary-900: #f3eefe;
+  --color-primary-50: #0e1014;
+  --color-primary-100: #1a1d22;
+  --color-primary-900: #f2f2f2;
   --color-accent-50: #0e1014;
   --color-accent-100: #1a1d22;
   --color-accent-900: #f2f2f2;
-  --color-success-50: #0d1a0e;
-  --color-success-100: #152916;
-  --color-success-900: #d9eddd;
+  --color-success-50: #0e1014;
+  --color-success-100: #1a1d22;
+  --color-success-900: #f2f2f2;
   --color-warning-50: #1a0b05;
   --color-warning-100: #2e150a;
-  --color-warning-900: #f8f1da;
+  --color-warning-900: #f1e5df;
   --color-neutral-50: #0a0c0f;
   --color-neutral-100: #0e1014;
   --color-neutral-200: #1a1d22;

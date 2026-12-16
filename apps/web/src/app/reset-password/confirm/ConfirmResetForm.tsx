@@ -7,7 +7,7 @@ import { confirmPasswordResetAction, type ConfirmResetState } from '@/lib/action
 const initialState: ConfirmResetState = {};
 
 const inputClass =
-  'block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 export function ConfirmResetForm({ token }: { token: string }) {
   const [state, formAction, pending] = useActionState(confirmPasswordResetAction, initialState);
@@ -15,7 +15,7 @@ export function ConfirmResetForm({ token }: { token: string }) {
   if (state?.success) {
     return (
       <div className="space-y-5 text-center">
-        <div className="rounded-xl bg-movexum-pastell-gron px-4 py-4 text-sm text-movexum-morkgron">
+        <div className="rounded-xl bg-canvas-muted px-4 py-4 text-sm text-foreground">
           <p className="font-semibold">Lösenordet är uppdaterat!</p>
           <p className="mt-1">Du kan nu logga in med ditt nya lösenord.</p>
         </div>

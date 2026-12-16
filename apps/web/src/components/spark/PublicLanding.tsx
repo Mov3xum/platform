@@ -18,13 +18,13 @@ const ROLES = [
   },
   {
     icon: 'bolt',
-    tone: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
+    tone: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
     title: 'Ni har en lösning',
     text: 'En produkt, tjänst eller teknik som hjälper andra att ställa om. Vi letar efter företag med behovet, pilotkunder och testmiljöer.'
   },
   {
     icon: 'compass',
-    tone: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+    tone: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
     title: 'Ni kan vara testmiljö',
     text: 'En anläggning, en produktionslina eller viljan att vara först. Nya lösningar behöver prövas på riktigt innan de når marknaden.'
   }
@@ -67,7 +67,7 @@ export function SparkPublicLanding({ tenantName, endpoint, via, referrerLabel }:
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
               <a
                 href="#anmalan"
-                className="inline-flex items-center gap-2 rounded-full bg-movexum-vit px-6 py-3 text-sm font-semibold text-foreground transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila"
+                className="inline-flex items-center gap-2 rounded-full bg-movexum-vit px-6 py-3 text-sm font-semibold text-foreground transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-foreground/15"
               >
                 Berätta om ert företag <Icon name="arrow" size={14} />
               </a>

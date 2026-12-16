@@ -66,7 +66,7 @@ export function WorkItemEditor({
         maxLength={maxLen}
         autoFocus
         aria-label="Titel"
-        className="w-full rounded-lg border border-default bg-canvas px-2.5 py-1.5 text-[13px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+        className="w-full rounded-lg border border-default bg-canvas px-2.5 py-1.5 text-[13px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
       />
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex items-center gap-1.5 text-[10.5px] text-foreground-subtle">
@@ -75,7 +75,7 @@ export function WorkItemEditor({
             type="date"
             value={dueAt}
             onChange={(e) => setDueAt(e.target.value)}
-            className="rounded-md border border-default bg-canvas px-1.5 py-1 text-[11.5px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="rounded-md border border-default bg-canvas px-1.5 py-1 text-[11.5px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           />
         </label>
         {canPickStartup && (
@@ -84,7 +84,7 @@ export function WorkItemEditor({
             <select
               value={startupId}
               onChange={(e) => setStartupId(e.target.value)}
-              className="max-w-[180px] rounded-md border border-default bg-canvas px-1.5 py-1 text-[11.5px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="max-w-[180px] rounded-md border border-default bg-canvas px-1.5 py-1 text-[11.5px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             >
               <option value="">Inget bolag</option>
               {options.map((s) => (

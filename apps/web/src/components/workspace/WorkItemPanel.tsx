@@ -164,7 +164,7 @@ export const WorkItemPanel = forwardRef<WorkItemPanelHandle, Props>(function Wor
           <div className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-foreground-subtle">
             <span>{CHAT_WORK_ITEM_LABEL[item.kind]}</span>
             {status && <span>· {status}</span>}
-            {dirty && <span className="text-movexum-morkgul dark:text-movexum-gul">· Osparade ändringar</span>}
+            {dirty && <span className="text-movexum-morkorange dark:text-movexum-orange">· Osparade ändringar</span>}
           </div>
         </div>
         <Link href={chatWorkItemHref(item)} className={HEAD_BTN} title="Öppna i Marknadsverktyget">

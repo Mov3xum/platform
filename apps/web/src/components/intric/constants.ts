@@ -26,20 +26,20 @@ export const ASSIGN_STATUS: Record<string, AssignStatusVisual> = {
   },
   in_progress: {
     label: 'Pågående',
-    bgClass: 'bg-movexum-pastell-gul',
-    fgClass: 'text-movexum-morkgul',
+    bgClass: 'bg-canvas-muted',
+    fgClass: 'text-foreground',
     iconName: 'hourglass'
   },
   ready_for_review: {
     label: 'Att granska',
-    bgClass: 'bg-movexum-pastell-lila',
-    fgClass: 'text-movexum-lila',
+    bgClass: 'bg-canvas-muted',
+    fgClass: 'text-foreground',
     iconName: 'badge-check'
   },
   approved: {
     label: 'Godkänt',
-    bgClass: 'bg-movexum-pastell-gron',
-    fgClass: 'text-movexum-gron',
+    bgClass: 'bg-canvas-muted',
+    fgClass: 'text-foreground',
     iconName: 'check'
   },
   rejected: {
@@ -69,8 +69,8 @@ export const ASSIGN_STATUS: Record<string, AssignStatusVisual> = {
   },
   succeeded: {
     label: 'Klart',
-    bgClass: 'bg-movexum-pastell-gron',
-    fgClass: 'text-movexum-gron',
+    bgClass: 'bg-canvas-muted',
+    fgClass: 'text-foreground',
     iconName: 'check'
   },
   failed: {
@@ -95,15 +95,15 @@ export interface LogKindVisual {
 
 export const LOG_KIND: Record<string, LogKindVisual> = {
   assignment: { label: 'Tilldelning', iconName: 'inbox', fgClass: 'text-brand' },
-  tool_run: { label: 'AI-körning', iconName: 'sparkle', fgClass: 'text-movexum-lila' },
+  tool_run: { label: 'AI-körning', iconName: 'sparkle', fgClass: 'text-foreground' },
   chat: { label: 'Chat', iconName: 'sparkle', fgClass: 'text-brand' },
-  milestone: { label: 'Milstolpe', iconName: 'check', fgClass: 'text-movexum-gron' },
+  milestone: { label: 'Milstolpe', iconName: 'check', fgClass: 'text-foreground' },
   meeting: { label: 'Möte', iconName: 'people', fgClass: 'text-foreground-muted' },
   note: { label: 'Anteckning', iconName: 'doc', fgClass: 'text-foreground-muted' },
-  irl: { label: 'IRL-rörelse', iconName: 'graph', fgClass: 'text-movexum-gron' },
-  approval: { label: 'Godkännande', iconName: 'badge-check', fgClass: 'text-movexum-gron' },
+  irl: { label: 'IRL-rörelse', iconName: 'graph', fgClass: 'text-foreground' },
+  approval: { label: 'Godkännande', iconName: 'badge-check', fgClass: 'text-foreground' },
   phase: { label: 'Fas-skifte', iconName: 'compass', fgClass: 'text-brand' },
-  kompass: { label: 'Kompassen', iconName: 'compass', fgClass: 'text-movexum-lila' },
+  kompass: { label: 'Kompassen', iconName: 'compass', fgClass: 'text-foreground' },
   onboarding: { label: 'Onboarding', iconName: 'plus', fgClass: 'text-foreground-muted' },
   manual: { label: 'Aktivitet', iconName: 'dot', fgClass: 'text-foreground-muted' }
 };

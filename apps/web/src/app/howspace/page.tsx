@@ -141,7 +141,7 @@ export default async function HowspacePage() {
         {overview.notices.map((n) => (
           <div
             key={n}
-            className="rounded-2xl border border-movexum-morkgul/40 bg-movexum-pastell-gul px-4 py-3 text-[13px] text-movexum-morkgul"
+            className="rounded-2xl border border-movexum-morkorange/40 bg-movexum-pastell-orange px-4 py-3 text-[13px] text-movexum-morkorange"
           >
             {n}
           </div>

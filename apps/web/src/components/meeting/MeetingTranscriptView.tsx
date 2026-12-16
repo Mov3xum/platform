@@ -28,7 +28,7 @@ export function MeetingTranscriptView({
         if (row.kind === 'gap') {
           lastSpeaker = undefined;
           return (
-            <li key={i} className="py-2 text-xs italic text-movexum-morkgul dark:text-movexum-gul">
+            <li key={i} className="py-2 text-xs italic text-movexum-morkorange dark:text-movexum-orange">
               {row.text}
             </li>
           );

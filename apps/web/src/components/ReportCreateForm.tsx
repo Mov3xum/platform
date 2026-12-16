@@ -20,7 +20,7 @@ export function ReportCreateForm({ action, submitLabel = 'Skapa rapport' }: Prop
   const [state, formAction, pending] = useActionState(action, {} as ReportActionState);
 
   const inputClass =
-    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   const today = new Date().toISOString().slice(0, 10);
   const quarterLabel = `Q${Math.floor(new Date().getMonth() / 3) + 1} ${new Date().getFullYear()}`;

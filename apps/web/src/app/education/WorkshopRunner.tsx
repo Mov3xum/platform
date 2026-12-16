@@ -179,7 +179,7 @@ export function WorkshopRunner({
   };
 
   const textareaClass =
-    'mt-3 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'mt-3 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   const isDone = !preview && assignment.status === 'done';
   const isCommitted = Boolean(documentUrl) || (preview && previewCommitted);
@@ -188,7 +188,7 @@ export function WorkshopRunner({
     <div className="space-y-8">
       {/* Preview banner */}
       {preview ? (
-        <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           Förhandsgranskning/testläge — du ser och testar workshopen precis som ett bolag gör.
           Ingenting sparas, och AI-momenten körs mot ett fiktivt exempelbolag i stället för
           riktig bolagsdata.
@@ -240,7 +240,7 @@ export function WorkshopRunner({
                     {block.type}
                   </span>
                   {block.required ? (
-                    <span className="inline-flex rounded-full bg-movexum-pastell-gul px-2 py-0.5 text-xs font-medium text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+                    <span className="inline-flex rounded-full bg-movexum-pastell-orange px-2 py-0.5 text-xs font-medium text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
                       Obligatorisk
                     </span>
                   ) : null}
@@ -485,7 +485,7 @@ export function WorkshopRunner({
                   // Generic coach review block: works for ANY workshop
                   <div className="mt-4 space-y-4">
                     {isCommitted ? (
-                      <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-sm font-medium text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+                      <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm font-medium text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                         ✓ Committad.{' '}
                         {documentUrl ? (
                           <a href={documentUrl} className="font-semibold underline">
@@ -496,7 +496,7 @@ export function WorkshopRunner({
                         )}
                       </p>
                     ) : coachDecision === 'approved' ? (
-                      <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+                      <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                         ✓ Godkänt av coach. Gå vidare och commita.
                       </p>
                     ) : coachDecision === 'returned' ? (
@@ -564,8 +564,8 @@ export function WorkshopRunner({
 
                     {/* Staff coach review form */}
                     {isStaff && coachReviewSubmitted && !isCommitted && (
-                      <div className="mt-4 space-y-3 rounded-2xl border border-movexum-lila/30 bg-movexum-pastell-lila/40 p-4 dark:border-movexum-morklila/30 dark:bg-movexum-morklila/10">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-movexum-lila dark:text-movexum-ljuslila">
+                      <div className="mt-4 space-y-3 rounded-2xl border border-foreground/30 bg-canvas-muted/40 p-4 dark:border-movexum-vit/30 dark:bg-movexum-vit/4">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-foreground dark:text-movexum-vit">
                           🎓 Coach-granskning
                         </p>
                         <textarea
@@ -632,7 +632,7 @@ export function WorkshopRunner({
                   <div className="mt-4 space-y-3">
                     {isCommitted ? (
                       <div className="space-y-3">
-                        <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-sm font-medium text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+                        <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm font-medium text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                           ✓ Committad – levande dokument skapat.
                         </p>
                         {documentUrl ? (
@@ -785,7 +785,7 @@ export function WorkshopRunner({
         </p>
       ) : null}
       {message ? (
-        <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+        <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
           {message}
         </p>
       ) : null}

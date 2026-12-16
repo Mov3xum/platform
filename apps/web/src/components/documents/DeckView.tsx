@@ -611,9 +611,9 @@ export function SlideCanvas({ spec, index, ctx, photo, pageNo, onMeta, onSlide, 
 
 const ACCENTS: Array<{ id: DocumentAccent; label: string; swatch: string }> = [
   { id: 'blue', label: 'Mörkblå', swatch: 'bg-movexum-morkbla' },
-  { id: 'purple', label: 'Lila', swatch: 'bg-movexum-lila' },
+  { id: 'purple', label: 'Lila', swatch: 'bg-movexum-svart' },
   { id: 'teal', label: 'Djupblå', swatch: 'bg-movexum-djupbla' },
-  { id: 'green', label: 'Grön', swatch: 'bg-movexum-gron' }
+  { id: 'green', label: 'Grön', swatch: 'bg-movexum-svart' }
 ];
 
 const BTN =
@@ -681,7 +681,7 @@ export function AppearanceBar({
             value={spec.eyebrow || ''}
             onChange={(e) => onChange({ eyebrow: e.target.value.slice(0, 48) || undefined })}
             placeholder="t.ex. Kvartalsrapport"
-            className="w-40 rounded-md border border-default bg-surface px-2 py-1 text-[12px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="w-40 rounded-md border border-default bg-surface px-2 py-1 text-[12px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           />
         </label>
       )}
@@ -725,7 +725,7 @@ function TemplateGallery({
               type="button"
               onClick={() => onPick(kind)}
               aria-label={`${NEW_SLIDE_LABEL[kind]}: ${NEW_SLIDE_HINT[kind]}`}
-              className="group flex flex-col justify-start rounded-xl border border-default bg-surface p-2 text-left outline-none transition hover:border-strong focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+              className="group flex flex-col justify-start rounded-xl border border-default bg-surface p-2 text-left outline-none transition hover:border-strong focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
             >
               <div className="mx-slide-frame" data-thumb="true" aria-hidden>
                 <SlideCanvas
@@ -992,7 +992,7 @@ export function DeckView({
                 data-dragging={dragItem?.type === 'slide' && dragItem.index === i - 1 ? 'true' : undefined}
                 data-drop={over}
                 data-drop-axis={over && over !== 'into' ? thumbAxis(railRef.current) : undefined}
-                className={`mx-doc-thumb group relative w-[112px] shrink-0 rounded-lg p-1 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila @2xl:w-full ${
+                className={`mx-doc-thumb group relative w-[112px] shrink-0 rounded-lg p-1 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 @2xl:w-full ${
                   i === cur ? 'bg-canvas-muted ring-2 ring-brand' : 'hover:bg-canvas-muted'
                 }`}
               >
@@ -1151,7 +1151,7 @@ export function DeckView({
                   onChange={(e) => setSlide({ ...slide, notes: e.target.value.slice(0, 2000) || undefined })}
                   rows={2}
                   placeholder="Anteckningar till den som presenterar (syns inte på bilden)"
-                  className="mt-1 block w-full resize-y rounded-lg border border-default bg-surface px-3 py-2 text-[13px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                  className="mt-1 block w-full resize-y rounded-lg border border-default bg-surface px-3 py-2 text-[13px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                 />
               </label>
             )}

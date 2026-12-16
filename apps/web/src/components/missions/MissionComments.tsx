@@ -85,7 +85,7 @@ export function MissionComments({
                   className="rounded-xl border border-default bg-canvas-subtle p-3"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-movexum-pastell-lila text-[11px] font-semibold uppercase text-movexum-lila">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas-muted text-[11px] font-semibold uppercase text-foreground">
                       {initials(displayName)}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export function MissionComments({
                           ) : (
                             <span
                               key={i}
-                              className="inline-flex items-center rounded-md bg-movexum-pastell-lila px-1.5 py-0.5 text-[12px] font-medium text-movexum-lila"
+                              className="inline-flex items-center rounded-md bg-canvas-muted px-1.5 py-0.5 text-[12px] font-medium text-foreground"
                             >
                               @{part.name}
                             </span>

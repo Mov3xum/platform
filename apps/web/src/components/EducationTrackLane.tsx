@@ -23,24 +23,24 @@ interface TrackLaneProps {
 }
 
 const ACCENT_DOT: Record<Accent, string> = {
-  yellow: 'bg-movexum-gul',
-  green: 'bg-movexum-gron',
+  yellow: 'bg-movexum-svart dark:bg-movexum-vit',
+  green: 'bg-movexum-svart',
   cyan: 'bg-movexum-svart dark:bg-movexum-vit',
-  purple: 'bg-movexum-lila'
+  purple: 'bg-movexum-svart'
 };
 
 const ACCENT_PLACEHOLDER: Record<Accent, string> = {
-  yellow: 'bg-movexum-pastell-gul text-movexum-morkgul',
-  green: 'bg-movexum-pastell-gron text-movexum-morkgron',
+  yellow: 'bg-canvas-muted text-foreground',
+  green: 'bg-canvas-muted text-foreground',
   cyan: 'bg-canvas-muted text-foreground',
-  purple: 'bg-movexum-pastell-lila text-movexum-lila'
+  purple: 'bg-canvas-muted text-foreground'
 };
 
 const ACCENT_ACTIVE_BORDER: Record<Accent, string> = {
-  yellow: 'border-movexum-gul',
-  green: 'border-movexum-gron',
+  yellow: 'border-foreground',
+  green: 'border-foreground',
   cyan: 'border-foreground',
-  purple: 'border-movexum-lila'
+  purple: 'border-foreground'
 };
 
 function StatusPill({
@@ -52,7 +52,7 @@ function StatusPill({
 }) {
   if (status === 'done') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-movexum-pastell-gron px-2 py-0.5 text-[10.5px] font-medium text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+      <span className="inline-flex items-center gap-1 rounded-full bg-canvas-muted px-2 py-0.5 text-[10.5px] font-medium text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
         ✓ Klar
       </span>
     );

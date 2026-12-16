@@ -10,9 +10,8 @@ import {
 
 /**
  * KTH Innovation Readiness Level™ som radar (sexhörning), ritad som inline-SVG.
- * Fyllningen är en radiell gradient från centrum (orange) via gul till grön i
- * ytterkanten — samma läsning som KTH:s diagram (låg nivå = varm, hög = grön)
- * men med Movexums palett (ingen röd, § 2.3). Färger och text via CSS-
+ * Fyllningen är en radiell gradient i gråskala, ljus i centrum och mörkare i
+ * ytterkanten (högre nivå = mörkare). Färger och text via CSS-
  * variabler så dark mode följer med. Ren presentation: används både i
  * serverkomponenter (översikt) och i den interaktiva editorn (klient).
  */
@@ -56,9 +55,9 @@ export function IrlRadar({
     >
       <defs>
         <radialGradient id={`irl-fill-${gid}`} cx={geometry.cx} cy={geometry.cy} r={geometry.r} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="var(--movexum-orange)" />
-          <stop offset="50%" stopColor="var(--movexum-gul)" />
-          <stop offset="100%" stopColor="var(--movexum-gron)" />
+          <stop offset="0%" stopColor="var(--color-chart-seq-1)" />
+          <stop offset="50%" stopColor="var(--color-chart-seq-2)" />
+          <stop offset="100%" stopColor="var(--color-chart-seq-3)" />
         </radialGradient>
       </defs>
 
@@ -90,7 +89,7 @@ export function IrlRadar({
           points={points.map((p) => `${p.x},${p.y}`).join(' ')}
           fill={`url(#irl-fill-${gid})`}
           fillOpacity={0.88}
-          stroke="var(--movexum-gron)"
+          stroke="var(--color-foreground)"
           strokeWidth={1.25}
           strokeLinejoin="round"
         />

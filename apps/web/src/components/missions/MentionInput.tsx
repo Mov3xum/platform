@@ -83,7 +83,7 @@ export function MentionInput({
         onChange={onChange}
         placeholder={placeholder}
         rows={minRows}
-        className="w-full rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] text-foreground placeholder:text-foreground-subtle focus:border-brand focus:outline-none focus:ring-1 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+        className="w-full rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] text-foreground placeholder:text-foreground-subtle focus:border-brand focus:outline-none focus:ring-1 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
       />
       {openAt !== null && filtered.length > 0 && (
         <ul

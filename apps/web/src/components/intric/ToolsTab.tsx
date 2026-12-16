@@ -152,7 +152,7 @@ export function ToolsTab(props: Props) {
                     className="block rounded-2xl border border-default bg-surface p-4 shadow-sm shadow-movexum-svart/5 transition hover:border-brand/40 hover:shadow-md"
                   >
                     <div className="flex items-start gap-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-movexum-pastell-lila text-movexum-lila">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas-muted text-foreground">
                         <Icon name="sparkle" size={18} />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -226,7 +226,7 @@ export function ToolsTab(props: Props) {
                     href={`/startups/${startupId}/verktyg/${a.id}`}
                     className="flex items-center gap-3 rounded-xl border border-default bg-canvas-subtle p-3 hover:border-brand/40"
                   >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-movexum-pastell-gron text-movexum-gron">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas-muted text-foreground">
                       <Icon name="check" size={14} />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -270,7 +270,7 @@ export function ToolsTab(props: Props) {
                   className="rounded-2xl border border-default bg-surface p-5 shadow-sm shadow-movexum-svart/5 transition hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <div className="mb-3 flex items-start justify-between">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-movexum-pastell-lila text-movexum-lila">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-canvas-muted text-foreground">
                       <Icon name="sparkle" size={18} />
                     </div>
                     <span className="font-mono text-[10.5px] text-foreground-subtle">
@@ -346,7 +346,7 @@ export function ToolsTab(props: Props) {
                     className="flex items-center gap-3 rounded-2xl border border-default bg-surface p-4 shadow-sm shadow-movexum-svart/5 transition hover:border-brand/40 hover:shadow-md"
                   >
                     <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${isDone ? 'bg-movexum-pastell-gron text-movexum-gron' : 'bg-movexum-pastell-lila text-movexum-lila'}`}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${isDone ? 'bg-canvas-muted text-foreground' : 'bg-canvas-muted text-foreground'}`}
                     >
                       <Icon name={isDone ? 'check' : 'cap'} size={18} />
                     </div>
@@ -356,7 +356,7 @@ export function ToolsTab(props: Props) {
                           {e.title}
                         </h3>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${isDone ? 'bg-movexum-pastell-gron text-movexum-morkgron' : e.status === 'in_progress' ? 'bg-canvas-muted text-foreground' : 'bg-canvas-muted text-foreground-muted'}`}
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${isDone ? 'bg-canvas-muted text-foreground' : e.status === 'in_progress' ? 'bg-canvas-muted text-foreground' : 'bg-canvas-muted text-foreground-muted'}`}
                         >
                           {e.statusLabel}
                         </span>
@@ -406,7 +406,7 @@ export function ToolsTab(props: Props) {
                   className="flex flex-col rounded-2xl border border-default bg-surface p-5 shadow-sm shadow-movexum-svart/5 transition hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <div className="mb-3 flex items-start justify-between">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-movexum-pastell-lila text-movexum-lila">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-canvas-muted text-foreground">
                       <Icon name="cap" size={18} />
                     </div>
                     <span className="font-mono text-[10.5px] text-foreground-subtle">
@@ -424,7 +424,7 @@ export function ToolsTab(props: Props) {
                   <div className="mt-4 flex items-center gap-2 border-t border-default pt-3">
                     {canAssign ? (
                       e.assigned ? (
-                        <span className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-movexum-pastell-gron px-3 py-1.5 text-[11.5px] font-medium text-movexum-morkgron">
+                        <span className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-canvas-muted px-3 py-1.5 text-[11.5px] font-medium text-foreground">
                           <Icon name="check" size={12} /> Tilldelad
                         </span>
                       ) : (

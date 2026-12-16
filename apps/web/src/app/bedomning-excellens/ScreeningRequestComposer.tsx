@@ -27,9 +27,9 @@ interface Props {
 }
 
 const inputCls =
-  'block w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-[12.5px] text-foreground outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
-const OK_TONE = 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron';
-const WARN_TONE = 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul';
+  'block w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-[12.5px] text-foreground outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
+const OK_TONE = 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit';
+const WARN_TONE = 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange';
 const initialState: CreateScreeningRequestState = {};
 const QUICK_MESSAGE =
   'Inför bedömningen av statsstöd (art. 22 GBER / de minimis) och Vinnovas målgrupp behöver vi uppgifterna nedan. Svara direkt i systemet — det går att spara delvis. Inga personnummer.';

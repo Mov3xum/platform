@@ -18,7 +18,7 @@ export async function TalentCard({ pb, tenantId, startupId }: { pb: import('pock
         </Link>
       </div>
       {fresh > 0 ? (
-        <p className="mb-3 rounded-xl bg-movexum-pastell-gron px-3 py-2 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron">
+        <p className="mb-3 rounded-xl bg-canvas-muted px-3 py-2 text-sm text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit">
           {fresh} ny{fresh === 1 ? '' : 'a'} intresseanmälning{fresh === 1 ? '' : 'ar'} från studenter.
         </p>
       ) : null}

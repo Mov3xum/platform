@@ -43,7 +43,7 @@ export default async function CheckInPage({
   if (!event || event.tenant !== user.tenant) notFound();
 
   const result = t ? await checkInByToken({ token: t, eventId: event.id, tenant: user.tenant }) : null;
-  const tone = !result ? 'var(--color-foreground-muted)' : result.ok ? (result.already ? 'var(--movexum-morkgul)' : 'var(--movexum-morkgron)') : 'var(--movexum-morkorange)';
+  const tone = !result ? 'var(--color-foreground-muted)' : result.ok ? (result.already ? 'var(--movexum-morkorange)' : 'var(--color-foreground)') : 'var(--movexum-morkorange)';
 
   return (
     <div className="mx-view-pad" style={{ maxWidth: 560, margin: '0 auto' }}>

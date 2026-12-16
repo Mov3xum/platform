@@ -61,7 +61,7 @@ export function WorkshopAssignForm({ workshopId, startups, resources = [] }: Wor
           value={startupId}
           onChange={(e) => setStartupId(e.target.value)}
           required
-          className="w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+          className="w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
         >
           <option value="">-- Välj bolag --</option>
           {startups.map((startup) => (
@@ -79,7 +79,7 @@ export function WorkshopAssignForm({ workshopId, startups, resources = [] }: Wor
           type="date"
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}
-          className="w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+          className="w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
         />
       </label>
 
@@ -98,7 +98,7 @@ export function WorkshopAssignForm({ workshopId, startups, resources = [] }: Wor
         </p>
       ) : null}
       {message ? (
-        <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-xs text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+        <p className="rounded-xl bg-canvas-muted px-3 py-2 text-xs text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
           {message}
         </p>
       ) : null}

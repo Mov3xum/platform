@@ -39,9 +39,9 @@ export interface StaffProfileRow {
 }
 
 const STATUS_STYLE: Record<CompetenceProfileStatus, { background: string; color: string }> = {
-  fresh: { background: 'var(--mx-st-ok-bg, #d9eddd)', color: '#1d3a1f' },
+  fresh: { background: 'var(--mx-st-ok-bg, #f4f4f5)', color: 'var(--mx-ink)' },
   unknown: { background: 'var(--mx-paper-3)', color: 'inherit' },
-  stale: { background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' },
+  stale: { background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' },
   missing: { background: 'var(--mx-st-danger-bg, #f1e5df)', color: '#4b2718' }
 };
 
@@ -107,7 +107,7 @@ export function CompetenceTagsManager({
   return (
     <div className="mx-flex mx-col mx-gap-4">
       {vocabularyError && (
-        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' }}>
+        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' }}>
           <div className="mx-t-13 mx-fw-6">{vocabularyError}</div>
           <div className="mx-t-12">Den inbyggda startlistan används tills vidare; förslag kan inte sparas.</div>
         </div>
@@ -117,8 +117,8 @@ export function CompetenceTagsManager({
           className="mx-card"
           style={{
             padding: 12,
-            background: notice.kind === 'ok' ? 'var(--mx-st-ok-bg, #d9eddd)' : 'var(--mx-st-danger-bg, #f1e5df)',
-            color: notice.kind === 'ok' ? '#1d3a1f' : '#4b2718'
+            background: notice.kind === 'ok' ? 'var(--mx-st-ok-bg, #f4f4f5)' : 'var(--mx-st-danger-bg, #f1e5df)',
+            color: notice.kind === 'ok' ? 'var(--mx-ink)' : '#4b2718'
           }}
         >
           <div className="mx-t-13 mx-fw-6">{notice.text}</div>
@@ -297,7 +297,7 @@ export function CompetenceTagsManager({
                 <span
                   key={g.slug}
                   className="mx-chip mx-mono"
-                  style={{ background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' }}
+                  style={{ background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' }}
                   title={`${g.missions} avslutade team efterfrågade #${g.slug}`}
                 >
                   #{g.slug} · {g.missions}

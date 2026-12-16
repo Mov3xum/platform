@@ -263,7 +263,7 @@ export default function VoiceInputButton({ onTranscript, disabled, onError }: Pr
         <button
           type="button"
           onClick={stopRecording}
-          className="inline-flex items-center gap-1.5 rounded-full bg-movexum-lila px-3 py-1 text-[12px] font-medium text-movexum-vit transition hover:bg-movexum-morklila"
+          className="inline-flex items-center gap-1.5 rounded-full bg-movexum-svart px-3 py-1 text-[12px] font-medium text-movexum-vit transition hover:bg-movexum-svart"
           title="Stoppa inspelningen och transkribera"
           aria-label="Stoppa inspelningen och transkribera"
         >
@@ -301,7 +301,7 @@ export default function VoiceInputButton({ onTranscript, disabled, onError }: Pr
     >
       {phase === 'transcribing' ? (
         <span
-          className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-movexum-pastell-lila border-t-movexum-lila"
+          className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-foreground border-t-foreground"
           aria-hidden="true"
         />
       ) : (

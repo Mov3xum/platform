@@ -60,7 +60,7 @@ export async function FollowUpSurveys({
               <span
                 className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                   s.is_active
-                    ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+                    ? 'bg-canvas-muted text-foreground'
                     : 'bg-canvas-muted text-foreground-subtle'
                 }`}
               >

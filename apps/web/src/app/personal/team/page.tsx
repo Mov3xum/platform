@@ -103,8 +103,8 @@ export default async function TeamPage() {
                               <span
                                 className={`block h-6 rounded-md ${
                                   period.pending
-                                    ? 'border border-dashed border-movexum-lila bg-movexum-pastell-lila/60 dark:bg-movexum-morklila/40'
-                                    : 'bg-movexum-lila dark:bg-movexum-ljuslila'
+                                    ? 'border border-dashed border-foreground bg-canvas-muted/60 dark:bg-movexum-vit/8'
+                                    : 'bg-movexum-svart dark:bg-movexum-vit'
                                 }`}
                               />
                             ) : holiday ? (
@@ -120,10 +120,10 @@ export default async function TeamPage() {
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-default px-4 py-3 text-[12px] text-foreground-muted">
               <span className="inline-flex items-center gap-2">
-                <span className="h-3 w-5 rounded bg-movexum-lila dark:bg-movexum-ljuslila" /> Ledig
+                <span className="h-3 w-5 rounded bg-movexum-svart dark:bg-movexum-vit" /> Ledig
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="h-3 w-5 rounded border border-dashed border-movexum-lila bg-movexum-pastell-lila/60 dark:bg-movexum-morklila/40" /> Ansökt, inte avgjort
+                <span className="h-3 w-5 rounded border border-dashed border-foreground bg-canvas-muted/60 dark:bg-movexum-vit/8" /> Ansökt, inte avgjort
               </span>
               <span className="inline-flex items-center gap-2">
                 <span className="h-3 w-5 rounded bg-canvas-muted" /> Röd dag

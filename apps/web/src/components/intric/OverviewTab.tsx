@@ -81,7 +81,7 @@ export function OverviewTab({ startupId, kpis, irlTrend, irlTrendDelta, team, ka
                   {irlTrendDelta || 'Senaste 6 mån'}
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-movexum-pastell-gron px-2 py-1 text-[11px] font-medium text-movexum-gron">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-canvas-muted px-2 py-1 text-[11px] font-medium text-foreground">
                 <Icon name="graph" size={11} /> stabilt
               </span>
             </div>
@@ -131,7 +131,7 @@ export function OverviewTab({ startupId, kpis, irlTrend, irlTrendDelta, team, ka
               {team.initials.slice(0, 6).map((a, i) => (
                 <span
                   key={i}
-                  className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface bg-movexum-lila font-heading text-[10px] font-semibold text-white"
+                  className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface bg-movexum-svart font-heading text-[10px] font-semibold text-white"
                 >
                   {a}
                 </span>
@@ -189,7 +189,7 @@ export function OverviewTab({ startupId, kpis, irlTrend, irlTrendDelta, team, ka
                         >
                           <div className="text-[13px] leading-snug text-foreground">{it.title}</div>
                           <div className="mt-2.5 flex items-center justify-between">
-                            <span className="inline-flex items-center rounded-md bg-movexum-pastell-lila px-1.5 py-0.5 text-[10px] font-medium text-movexum-lila">
+                            <span className="inline-flex items-center rounded-md bg-canvas-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
                               {it.tag}
                             </span>
                             <span className="font-mono text-[10.5px] text-foreground-subtle">

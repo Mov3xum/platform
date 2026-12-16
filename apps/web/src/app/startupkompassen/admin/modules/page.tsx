@@ -103,13 +103,13 @@ export default async function AdminModulesPage({
             padding: '10px 12px',
             borderRadius: 10,
             border: `1px solid ${
-              notice.kind === 'error' ? 'var(--movexum-morkorange)' : 'var(--movexum-gron)'
+              notice.kind === 'error' ? 'var(--movexum-morkorange)' : 'var(--color-foreground)'
             }`,
             background:
               notice.kind === 'error'
                 ? 'var(--movexum-pastell-orange)'
-                : 'var(--movexum-pastell-gron)',
-            color: notice.kind === 'error' ? 'var(--movexum-morkorange)' : 'var(--movexum-morkgron)'
+                : 'var(--color-canvas-muted)',
+            color: notice.kind === 'error' ? 'var(--movexum-morkorange)' : 'var(--color-foreground)'
           }}
         >
           <Icon name={notice.kind === 'error' ? 'alert' : 'check'} size={13} />

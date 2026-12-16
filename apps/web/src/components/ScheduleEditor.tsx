@@ -155,7 +155,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
               value={cron}
               onChange={(e) => setCron(e.target.value)}
               spellCheck={false}
-              className="mt-1 w-full rounded-xl border border-default bg-surface px-3 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="mt-1 w-full rounded-xl border border-default bg-surface px-3 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
               placeholder="0 7 * * *"
             />
             <p className="mt-1 text-xs text-foreground-subtle">
@@ -171,7 +171,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
               spellCheck={false}
-              className="mt-1 w-full rounded-xl border border-default bg-surface px-3 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="mt-1 w-full rounded-xl border border-default bg-surface px-3 py-2 font-mono text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
               placeholder="Europe/Stockholm"
             />
           </div>
@@ -209,7 +209,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
         </div>
       )}
       {info && !error && (
-        <div className="rounded-2xl border border-movexum-gron/40 bg-movexum-pastell-gron px-3 py-2 text-xs text-movexum-morkgron">
+        <div className="rounded-2xl border border-foreground/40 bg-canvas-muted px-3 py-2 text-xs text-foreground">
           {info}
         </div>
       )}

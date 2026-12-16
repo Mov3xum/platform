@@ -35,7 +35,7 @@ interface Props {
 }
 
 const FOCUS =
-  'focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 
 export function RoleSwitcher({ active, startupId, startupName }: Props) {
   const [open, setOpen] = useState(false);
@@ -110,7 +110,7 @@ export function RoleSwitcher({ active, startupId, startupName }: Props) {
         className={
           'flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-[12.5px] font-semibold transition ' +
           (active
-            ? 'bg-movexum-pastell-gul text-movexum-morkgul hover:brightness-95 dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul '
+            ? 'bg-movexum-pastell-orange text-movexum-morkorange hover:brightness-95 dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange '
             : 'text-foreground-muted hover:bg-canvas-muted hover:text-foreground ') +
           FOCUS
         }

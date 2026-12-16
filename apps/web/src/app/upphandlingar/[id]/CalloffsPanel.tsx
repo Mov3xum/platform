@@ -144,7 +144,7 @@ export function CalloffsPanel({
                     </dd>
                   </div>
                   {c.state_aid_relevant && (
-                    <div className="sm:col-span-3 text-movexum-morkgul">
+                    <div className="sm:col-span-3 text-movexum-morkorange">
                       Statsstöd: Movexums finansiering kan vara stöd av mindre betydelse — registrera i{' '}
                       {c.startupId ? <Link href={`/de-minimis/${c.startupId}`} className="underline">de minimis</Link> : 'de minimis'}.
                     </div>

@@ -162,7 +162,7 @@ export function PhotoPicker({
               aria-pressed={value === p.id}
               title={p.title}
               aria-label={p.title || 'Foto'}
-              className={`group relative overflow-hidden rounded-lg border bg-canvas-muted outline-none transition focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+              className={`group relative overflow-hidden rounded-lg border bg-canvas-muted outline-none transition focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                 value === p.id ? 'border-brand ring-2 ring-brand' : 'border-default hover:border-strong'
               }`}
             >

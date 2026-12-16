@@ -115,7 +115,7 @@ export function RulesManager({
                     <div className="font-medium text-foreground">
                       {r.name}
                       {!r.active && <span className="ml-2 text-xs text-foreground-subtle">(inaktiv)</span>}
-                      {r.applies_to === 'excellence' && <span className="ml-2 text-xs text-movexum-morkgul">bara excellens</span>}
+                      {r.applies_to === 'excellence' && <span className="ml-2 text-xs text-movexum-morkorange">bara excellens</span>}
                     </div>
                     <div className="text-xs text-foreground-muted">
                       {r.scope === 'calloff' ? 'Per avrop' : 'Upphandling'} · {PROCUREMENT_RULE_ANCHOR_LABELS[r.anchor]}{' '}

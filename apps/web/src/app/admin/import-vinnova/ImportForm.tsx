@@ -134,7 +134,7 @@ export function ImportForm() {
               </div>
             )}
             {preview.warnings && preview.warnings.length > 0 && (
-              <ul className="mt-2 list-disc pl-5 text-movexum-morkgul">
+              <ul className="mt-2 list-disc pl-5 text-movexum-morkorange">
                 {preview.warnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
@@ -144,7 +144,7 @@ export function ImportForm() {
         )}
 
         {committed && (
-          <div className="rounded-2xl border border-default bg-movexum-pastell-gron p-4 text-[13px] text-movexum-morkgron">
+          <div className="rounded-2xl border border-default bg-canvas-muted p-4 text-[13px] text-foreground">
             Import klar ({KIND_LABEL[committed.kind || 'unknown']}):
             {committed.startupsUpdated ? ` ${committed.startupsUpdated} bolag uppdaterade,` : ''}
             {committed.aidPeriods ? ` ${committed.aidPeriods} statsstödsperioder,` : ''}

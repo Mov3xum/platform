@@ -6,8 +6,8 @@ import type { ToolRunFeedbackRating } from '@platform/shared';
 
 const THUMB_BASE =
   'inline-flex h-7 w-7 items-center justify-center rounded-full border text-sm transition ' +
-  'focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila ' +
-  'dark:focus-visible:ring-movexum-morklila disabled:opacity-50';
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 ' +
+  'dark:focus-visible:ring-movexum-vit/30 disabled:opacity-50';
 
 export function FeedbackButtons({
   runId,
@@ -65,7 +65,7 @@ export function FeedbackButtons({
           onClick={() => handleThumb('up')}
           className={`${THUMB_BASE} ${
             rating === 'up'
-              ? 'border-movexum-gron bg-movexum-pastell-gron'
+              ? 'border-foreground bg-canvas-muted'
               : 'border-default bg-surface hover:bg-canvas-subtle'
           }`}
         >
@@ -86,7 +86,7 @@ export function FeedbackButtons({
           <span aria-hidden>👎</span>
         </button>
         {rating && !showReason && (
-          <span className="text-xs text-movexum-morkgron dark:text-movexum-pastell-gron">
+          <span className="text-xs text-foreground dark:text-movexum-vit">
             Tack för din feedback
           </span>
         )}
@@ -100,7 +100,7 @@ export function FeedbackButtons({
             maxLength={1000}
             rows={2}
             placeholder="Valfritt: vad var fel? (skriv inga personuppgifter)"
-            className="w-full rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+            className="w-full rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
           />
           <div className="mt-1.5 flex items-center gap-2">
             <button
@@ -112,7 +112,7 @@ export function FeedbackButtons({
               Spara orsak
             </button>
             {savedReason && (
-              <span className="text-xs text-movexum-morkgron dark:text-movexum-pastell-gron">
+              <span className="text-xs text-foreground dark:text-movexum-vit">
                 Sparat
               </span>
             )}

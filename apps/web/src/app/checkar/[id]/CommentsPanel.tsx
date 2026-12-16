@@ -36,7 +36,7 @@ export function CommentsPanel({ applicationId, comments, isStaff, canComment, cu
   return (
     <div className="space-y-3">
       {error && <Notice kind="error">{error}</Notice>}
-      {open > 0 && <p className="text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">{open} olösta punkter synliga för bolaget.</p>}
+      {open > 0 && <p className="text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">{open} olösta punkter synliga för bolaget.</p>}
       {comments.length === 0 ? (
         <p className="text-sm text-foreground-subtle">Inga kommentarer än.</p>
       ) : (
@@ -49,7 +49,7 @@ export function CommentsPanel({ applicationId, comments, isStaff, canComment, cu
                 <span>· {c.createdAt}</span>
                 {c.revision < currentRevision && <span>· version {c.revision}</span>}
                 {!c.visibleToApplicant && <span className="rounded-full bg-canvas-muted px-2 py-0.5">internt</span>}
-                {c.resolved && <span className="rounded-full bg-movexum-pastell-gron px-2 py-0.5 text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">löst</span>}
+                {c.resolved && <span className="rounded-full bg-canvas-muted px-2 py-0.5 text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">löst</span>}
                 <span className="flex-1" />
                 {isStaff && (
                   <button

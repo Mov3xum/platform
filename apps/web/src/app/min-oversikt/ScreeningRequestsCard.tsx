@@ -26,7 +26,7 @@ export async function ScreeningRequestsCard({ pb, viewer, startupId, isStaff }: 
           </p>
         </div>
         {open.length > 0 && (
-          <span className="inline-flex items-center rounded-full bg-movexum-pastell-gul px-2.5 py-1 text-[12px] font-semibold text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul">
+          <span className="inline-flex items-center rounded-full bg-movexum-pastell-orange px-2.5 py-1 text-[12px] font-semibold text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
             {open.length} att svara på
           </span>
         )}

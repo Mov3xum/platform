@@ -40,11 +40,11 @@ export function SurveyPublishBar({ isActive, busy, publicUrl, forEvent, onPublis
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
             isActive
-              ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+              ? 'bg-canvas-muted text-foreground'
               : 'bg-canvas-muted text-foreground-muted'
           }`}
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-movexum-gron' : 'bg-foreground-subtle'}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-movexum-svart' : 'bg-foreground-subtle'}`} />
           {isActive ? 'Publicerad' : 'Utkast'}
         </span>
         <p className="min-w-0 flex-1 text-[13px] text-foreground-muted">
@@ -140,10 +140,10 @@ export function SurveyPublishDialog({ intent, checks, dirty, busy, error, onCanc
                 <span
                   className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
                     tone === 'ok'
-                      ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+                      ? 'bg-canvas-muted text-foreground'
                       : tone === 'block'
                         ? 'bg-movexum-pastell-orange text-movexum-morkorange'
-                        : 'bg-movexum-pastell-gul text-movexum-morkgul'
+                        : 'bg-movexum-pastell-orange text-movexum-morkorange'
                   }`}
                   aria-hidden
                 >

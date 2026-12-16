@@ -115,7 +115,7 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
         {m.transcript ? (
           <MeetingTranscriptDetails transcript={m.transcript} />
         ) : m.sourceMissing ? (
-          <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-sm text-movexum-morkgul">
+          <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-sm text-movexum-morkorange">
             Anteckningen eller filen med transkriptet finns inte längre — bara sammanfattningen är kvar här.
           </p>
         ) : (

@@ -34,8 +34,8 @@ export interface RedactionListItem {
 
 const STATUS_TONE: Record<RedactionStatus, string> = {
   draft: 'bg-canvas-muted text-foreground-muted',
-  processing: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
-  done: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+  processing: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  done: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
 };
 
 /**

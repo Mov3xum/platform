@@ -448,7 +448,7 @@ export function MinProfilForm({
       style={wide ? undefined : { display: 'flex', flexDirection: 'column', gap: 16 }}
     >
       {(profileStatus === 'stale' || profileStatus === 'missing') && (
-        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' }}>
+        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' }}>
           <div className="mx-t-13 mx-fw-6">
             {profileStatus === 'missing'
               ? 'Du har inga hashtags ännu — utan dem kan du inte föreslås till tvärfunktionella team.'
@@ -482,12 +482,12 @@ export function MinProfilForm({
         </div>
       )}
       {state?.ok && (
-        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-ok-bg, #d9eddd)', color: '#1d3a1f' }}>
+        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-ok-bg, #f4f4f5)', color: 'var(--mx-ink)' }}>
           <div className="mx-t-13 mx-fw-6">Profilen sparad.</div>
         </div>
       )}
       {state?.warning && (
-        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' }}>
+        <div className="mx-card" style={{ padding: 12, background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' }}>
           <div className="mx-t-13 mx-fw-6">{state.warning}</div>
         </div>
       )}

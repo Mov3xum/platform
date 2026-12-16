@@ -1051,7 +1051,7 @@ export function SheetView({
 
       <div className="flex shrink-0 items-center gap-2 border-b border-default bg-surface px-2 py-1">
         <input
-          className="mx-tnum h-7 w-[92px] shrink-0 rounded-md border border-default bg-surface px-2 text-center text-[12px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+          className="mx-tnum h-7 w-[92px] shrink-0 rounded-md border border-default bg-surface px-2 text-center text-[12px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           value={nameValue}
           aria-label="Cell eller område (skriv t.ex. B12 och tryck Enter för att gå dit)"
           title="Cell eller område — skriv t.ex. B12 och tryck Enter för att gå dit"
@@ -1080,7 +1080,7 @@ export function SheetView({
         </span>
         <input
           ref={barInput}
-          className="h-7 min-w-0 flex-1 rounded-md border border-default bg-surface px-2 text-[12.5px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+          className="h-7 min-w-0 flex-1 rounded-md border border-default bg-surface px-2 text-[12.5px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           value={barValue}
           readOnly={!editable}
           aria-label="Formelfält"
@@ -1446,7 +1446,7 @@ function FilterMenu({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Sök värde"
             aria-label="Sök värde"
-            className="h-7 w-full rounded-md border border-default bg-surface px-2 text-[12px] outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="h-7 w-full rounded-md border border-default bg-surface px-2 text-[12px] outline-none focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           />
         </div>
         <label className={`${item} border-b border-default font-medium`}>

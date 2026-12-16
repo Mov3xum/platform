@@ -16,7 +16,7 @@ import {
 } from '@platform/shared';
 
 const inputClass =
-  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 const labelClass = 'mb-1 block text-xs font-semibold text-foreground-muted';
 
 /**
@@ -282,7 +282,7 @@ export function AddStodForm({
         </p>
       ) : null}
       {warnings.length > 0 ? (
-        <div className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <div className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           {warnings.map((w, i) => (
             <p key={i}>{w}</p>
           ))}

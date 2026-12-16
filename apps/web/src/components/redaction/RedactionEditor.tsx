@@ -1448,7 +1448,7 @@ export function RedactionEditor({
                     <li key={i}>
                       <button type="button" className="w-full text-left hover:underline" onClick={() => goToPage(h.page)}>
                         <span className="mx-tnum font-semibold text-foreground">s. {h.page}</span>{' '}
-                        <span className={covered ? 'text-movexum-gron' : 'text-movexum-morkorange'}>
+                        <span className={covered ? 'text-foreground' : 'text-movexum-morkorange'}>
                           {covered ? 'maskad' : h.w > 0 ? 'omaskad' : 'maska för hand'}
                         </span>{' '}
                         <span className="text-foreground-subtle">{h.snippet}</span>

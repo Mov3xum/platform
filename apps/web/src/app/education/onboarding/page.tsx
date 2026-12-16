@@ -66,8 +66,8 @@ export default async function OnboardingManagePage() {
                           <span
                             className={
                               isDefaultActive
-                                ? 'font-medium text-movexum-morkgron dark:text-movexum-gron'
-                                : 'font-medium text-movexum-morkgul dark:text-movexum-gul'
+                                ? 'font-medium text-foreground dark:text-movexum-vit'
+                                : 'font-medium text-movexum-morkorange dark:text-movexum-orange'
                             }
                           >
                             {isDefaultActive ? 'Standard (visas för bolag)' : 'Standard (men ej aktiv)'}

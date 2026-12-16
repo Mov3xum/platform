@@ -581,7 +581,7 @@ export function AnnualWheelView({
   return (
     <div className="space-y-6 py-6">
       {schemaWarning ? (
-        <div className="flex items-start gap-2 rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">
+        <div className="flex items-start gap-2 rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">
           <Icon name="alert" size={14} />
           <span className="flex-1">{schemaWarning}</span>
           {canManageCategories || canEdit ? (
@@ -589,7 +589,7 @@ export function AnnualWheelView({
               type="button"
               onClick={repairSchema}
               disabled={repairing}
-              className="shrink-0 rounded-md bg-movexum-morkgul/15 px-2 py-0.5 text-[12px] font-medium hover:bg-movexum-morkgul/25 disabled:opacity-60"
+              className="shrink-0 rounded-md bg-movexum-morkorange/15 px-2 py-0.5 text-[12px] font-medium hover:bg-movexum-morkorange/25 disabled:opacity-60"
             >
               {repairing ? 'Reparerar…' : 'Försök reparera'}
             </button>
@@ -603,7 +603,7 @@ export function AnnualWheelView({
         </div>
       ) : null}
       {notice ? (
-        <div className="flex items-start gap-2 rounded-xl bg-movexum-pastell-gron px-3 py-2 text-[12.5px] text-movexum-morkgron">
+        <div className="flex items-start gap-2 rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground">
           <Icon name="check" size={14} />
           <span className="flex-1">{notice}</span>
           <button
@@ -617,7 +617,7 @@ export function AnnualWheelView({
         </div>
       ) : null}
       {warning ? (
-        <div className="flex items-start gap-2 rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">
+        <div className="flex items-start gap-2 rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">
           <Icon name="alert" size={14} />
           <span className="flex-1">{warning}</span>
           <button

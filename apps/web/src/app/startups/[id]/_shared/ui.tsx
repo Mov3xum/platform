@@ -79,7 +79,7 @@ export function PillLink({ href, children, external }: { href: string; children:
 export function StatusPill({ label, variant }: { label: string; variant: 'success' | 'danger' | 'info' | 'neutral' }) {
   const classes = {
     success:
-      'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron',
+      'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
     danger:
       'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange dark:ring-movexum-orange',
     info:
@@ -107,7 +107,7 @@ export function SourceBadge({ source }: { source: FinancialsSource }) {
     },
     bolagsverket: {
       label: 'Bolagsverket',
-      className: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila'
+      className: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit'
     },
     other: { label: 'Övrigt', className: 'bg-canvas-subtle text-foreground-muted' }
   };
@@ -123,7 +123,7 @@ export function SignedRow({ label, signed, date }: { label: string; signed?: boo
       <span className="flex items-center gap-2">
         {date ? <span className="text-xs text-foreground-subtle mx-tnum">{formatDate(date)}</span> : null}
         {signed ? (
-          <span className="rounded-full bg-movexum-pastell-gron px-2.5 py-0.5 text-xs font-medium text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+          <span className="rounded-full bg-canvas-muted px-2.5 py-0.5 text-xs font-medium text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
             Klart
           </span>
         ) : (

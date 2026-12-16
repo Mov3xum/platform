@@ -1116,12 +1116,12 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-default px-5 py-3.5">
           <span className="inline-flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-movexum-pastell-lila text-movexum-morklila">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-canvas-muted text-foreground">
               <Icon name="mic" size={15} />
             </span>
             <span className="font-heading text-[15px] font-semibold text-foreground">{heading}</span>
             {phase === 'recording' && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-movexum-lila px-2.5 py-0.5 text-[12px] font-medium tabular-nums text-movexum-vit">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-movexum-svart px-2.5 py-0.5 text-[12px] font-medium tabular-nums text-movexum-vit">
                 <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-movexum-vit" aria-hidden="true" />
                 {formatMeetingClock(elapsed)}
               </span>
@@ -1180,7 +1180,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   onChange={(e) => setTitle(e.target.value)}
                   maxLength={200}
                   placeholder="T.ex. Coachmöte september"
-                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                 />
               </label>
               <div className="flex flex-col gap-1.5">
@@ -1216,7 +1216,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   <select
                     value={startupId}
                     onChange={(e) => setStartupId(e.target.value)}
-                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                   >
                     <option value="">— Välj senare —</option>
                     {startups.map((s) => (
@@ -1241,7 +1241,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                         ? 'T.ex. Ledningsgruppen, Styrelsen, Coachteamet'
                         : 'T.ex. Region Gävleborg, Almi, Gävle kommun'
                     }
-                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                   />
                   <span className="text-[11.5px] text-foreground-subtle">
                     Organisation eller forum — skriv inte personnamn.
@@ -1287,7 +1287,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
               </label>
 
               {blockedReason && (
-                <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">
+                <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">
                   {blockedReason}
                 </p>
               )}
@@ -1340,7 +1340,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 >
                   <span
                     className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-150 ${
-                      micSilent ? 'bg-movexum-orange' : 'bg-movexum-gron'
+                      micSilent ? 'bg-movexum-orange' : 'bg-movexum-svart'
                     }`}
                     style={{ width: `${Math.round(Math.min(1, inputLevel * 3) * 100)}%` }}
                   />
@@ -1354,7 +1354,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 </p>
               )}
               {foreignLanguages.length > 0 && (
-                <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">
+                <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">
                   AI-tjänsten tolkade ett eller flera avsnitt som{' '}
                   {foreignLanguages.map(languageLabel).join(', ')} — kontrollera texten. Talas
                   svenska bör en svensktränad modell användas (se inställningarna för
@@ -1604,7 +1604,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                       transcriptTouchedRef.current = true;
                     }}
                     rows={8}
-                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                     placeholder="Tomt transkript — ingen text kunde höras i mötet."
                   />
                 )}
@@ -1671,11 +1671,11 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                     type="button"
                     onClick={runProtocol}
                     disabled={aiBusy !== null || !transcript.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-movexum-pastell-lila px-2.5 py-1 text-[12px] font-medium text-movexum-morklila transition hover:bg-movexum-lila hover:text-movexum-vit disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-canvas-muted px-2.5 py-1 text-[12px] font-medium text-foreground transition hover:bg-movexum-svart hover:text-movexum-vit disabled:opacity-40"
                     title="Generera ett protokollutkast (sammanfattning, beslut, åtgärdspunkter) med AI — granska och redigera innan du sparar"
                   >
                     {aiBusy === 'protocol' ? (
-                      <span className="h-3 w-3 animate-spin rounded-full border border-movexum-morklila border-t-transparent" aria-hidden />
+                      <span className="h-3 w-3 animate-spin rounded-full border border-foreground border-t-transparent" aria-hidden />
                     ) : (
                       <Icon name="sparkle" size={12} />
                     )}
@@ -1686,7 +1686,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   value={protocol}
                   onChange={(e) => setProtocol(e.target.value)}
                   rows={7}
-                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                  className="rounded-xl border border-default bg-canvas px-3 py-2 text-[13.5px] leading-relaxed text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                   placeholder="Skriv protokollet själv, eller låt AI ta fram ett utkast som du granskar."
                 />
                 {aiBusy === 'protocol' && !protocol && (
@@ -1695,7 +1695,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   </p>
                 )}
                 {protocolNote && !protocol && aiBusy !== 'protocol' && (
-                  <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12px] text-movexum-morkgul">
+                  <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12px] text-movexum-morkorange">
                     Protokollet kunde inte tas fram automatiskt: {protocolNote} Tryck Generera
                     protokoll för att försöka igen — annars sparas mötet utan sammanfattning,
                     beslut och åtgärdspunkter.
@@ -1769,7 +1769,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                   <select
                     value={startupId}
                     onChange={(e) => setStartupId(e.target.value)}
-                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                    className="rounded-xl border border-default bg-canvas px-3 py-2 text-[14px] text-foreground focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                   >
                     <option value="">— Välj bolag —</option>
                     {startups.map((s) => (
@@ -1820,7 +1820,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 )}
               </div>
 
-              <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12px] text-movexum-morkgul">
+              <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12px] text-movexum-morkorange">
                 När du sparar raderas råtranskriptet —{' '}
                 {kind === 'startup' ? 'anteckningen på bolagskortet' : 'filen i dina Filer'} blir
                 kopian, och mötet läggs som kort under Mina möten. Stänger du utan att spara
@@ -1892,7 +1892,7 @@ export default function MeetingMode({ initial, onClose, onSendToChat }: Props) {
                 </p>
               )}
               {savedInfo.warning && (
-                <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">
+                <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">
                   {savedInfo.warning}
                 </p>
               )}

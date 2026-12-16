@@ -143,7 +143,7 @@ export function SheetToolbar({ state, actions, disabled, children }: { state: To
   return (
     <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-default bg-surface px-2 py-1" role="toolbar" aria-label="Formatering">
       <select
-        className="h-7 shrink-0 rounded-md border border-default bg-surface px-1.5 text-[12px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:opacity-40"
+        className="h-7 shrink-0 rounded-md border border-default bg-surface px-1.5 text-[12px] text-foreground outline-none focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:opacity-40"
         value={state.format}
         disabled={disabled || state.inHeader}
         title="Talformat"

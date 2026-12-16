@@ -58,11 +58,11 @@ export default async function StrategyPage({
     execution: '🚀 Execution'
   };
   const bandColors: Record<string, string> = {
-    wait: 'bg-movexum-pastell-gul text-movexum-morkgul ring-movexum-gul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul dark:ring-movexum-morkgul',
+    wait: 'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange dark:ring-movexum-morkorange',
     discovery:
       'bg-canvas-muted text-foreground ring-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit dark:ring-movexum-vit/30',
     execution:
-      'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron'
+      'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30'
   };
 
   const band = strategy.recommended_band ?? 'wait';
@@ -95,7 +95,7 @@ export default async function StrategyPage({
             {bandLabels[band] ?? band}
           </span>
           {strategy.status === 'committed' && (
-            <span className="inline-flex items-center rounded-full bg-movexum-pastell-gron px-2.5 py-0.5 text-xs font-medium ring-1 ring-movexum-ljusgron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron">
+            <span className="inline-flex items-center rounded-full bg-canvas-muted px-2.5 py-0.5 text-xs font-medium ring-1 ring-foreground/30 text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30">
               Committad
             </span>
           )}
@@ -154,7 +154,7 @@ export default async function StrategyPage({
                 className="rounded-2xl border border-default bg-canvas-subtle/40 p-4"
               >
                 <div className="mb-2 flex flex-wrap items-center gap-3">
-                  <span className="inline-flex rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-xs font-medium text-movexum-morklila dark:bg-movexum-morklila/30 dark:text-movexum-pastell-lila">
+                  <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-xs font-medium text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit">
                     {rev.revision_type === 'initial'
                       ? 'Initial'
                       : rev.revision_type === 'quarterly'

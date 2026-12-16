@@ -160,8 +160,8 @@ function Notice({ tone, children }: { tone: 'warn' | 'info'; children: React.Rea
       style={{
         padding: '10px 12px',
         borderRadius: 10,
-        background: tone === 'warn' ? 'var(--movexum-pastell-gul)' : 'var(--mx-paper-2)',
-        color: tone === 'warn' ? 'var(--movexum-morkgul)' : 'var(--mx-ink)'
+        background: tone === 'warn' ? 'var(--movexum-pastell-orange)' : 'var(--mx-paper-2)',
+        color: tone === 'warn' ? 'var(--movexum-morkorange)' : 'var(--mx-ink)'
       }}
     >
       {children}

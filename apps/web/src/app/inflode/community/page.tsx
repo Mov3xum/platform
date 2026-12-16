@@ -79,7 +79,7 @@ export default async function CommunityPage() {
       <PageShell title="Community">
         <div className="py-6">
           <section className="rounded-3xl border border-default bg-surface p-10 text-center">
-            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-movexum-pastell-lila text-movexum-lila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila">
+            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
               <Icon name="people" size={28} />
             </span>
             <h2 className="font-heading text-xl font-semibold text-foreground">

@@ -163,7 +163,7 @@ function MiniForm({
         >
           {pending ? 'Sparar…' : 'Spara'}
         </button>
-        {msg?.ok && <span className="text-[12px] text-movexum-morkgron">Sparat ✓</span>}
+        {msg?.ok && <span className="text-[12px] text-foreground">Sparat ✓</span>}
         {msg?.error && <span className="text-[12px] text-movexum-morkorange">{msg.error}</span>}
       </div>
     </form>

@@ -34,15 +34,15 @@ export const initialActionState: ExcellenceAssessmentState = {};
 export const FACTS_FORM_ID = 'excellence-facts-form';
 
 export const inputCls =
-  'block w-full rounded-lg border border-default bg-canvas px-2.5 py-1 text-[12.5px] text-foreground outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-lg border border-default bg-canvas px-2.5 py-1 text-[12.5px] text-foreground outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 export const VERDICT_LABEL: Record<ScreeningVerdict, string> = { yes: 'Ja', no: 'Nej', unknown: 'Okänt' };
 export const VERDICT_TONE: Record<ScreeningVerdict, string> = {
-  yes: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
+  yes: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   no: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   unknown: 'bg-canvas-muted text-foreground-muted'
 };
-export const WARN_TONE = 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul';
+export const WARN_TONE = 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange';
 export const ERROR_TONE = 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange';
 /** Neutral chip — relationer, roller, "uppslag gjort": information, inte utfall. */
 export const NEUTRAL_TONE = 'bg-canvas-muted text-foreground-muted';

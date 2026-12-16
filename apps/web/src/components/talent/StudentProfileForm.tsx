@@ -236,7 +236,7 @@ export function StudentProfileForm({ tenantSlug, tenantName, vocabulary, mode, i
         </p>
       ) : null}
       {state.notice ? (
-        <p className="mx-t-sm" style={{ color: 'var(--movexum-morkgron)', margin: 0 }}>
+        <p className="mx-t-sm" style={{ color: 'var(--color-foreground)', margin: 0 }}>
           {state.notice}
         </p>
       ) : null}

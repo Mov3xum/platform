@@ -178,7 +178,7 @@ export function GoalsPresentation({
                           <h3 className="text-[16px] font-semibold text-foreground">{g.goal.title}</h3>
                           <span className="text-[12px] text-foreground-subtle">{GOAL_OWNER_TEAM_LABELS[g.goal.owner_team]}</span>
                           {goalKindOf(g.goal) === 'personal' && (
-                            <span className="text-[12px] text-movexum-lila dark:text-movexum-ljuslila">
+                            <span className="text-[12px] text-foreground dark:text-movexum-vit">
                               {people.find((p) => p.id === g.goal.owner_user)?.name ?? 'Personligt mål'}
                             </span>
                           )}

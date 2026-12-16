@@ -57,7 +57,7 @@ export function LoginForm({
   }
 
   const fieldClass =
-    'block w-full rounded-xl border border-default bg-canvas-subtle px-4 py-3 text-sm text-foreground placeholder:text-foreground-subtle outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'block w-full rounded-xl border border-default bg-canvas-subtle px-4 py-3 text-sm text-foreground placeholder:text-foreground-subtle outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -119,7 +119,7 @@ export function LoginForm({
             name="remember"
             defaultChecked={rememberDefault}
             aria-describedby="remember-hint"
-            className="h-4 w-4 rounded border-strong text-brand accent-foreground focus:ring-2 focus:ring-movexum-pastell-lila dark:accent-movexum-vit dark:focus:ring-movexum-morklila"
+            className="h-4 w-4 rounded border-strong text-brand accent-foreground focus:ring-2 focus:ring-foreground/15 dark:accent-movexum-vit dark:focus:ring-movexum-vit/30"
           />
           Kom ihåg mig
         </label>
@@ -138,7 +138,7 @@ export function LoginForm({
       <button
         type="submit"
         disabled={pending}
-        className="inline-flex w-full items-center justify-center rounded-full bg-brand px-6 py-3.5 text-sm font-semibold text-brand-foreground shadow-lg shadow-movexum-svart/25 transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-60 dark:shadow-movexum-svart/40 dark:focus:ring-movexum-morklila"
+        className="inline-flex w-full items-center justify-center rounded-full bg-brand px-6 py-3.5 text-sm font-semibold text-brand-foreground shadow-lg shadow-movexum-svart/25 transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-foreground/15 focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-60 dark:shadow-movexum-svart/40 dark:focus:ring-movexum-vit/30"
       >
         {pending ? 'Loggar in…' : 'Logga in'}
       </button>

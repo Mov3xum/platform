@@ -64,7 +64,7 @@ export function NotificationList({ notifications }: { notifications: Notificatio
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             aria-label="Filtrera på kategori"
-            className="rounded-full border border-default bg-surface px-2.5 py-1 text-[11.5px] text-foreground-muted focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="rounded-full border border-default bg-surface px-2.5 py-1 text-[11.5px] text-foreground-muted focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           >
             <option value="all">Alla kategorier</option>
             {categories.map((c) => (
@@ -121,7 +121,7 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={active}
       className={
-        'rounded-full border px-2.5 py-1 text-[11.5px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ' +
+        'rounded-full border px-2.5 py-1 text-[11.5px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ' +
         (active
           ? 'border-brand bg-brand text-brand-foreground'
           : 'border-default bg-surface text-foreground-muted hover:text-foreground')

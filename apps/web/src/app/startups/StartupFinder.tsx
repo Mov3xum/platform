@@ -72,7 +72,7 @@ export function StartupFinder({ startups, complete }: Props) {
   return (
     <section
       aria-label="Hitta bolag"
-      className="rounded-2xl border border-default bg-surface focus-within:ring-2 focus-within:ring-movexum-pastell-lila dark:focus-within:ring-movexum-morklila"
+      className="rounded-2xl border border-default bg-surface focus-within:ring-2 focus-within:ring-foreground/15 dark:focus-within:ring-movexum-vit/30"
     >
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="text-foreground-subtle">

@@ -126,7 +126,7 @@ export default async function RsvpPage({
         </div>
 
         {isTest && (
-          <section className="mx-compass-card" style={{ borderColor: 'var(--movexum-gul)' }}>
+          <section className="mx-compass-card" style={{ borderColor: 'var(--movexum-orange)' }}>
             <p className="mx-compass-body" style={{ margin: 0 }}>
               Det här är en testlänk från ett testmejl. Den är inte kopplad till någon inbjudan, så ett svar sparas inte.
             </p>

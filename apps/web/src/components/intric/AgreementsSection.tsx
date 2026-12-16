@@ -56,7 +56,7 @@ function fmt(iso?: string): string {
 }
 
 function statusVariant(status: AgreementStatus): string {
-  if (status === 'signed') return 'bg-movexum-pastell-gron text-movexum-morkgron';
+  if (status === 'signed') return 'bg-canvas-muted text-foreground';
   if (status === 'partially_signed') return 'bg-canvas-muted text-foreground';
   if (status === 'expired' || status === 'terminated')
     return 'bg-movexum-pastell-orange text-movexum-morkorange';
@@ -129,7 +129,7 @@ export function AgreementsSection({
                       <Icon
                         name={a.companySignedAt ? 'check' : 'clock'}
                         size={11}
-                        className={a.companySignedAt ? 'text-movexum-gron' : 'text-foreground-subtle'}
+                        className={a.companySignedAt ? 'text-foreground' : 'text-foreground-subtle'}
                       />
                       Bolaget {a.companySignedAt ? `signerade ${fmt(a.companySignedAt)}` : 'ej signerat'}
                     </span>
@@ -139,7 +139,7 @@ export function AgreementsSection({
                       <Icon
                         name={a.movexumSignedAt ? 'check' : 'clock'}
                         size={11}
-                        className={a.movexumSignedAt ? 'text-movexum-gron' : 'text-foreground-subtle'}
+                        className={a.movexumSignedAt ? 'text-foreground' : 'text-foreground-subtle'}
                       />
                       Movexum {a.movexumSignedAt ? `signerade ${fmt(a.movexumSignedAt)}` : 'ej signerat'}
                     </span>

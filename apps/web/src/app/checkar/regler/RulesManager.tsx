@@ -58,7 +58,7 @@ export function RulesManager({ rules, types, canManage }: { rules: SupportCheckR
                     <div className="font-medium text-foreground">
                       {r.name}
                       {!r.active && <span className="ml-2 text-xs text-foreground-subtle">(inaktiv)</span>}
-                      {r.applies_to === 'excellence' && <span className="ml-2 text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">bara excellens</span>}
+                      {r.applies_to === 'excellence' && <span className="ml-2 text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">bara excellens</span>}
                     </div>
                     <div className="text-xs text-foreground-muted">
                       {SUPPORT_CHECK_RULE_ANCHOR_LABELS[r.anchor]} {r.offset_days >= 0 ? `+${r.offset_days}` : r.offset_days} dagar · {SUPPORT_CHECK_RULE_REPEAT_LABELS[r.repeat]} · {SUPPORT_CHECK_RULE_CONDITION_LABELS[r.condition].toLowerCase()}

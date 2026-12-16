@@ -12,7 +12,7 @@ export type StartupOption = { id: string; name: string };
 const initialState: CreateUserState = { status: 'idle' };
 
 const inputClass =
-  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 function generatePassword(): string {
   // Läsbart, tillräckligt långt initiallösenord som staff kan dela ut.
@@ -128,7 +128,7 @@ export function UserForm({
 
         {needsStartup &&
           (startups.length === 0 ? (
-            <p className="rounded-2xl bg-movexum-pastell-gul px-4 py-3 text-sm text-movexum-morkgul">
+            <p className="rounded-2xl bg-movexum-pastell-orange px-4 py-3 text-sm text-movexum-morkorange">
               Det finns inga bolag att tilldela ännu. Skapa ett bolag under{' '}
               <Link href="/startups" className="underline">
                 Startups
@@ -225,7 +225,7 @@ export function UserForm({
         )}
 
         {state.status === 'ok' && (
-          <div className="rounded-2xl bg-movexum-pastell-gron px-4 py-3 text-sm text-movexum-morkgron">
+          <div className="rounded-2xl bg-canvas-muted px-4 py-3 text-sm text-foreground">
             <p className="font-medium">{state.message}</p>
             <p className="mt-1 text-xs">
               Personen kan nu logga in på inloggningssidan med sin e-post och det

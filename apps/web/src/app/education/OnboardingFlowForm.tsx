@@ -32,7 +32,7 @@ export function OnboardingFlowForm({ flow }: { flow?: OnboardingFlow }) {
   }, [isEdit, state.flowId, state.ok, router]);
 
   const inputClass =
-    'mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
   const labelClass = 'block text-sm font-medium text-foreground-muted';
 
   const initialModules = (flow?.modules as OnboardingModule[] | undefined) ?? undefined;

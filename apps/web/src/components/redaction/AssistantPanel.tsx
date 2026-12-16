@@ -398,7 +398,7 @@ function SourceRow({ source }: { source: AssistantSource }) {
           <span className="font-semibold text-link group-open:text-foreground">{source.label}</span>
           {source.heading && <span className="text-foreground-subtle"> — {source.heading}</span>}
         </summary>
-        {source.note && <p className="mt-1 text-[11px] font-semibold text-movexum-morkgul dark:text-movexum-gul">{source.note}</p>}
+        {source.note && <p className="mt-1 text-[11px] font-semibold text-movexum-morkorange dark:text-movexum-orange">{source.note}</p>}
         <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-foreground-muted">{source.text}</p>
       </details>
     </li>

@@ -242,7 +242,7 @@ export function OnboardingBlockBuilder({ initialModules }: OnboardingBlockBuilde
     );
 
   const inputClass =
-    'mt-1 w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'mt-1 w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
   const labelClass = 'block text-xs font-medium text-foreground-muted';
   const iconBtnClass =
     'inline-flex items-center justify-center rounded-lg border border-default bg-surface px-2 py-1 text-xs text-foreground-muted transition hover:bg-canvas-subtle disabled:cursor-not-allowed disabled:opacity-40';
@@ -268,14 +268,14 @@ export function OnboardingBlockBuilder({ initialModules }: OnboardingBlockBuilde
                 value={mod.title}
                 onChange={(e) => updateModule(mod.id, { title: e.target.value })}
                 placeholder="Modulrubrik"
-                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-sm font-semibold text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-sm font-semibold text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
               />
               <input
                 type="text"
                 value={mod.description ?? ''}
                 onChange={(e) => updateModule(mod.id, { description: e.target.value })}
                 placeholder="Beskrivning (valfritt)"
-                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-xs text-foreground-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                className="w-full rounded-xl border border-default bg-canvas px-3 py-1.5 text-xs text-foreground-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
               />
             </div>
             <div className="flex shrink-0 gap-1">

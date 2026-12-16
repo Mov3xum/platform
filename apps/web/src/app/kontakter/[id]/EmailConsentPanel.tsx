@@ -69,7 +69,7 @@ export function EmailConsentPanel({
             {emailStatus ? CONTACT_EMAIL_STATUS_LABELS[emailStatus] : 'Alla utskick avstängda'}
           </span>
         ) : hasEmail ? (
-          <span className="inline-flex rounded-full bg-movexum-pastell-gron px-2 py-0.5 text-[11px] font-semibold text-movexum-morkgron">Kan nås</span>
+          <span className="inline-flex rounded-full bg-canvas-muted px-2 py-0.5 text-[11px] font-semibold text-foreground">Kan nås</span>
         ) : (
           <span className="text-xs text-foreground-subtle">Ingen e-post</span>
         )

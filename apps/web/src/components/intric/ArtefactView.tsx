@@ -142,7 +142,7 @@ export function ArtefactView({
 
       {/* Title strip */}
       <div className="flex flex-wrap items-start gap-4 border-b border-default px-5 py-4 lg:px-8">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-movexum-pastell-lila text-movexum-lila">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-canvas-muted text-foreground">
           <Icon name="sparkle" size={20} />
         </div>
         <div className="min-w-0 flex-1">
@@ -269,7 +269,7 @@ export function ArtefactView({
                   {run.threadDisplay.map((t, i) => (
                     <div key={i} className="flex gap-2.5">
                       <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-heading text-[10px] font-semibold ${t.role === 'coach' ? 'bg-brand text-brand-foreground' : 'bg-movexum-lila text-white'}`}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-heading text-[10px] font-semibold ${t.role === 'coach' ? 'bg-brand text-brand-foreground' : 'bg-movexum-svart text-white'}`}
                       >
                         {(t.displayName || '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
                       </div>
@@ -313,8 +313,8 @@ export function ArtefactView({
             </section>
 
             {run.status === 'approved' && (
-              <section className="rounded-xl border border-default bg-movexum-pastell-gron/40 p-3">
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-movexum-gron">
+              <section className="rounded-xl border border-default bg-canvas-muted/40 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
                   <Icon name="badge-check" size={13} /> Sparat i {startupName}s kunskap
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-foreground-muted">
@@ -423,7 +423,7 @@ export function ArtefactView({
                 type="button"
                 onClick={() => action('approve')}
                 disabled={isPending}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-movexum-gron px-3.5 py-1.5 text-[12.5px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-movexum-svart px-3.5 py-1.5 text-[12.5px] font-medium text-white hover:opacity-90 disabled:opacity-50"
               >
                 <Icon name="check" size={13} /> Godkänn
               </button>
@@ -435,7 +435,7 @@ export function ArtefactView({
             </span>
           )}
           {run.status === 'approved' && (
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-movexum-gron">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-foreground">
               <Icon name="badge-check" size={13} /> Godkänd och sparad
             </span>
           )}

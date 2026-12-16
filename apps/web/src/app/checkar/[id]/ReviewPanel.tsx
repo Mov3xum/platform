@@ -215,8 +215,8 @@ export function ReviewPanel({
                   </option>
                 ))}
               </select>
-              {state.hasArt22Period === true && basis === 'de_minimis' && <p className="mt-1 text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">Bolaget har en aktiv art. 22-period — motivera valet av de minimis.</p>}
-              {state.hasArt22Period === false && basis === 'art22' && <p className="mt-1 text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">Bolaget saknar registrerad art. 22-period.</p>}
+              {state.hasArt22Period === true && basis === 'de_minimis' && <p className="mt-1 text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">Bolaget har en aktiv art. 22-period — motivera valet av de minimis.</p>}
+              {state.hasArt22Period === false && basis === 'art22' && <p className="mt-1 text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">Bolaget saknar registrerad art. 22-period.</p>}
             </div>
             <div>
               <label htmlFor={`${uid}-fn`} className={labelClass}>
@@ -235,8 +235,8 @@ export function ReviewPanel({
 
       {isLead && decisionOpen && (
         <Section title="Beslut (beslutsgruppen)">
-          {state.openIssues > 0 && <p className="mb-2 text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">{state.openIssues} olösta kompletteringspunkter — lös dem eller begär komplettering innan beslut.</p>}
-          {!state.fundingProject && <p className="mb-2 text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">Finansiering saknas — sätt projekt och statsstödsgrund innan ansökan kan beviljas.</p>}
+          {state.openIssues > 0 && <p className="mb-2 text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">{state.openIssues} olösta kompletteringspunkter — lös dem eller begär komplettering innan beslut.</p>}
+          {!state.fundingProject && <p className="mb-2 text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">Finansiering saknas — sätt projekt och statsstödsgrund innan ansökan kan beviljas.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor={`${uid}-amt`} className={labelClass}>

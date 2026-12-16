@@ -307,7 +307,7 @@ export default async function MinOversiktPage() {
                     {onboarding.completed ? (
                       <Link
                         href="/onboarding"
-                        className="inline-flex items-center gap-2 rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm font-medium text-movexum-morkgron transition hover:bg-canvas-subtle dark:text-movexum-gron"
+                        className="inline-flex items-center gap-2 rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition hover:bg-canvas-subtle dark:text-movexum-vit"
                       >
                         <Icon name="check" size={16} stroke={2.4} /> Onboarding slutförd
                       </Link>
@@ -435,7 +435,7 @@ export default async function MinOversiktPage() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
                         {completed ? (
-                          <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+                          <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                             <Icon name="check" size={26} stroke={2.4} />
                           </span>
                         ) : (
@@ -456,7 +456,7 @@ export default async function MinOversiktPage() {
                             <span
                               className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                                 completed
-                                  ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+                                  ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
                                   : 'bg-canvas-muted text-foreground-muted'
                               }`}
                             >
@@ -485,7 +485,7 @@ export default async function MinOversiktPage() {
                           canReopen={canManageDocs}
                         />
                       ) : completed ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-movexum-morkgron dark:text-movexum-gron">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground dark:text-movexum-vit">
                           Slutförd
                         </span>
                       ) : null}

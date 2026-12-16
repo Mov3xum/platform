@@ -12,7 +12,7 @@ import {
 
 const fillClass: Record<WarningLevel, string> = {
   ok: 'bg-brand',
-  warn: 'bg-movexum-gul',
+  warn: 'bg-movexum-orange',
   critical: 'bg-movexum-orange',
   over: 'bg-movexum-orange'
 };

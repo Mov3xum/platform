@@ -116,9 +116,9 @@ export function IrlWorkspace({
         <p
           className={`rounded-2xl px-4 py-3 text-sm ${
             message.kind === 'ok'
-              ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+              ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
               : message.kind === 'warn'
-                ? 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul'
+                ? 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
                 : 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
           }`}
           role="status"
@@ -226,7 +226,7 @@ export function IrlWorkspace({
                     onChange={(e) => setNotes((n) => ({ ...n, [activeAxis]: e.target.value.slice(0, IRL_AXIS_NOTE_MAX) }))}
                     rows={2}
                     placeholder="Vad stödjer nivån? T.ex. antal kundintervjuer, testresultat, ansökningsnummer."
-                    className="mt-1 w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm font-normal text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                    className="mt-1 w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm font-normal text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                   />
                 </label>
               </div>
@@ -313,7 +313,7 @@ export function IrlWorkspace({
                           {typeof d === 'number' && d !== 0 ? (
                             <span
                               className={`text-[11px] font-semibold mx-tnum ${
-                                d > 0 ? 'text-movexum-gron dark:text-movexum-ljusgron' : 'text-movexum-orange'
+                                d > 0 ? 'text-foreground dark:text-movexum-vit' : 'text-movexum-orange'
                               }`}
                             >
                               {d > 0 ? `+${d}` : d} sedan förra
@@ -394,7 +394,7 @@ function IrlHistory({ assessments }: { assessments: IrlAssessmentView[] }) {
                       <td key={ax.key} className="px-2 py-2 text-center text-foreground-muted mx-tnum">
                         {v ?? '–'}
                         {typeof d === 'number' && d !== 0 ? (
-                          <sup className={`ml-0.5 ${d > 0 ? 'text-movexum-gron dark:text-movexum-ljusgron' : 'text-movexum-orange'}`}>
+                          <sup className={`ml-0.5 ${d > 0 ? 'text-foreground dark:text-movexum-vit' : 'text-movexum-orange'}`}>
                             {d > 0 ? `+${d}` : d}
                           </sup>
                         ) : null}

@@ -256,7 +256,7 @@ export default async function MinaAktiviteterPage({
                       <span
                         className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${
                           completed
-                            ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+                            ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
                             : 'bg-canvas-muted text-foreground-subtle'
                         }`}
                       >
@@ -310,7 +310,7 @@ export default async function MinaAktiviteterPage({
                         <span
                           className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${
                             completed
-                              ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+                              ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
                               : 'bg-canvas-muted text-foreground-subtle'
                           }`}
                         >
@@ -329,7 +329,7 @@ export default async function MinaAktiviteterPage({
                             <span
                               className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                                 completed
-                                  ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+                                  ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
                                   : 'bg-canvas-muted text-foreground-muted'
                               }`}
                             >
@@ -358,7 +358,7 @@ export default async function MinaAktiviteterPage({
                           canReopen={canManageDocs}
                         />
                       ) : completed ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-movexum-morkgron dark:text-movexum-gron">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground dark:text-movexum-vit">
                           Slutförd
                         </span>
                       ) : null}

@@ -328,7 +328,7 @@ export default function FilesBrowser({
       )}
 
       {notice && (
-        <div className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-[12.5px] text-movexum-morkgron">
+        <div className="rounded-xl bg-canvas-muted px-3 py-2 text-[12.5px] text-foreground">
           {notice}
         </div>
       )}

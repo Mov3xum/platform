@@ -12,7 +12,7 @@ export function ResetPasswordForm() {
   if (state?.success) {
     return (
       <div className="space-y-5 text-center">
-        <div className="rounded-xl bg-movexum-pastell-gron px-4 py-4 text-sm text-movexum-morkgron">
+        <div className="rounded-xl bg-canvas-muted px-4 py-4 text-sm text-foreground">
           <p className="font-semibold">Mail skickat!</p>
           <p className="mt-1">
             Om e-postadressen finns registrerad skickar vi instruktioner för att återställa
@@ -38,7 +38,7 @@ export function ResetPasswordForm() {
           name="email"
           required
           autoComplete="email"
-          className="block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+          className="block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
         />
       </label>
 
