@@ -75,9 +75,9 @@ export interface TesterOption {
 }
 
 const inputClass =
-  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 const selectCompact =
-  'h-8 rounded-lg border border-default bg-surface px-2 text-xs text-foreground outline-none transition hover:bg-canvas-subtle focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'h-8 rounded-lg border border-default bg-surface px-2 text-xs text-foreground outline-none transition hover:bg-canvas-subtle focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 const labelClass = 'mb-1 block text-xs font-semibold text-foreground-muted';
 const btnPrimary =
   'inline-flex h-8 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60';
@@ -86,14 +86,14 @@ const btnGhost =
 const btnIcon =
   'inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-60';
 const btnSuccess =
-  'inline-flex h-8 items-center gap-1.5 rounded-full bg-movexum-pastell-gron px-3.5 text-xs font-semibold text-movexum-morkgron transition hover:bg-movexum-pastell-gron/70 disabled:opacity-60 dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron';
+  'inline-flex h-8 items-center gap-1.5 rounded-full bg-canvas-muted px-3.5 text-xs font-semibold text-foreground transition hover:bg-canvas-muted/70 disabled:opacity-60 dark:bg-movexum-vit/8 dark:text-movexum-vit';
 const btnWarn =
   'inline-flex h-8 items-center gap-1.5 rounded-full border border-movexum-orange/40 bg-movexum-pastell-orange px-3.5 text-xs font-semibold text-movexum-morkorange transition hover:bg-movexum-pastell-orange/70 disabled:opacity-60 dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange';
 
 const KIND_TONE: Record<FeedbackKind, string> = {
   bug: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
-  feature: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
-  change: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
+  feature: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  change: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/10 dark:text-movexum-vit',
   question: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit'
 };
 
@@ -101,15 +101,15 @@ const KIND_TONE: Record<FeedbackKind, string> = {
 const STATUS_DOT: Record<FeedbackStatus, string> = {
   open: 'bg-foreground-subtle',
   in_progress: 'bg-brand',
-  awaiting_feedback: 'bg-movexum-gul',
-  done: 'bg-movexum-gron'
+  awaiting_feedback: 'bg-movexum-orange',
+  done: 'bg-movexum-svart'
 };
 
 const STATUS_TONE: Record<FeedbackStatus, string> = {
   open: 'bg-canvas-muted text-foreground-muted',
   in_progress: 'bg-brand/10 text-brand dark:bg-brand/20',
-  awaiting_feedback: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
-  done: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+  awaiting_feedback: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
+  done: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
 };
 
 const STATUS_ICON: Record<FeedbackStatus, 'inbox' | 'bolt' | 'eye' | 'check'> = {
@@ -187,7 +187,7 @@ function Notice({ tone, children }: { tone: 'warning' | 'error' | 'info'; childr
     tone === 'error'
       ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
       : tone === 'warning'
-        ? 'border-movexum-gul/40 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul'
+        ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
         : 'border-default bg-canvas-subtle text-foreground-muted';
   return <div className={`rounded-xl border px-3 py-2 text-sm ${cls}`}>{children}</div>;
 }
@@ -844,7 +844,7 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium ${
                   item.status === 'awaiting_feedback'
-                    ? 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul'
+                    ? 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange'
                     : 'bg-canvas-muted text-foreground-muted'
                 }`}
                 title="Testar att det blev rätt"
@@ -891,7 +891,7 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
       {item.testNote && (expanded || !compact) && (
         <div
           className={`mt-2 rounded-xl border-l-2 px-3 py-2 ${
-            isDone ? 'border-movexum-gron bg-canvas-subtle' : 'border-movexum-orange bg-canvas-subtle'
+            isDone ? 'border-foreground bg-canvas-subtle' : 'border-movexum-orange bg-canvas-subtle'
           }`}
         >
           <p className="text-[10px] font-semibold uppercase tracking-wide text-foreground-subtle">
@@ -903,7 +903,7 @@ function FeedbackCard({ item, meId, canRespond, areaOptions, testerOptions, comp
       )}
 
       {isDone && (expanded || !compact) && (
-        <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-movexum-morkgron dark:text-movexum-pastell-gron">
+        <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-foreground dark:text-movexum-vit">
           <Icon name="check" size={12} />
           Klart{item.doneByName ? ` · ${item.doneByName}` : ''}
           {item.doneAt ? ` · ${formatDate(item.doneAt)}` : ''}
@@ -1291,7 +1291,7 @@ function FeedbackKanban({
             key={status}
             aria-label={FEEDBACK_STATUS_LABELS[status]}
             className={`flex min-h-[320px] flex-col rounded-2xl p-2 transition ${
-              overCol === status ? 'bg-canvas-muted ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'bg-canvas-subtle'
+              overCol === status ? 'bg-canvas-muted ring-2 ring-foreground/15 dark:ring-movexum-vit/30' : 'bg-canvas-subtle'
             }`}
             onDragOver={(e) => {
               // En fil som dras in från datorn hör till kortets bilagor, inte till kolumnen.
@@ -1574,7 +1574,7 @@ export function FeedbackBoard({
         <button
           type="button"
           onClick={() => setOnlyToTest(true)}
-          className="flex w-full items-center gap-2 rounded-xl border border-movexum-gul/40 bg-movexum-pastell-gul px-3 py-2 text-left text-sm text-movexum-morkgul transition hover:bg-movexum-pastell-gul/70 dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul"
+          className="flex w-full items-center gap-2 rounded-xl border border-movexum-orange/40 bg-movexum-pastell-orange px-3 py-2 text-left text-sm text-movexum-morkorange transition hover:bg-movexum-pastell-orange/70 dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange"
         >
           <Icon name="eye" size={14} />
           <span>
@@ -1639,7 +1639,7 @@ export function FeedbackBoard({
             aria-pressed={onlyToTest}
             className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-medium transition ${
               onlyToTest
-                ? 'border-movexum-gul/60 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul'
+                ? 'border-movexum-orange/60 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange'
                 : 'border-default bg-surface text-foreground-muted hover:bg-canvas-subtle'
             }`}
           >

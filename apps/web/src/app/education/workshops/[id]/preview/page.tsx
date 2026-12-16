@@ -88,7 +88,7 @@ export default async function WorkshopPreviewPage({
       <header className="mb-8 rounded-3xl border border-default bg-surface p-6 shadow-sm shadow-movexum-svart/5">
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <WorkshopStatusBadge status={workshop.status} />
-          <span className="inline-flex rounded-full bg-movexum-pastell-gul px-2 py-0.5 text-xs font-medium text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+          <span className="inline-flex rounded-full bg-movexum-pastell-orange px-2 py-0.5 text-xs font-medium text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
             Förhandsgranskning
           </span>
         </div>

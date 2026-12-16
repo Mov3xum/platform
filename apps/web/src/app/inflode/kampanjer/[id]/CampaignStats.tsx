@@ -25,8 +25,8 @@ const HEALTH_TEXT: Record<string, string> = {
   unknown: 'Ingen leveransdata än.'
 };
 const HEALTH_TONE: Record<string, string> = {
-  ok: 'var(--movexum-morkgron)',
-  warn: 'var(--movexum-morkgul)',
+  ok: 'var(--color-foreground)',
+  warn: 'var(--movexum-morkorange)',
   alert: 'var(--movexum-morkorange)',
   unknown: 'var(--color-foreground-subtle)'
 };
@@ -135,7 +135,7 @@ export function CampaignStats({
             Klick per länk
           </div>
           {untracked && (
-            <p className="mx-t-13" style={{ padding: '10px 16px', margin: 0, borderBottom: '1px solid var(--mx-line-soft)', background: 'var(--movexum-pastell-gul)', color: 'var(--movexum-morkgul)' }}>
+            <p className="mx-t-13" style={{ padding: '10px 16px', margin: 0, borderBottom: '1px solid var(--mx-line-soft)', background: 'var(--movexum-pastell-orange)', color: 'var(--movexum-morkorange)' }}>
               Utskicket gick med <strong>Personlig leverans</strong> — länkarna skickades ospårade så mejlet hamnar i Prioriterad/Primär, och klick kan därför inte
               räknas. Vill du mäta klick nästa gång: duplicera kampanjen och slå av &quot;Personlig leverans&quot; under Design innan du skickar.
             </p>

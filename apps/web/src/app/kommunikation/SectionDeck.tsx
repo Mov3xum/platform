@@ -232,7 +232,7 @@ export function SectionDeck({ sections }: { sections: DeckSection[] }) {
               role="radio"
               aria-checked={design === d.id}
               onClick={() => chooseDesign(d.id)}
-              className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+              className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                 design === d.id ? 'bg-brand text-brand-foreground' : 'text-foreground-muted hover:text-foreground'
               }`}
             >
@@ -264,7 +264,7 @@ export function SectionDeck({ sections }: { sections: DeckSection[] }) {
                       onClick={() => toggle(s.id)}
                       aria-expanded={isOpen}
                       aria-controls={`${s.id}-innehall`}
-                      className={`mx-deck-head flex w-full flex-col gap-3 rounded-2xl p-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila sm:p-6 ${
+                      className={`mx-deck-head flex w-full flex-col gap-3 rounded-2xl p-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 sm:p-6 ${
                         isOpen ? '' : 'min-h-[168px]'
                       }`}
                     >
@@ -315,7 +315,7 @@ export function SectionDeck({ sections }: { sections: DeckSection[] }) {
                       aria-expanded={isOpen}
                       aria-controls={`${s.id}-innehall`}
                       style={boxStyle(s, i)}
-                      className="mx-deck-box mx-deck-in mx-deck-lift flex w-full scroll-mt-24 flex-col gap-1 rounded-xl border border-default bg-surface px-3.5 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+                      className="mx-deck-box mx-deck-in mx-deck-lift flex w-full scroll-mt-24 flex-col gap-1 rounded-xl border border-default bg-surface px-3.5 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
                     >
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-heading text-[11px] font-semibold tabular-nums text-foreground-subtle">
@@ -374,7 +374,7 @@ export function SectionDeck({ sections }: { sections: DeckSection[] }) {
                     onClick={() => toggle(s.id)}
                     aria-expanded={isOpen}
                     aria-controls={`${s.id}-innehall`}
-                    className="mx-deck-head flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila sm:gap-6 sm:px-7"
+                    className="mx-deck-head flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 sm:gap-6 sm:px-7"
                   >
                     <span className="mx-deck-num w-10 shrink-0 font-heading text-[26px] font-normal leading-none tabular-nums text-foreground-subtle">
                       {num(i)}

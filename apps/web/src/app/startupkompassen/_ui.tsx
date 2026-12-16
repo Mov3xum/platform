@@ -63,7 +63,7 @@ export function DeltaChip({ delta }: { delta: number }) {
   const positive = delta > 0.001;
   const negative = delta < -0.001;
   const tone = positive
-    ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+    ? 'bg-canvas-muted text-foreground'
     : negative
       ? 'bg-movexum-pastell-orange text-movexum-morkorange'
       : 'bg-canvas-muted text-foreground-subtle';

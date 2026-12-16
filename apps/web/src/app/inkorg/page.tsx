@@ -63,7 +63,7 @@ function ToolRunSection({ label, items }: { label: string; items: RunRow[] }) {
               className="block rounded-2xl border border-default bg-surface p-4 shadow-sm shadow-movexum-svart/5 transition hover:border-brand/40 hover:shadow-md"
             >
               <div className="flex items-start gap-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-movexum-pastell-lila text-movexum-lila">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas-muted text-foreground">
                   <Icon name="sparkle" size={18} />
                 </div>
                 <div className="min-w-0 flex-1">

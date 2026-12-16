@@ -20,7 +20,7 @@ export interface PhaseHistoryItem {
 }
 
 const inputClass =
-  'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 export function StartupPhaseHistoryList({
   startupId,
@@ -123,7 +123,7 @@ function AddForm({ startupId }: { startupId: string }) {
         </p>
       ) : null}
       {state.ok ? (
-        <p className="text-xs text-movexum-morkgron dark:text-movexum-pastell-gron">
+        <p className="text-xs text-foreground dark:text-movexum-vit">
           Sparat.
         </p>
       ) : null}

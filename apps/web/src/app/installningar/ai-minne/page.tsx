@@ -134,7 +134,7 @@ export default async function AiMinnePage({
         </p>
       </div>
       {readNotice && (
-        <p className="max-w-3xl rounded-2xl bg-movexum-pastell-gul px-4 py-3 text-xs text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="max-w-3xl rounded-2xl bg-movexum-pastell-orange px-4 py-3 text-xs text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           {readNotice}
         </p>
       )}

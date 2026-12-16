@@ -28,7 +28,7 @@ export const dynamic = 'force-dynamic';
 const WINDOW_DAYS = 30;
 
 function Row({ label, ok, text }: { label: string; ok: boolean | null; text: string }) {
-  const tone = ok === null ? 'var(--color-foreground-subtle)' : ok ? 'var(--movexum-morkgron)' : 'var(--movexum-morkorange)';
+  const tone = ok === null ? 'var(--color-foreground-subtle)' : ok ? 'var(--color-foreground)' : 'var(--movexum-morkorange)';
   return (
     <div className="flex items-start gap-3 border-b border-default py-2 text-sm last:border-0">
       <span style={{ color: tone, marginTop: 2 }}>
@@ -59,7 +59,7 @@ export default async function EpostPage() {
     complaintRate: delivered > 0 ? complained / delivered : null
   };
   const health = deliverabilityHealth(rates);
-  const healthTone = health === 'ok' ? 'var(--movexum-morkgron)' : health === 'warn' ? 'var(--movexum-morkgul)' : health === 'alert' ? 'var(--movexum-morkorange)' : 'var(--color-foreground-subtle)';
+  const healthTone = health === 'ok' ? 'var(--color-foreground)' : health === 'warn' ? 'var(--movexum-morkorange)' : health === 'alert' ? 'var(--movexum-morkorange)' : 'var(--color-foreground-subtle)';
 
   const inviteDomain = status.domains.find((d) => d.domain === status.inviteDomain);
   const senderDomain = status.domains.find((d) => d.domain === status.senderDomain);
@@ -176,7 +176,7 @@ export default async function EpostPage() {
           )}
         </p>
         {suppressions.missing && (
-          <p className="mt-2 text-sm" style={{ color: 'var(--movexum-morkgul)' }}>
+          <p className="mt-2 text-sm" style={{ color: 'var(--movexum-morkorange)' }}>
             Kollektionen saknas i PocketBase — kör migration 1700000203.
           </p>
         )}

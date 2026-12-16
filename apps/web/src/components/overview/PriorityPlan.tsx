@@ -21,14 +21,14 @@ import { workItemHref } from './WorkItemCard';
 
 const TONE_CLASS: Record<PlanTone, string> = {
   overdue: 'bg-movexum-pastell-orange text-movexum-morkorange',
-  today: 'bg-movexum-pastell-gul text-movexum-morkgul',
+  today: 'bg-movexum-pastell-orange text-movexum-morkorange',
   started: 'bg-brand/10 text-brand',
   soon: 'bg-canvas-muted text-foreground-muted',
   normal: 'bg-canvas-muted text-foreground-subtle'
 };
 
 const FOCUS_RING =
-  'outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 
 function Title({ item, className }: { item: WorkItem; className: string }) {
   const href = workItemHref(item);
@@ -69,7 +69,7 @@ function BlockActions({
         type="button"
         disabled={pending}
         onClick={() => onMove(item, 'done')}
-        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-foreground-subtle transition hover:bg-movexum-pastell-gron hover:text-movexum-morkgron disabled:opacity-50 ${FOCUS_RING}`}
+        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-50 ${FOCUS_RING}`}
       >
         <Icon name="check" size={11} /> Klar
       </button>
@@ -298,7 +298,7 @@ export function PriorityPlan({
           <select
             value={slotMinutes}
             onChange={(e) => onSlotChange(Number(e.target.value))}
-            className="rounded-lg border border-default bg-surface px-2 py-1 text-[12px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="rounded-lg border border-default bg-surface px-2 py-1 text-[12px] text-foreground outline-none focus:border-brand/50 focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           >
             {PLAN_SLOT_OPTIONS.map((m) => (
               <option key={m} value={m}>

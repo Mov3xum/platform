@@ -92,7 +92,7 @@ export function MaterialityReviewFields({
                     <ul className="mt-2 space-y-2 text-sm text-foreground-muted">
                       {aspect.materialityDrivers.map((driver) => (
                         <li key={driver} className="flex gap-2">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-movexum-gron dark:bg-movexum-ljusgron" />
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-movexum-svart dark:bg-movexum-vit" />
                           <span>
                             <span className="font-medium text-foreground">{IMPACT_MATERIALITY_DRIVER_LABELS[driver]}:</span> {IMPACT_MATERIALITY_DRIVER_DESCRIPTIONS[driver]}
                           </span>
@@ -144,7 +144,7 @@ export function MaterialityReviewFields({
           {promotedAspects.map((aspect) => {
             const originalIndex = consideredAspects.findIndex((a) => a.code === aspect.code);
             return (
-              <article key={aspect.code} className="rounded-2xl border border-movexum-gron/40 bg-movexum-pastell-gron/40 p-5 shadow-sm shadow-movexum-svart/5 dark:bg-movexum-morkgron/20">
+              <article key={aspect.code} className="rounded-2xl border border-foreground/40 bg-canvas-muted/40 p-5 shadow-sm shadow-movexum-svart/5 dark:bg-movexum-vit/5">
                 <input type="hidden" name={`promote-${aspect.code}`} value="true" />
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -205,7 +205,7 @@ export function MaterialityReviewFields({
                     <p className="mt-2 max-w-3xl text-foreground-muted">{aspect.rationale}</p>
                   </div>
                   {editable ? (
-                    <button type="button" onClick={() => setPromotedCodes((c) => (c.includes(aspect.code) ? c : [...c, aspect.code]))} className="shrink-0 rounded-xl bg-movexum-gron px-3 py-2 text-sm font-medium text-movexum-vit transition hover:bg-movexum-morkgron dark:bg-movexum-ljusgron dark:text-movexum-morkgron dark:hover:bg-movexum-gron dark:hover:text-movexum-vit">
+                    <button type="button" onClick={() => setPromotedCodes((c) => (c.includes(aspect.code) ? c : [...c, aspect.code]))} className="shrink-0 rounded-xl bg-movexum-svart px-3 py-2 text-sm font-medium text-movexum-vit transition hover:bg-movexum-svart dark:bg-movexum-vit dark:text-movexum-svart dark:hover:bg-movexum-vit dark:hover:text-movexum-vit">
                       Markera som väsentligt
                     </button>
                   ) : null}
@@ -239,7 +239,7 @@ export function MaterialityReviewFields({
           })}
 
           {remainingConsidered.length === 0 && demotedSelected.length === 0 ? (
-            <p className="rounded-xl bg-movexum-pastell-gron p-3 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/20 dark:text-movexum-pastell-gron">Alla övervägda områden är markerade som väsentliga.</p>
+            <p className="rounded-xl bg-canvas-muted p-3 text-sm text-foreground dark:bg-movexum-vit/5 dark:text-movexum-vit">Alla övervägda områden är markerade som väsentliga.</p>
           ) : null}
         </div>
       </details>

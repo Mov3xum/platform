@@ -276,7 +276,7 @@ export function OrgPostList({
 
       {error && <p className="mb-2 text-[12px] text-movexum-morkorange">{error}</p>}
       {notice && (
-        <p className="mb-3 flex items-start gap-2 rounded-xl bg-movexum-pastell-gul px-3 py-2 text-[12px] text-movexum-morkgul dark:bg-movexum-morkgul/20 dark:text-movexum-pastell-gul">
+        <p className="mb-3 flex items-start gap-2 rounded-xl bg-movexum-pastell-orange px-3 py-2 text-[12px] text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange">
           <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
           <span className="flex-1">{notice}</span>
           <button type="button" onClick={() => setNotice(null)} aria-label="Stäng" className="shrink-0 opacity-70 hover:opacity-100">

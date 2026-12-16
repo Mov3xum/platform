@@ -38,7 +38,7 @@ export function DocumentCompleteButton({
   if (completed) {
     if (!canReopen) {
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-movexum-morkgron dark:text-movexum-gron">
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground dark:text-movexum-vit">
           Slutförd
         </span>
       );

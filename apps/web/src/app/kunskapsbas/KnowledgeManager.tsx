@@ -163,7 +163,7 @@ export default function KnowledgeManager({
           </div>
         ) : null}
         {notice ? (
-          <div className="mt-3 flex items-start gap-2 rounded-lg bg-movexum-pastell-gron px-3 py-2 text-sm text-movexum-morkgron">
+          <div className="mt-3 flex items-start gap-2 rounded-lg bg-canvas-muted px-3 py-2 text-sm text-foreground">
             <Icon name="check" size={16} />
             <span>{notice}</span>
           </div>

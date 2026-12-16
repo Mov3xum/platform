@@ -67,7 +67,7 @@ function swedishTime(iso: string): string {
 function Check({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return (
     <li className="flex items-start gap-2">
-      <span className={ok ? 'text-movexum-gron' : 'text-movexum-morkorange'} aria-hidden>
+      <span className={ok ? 'text-foreground' : 'text-movexum-morkorange'} aria-hidden>
         <Icon name={ok ? 'check' : 'alert'} size={14} />
       </span>
       <span>{children}</span>
@@ -333,7 +333,7 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
           {recheck && (
             <div className="mt-2 text-xs" aria-live="polite">
               {recheck.ok ? (
-                <p className="text-movexum-morkgron dark:text-movexum-pastell-gron">
+                <p className="text-foreground dark:text-movexum-vit">
                   Kontrollerad {swedishTime(recheck.checkedAt)}: den sparade filen är oförändrad och klarar alla kontroller.
                   {recheck.revisions === 1 ? ' Den har en enda PDF-revision — inget tidigare innehåll ligger kvar i filen.' : ''}
                 </p>
@@ -374,7 +374,7 @@ export function RedactionResult({ redaction }: { redaction: ResultRedaction }) {
               {compare && (
                 <div className="mt-2 text-xs" aria-live="polite">
                   {compare.state === 'same' ? (
-                    <p className="text-movexum-morkgron dark:text-movexum-pastell-gron">
+                    <p className="text-foreground dark:text-movexum-vit">
                       <span className="break-words font-semibold">{compare.name}</span> är identisk med den maskade filen som skapades
                       här (samma kontrollsumma). Kontrollen ovan gäller den filen.
                     </p>

@@ -23,11 +23,11 @@ const btn =
 const btnPrimary =
   'inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-[13px] font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60';
 const input =
-  'w-full rounded-lg border border-default bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-lg border border-default bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 function outcomeChip(outcome: MissionActivityView['outcome'], date: string, today: string) {
-  if (outcome === 'on_plan') return { label: ACTIVITY_OUTCOME_LABELS.on_plan, cls: 'bg-movexum-pastell-gron text-movexum-morkgron' };
-  if (outcome === 'below_plan') return { label: ACTIVITY_OUTCOME_LABELS.below_plan, cls: 'bg-movexum-pastell-gul text-movexum-morkgul' };
+  if (outcome === 'on_plan') return { label: ACTIVITY_OUTCOME_LABELS.on_plan, cls: 'bg-canvas-muted text-foreground' };
+  if (outcome === 'below_plan') return { label: ACTIVITY_OUTCOME_LABELS.below_plan, cls: 'bg-movexum-pastell-orange text-movexum-morkorange' };
   if (outcome === 'cancelled') return { label: ACTIVITY_OUTCOME_LABELS.cancelled, cls: 'bg-canvas-muted text-foreground-muted' };
   if (date && date < today) return { label: 'Försenad', cls: 'bg-movexum-pastell-orange text-movexum-morkorange' };
   return { label: 'Planerad', cls: 'bg-canvas-subtle text-foreground-muted' };
@@ -111,7 +111,7 @@ export function MissionActivitiesPanel(p: MissionActivitiesPanelProps) {
       </div>
 
       {p.notice ? (
-        <p className="mb-3 rounded-lg bg-movexum-pastell-gul px-3 py-2 text-[12.5px] text-movexum-morkgul">{p.notice}</p>
+        <p className="mb-3 rounded-lg bg-movexum-pastell-orange px-3 py-2 text-[12.5px] text-movexum-morkorange">{p.notice}</p>
       ) : null}
 
       {editing ? (
@@ -254,7 +254,7 @@ export function MissionActivitiesPanel(p: MissionActivitiesPanelProps) {
         <div
           role="status"
           className={`mt-3 rounded-lg px-3 py-2 text-[12.5px] ${
-            state.error ? 'bg-movexum-pastell-orange text-movexum-morkorange' : 'bg-movexum-pastell-gron text-movexum-morkgron'
+            state.error ? 'bg-movexum-pastell-orange text-movexum-morkorange' : 'bg-canvas-muted text-foreground'
           }`}
         >
           {state.error ?? state.notice}

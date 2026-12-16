@@ -29,7 +29,7 @@ export function ProposeStudentButton({ needId, studentId, compact = false }: { n
     });
   }
 
-  if (state.notice) return <span className="text-xs text-movexum-morkgron dark:text-movexum-gron">Förslag skickat</span>;
+  if (state.notice) return <span className="text-xs text-foreground dark:text-movexum-vit">Förslag skickat</span>;
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className={compact ? btnGhost : btnPrimary}>

@@ -53,7 +53,7 @@ export function ConnectForm({
             type={field.type}
             required={field.required}
             autoComplete="off"
-            className="mt-1.5 block w-full rounded-2xl border border-default bg-canvas px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="mt-1.5 block w-full rounded-2xl border border-default bg-canvas px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           />
           {field.help && (
             <span className="mt-1 block text-[11.5px] text-foreground-subtle">
@@ -69,7 +69,7 @@ export function ConnectForm({
         </p>
       )}
       {state.success && (
-        <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-xs text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron">
+        <p className="rounded-xl bg-canvas-muted px-3 py-2 text-xs text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit">
           {successMessage ?? `${providerName} ansluten. Klicka på "Synka nu" för att hämta data.`}
         </p>
       )}

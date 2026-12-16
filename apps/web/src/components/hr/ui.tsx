@@ -12,9 +12,9 @@ export type HrTone = 'blue' | 'purple' | 'green' | 'yellow' | 'orange' | 'ink';
 
 export const HR_TONE_TILE: Record<HrTone, string> = {
   blue: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
-  purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila',
-  green: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/70 dark:text-movexum-pastell-gron',
-  yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-gul',
+  purple: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
+  green: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/14 dark:text-movexum-vit',
+  yellow: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/25 dark:text-movexum-orange',
   orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/70 dark:text-movexum-pastell-orange',
   ink: 'bg-canvas-muted text-foreground'
 };
@@ -22,23 +22,23 @@ export const HR_TONE_TILE: Record<HrTone, string> = {
 /** Färgen som mätare och staplar ritas i (CSS-variabel, följer inte temat). */
 export const HR_TONE_VAR: Record<HrTone, string> = {
   blue: 'var(--color-foreground)',
-  purple: 'var(--movexum-lila)',
-  green: 'var(--movexum-gron)',
-  yellow: 'var(--movexum-gul)',
+  purple: 'var(--color-foreground)',
+  green: 'var(--color-foreground)',
+  yellow: 'var(--movexum-orange)',
   orange: 'var(--movexum-orange)',
   ink: 'var(--color-brand)'
 };
 
 export const BTN_PRIMARY =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:cursor-not-allowed disabled:opacity-50';
 export const BTN_SECONDARY =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-strong bg-surface px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-canvas-subtle focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-xl border border-strong bg-surface px-4 py-2.5 text-sm font-semibold text-foreground transition hover:bg-canvas-subtle focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:cursor-not-allowed disabled:opacity-50';
 export const BTN_GHOST =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:opacity-50';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:opacity-50';
 export const BTN_DANGER =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-movexum-morkorange transition hover:bg-movexum-pastell-orange dark:text-movexum-pastell-orange dark:hover:bg-movexum-morkorange/60 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:opacity-50';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-movexum-morkorange transition hover:bg-movexum-pastell-orange dark:text-movexum-pastell-orange dark:hover:bg-movexum-morkorange/60 focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:opacity-50';
 export const INPUT =
-  'w-full rounded-xl border border-default bg-surface px-3 py-2.5 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:opacity-60';
+  'w-full rounded-xl border border-default bg-surface px-3 py-2.5 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:opacity-60';
 export const LABEL = 'mb-1.5 block text-xs font-semibold text-foreground-muted';
 export const CARD = 'rounded-2xl border border-default bg-surface shadow-sm shadow-movexum-svart/5';
 
@@ -160,11 +160,11 @@ export type ChipTone = 'neutral' | 'green' | 'yellow' | 'orange' | 'blue' | 'pur
 
 const CHIP: Record<ChipTone, string> = {
   neutral: 'bg-canvas-muted text-foreground-muted',
-  green: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/70 dark:text-movexum-pastell-gron',
-  yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-gul',
+  green: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/14 dark:text-movexum-vit',
+  yellow: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/25 dark:text-movexum-orange',
   orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/70 dark:text-movexum-pastell-orange',
   blue: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
-  purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila'
+  purple: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit'
 };
 
 export function StatusChip({ tone = 'neutral', children }: { tone?: ChipTone; children: ReactNode }) {
@@ -210,8 +210,8 @@ export function Notice({
       : tone === 'blue'
         ? 'border-foreground/30 bg-canvas-muted text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit'
         : tone === 'green'
-          ? 'border-movexum-gron/40 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/60 dark:text-movexum-pastell-gron'
-          : 'border-movexum-gul/60 bg-movexum-pastell-gul text-movexum-morkorange dark:bg-movexum-morkgul/20 dark:text-movexum-gul';
+          ? 'border-foreground/40 bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit'
+          : 'border-movexum-orange/60 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-orange';
   return (
     <div className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-[13px] leading-snug ${cls}`} role="status">
       <Icon name={icon} size={16} className="mt-0.5 shrink-0" />
@@ -241,7 +241,7 @@ export function PartCard({
   return (
     <Link
       href={href}
-      className={`${CARD} group relative flex flex-col p-5 transition hover:-translate-y-0.5 hover:border-strong hover:shadow-md hover:shadow-movexum-svart/10 focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila`}
+      className={`${CARD} group relative flex flex-col p-5 transition hover:-translate-y-0.5 hover:border-strong hover:shadow-md hover:shadow-movexum-svart/10 focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30`}
     >
       <div className="flex items-start justify-between gap-3">
         <IconTile icon={icon} tone={tone} size="lg" />
@@ -274,7 +274,7 @@ export function PersonBadge({ name, size = 36 }: { name: string; size?: number }
     .join('');
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-movexum-pastell-lila font-semibold text-movexum-morklila dark:bg-movexum-morklila/60 dark:text-movexum-pastell-lila"
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-canvas-muted font-semibold text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
       aria-hidden
     >

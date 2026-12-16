@@ -17,16 +17,16 @@ import {
 // mall" kopierar den till tenantens egna mallar så att den kan anpassas.
 
 const LOOK: Record<string, { icon: IconName; tone: string; ink: string }> = {
-  frukost: { icon: 'sun', tone: 'var(--movexum-pastell-gul)', ink: 'var(--movexum-morkgul)' },
-  workshop: { icon: 'cap', tone: 'var(--movexum-pastell-gron)', ink: 'var(--movexum-morkgron)' },
-  pitch: { icon: 'target', tone: 'var(--movexum-pastell-lila)', ink: 'var(--movexum-morklila)' },
+  frukost: { icon: 'sun', tone: 'var(--movexum-pastell-orange)', ink: 'var(--movexum-morkorange)' },
+  workshop: { icon: 'cap', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground)' },
+  pitch: { icon: 'target', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground)' },
   konferens: { icon: 'people', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground)' },
   hackathon: { icon: 'bolt', tone: 'var(--movexum-pastell-orange)', ink: 'var(--movexum-morkorange)' },
   kort: { icon: 'zap', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground-muted)' },
   // Interna mallar till personalen (§ 72).
-  medarbetarenkat: { icon: 'people', tone: 'var(--movexum-pastell-lila)', ink: 'var(--movexum-morklila)' },
-  puls: { icon: 'zap', tone: 'var(--movexum-pastell-gul)', ink: 'var(--movexum-morkgul)' },
-  arbetsmiljo: { icon: 'shield', tone: 'var(--movexum-pastell-gron)', ink: 'var(--movexum-morkgron)' },
+  medarbetarenkat: { icon: 'people', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground)' },
+  puls: { icon: 'zap', tone: 'var(--movexum-pastell-orange)', ink: 'var(--movexum-morkorange)' },
+  arbetsmiljo: { icon: 'shield', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground)' },
   personaldag: { icon: 'sun', tone: 'var(--movexum-pastell-orange)', ink: 'var(--movexum-morkorange)' },
   internutbildning: { icon: 'cap', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground)' },
   introduktion: { icon: 'user', tone: 'var(--color-canvas-muted)', ink: 'var(--color-foreground-muted)' }

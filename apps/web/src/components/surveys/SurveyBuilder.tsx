@@ -352,7 +352,7 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
         <div
           role="status"
           className={`rounded-lg px-3 py-2 text-[13px] ${
-            barMessage.ok ? 'bg-movexum-pastell-gron text-movexum-morkgron' : 'bg-movexum-pastell-orange text-movexum-morkorange'
+            barMessage.ok ? 'bg-canvas-muted text-foreground' : 'bg-movexum-pastell-orange text-movexum-morkorange'
           }`}
         >
           {barMessage.text}
@@ -727,8 +727,8 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
           style={{
             padding: '10px 12px',
             borderRadius: 10,
-            background: message.ok ? 'var(--movexum-pastell-gron)' : 'var(--movexum-pastell-orange)',
-            color: message.ok ? 'var(--movexum-morkgron)' : 'var(--movexum-morkorange)'
+            background: message.ok ? 'var(--color-canvas-muted)' : 'var(--movexum-pastell-orange)',
+            color: message.ok ? 'var(--color-foreground)' : 'var(--movexum-morkorange)'
           }}
         >
           {message.text}

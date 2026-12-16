@@ -155,7 +155,7 @@ export function RegistryPartsPicker({
                     <span
                       className={`mx-tnum block text-[11.5px] font-semibold ${
                         pricing.creditsPerPart[id] === undefined
-                          ? 'text-movexum-morkgul dark:text-movexum-pastell-gul'
+                          ? 'text-movexum-morkorange dark:text-movexum-pastell-orange'
                           : 'text-foreground-muted'
                       }`}
                     >
@@ -207,7 +207,7 @@ export function RegistryCostLine({ estimate, pricing, providerName, label = 'Val
     <div
       className={`mt-3 rounded-lg border px-3 py-2 text-[12px] ${
         unpriced
-          ? 'border-movexum-morkgul/40 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul'
+          ? 'border-movexum-morkorange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
           : 'border-default bg-canvas text-foreground'
       }`}
     >

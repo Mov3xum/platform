@@ -14,13 +14,13 @@ import {
 
 /** Statusfärger ur Movexums palett (grön/gul/orange/lila/blå — aldrig röd, § 2.3). */
 const TONE = {
-  green: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
-  yellow: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
+  green: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  yellow: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   orange: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
-  purple: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
+  purple: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   blue: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
   /** Originalets info-ton: blek mint + forest-grön text. */
-  greenSoft: 'bg-movexum-pastell-gron/70 text-movexum-gron ring-1 ring-inset ring-movexum-gron/15 dark:bg-movexum-morkgron/30 dark:text-movexum-ljusgron dark:ring-movexum-ljusgron/20',
+  greenSoft: 'bg-canvas-muted/70 text-foreground ring-1 ring-inset ring-foreground/15 dark:bg-movexum-vit/6 dark:text-movexum-vit dark:ring-movexum-vit/30',
   neutral: 'bg-canvas-muted text-foreground-muted'
 } as const;
 export type ChipTone = keyof typeof TONE;
@@ -74,9 +74,9 @@ export function ImpactLevelBadge({ level }: { level?: string | null }) {
 export const ImpactLevelChip = ImpactLevelBadge;
 
 const CATEGORY_TONE: Record<ImpactPersistedCategory, string> = {
-  ENVIRONMENT: 'border-movexum-gron/40 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
+  ENVIRONMENT: 'border-foreground/40 bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
   SOCIAL: 'border-foreground/40 bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit',
-  GOVERNANCE: 'border-movexum-gul/50 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
+  GOVERNANCE: 'border-foreground/40 bg-canvas-muted text-foreground dark:bg-movexum-vit/10 dark:text-movexum-vit',
   CUSTOM: 'border-default bg-canvas-muted text-foreground-muted'
 };
 /** Visningskod per kategori (ENV-01 …) i kategorins färg. */

@@ -99,7 +99,7 @@ function StatusBox({
     <div
       className={`rounded-xl px-4 py-4 text-sm ${
         isSuccess
-          ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+          ? 'bg-canvas-muted text-foreground'
           : 'bg-movexum-pastell-orange text-movexum-morkorange'
       }`}
     >

@@ -846,7 +846,7 @@ export async function loadUsageView({
   const content = (
       <div className="flex flex-col gap-4">
         {truncatedSources.length > 0 && (
-          <div className="rounded-2xl border border-default bg-movexum-pastell-gul p-4 text-[13px] text-movexum-morkgul">
+          <div className="rounded-2xl border border-default bg-movexum-pastell-orange p-4 text-[13px] text-movexum-morkorange">
             <div className="font-medium">
               Underlaget är större än vad som läses per sidvisning — visas som nedre gräns.
             </div>
@@ -1079,7 +1079,7 @@ export async function loadUsageView({
                       </div>
                       <div className="h-1.5 overflow-hidden rounded bg-canvas-muted">
                         <div
-                          className="h-full bg-movexum-lila"
+                          className="h-full bg-movexum-svart"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -1146,10 +1146,10 @@ export async function loadUsageView({
                   const pct = totalRuns > 0 ? (count / totalRuns) * 100 : 0;
                   const barClass =
                     status === 'succeeded'
-                      ? 'bg-movexum-gron'
+                      ? 'bg-movexum-svart'
                       : status === 'failed'
                         ? 'bg-movexum-orange'
-                        : 'bg-movexum-lila';
+                        : 'bg-movexum-svart';
                   return (
                     <div key={status}>
                       <div className="mb-1 flex items-center justify-between">
@@ -1605,7 +1605,7 @@ export async function loadUsageView({
                   </div>
                   <div className="mt-3 h-1.5 overflow-hidden rounded bg-canvas-muted">
                     <div
-                      className="h-full bg-movexum-lila"
+                      className="h-full bg-movexum-svart"
                       style={{ width: `${share}%` }}
                     />
                   </div>

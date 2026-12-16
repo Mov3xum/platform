@@ -76,7 +76,7 @@ export function SurveySendPanel({
         {sentAt && (
           <div
             className="mx-t-13"
-            style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-gron)', color: 'var(--movexum-morkgron)' }}
+            style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--color-canvas-muted)', color: 'var(--color-foreground)' }}
           >
             Skickat {formatStockholmDateTime(sentAt)} till {sentCount} deltagare.
           </div>
@@ -84,7 +84,7 @@ export function SurveySendPanel({
         {sendAt && !sentAt && (
           <div
             className="mx-t-13 mx-flex mx-items-c mx-gap-2"
-            style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-gul)', color: 'var(--movexum-morkgul)', flexWrap: 'wrap' }}
+            style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-orange)', color: 'var(--movexum-morkorange)', flexWrap: 'wrap' }}
           >
             <Icon name="clock" size={13} /> Schemalagt: {formatStockholmDateTime(sendAt)}
             <span style={{ flex: 1 }} />
@@ -153,8 +153,8 @@ export function SurveySendPanel({
             style={{
               padding: '8px 12px',
               borderRadius: 10,
-              background: state.ok ? 'var(--movexum-pastell-gron)' : 'var(--movexum-pastell-orange)',
-              color: state.ok ? 'var(--movexum-morkgron)' : 'var(--movexum-morkorange)'
+              background: state.ok ? 'var(--color-canvas-muted)' : 'var(--movexum-pastell-orange)',
+              color: state.ok ? 'var(--color-foreground)' : 'var(--movexum-morkorange)'
             }}
           >
             {state.ok ? state.message : state.error}

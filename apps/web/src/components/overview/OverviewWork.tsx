@@ -187,7 +187,7 @@ export function OverviewWork({
           type="button"
           onClick={togglePlan}
           aria-expanded={planOpen}
-          className={`ml-auto inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[12.5px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+          className={`ml-auto inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[12.5px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
             planOpen
               ? 'border-brand/50 bg-brand/5 text-foreground'
               : 'border-strong bg-surface text-foreground hover:border-brand/50'

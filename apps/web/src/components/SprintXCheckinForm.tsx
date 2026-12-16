@@ -135,7 +135,7 @@ export function SprintXCheckinForm({
           step={1}
           value={valueTo}
           onChange={(e) => setValueTo(Number(e.target.value))}
-          style={{ width: '100%', accentColor: '#6138b5' }}
+          style={{ width: '100%', accentColor: 'var(--color-brand)' }}
           aria-label="Nytt värde"
         />
       </div>

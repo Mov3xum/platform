@@ -21,9 +21,9 @@ import {
 const STAGE_ACCENT: Record<EventFunnelStage, string> = {
   signup: '#121212',
   attended: '#828282',
-  meeting: '#6138b5',
-  application: '#d67e47',
-  admitted: '#4a7d4a'
+  meeting: '#5d5d5d',
+  application: '#404040',
+  admitted: '#121212'
 };
 
 const MONTHS_SV = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];

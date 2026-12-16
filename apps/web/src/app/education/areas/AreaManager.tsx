@@ -12,7 +12,7 @@ import { ImageUploadField } from '@/components/ImageUploadField';
 const initialState: WorkshopAreaActionState = {};
 
 const inputClass =
-  'w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 export type AreaWithCount = {
   id: string;
@@ -33,12 +33,12 @@ function StatusMessage({ state }: { state: WorkshopAreaActionState }) {
     return (
       <div className="space-y-2">
         {state.success ? (
-          <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/35 dark:text-movexum-pastell-gron">
+          <p className="rounded-xl bg-canvas-muted px-3 py-2 text-sm text-foreground dark:bg-movexum-vit/10 dark:text-movexum-vit">
             {state.success}
           </p>
         ) : null}
         {state.warning ? (
-          <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+          <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
             {state.warning}
           </p>
         ) : null}

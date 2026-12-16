@@ -164,7 +164,7 @@ export function RequestPanel({
               <li
                 key={r.id}
                 className={`rounded-2xl border p-4 ${
-                  r.id === highlightId ? 'border-brand bg-movexum-pastell-gul/40 dark:bg-movexum-morkgul/20' : 'border-default bg-surface'
+                  r.id === highlightId ? 'border-brand bg-movexum-pastell-orange/40 dark:bg-movexum-morkorange/20' : 'border-default bg-surface'
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-2">

@@ -33,7 +33,7 @@ export function SuppressionManager({ rows, canDelete }: { rows: SuppressionRow[]
         </button>
       </form>
       {(notice?.error || notice?.notice) && (
-        <p className="text-sm" style={{ color: notice.error ? 'var(--movexum-morkorange)' : 'var(--movexum-morkgron)' }}>
+        <p className="text-sm" style={{ color: notice.error ? 'var(--movexum-morkorange)' : 'var(--color-foreground)' }}>
           {notice.error ?? notice.notice}
         </p>
       )}

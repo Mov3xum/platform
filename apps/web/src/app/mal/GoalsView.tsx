@@ -85,24 +85,24 @@ type PersonOption = GoalWorkspace['people'][number];
  */
 
 const inputClass =
-  'w-full rounded-lg border border-default bg-surface px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-lg border border-default bg-surface px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 const labelClass = 'mb-1 block text-xs font-semibold text-foreground-muted';
 const btnPrimary =
-  'inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 const btnGhost =
-  'inline-flex items-center gap-1.5 rounded-full border border-default bg-surface px-3 py-1.5 text-sm font-medium text-foreground-muted transition hover:bg-canvas-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'inline-flex items-center gap-1.5 rounded-full border border-default bg-surface px-3 py-1.5 text-sm font-medium text-foreground-muted transition hover:bg-canvas-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 const btnDanger =
-  'inline-flex items-center gap-1.5 rounded-full border border-movexum-morkorange/40 bg-surface px-3 py-1.5 text-sm font-medium text-movexum-morkorange transition hover:bg-movexum-pastell-orange disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:hover:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange dark:focus-visible:ring-movexum-morklila';
+  'inline-flex items-center gap-1.5 rounded-full border border-movexum-morkorange/40 bg-surface px-3 py-1.5 text-sm font-medium text-movexum-morkorange transition hover:bg-movexum-pastell-orange disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:hover:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange dark:focus-visible:ring-movexum-vit/30';
 const iconBtn =
-  'inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 const iconBtnDanger =
-  'inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-movexum-pastell-orange hover:text-movexum-morkorange disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:hover:bg-movexum-morkorange/20 dark:hover:text-movexum-pastell-orange dark:focus-visible:ring-movexum-morklila';
+  'inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground-subtle transition hover:bg-movexum-pastell-orange hover:text-movexum-morkorange disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:hover:bg-movexum-morkorange/20 dark:hover:text-movexum-pastell-orange dark:focus-visible:ring-movexum-vit/30';
 
 function Notice({ state }: { state: GoalActionState | null }) {
   if (!state || (!state.error && !state.notice)) return null;
   const tone = state.error
     ? 'border-movexum-morkorange/30 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange'
-    : 'border-movexum-morkgron/30 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron';
+    : 'border-foreground/30 bg-canvas-muted text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit';
   return <p className={`rounded-lg border px-3 py-2 text-sm ${tone}`}>{state.error ?? state.notice}</p>;
 }
 
@@ -216,7 +216,7 @@ export function GoalsView({
   };
   if (schemaMissing) {
     return (
-      <div className="rounded-xl border border-movexum-morkgul/30 bg-movexum-pastell-gul p-4 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/20 dark:text-movexum-pastell-gul">
+      <div className="rounded-xl border border-movexum-morkorange/30 bg-movexum-pastell-orange p-4 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange">
         Målstyrningens kollektioner saknas på den här instansen. Kör migration 1700000159 (eller synka via
         <code className="mx-1">setup-via-api.mjs</code>) och ladda om.
       </div>
@@ -247,7 +247,7 @@ export function GoalsView({
             <Link
               key={p.id}
               href={yearHref(p.year)}
-              className={`rounded-full px-3 py-1 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+              className={`rounded-full px-3 py-1 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                 period?.id === p.id ? 'bg-brand text-brand-foreground' : 'border border-default text-foreground-muted hover:bg-canvas-subtle'
               }`}
             >
@@ -267,7 +267,7 @@ export function GoalsView({
               <Link
                 key={q}
                 href={yearHref(period.year, q)}
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                   q === quarter ? 'bg-foreground text-canvas' : 'border border-default text-foreground-muted hover:bg-canvas-subtle'
                 }`}
               >
@@ -295,7 +295,7 @@ export function GoalsView({
                   onClick={() => setFilter((f) => ({ ...f, status: active ? null : st }))}
                   aria-pressed={active}
                   title={active ? 'Visa alla statusar' : `Visa mål med status ${st === 'unreported' ? 'Ej rapporterad' : GOAL_STATUS_LABELS[st]} i Q${quarter}`}
-                  className={`rounded-lg border-t pt-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+                  className={`rounded-lg border-t pt-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                     active ? 'border-brand' : 'border-default hover:bg-canvas-subtle'
                   }`}
                 >
@@ -469,7 +469,7 @@ function GoalFilterBar({
               type="button"
               onClick={() => onGrouping(g)}
               aria-pressed={grouping === g}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
                 grouping === g ? 'bg-brand text-brand-foreground' : 'text-foreground-muted hover:bg-canvas-muted'
               }`}
             >
@@ -482,7 +482,7 @@ function GoalFilterBar({
           onClick={() => set({ mine: mineActive ? null : currentUserId })}
           aria-pressed={mineActive}
           title="Mål där du är ägare eller ansvarig"
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
             mineActive
               ? 'border-brand bg-brand text-brand-foreground'
               : 'border-default bg-surface text-foreground-muted hover:bg-canvas-muted'
@@ -606,7 +606,7 @@ function GoalGroup({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <span className={`h-2 w-2 rounded-full ${kind === 'overall' ? 'bg-brand' : 'bg-movexum-lila'}`} aria-hidden />
+        <span className={`h-2 w-2 rounded-full ${kind === 'overall' ? 'bg-brand' : 'bg-movexum-svart'}`} aria-hidden />
         <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
           {kind === 'overall' ? 'Övergripande mål' : 'Personliga mål'}
         </h3>
@@ -697,7 +697,7 @@ function GoalCard({
   };
 
   return (
-    <div ref={ref} id={`mal-${node.goal.id}`} className={`space-y-3 ${focused ? 'rounded-xl ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : ''}`}>
+    <div ref={ref} id={`mal-${node.goal.id}`} className={`space-y-3 ${focused ? 'rounded-xl ring-2 ring-foreground/15 dark:ring-movexum-vit/30' : ''}`}>
       {editing ? (
         <GoalEditForm node={node} isLead={isLead} people={people} ctx={ctx} onDone={() => setEditing(false)} />
       ) : (
@@ -723,7 +723,7 @@ function GoalCard({
             </span>
           )}
           {kind === 'personal' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-movexum-pastell-lila px-2 py-0.5 text-[11px] font-semibold text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila">
+            <span className="inline-flex items-center gap-1 rounded-full bg-canvas-muted px-2 py-0.5 text-[11px] font-semibold text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
               <Icon name="user" size={10} /> {owner ?? 'Personligt mål'}
             </span>
           )}
@@ -1693,7 +1693,7 @@ function NewIndicatorForm({ goalId, surveyModules }: { goalId: string; surveyMod
 
   if (!open) {
     return (
-      <button type="button" className="rounded text-xs font-semibold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila" onClick={() => setOpen(true)}>
+      <button type="button" className="rounded text-xs font-semibold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30" onClick={() => setOpen(true)}>
         + Indikator
       </button>
     );

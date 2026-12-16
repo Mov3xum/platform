@@ -16,8 +16,8 @@ export const dynamic = 'force-dynamic';
 
 const KIND_TONE: Record<string, string> = {
   startup: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
-  internal: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila',
-  external: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+  internal: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  external: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
 };
 
 function monthLabel(iso: string): string {
@@ -96,7 +96,7 @@ export default async function MinaMotenPage({
           </p>
         ))}
         {unsavedCount > 0 && (
-          <p className="rounded-xl bg-movexum-pastell-gul px-3 py-2 text-sm text-movexum-morkgul">
+          <p className="rounded-xl bg-movexum-pastell-orange px-3 py-2 text-sm text-movexum-morkorange">
             {unsavedCount === 1 ? 'Ett möte' : `${unsavedCount} möten`} är inspelade men inte sparade.{' '}
             <Link href="/chatt" className="font-medium underline">
               Granska i chatten
@@ -133,7 +133,7 @@ export default async function MinaMotenPage({
               defaultValue={q}
               placeholder="Sök i titel, bolag, sammanfattning"
               aria-label="Sök bland möten"
-              className="w-64 rounded-full border border-default bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="w-64 rounded-full border border-default bg-surface px-3 py-1.5 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             />
           </form>
         </div>

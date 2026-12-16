@@ -40,7 +40,7 @@ export function KnowledgeManager({ toolId, items }: KnowledgeManagerProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const inputClass =
-    'w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   const handleUpload = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -80,8 +80,8 @@ export function KnowledgeManager({ toolId, items }: KnowledgeManagerProps) {
         läggs in i prompten under &quot;referensmaterial&quot; (data, inte instruktioner).
       </p>
 
-      <div className="mt-3 rounded-2xl border border-movexum-gul/40 bg-movexum-pastell-gul px-4 py-3 dark:border-movexum-morkgul/50 dark:bg-movexum-morkgul/20">
-        <p className="text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">
+      <div className="mt-3 rounded-2xl border border-movexum-orange/40 bg-movexum-pastell-orange px-4 py-3 dark:border-movexum-morkorange/50 dark:bg-movexum-morkorange/20">
+        <p className="text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">
           ⚠️ Ladda inte upp personuppgifter (namn, e-post, personnummer). Personnummer
           maskas automatiskt, men annan PII gör det inte. Tillåtet: PDF, text, Markdown,
           CSV, Excel — max 10 MB/fil.

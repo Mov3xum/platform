@@ -58,7 +58,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       title={label}
       aria-pressed={isDark}
       className={
-        'relative flex h-9 w-9 items-center justify-center rounded-xl text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ' +
+        'relative flex h-9 w-9 items-center justify-center rounded-xl text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ' +
         className
       }
     >

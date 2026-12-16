@@ -84,7 +84,7 @@ export function NotificationPreferencesForm({
   return (
     <div className="space-y-5">
       {!available && (
-        <p className="rounded-xl border border-movexum-gul bg-movexum-pastell-gul px-4 py-3 text-[13px] text-movexum-morkgul dark:bg-movexum-morkgul/20 dark:text-movexum-gul">
+        <p className="rounded-xl border border-movexum-orange bg-movexum-pastell-orange px-4 py-3 text-[13px] text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-orange">
           Notisinställningarna kan inte sparas än — databasen saknar inställningstabellen (migration
           1700000186). Du får alla notiser som standard tills den är på plats.
         </p>
@@ -242,7 +242,7 @@ function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={
-        'relative mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-movexum-morklila ' +
+        'relative mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-full border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-movexum-vit/30 ' +
         (checked ? 'border-brand bg-brand' : 'border-strong bg-canvas-muted')
       }
     >

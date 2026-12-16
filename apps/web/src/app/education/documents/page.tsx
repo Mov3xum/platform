@@ -133,7 +133,7 @@ export default async function EducationDocumentsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-start gap-3">
                       {completed ? (
-                        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+                        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                           <Icon name="check" size={26} stroke={2.4} />
                         </span>
                       ) : (
@@ -306,7 +306,7 @@ export default async function EducationDocumentsPage() {
                                     <div className="flex flex-wrap items-start justify-between gap-2">
                                       <div className="flex items-center gap-2">
                                         {completed ? (
-                                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+                                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                                             <Icon name="check" size={16} stroke={2.4} />
                                           </span>
                                         ) : (
@@ -325,7 +325,7 @@ export default async function EducationDocumentsPage() {
                                             </p>
                                           ) : null}
                                           {completed && a.completed_at ? (
-                                            <p className="text-xs text-movexum-morkgron dark:text-movexum-gron">
+                                            <p className="text-xs text-foreground dark:text-movexum-vit">
                                               Slutförd{' '}
                                               {new Date(a.completed_at).toLocaleDateString('sv-SE')}
                                             </p>

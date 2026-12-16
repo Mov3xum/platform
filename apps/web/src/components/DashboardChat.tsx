@@ -235,7 +235,7 @@ function ModelPicker({
         aria-expanded={open}
         className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition ${
           current
-            ? 'bg-movexum-pastell-lila text-movexum-morklila'
+            ? 'bg-canvas-muted text-foreground'
             : 'border border-default text-foreground-subtle hover:border-strong hover:text-foreground'
         }`}
         title={
@@ -269,13 +269,13 @@ function ModelPicker({
               onClick={() => pick('')}
               className={`${optionBase} ${!current ? 'bg-canvas-muted' : 'hover:bg-canvas-subtle'}`}
             >
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-movexum-pastell-lila text-movexum-morklila">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-canvas-muted text-foreground">
                 <Icon name="sparkle" size={12} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
                   Auto
-                  <span className="rounded-full bg-movexum-pastell-gron px-1.5 py-px text-[10px] font-semibold text-movexum-morkgron">
+                  <span className="rounded-full bg-canvas-muted px-1.5 py-px text-[10px] font-semibold text-foreground">
                     Rekommenderas
                   </span>
                 </span>
@@ -283,7 +283,7 @@ function ModelPicker({
                   {AUTO_MODEL_RECOMMENDATION}
                 </span>
               </span>
-              {!current && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
+              {!current && <Icon name="check" size={13} className="mt-1 shrink-0 text-foreground" />}
             </button>
             <div className="my-1 border-t border-default" />
             {models.map((m) => {
@@ -333,7 +333,7 @@ function ModelPicker({
                       {noVision ? 'Stödjer inte bilder.' : m.recommendation}
                     </span>
                   </span>
-                  {selected && <Icon name="check" size={13} className="mt-1 shrink-0 text-movexum-morklila" />}
+                  {selected && <Icon name="check" size={13} className="mt-1 shrink-0 text-foreground" />}
                 </button>
               );
             })}
@@ -395,7 +395,7 @@ function StopButton({ onStop }: { onStop: () => void }) {
       <button
         type="button"
         onClick={onStop}
-        className="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-[12px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+        className="inline-flex items-center gap-1.5 rounded-full border border-default px-3 py-1 text-[12px] font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
       >
         <span className="h-2 w-2 rounded-[2px] bg-current" aria-hidden />
         Stoppa
@@ -818,11 +818,11 @@ interface Props {
 }
 
 const AGENT_TONES = [
-  { swatch: 'bg-movexum-pastell-lila text-movexum-morklila' },
   { swatch: 'bg-canvas-muted text-foreground' },
-  { swatch: 'bg-movexum-pastell-gron text-movexum-morkgron' },
-  { swatch: 'bg-movexum-pastell-gul text-movexum-morkgul' },
-  { swatch: 'bg-movexum-pastell-orange text-movexum-morkorange' }
+  { swatch: 'bg-canvas-muted text-foreground' },
+  { swatch: 'bg-canvas-muted text-foreground' },
+  { swatch: 'bg-canvas-muted text-foreground' },
+  { swatch: 'bg-canvas-muted text-foreground' }
 ];
 
 function toneFor(id: string) {
@@ -1139,8 +1139,8 @@ export default function DashboardChat({
         setIsDraggingFiles(false);
         void addFiles(e.dataTransfer.files);
       }}
-      className={`rounded-2xl border bg-surface px-4 py-3 shadow-sm shadow-movexum-svart/5 transition focus-within:border-strong focus-within:ring-2 focus-within:ring-movexum-pastell-lila dark:focus-within:ring-movexum-morklila ${
-        isDraggingFiles ? 'border-brand ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'border-default'
+      className={`rounded-2xl border bg-surface px-4 py-3 shadow-sm shadow-movexum-svart/5 transition focus-within:border-strong focus-within:ring-2 focus-within:ring-foreground/15 dark:focus-within:ring-movexum-vit/30 ${
+        isDraggingFiles ? 'border-brand ring-2 ring-foreground/15 dark:ring-movexum-vit/30' : 'border-default'
       }`}
     >
       {isDraggingFiles && (
@@ -1306,7 +1306,7 @@ export default function DashboardChat({
               onClick={() => setShowAssistants((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition ${
                 showAssistants
-                  ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+                  ? 'bg-canvas-muted text-foreground'
                   : 'border border-default text-foreground-subtle hover:border-strong hover:text-foreground'
               }`}
               title="Visa assistenter — fördefinierade AI-agenter du kan starta en chatt med"
@@ -1374,7 +1374,7 @@ export default function DashboardChat({
             <li key={f.user_file_id}>
               <div
                 className={`w-[300px] max-w-full overflow-hidden rounded-2xl border bg-surface shadow-lg shadow-movexum-svart/5 transition hover:border-strong ${
-                  isOpen ? 'border-strong ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'border-default'
+                  isOpen ? 'border-strong ring-2 ring-foreground/15 dark:ring-movexum-vit/30' : 'border-default'
                 }`}
               >
                 {f.cover || f.preview_svg ? (
@@ -1398,7 +1398,7 @@ export default function DashboardChat({
                   </button>
                 ) : null}
                 <div className="flex items-center gap-2 px-3 py-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-movexum-pastell-lila text-movexum-morklila">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-canvas-muted text-foreground">
                     <Icon name={DOC_ICON[f.doc_kind] || 'doc'} size={14} />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -1561,7 +1561,7 @@ export default function DashboardChat({
           (failed > 0
             ? 'border-movexum-orange/60 bg-movexum-pastell-orange/40 dark:bg-movexum-morkorange/20'
             : partial > 0
-              ? 'border-movexum-gul/60 bg-movexum-pastell-gul/50 dark:bg-movexum-morkgul/20'
+              ? 'border-movexum-orange/60 bg-movexum-pastell-orange/50 dark:bg-movexum-morkorange/20'
               : 'border-default bg-canvas-subtle')
         }
         role="status"
@@ -1578,7 +1578,7 @@ export default function DashboardChat({
                 className={
                   'mt-0.5 shrink-0 ' +
                   (a.ok
-                    ? 'text-movexum-morkgron dark:text-movexum-ljusgron'
+                    ? 'text-foreground dark:text-movexum-vit'
                     : 'text-movexum-morkorange dark:text-movexum-orange')
                 }
                 aria-label={a.ok ? 'Sparat' : 'Inte sparat'}
@@ -1594,7 +1594,7 @@ export default function DashboardChat({
                   </span>
                 ) : null}
                 {a.ok && a.warning ? (
-                  <span className="block text-movexum-morkgul dark:text-movexum-gul">{a.warning}</span>
+                  <span className="block text-movexum-morkorange dark:text-movexum-orange">{a.warning}</span>
                 ) : null}
               </span>
               {a.ok && a.href ? (

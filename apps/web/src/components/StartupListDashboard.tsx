@@ -22,10 +22,10 @@ export function StartupListDashboard({
   stages: ProgramStagesOverview;
 }) {
   const stageTone: Record<ProgramStage, string> = {
-    formation: 'bg-movexum-pastell-lila text-movexum-morklila',
-    incubation: 'bg-movexum-pastell-gul text-movexum-morkgul',
+    formation: 'bg-canvas-muted text-foreground',
+    incubation: 'bg-canvas-muted text-foreground',
     acceleration: 'bg-canvas-muted text-foreground',
-    alumni: 'bg-movexum-pastell-gron text-movexum-morkgron'
+    alumni: 'bg-canvas-muted text-foreground'
   };
   const fmt = (v: number | null) => (v === null ? '—' : v.toLocaleString('sv-SE', { maximumFractionDigits: 1 }));
 
@@ -45,9 +45,9 @@ export function StartupListDashboard({
           <p className="mt-1 text-xs text-foreground-muted">bolag i portföljen</p>
         </div>
 
-        <div className="rounded-2xl border border-default bg-movexum-pastell-gron/20 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-movexum-morkgron">Aktiva</p>
-          <p className="mt-2 text-3xl font-bold text-movexum-morkgron mx-tnum">{metrics.activeStartups}</p>
+        <div className="rounded-2xl border border-default bg-canvas-muted/20 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-foreground">Aktiva</p>
+          <p className="mt-2 text-3xl font-bold text-foreground mx-tnum">{metrics.activeStartups}</p>
           <p className="mt-1 text-xs text-foreground-muted">
             {metrics.totalStartups > 0
               ? `${Math.round((metrics.activeStartups / metrics.totalStartups) * 100)}%`
@@ -55,9 +55,9 @@ export function StartupListDashboard({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-default bg-movexum-pastell-lila/20 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-movexum-morklila">IRL Snitt</p>
-          <p className="mt-2 text-3xl font-bold text-movexum-morklila mx-tnum">{fmt(metrics.avgIRLLevel)}</p>
+        <div className="rounded-2xl border border-default bg-canvas-muted/20 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-foreground">IRL Snitt</p>
+          <p className="mt-2 text-3xl font-bold text-foreground mx-tnum">{fmt(metrics.avgIRLLevel)}</p>
           <p className="mt-1 text-xs text-foreground-muted">
             {metrics.irlAssessed > 0
               ? `KTH IRL · ${metrics.irlAssessed} bedömda bolag`

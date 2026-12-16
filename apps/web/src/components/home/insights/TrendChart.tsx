@@ -104,7 +104,7 @@ export function TrendChart({
   return (
     <div
       ref={ref}
-      className="relative select-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+      className="relative select-none rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
       tabIndex={0}
       role="group"
       aria-label={`Diagram: ${unit} över tid. Använd piltangenterna för att läsa av en punkt, eller visa som tabell.`}

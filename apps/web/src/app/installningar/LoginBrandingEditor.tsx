@@ -49,14 +49,14 @@ export function LoginBrandingEditor({
   return (
     <div className="grid gap-6">
       {schemaMissing.length > 0 && (
-        <p className="rounded-xl bg-movexum-pastell-gul px-4 py-3 text-xs text-movexum-morkgul">
+        <p className="rounded-xl bg-movexum-pastell-orange px-4 py-3 text-xs text-movexum-morkorange">
           Databasen saknar fälten {schemaMissing.join(', ')} — PocketBase-migrationen 1700000172
           (bildtexten: 1700000175) är inte applicerad. Val som sparas här syns inte på
           inloggningssidan förrän den körts.
         </p>
       )}
       {isLoginTenant === false && (
-        <p className="rounded-xl bg-movexum-pastell-gul px-4 py-3 text-xs text-movexum-morkgul">
+        <p className="rounded-xl bg-movexum-pastell-orange px-4 py-3 text-xs text-movexum-morkorange">
           Inloggningssidan visar en annan organisations utseende (env{' '}
           <code>MOVEXUM_LOGIN_TENANT_SLUG</code> eller seed-tenanten). Det du sparar här gäller din
           organisation men visas inte på /login.
@@ -139,7 +139,7 @@ export function LoginBrandingEditor({
               defaultValue={initial.headline}
               maxLength={LOGIN_HEADLINE_MAX}
               placeholder="Välkommen tillbaka"
-              className="block w-full rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="block w-full rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             />
           </label>
           <label className="block">
@@ -150,7 +150,7 @@ export function LoginBrandingEditor({
               defaultValue={initial.tagline}
               maxLength={LOGIN_TAGLINE_MAX}
               placeholder="Logga in för att fortsätta till din arbetsyta."
-              className="block w-full rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="block w-full rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             />
           </label>
           <label className="block sm:col-span-2">
@@ -161,7 +161,7 @@ export function LoginBrandingEditor({
               maxLength={LOGIN_CAPTION_MAX}
               rows={LOGIN_CAPTION_MAX_LINES}
               placeholder={captionPlaceholder}
-              className="block w-full resize-y rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="block w-full resize-y rounded-xl border border-default bg-canvas-subtle px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:bg-surface focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             />
             <span className="mt-1.5 block text-xs text-foreground-subtle">
               {captionApplies
@@ -193,13 +193,13 @@ export function LoginBrandingEditor({
             </span>
           )}
           {state.success && !state.warning && (
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-movexum-pastell-gron px-3 py-1.5 text-xs text-movexum-morkgron">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-canvas-muted px-3 py-1.5 text-xs text-foreground">
               <Check className="h-3.5 w-3.5" /> Sparat — gäller alla som loggar in.
             </span>
           )}
         </div>
         {state.warning && (
-          <p className="rounded-xl bg-movexum-pastell-gul px-4 py-3 text-xs text-movexum-morkgul">
+          <p className="rounded-xl bg-movexum-pastell-orange px-4 py-3 text-xs text-movexum-morkorange">
             {state.warning}
           </p>
         )}

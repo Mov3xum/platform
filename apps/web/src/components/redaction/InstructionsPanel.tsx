@@ -242,7 +242,7 @@ export function InstructionsPanel({
         </div>
       )}
 
-      {note && <p className="mt-2 text-xs text-movexum-gron">{note}</p>}
+      {note && <p className="mt-2 text-xs text-foreground">{note}</p>}
       {error && (
         <div className="mt-2">
           <Notice kind="error">{error}</Notice>

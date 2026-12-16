@@ -297,7 +297,7 @@ export default async function StartupsOverviewPage({
         )}
 
         {irlNotice && (
-          <div className="rounded-xl border border-default bg-movexum-pastell-gul p-4 text-[13px] text-movexum-morkgul">
+          <div className="rounded-xl border border-default bg-movexum-pastell-orange p-4 text-[13px] text-movexum-morkorange">
             {irlNotice}
           </div>
         )}

@@ -29,8 +29,8 @@ const STATUS_VARIANT: Record<EmailCampaignStatus, 'default' | 'draft' | 'active'
 };
 
 const HEALTH_TONE: Record<string, string> = {
-  ok: 'var(--movexum-morkgron)',
-  warn: 'var(--movexum-morkgul)',
+  ok: 'var(--color-foreground)',
+  warn: 'var(--movexum-morkorange)',
   alert: 'var(--movexum-morkorange)',
   unknown: 'var(--color-foreground-subtle)'
 };
@@ -117,7 +117,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
           </div>
         )}
         {res.missing && (
-          <div className="mx-t-13" style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-gul)', color: 'var(--movexum-morkgul)' }}>
+          <div className="mx-t-13" style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-orange)', color: 'var(--movexum-morkorange)' }}>
             Kampanjkollektionen saknas i PocketBase — kör migration 1700000203 (eller &ldquo;Sync PocketBase&rdquo;).
           </div>
         )}

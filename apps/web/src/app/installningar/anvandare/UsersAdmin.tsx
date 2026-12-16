@@ -76,7 +76,7 @@ const AVATAR_ACCENT: Record<Role, 'ink' | 'green' | 'purple' | 'brown' | 'copper
 };
 
 const inputClass =
-  'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-[13px] text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-[13px] text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 function generatePassword(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
@@ -102,7 +102,7 @@ function StatusLine({ state }: { state: UpdateUserState }) {
     return <p className="text-[12px] text-movexum-morkorange">{state.message}</p>;
   }
   if (state.status === 'ok') {
-    return <p className="text-[12px] text-movexum-morkgron dark:text-movexum-gron">{state.message}</p>;
+    return <p className="text-[12px] text-foreground dark:text-movexum-vit">{state.message}</p>;
   }
   return null;
 }
@@ -334,7 +334,7 @@ function NameEditor({ user }: { user: ManagedUser }) {
           <Icon name="pencil" size={12} />
         </button>
         {state.status === 'ok' && (
-          <span className="text-[11.5px] text-movexum-morkgron dark:text-movexum-gron">{state.message}</span>
+          <span className="text-[11.5px] text-foreground dark:text-movexum-vit">{state.message}</span>
         )}
       </div>
     );
@@ -593,7 +593,7 @@ function UserRow({
           <ActivityPanel user={user} now={now} />
 
           {!manageable ? (
-            <p className="rounded-xl bg-movexum-pastell-gul px-4 py-3 text-[12.5px] text-movexum-morkgul">
+            <p className="rounded-xl bg-movexum-pastell-orange px-4 py-3 text-[12.5px] text-movexum-morkorange">
               Bara en administratör kan ändra ett admin-konto.
             </p>
           ) : (
@@ -764,7 +764,7 @@ export function UsersAdmin({
       </div>
 
       {activityUnavailable && (
-        <p className="rounded-xl bg-movexum-pastell-gul px-4 py-3 text-[12.5px] text-movexum-morkgul">
+        <p className="rounded-xl bg-movexum-pastell-orange px-4 py-3 text-[12.5px] text-movexum-morkorange">
           Aktivitetsuppgifterna kunde inte läsas — kör migration 1700000209 (<code>user_activity</code>) eller
           synka PocketBase-schemat. Användarna administreras som vanligt.
         </p>

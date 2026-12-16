@@ -13,8 +13,8 @@ import { completeScreeningCaseAction, reopenScreeningCaseAction } from '@/lib/ac
 // det page.tsx läst med användarens token (RLS: staff/observer).
 
 const STATE_AID_TONE: Record<StateAidOutcome, string> = {
-  art22_possible: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
-  de_minimis: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
+  art22_possible: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  de_minimis: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   not_eligible: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   undetermined: 'bg-canvas-muted text-foreground-muted'
 };

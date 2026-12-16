@@ -21,22 +21,22 @@ import { StatusChip } from '../ui';
 
 const idle: GoalImportState = { status: 'idle' };
 const inputClass =
-  'w-full rounded-lg border border-default bg-surface px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-lg border border-default bg-surface px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 const labelClass = 'mb-1 block text-xs font-semibold text-foreground-muted';
 const btnPrimary =
-  'inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 const btnGhost =
-  'inline-flex items-center gap-1.5 rounded-full border border-default bg-surface px-3 py-1.5 text-sm font-medium text-foreground-muted transition hover:bg-canvas-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+  'inline-flex items-center gap-1.5 rounded-full border border-default bg-surface px-3 py-1.5 text-sm font-medium text-foreground-muted transition hover:bg-canvas-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 const fileInputClass =
-  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground file:mr-3 file:rounded-xl file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:bg-brand-hover focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground file:mr-3 file:rounded-xl file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:bg-brand-hover focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 function Notice({ kind, children }: { kind: 'error' | 'warning' | 'notice'; children: React.ReactNode }) {
   const tone =
     kind === 'error'
       ? 'border-movexum-morkorange/30 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange'
       : kind === 'warning'
-        ? 'border-movexum-morkgul/30 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/20 dark:text-movexum-pastell-gul'
-        : 'border-movexum-morkgron/30 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron';
+        ? 'border-movexum-morkorange/30 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/20 dark:text-movexum-pastell-orange'
+        : 'border-foreground/30 bg-canvas-muted text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit';
   return <div className={`rounded-lg border px-3 py-2 text-sm ${tone}`}>{children}</div>;
 }
 
@@ -165,7 +165,7 @@ export function GoalImportForm({
           </div>
           <div className="flex flex-wrap gap-1 text-xs">
             {preview.preview.mappedFields.map((f) => (
-              <span key={f} className="rounded-full bg-movexum-pastell-gron px-2 py-0.5 font-semibold text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+              <span key={f} className="rounded-full bg-canvas-muted px-2 py-0.5 font-semibold text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
                 {GOAL_IMPORT_FIELD_LABELS[f as GoalImportField] ?? f}
               </span>
             ))}

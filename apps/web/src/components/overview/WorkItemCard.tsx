@@ -114,7 +114,7 @@ export function WorkItemCard({
             <div
               className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                 done
-                  ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+                  ? 'bg-canvas-muted text-foreground'
                   : 'bg-canvas-muted text-foreground-muted'
               }`}
             >
@@ -176,7 +176,7 @@ export function WorkItemCard({
             {showOwner && (
               <div
                 title={item.ownerName}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-movexum-pastell-lila text-[9px] font-semibold text-movexum-lila"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-canvas-muted text-[9px] font-semibold text-foreground"
               >
                 {initials(item.ownerName)}
               </div>
@@ -193,7 +193,7 @@ export function WorkItemCard({
                 value={item.status}
                 disabled={pending}
                 onChange={(e) => onMove(e.target.value as BoardStatus)}
-                className="rounded-md border border-default bg-surface px-1.5 py-0.5 text-[10.5px] text-foreground-muted outline-none focus:border-brand/50 focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                className="rounded-md border border-default bg-surface px-1.5 py-0.5 text-[10.5px] text-foreground-muted outline-none focus:border-brand/50 focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                 title="Flytta till"
               >
                 {BOARD_COLUMNS.filter((c) => isDroppableForSource(item.source, c.id)).map((c) => (
@@ -251,7 +251,7 @@ export function WorkItemCard({
                   type="button"
                   disabled={pending}
                   onClick={() => onMove('done')}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-foreground-subtle transition hover:bg-movexum-pastell-gron hover:text-movexum-morkgron disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground disabled:opacity-50"
                 >
                   <Icon name="check" size={11} /> Markera klar
                 </button>

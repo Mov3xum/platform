@@ -179,7 +179,7 @@ export function ParticipantPicker({
   return (
     <div className="relative flex flex-col gap-1.5">
       <div
-        className="flex flex-wrap items-center gap-1.5 rounded-xl border border-default bg-canvas px-2 py-1.5 focus-within:border-strong focus-within:ring-2 focus-within:ring-movexum-pastell-lila dark:focus-within:ring-movexum-morklila"
+        className="flex flex-wrap items-center gap-1.5 rounded-xl border border-default bg-canvas px-2 py-1.5 focus-within:border-strong focus-within:ring-2 focus-within:ring-foreground/15 dark:focus-within:ring-movexum-vit/30"
         onClick={() => inputRef.current?.focus()}
       >
         {value.map((name) => (

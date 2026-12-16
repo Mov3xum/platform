@@ -1,6 +1,6 @@
-/** Låg = orange, mellan = gul, hög = grön (Movexum saknar röd, § 2.3). */
+/** Låg = orange (kräver uppmärksamhet), annars neutral — inga färgglada toner (2026-12). */
 export function irlLevelTone(level: number): string {
   if (level <= 3) return 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange';
-  if (level <= 6) return 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul';
-  return 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron';
+  if (level <= 6) return 'bg-canvas-muted text-foreground-muted dark:bg-movexum-vit/5 dark:text-movexum-vit/80';
+  return 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit';
 }

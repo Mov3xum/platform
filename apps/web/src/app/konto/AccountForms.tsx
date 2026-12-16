@@ -13,7 +13,7 @@ import {
 import { MAX_AVATAR_BYTES } from '@/lib/account-limits';
 
 const INPUT_CLASS =
-  'block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 const LABEL_CLASS = 'mb-1.5 block text-sm font-medium text-foreground-muted';
 
@@ -53,8 +53,8 @@ export function ProfileForm({
   return (
     <section className="rounded-3xl border border-default bg-surface p-6 shadow-sm shadow-movexum-svart/5">
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-movexum-pastell-lila">
-          <User className="h-4 w-4 text-movexum-lila" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-canvas-muted">
+          <User className="h-4 w-4 text-foreground" />
         </div>
         <div>
           <h2 className="text-base font-semibold text-foreground">Profil</h2>
@@ -138,7 +138,7 @@ export function ProfileForm({
           </p>
         )}
         {state?.success && (
-          <p className="flex items-center gap-2 rounded-xl bg-movexum-pastell-gron px-4 py-2.5 text-sm text-movexum-morkgron">
+          <p className="flex items-center gap-2 rounded-xl bg-canvas-muted px-4 py-2.5 text-sm text-foreground">
             <Check className="h-4 w-4" /> Profilen sparades!
           </p>
         )}
@@ -166,8 +166,8 @@ export function PasswordForm() {
   return (
     <section className="rounded-3xl border border-default bg-surface p-6 shadow-sm shadow-movexum-svart/5">
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-movexum-pastell-lila">
-          <KeyRound className="h-4 w-4 text-movexum-lila" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-canvas-muted">
+          <KeyRound className="h-4 w-4 text-foreground" />
         </div>
         <div>
           <h2 className="text-base font-semibold text-foreground">Lösenord</h2>

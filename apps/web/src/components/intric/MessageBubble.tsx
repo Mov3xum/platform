@@ -33,7 +33,7 @@ export function MessageBubble({ msg }: { msg: ChatBubble }) {
           {msg.model && (
             <div className="mb-2 flex items-center gap-2">
               <span className="font-mono text-[11px] text-foreground-subtle">{msg.model}</span>
-              <span className="rounded-md bg-movexum-pastell-gron px-1.5 py-0.5 text-[10px] font-medium text-movexum-gron">
+              <span className="rounded-md bg-canvas-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
                 grounded
               </span>
             </div>

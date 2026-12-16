@@ -58,7 +58,7 @@ interface Props {
 
 type ListKey = 'needs' | 'solutions';
 
-const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila';
+const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30';
 const newItemId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0');
 
 const ROLE_CARDS: { id: SparkRole; icon: IconName; own: string; other: string; text: string }[] = [
@@ -489,7 +489,7 @@ export function SparkInterviewForm(props: Props) {
   if (done) {
     return (
       <div ref={topRef} className="scroll-mt-6 rounded-3xl border border-default bg-surface p-8 text-center shadow-sm shadow-movexum-svart/5 sm:p-12">
-        <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+        <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
           <Icon name="check" size={26} />
         </span>
         <h2 className="font-heading text-2xl font-semibold text-foreground">Tack — anmälan är mottagen</h2>

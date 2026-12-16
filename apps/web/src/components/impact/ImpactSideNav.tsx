@@ -48,11 +48,11 @@ export function ImpactSideNav({ startupId }: { startupId: string }) {
             aria-current={active ? 'page' : undefined}
             className={`flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition ${
               active
-                ? 'bg-movexum-gron text-movexum-vit shadow-sm shadow-movexum-gron/30 dark:bg-movexum-ljusgron dark:text-movexum-morkgron'
-                : 'text-foreground-muted hover:bg-movexum-pastell-gron hover:text-movexum-morkgron dark:hover:bg-movexum-morkgron/40 dark:hover:text-movexum-pastell-gron'
+                ? 'bg-movexum-svart text-movexum-vit shadow-sm shadow-movexum-svart/30 dark:bg-movexum-vit dark:text-movexum-svart'
+                : 'text-foreground-muted hover:bg-canvas-muted hover:text-foreground dark:hover:bg-movexum-vit/8 dark:hover:text-movexum-vit'
             }`}
           >
-            <Icon name={item.icon} size={16} className={active ? 'text-movexum-vit/90 dark:text-movexum-morkgron' : 'text-movexum-gron/70 dark:text-movexum-ljusgron/70'} />
+            <Icon name={item.icon} size={16} className={active ? 'text-movexum-vit/90 dark:text-movexum-svart' : 'text-foreground/70 dark:text-movexum-vit/70'} />
             <span className="whitespace-nowrap">{item.label}</span>
           </Link>
         );

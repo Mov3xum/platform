@@ -23,7 +23,7 @@ export function HrNav({ parts, badges = {} }: { parts: HrPart[]; badges?: Record
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila ${
+                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 ${
                   active
                     ? 'border-brand bg-brand text-brand-foreground'
                     : 'border-default bg-surface text-foreground-muted hover:border-strong hover:text-foreground'

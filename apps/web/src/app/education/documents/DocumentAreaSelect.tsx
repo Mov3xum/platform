@@ -45,7 +45,7 @@ export function DocumentAreaSelect({
         value={value}
         disabled={isPending}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-lg border border-default bg-surface px-2 py-1 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila disabled:opacity-50 dark:focus:ring-movexum-morklila"
+        className="rounded-lg border border-default bg-surface px-2 py-1 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 disabled:opacity-50 dark:focus:ring-movexum-vit/30"
       >
         <option value="">Inget område</option>
         {areas.map((a) => (

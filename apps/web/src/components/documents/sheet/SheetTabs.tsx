@@ -93,7 +93,7 @@ export function SheetTabs({
                 e.stopPropagation();
               }}
               aria-label="Bladets namn"
-              className="my-1 w-36 shrink-0 rounded-md border border-strong bg-surface px-2 text-[12px] text-foreground outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="my-1 w-36 shrink-0 rounded-md border border-strong bg-surface px-2 text-[12px] text-foreground outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             />
           ) : (
             <button

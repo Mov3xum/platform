@@ -66,7 +66,7 @@ interface Props {
 const initialState: ExcellenceAssessmentState = {};
 
 const inputCls =
-  'mt-1 block w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'mt-1 block w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 const orgDigits = (v: string) => v.replace(/\D/g, '').slice(-10);
 
@@ -423,7 +423,7 @@ function AssessmentHeader({
               <span
                 className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                   done
-                    ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+                    ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
                     : 'bg-canvas-muted text-foreground-muted'
                 }`}
               >
@@ -493,7 +493,7 @@ function AssessmentHeader({
         </p>
       )}
       {assessment?.fileError && (
-        <p className="mt-3 inline-block rounded-xl bg-movexum-pastell-gul px-3 py-1.5 text-[12.5px] text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="mt-3 inline-block rounded-xl bg-movexum-pastell-orange px-3 py-1.5 text-[12.5px] text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           {assessment.fileError}
         </p>
       )}

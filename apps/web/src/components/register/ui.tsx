@@ -2,12 +2,12 @@ import type { ReactNode } from 'react';
 
 /** Gemensamma klasser och småkomponenter för diariet (§ 60). Semantiska tokens — dark mode följer med. */
 export const inputClass =
-  'w-full rounded-lg border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:bg-canvas-muted disabled:text-foreground-muted';
+  'w-full rounded-lg border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:bg-canvas-muted disabled:text-foreground-muted';
 export const labelClass = 'mb-1 block text-xs font-semibold text-foreground-muted';
 export const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:opacity-60';
+  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:opacity-60';
 export const btnGhost =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-default bg-surface px-3 py-2 text-sm font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila disabled:opacity-60';
+  'inline-flex items-center justify-center gap-2 rounded-lg border border-default bg-surface px-3 py-2 text-sm font-medium text-foreground-muted transition hover:border-strong hover:text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 disabled:opacity-60';
 export const btnDanger =
   'inline-flex items-center justify-center gap-2 rounded-lg border border-movexum-orange/40 bg-surface px-3 py-2 text-sm font-medium text-movexum-morkorange transition hover:bg-movexum-pastell-orange dark:text-movexum-pastell-orange dark:hover:bg-movexum-morkorange/30 disabled:opacity-60';
 export const card = 'rounded-2xl border border-default bg-surface';
@@ -15,8 +15,8 @@ export const eyebrow = 'text-[11px] font-semibold uppercase tracking-[0.12em] te
 
 const TONES = {
   neutral: 'bg-canvas-muted text-foreground-muted',
-  good: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron',
-  warn: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/25 dark:text-movexum-pastell-gul',
+  good: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit',
+  warn: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/25 dark:text-movexum-pastell-orange',
   bad: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange',
   info: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
 } as const;

@@ -187,7 +187,7 @@ export default async function StartupOverviewPage({
         </p>
       ) : null}
       {registerFieldsWarning ? (
-        <p className="rounded-2xl border border-movexum-morkgul/40 bg-movexum-pastell-gul p-4 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="rounded-2xl border border-movexum-morkorange/40 bg-movexum-pastell-orange p-4 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           Bolaget sparades, men alla registeruppgifter (adress eller SNI-kod) kunde inte sparas: fälten saknas i
           databasen. Kör &quot;Sync PocketBase&quot; och fyll i uppgifterna igen under Redigera.
         </p>
@@ -359,7 +359,7 @@ export default async function StartupOverviewPage({
                         {n.expand?.author?.display_name || 'Okänd'} · {relDays(n.created)}
                       </span>
                       {n.confidential ? (
-                        <span className="rounded-full bg-movexum-pastell-gul px-2 py-0.5 font-medium text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+                        <span className="rounded-full bg-movexum-pastell-orange px-2 py-0.5 font-medium text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
                           Konfidentiell
                         </span>
                       ) : null}

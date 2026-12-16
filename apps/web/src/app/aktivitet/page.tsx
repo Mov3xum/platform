@@ -436,9 +436,9 @@ export default async function AktivitetPage({
               const statusBadge: Record<IntegrationSyncRunRow['status'], string> = {
                 started: 'bg-canvas-muted text-foreground-muted',
                 success:
-                  'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
+                  'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
                 partial:
-                  'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
+                  'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
                 failed:
                   'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange'
               };

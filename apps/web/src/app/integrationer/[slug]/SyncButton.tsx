@@ -79,7 +79,7 @@ export function SyncButton({
         </p>
       )}
       {state.summary && !state.error && (
-        <p className="rounded-xl bg-movexum-pastell-gron px-3 py-2 text-xs text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron">
+        <p className="rounded-xl bg-canvas-muted px-3 py-2 text-xs text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit">
           {state.summary}
         </p>
       )}

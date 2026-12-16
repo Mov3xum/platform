@@ -82,7 +82,7 @@ export function VinnovaLagesredovisningView({
             </span>
           )}
           {warnings.length > 0 && (
-            <span className="ml-1 text-movexum-morkgul">{warnings.length} varningar.</span>
+            <span className="ml-1 text-movexum-morkorange">{warnings.length} varningar.</span>
           )}
         </div>
 
@@ -163,7 +163,7 @@ export function VinnovaLagesredovisningView({
                 <Icon
                   name={i.severity === 'error' ? 'alert' : 'doc'}
                   size={12}
-                  className={i.severity === 'error' ? 'text-movexum-morkorange' : 'text-movexum-morkgul'}
+                  className={i.severity === 'error' ? 'text-movexum-morkorange' : 'text-movexum-morkorange'}
                 />
                 <span className="font-medium text-foreground">{i.name}</span>
                 <span className="text-foreground-muted">— {i.message}</span>

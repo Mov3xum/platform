@@ -151,7 +151,7 @@ export default async function StartupEconomyPage({
       />
 
       {registerFetch === 'ok' ? (
-        <p className="rounded-2xl border border-default bg-movexum-pastell-gron p-4 text-sm text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+        <p className="rounded-2xl border border-default bg-canvas-muted p-4 text-sm text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
           Bolaget är skapat. Det du valde att hämta från bolagsregistret står nedan; vad som hämtades och vad det
           kostade står i bolagets logg.
         </p>

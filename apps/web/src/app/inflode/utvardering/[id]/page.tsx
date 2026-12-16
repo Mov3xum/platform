@@ -127,8 +127,8 @@ export default async function SurveyDetailPage({
             borderRadius: 10,
             marginBottom: 12,
             maxWidth: 820,
-            background: 'var(--movexum-pastell-gul)',
-            color: 'var(--movexum-morkgul)'
+            background: 'var(--movexum-pastell-orange)',
+            color: 'var(--movexum-morkorange)'
           }}
         >
           Enkäten skapades, men kopplingen till källan kunde inte sparas — PocketBase saknar
@@ -144,8 +144,8 @@ export default async function SurveyDetailPage({
             borderRadius: 10,
             marginBottom: 12,
             maxWidth: 820,
-            background: 'var(--movexum-pastell-gul)',
-            color: 'var(--movexum-morkgul)'
+            background: 'var(--movexum-pastell-orange)',
+            color: 'var(--movexum-morkorange)'
           }}
         >
           Enkäten skapades, men kunde inte sparas som mall — PocketBase saknar fälten från

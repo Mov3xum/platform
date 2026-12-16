@@ -484,12 +484,12 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
       </header>
 
       {conflict && (
-        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-default bg-movexum-pastell-gul px-4 py-2 text-[12.5px] text-movexum-morkorange">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-default bg-movexum-pastell-orange px-4 py-2 text-[12.5px] text-movexum-morkorange">
           <span className="min-w-0 flex-1">Chatten har sparat en nyare version av dokumentet medan du redigerade.</span>
           <button
             type="button"
             onClick={() => void load(true)}
-            className="shrink-0 rounded-lg border border-movexum-morkgul px-3 py-1 font-medium transition hover:opacity-80"
+            className="shrink-0 rounded-lg border border-movexum-morkorange px-3 py-1 font-medium transition hover:opacity-80"
           >
             Läs in senaste (dina osparade ändringar försvinner)
           </button>
@@ -504,7 +504,7 @@ export const DocumentPanel = forwardRef<DocumentPanelHandle, Props>(function Doc
         </div>
       )}
       {notice && !error && (
-        <div className="shrink-0 border-b border-default bg-movexum-pastell-gron px-4 py-1.5 text-[12.5px] text-movexum-morkgron" role="status">
+        <div className="shrink-0 border-b border-default bg-canvas-muted px-4 py-1.5 text-[12.5px] text-foreground" role="status">
           {notice}
         </div>
       )}

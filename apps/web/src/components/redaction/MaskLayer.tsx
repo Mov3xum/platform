@@ -191,7 +191,7 @@ export function MaskLayer({
         h.w > 0 ? (
           <div
             key={`hit-${i}`}
-            className="pointer-events-none absolute bg-movexum-gul/40 outline outline-1 outline-movexum-morkgul"
+            className="pointer-events-none absolute bg-movexum-orange/40 outline outline-1 outline-movexum-morkorange"
             style={{ left: pct(h.x), top: pct(h.y), width: pct(h.w), height: pct(h.h) }}
           />
         ) : null
@@ -203,8 +203,8 @@ export function MaskLayer({
           <div
             key={sg.id}
             data-suggestion={sg.id}
-            className={`absolute cursor-pointer touch-none border-2 border-dashed border-movexum-lila ${
-              selected ? 'bg-movexum-lila/30' : 'bg-movexum-lila/15'
+            className={`absolute cursor-pointer touch-none border-2 border-dashed border-foreground ${
+              selected ? 'bg-movexum-svart/30' : 'bg-movexum-svart/15'
             }`}
             style={{ left: pct(sg.x), top: pct(sg.y), width: pct(sg.w), height: pct(sg.h) }}
             title={`Förslag: ${label}${sg.reason ? ` — ${sg.reason}` : ''}`}

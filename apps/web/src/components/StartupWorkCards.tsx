@@ -90,9 +90,9 @@ function DoneCard({ card }: { card: WorkCard }) {
   return (
     <Link
       href={card.href}
-      className="group flex items-start gap-3 rounded-2xl border border-default bg-canvas-subtle/40 p-4 transition hover:-translate-y-0.5 hover:border-movexum-gron/40 hover:shadow-md"
+      className="group flex items-start gap-3 rounded-2xl border border-default bg-canvas-subtle/40 p-4 transition hover:-translate-y-0.5 hover:border-foreground/40 hover:shadow-md"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit">
         <Icon name="check" size={20} stroke={2.4} />
       </span>
       <div className="min-w-0 flex-1">
@@ -103,7 +103,7 @@ function DoneCard({ card }: { card: WorkCard }) {
         {card.subtitle ? (
           <p className="mt-0.5 truncate text-xs text-foreground-subtle">{card.subtitle}</p>
         ) : null}
-        <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-movexum-morkgron dark:text-movexum-gron">
+        <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-foreground dark:text-movexum-vit">
           {card.statusLabel}
           {card.dateLabel ? (
             <span className="text-foreground-subtle">· {card.dateLabel}</span>
@@ -121,7 +121,7 @@ function PendingCard({ card }: { card: WorkCard }) {
       href={card.href}
       className="group flex items-start gap-3 rounded-2xl border border-default bg-surface p-4 shadow-sm shadow-movexum-svart/5 transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-movexum-pastell-lila text-movexum-lila">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas-muted text-foreground">
         <Icon name={meta.icon} size={18} />
       </span>
       <div className="min-w-0 flex-1">

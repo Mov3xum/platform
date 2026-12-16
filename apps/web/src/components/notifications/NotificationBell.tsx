@@ -158,7 +158,7 @@ export function NotificationBell({
         aria-label={unseen > 0 ? `Notiser, ${unseen} nya` : 'Notiser'}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="relative flex h-9 w-9 items-center justify-center rounded-xl text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+        className="relative flex h-9 w-9 items-center justify-center rounded-xl text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
       >
         <Icon name="bell" size={17} />
         {unseen > 0 && (
@@ -181,7 +181,7 @@ export function NotificationBell({
                 <button
                   type="button"
                   onClick={() => void readAll()}
-                  className="rounded-lg px-2 py-1 text-[11.5px] text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+                  className="rounded-lg px-2 py-1 text-[11.5px] text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
                 >
                   Markera alla som lästa
                 </button>
@@ -191,7 +191,7 @@ export function NotificationBell({
                 onClick={() => setOpen(false)}
                 aria-label="Notisinställningar"
                 title="Välj vad du får notiser om"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-foreground-subtle transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
               >
                 <Icon name="gear" size={14} />
               </Link>
@@ -226,7 +226,7 @@ export function NotificationBell({
                   setLimit(30);
                   void loadList(30);
                 }}
-                className="w-full rounded-xl py-2 text-[12px] text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+                className="w-full rounded-xl py-2 text-[12px] text-foreground-muted transition hover:bg-canvas-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
               >
                 Visa fler
               </button>
@@ -238,7 +238,7 @@ export function NotificationBell({
               <Link
                 href={allHref}
                 onClick={() => setOpen(false)}
-                className="rounded text-[12px] font-medium text-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+                className="rounded text-[12px] font-medium text-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
               >
                 Visa alla notiser
               </Link>

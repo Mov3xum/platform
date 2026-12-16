@@ -342,7 +342,7 @@ export default async function CheckPage({ params }: { params: Promise<{ id: stri
                   ))}
                 </ul>
               )}
-              {snapshot && snapshot.revision !== (app.revision ?? 0) && <p className="mt-2 text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">Ansökan har ändrats efter senaste signeringen.</p>}
+              {snapshot && snapshot.revision !== (app.revision ?? 0) && <p className="mt-2 text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">Ansökan har ändrats efter senaste signeringen.</p>}
             </Panel>
 
             <Panel title="Kommentarer & kompletteringar" id="kommentarer">

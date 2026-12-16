@@ -88,7 +88,7 @@ export function ApplicantPanel({
         )}
       </div>
       {canSubmit && openIssues > 0 && (
-        <p className="text-xs text-movexum-morkgul dark:text-movexum-pastell-gul">{openIssues} kompletteringspunkt(er) är olösta — svara på dem i kommentarerna så att granskaren kan bocka av dem innan ni skickar in på nytt.</p>
+        <p className="text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">{openIssues} kompletteringspunkt(er) är olösta — svara på dem i kommentarerna så att granskaren kan bocka av dem innan ni skickar in på nytt.</p>
       )}
       {canSubmit && activityCount === 0 && <p className="text-xs text-foreground-subtle">Lägg till minst en insats innan ansökan kan skickas in.</p>}
 

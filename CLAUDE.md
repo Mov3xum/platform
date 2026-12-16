@@ -132,21 +132,30 @@ ritas ingenting.
 > `text-foreground`, `text-link` eller `movexum-svart`/`movexum-vit` med
 > `dark:`-par.
 
+> **Gråskale-skiftet (beslut av maintainer 2026-12-16).** Inte heller lila,
+> grönt eller gult används i gränssnittet. **Gränssnittet är svart, vitt och
+> grått; orange är enda färgen** och betyder "kräver uppmärksamhet" — fel,
+> risk, varning, försenat. Positiv status (aktiv, klar, ansluten, uppnått)
+> är neutral (`bg-canvas-muted text-foreground`, mörk: `dark:bg-movexum-vit/8
+> dark:text-movexum-vit`); varning och fel är orange
+> (`bg-movexum-pastell-orange text-movexum-morkorange`); text och ikon säger
+> skillnaden, inte färgen. Avatars, faser, diagramserier, IRL-radarn och
+> Impact Navigators zon är gråskala. **Använd aldrig
+> `movexum-lila`/`ljuslila`/`morklila`/`pastell-lila`/`gron`/`ljusgron`/
+> `morkgron`/`pastell-gron`/`gul`/`morkgul`/`pastell-gul` i UI-kod.** Råtokens
+> finns kvar för profilen (Kommunikation → Varumärke) och för val användaren
+> själv gör: dokumentaccent, mejl- och inloggningsaccent, årshjulets
+> kategorier och cellfärger i kalkylblad.
+
 - **Svart (`#121212`)** är primär brand (dark mode: vit `#f2f2f2`).
-- **Mörkblå/djupblå/Movexum blå** — bara som valbar accent där användaren
-  själv väljer färg (dokument, mejl, inloggningssidan, årshjulet).
-  **Aldrig som stor bakgrundsyta.**
-- **Movexum lila (`#6138b5`)** är nu sekundär accent — avatars, chips,
-  utbildningsmoduler. **Inte** standard-CTA längre.
-- **Ljuslila (`#8e6fd6`)** är sekundär accent i dark mode.
-- **Movexum grön / Pastell grön** = positiv status (active, achieved).
-- **Movexum gul / Mörkgul** = varning / paused.
-- **Movexum orange / Mörkorange** = error / rejected (vi använder INTE
-  vanlig "röd" — Movexums profil saknar röd helt).
-- **Pasteller** används sparsamt — bara på små tags/chips, aldrig
-  fyllande på stora kort eller canvas. Pastell-blå är särskilt
-  återhållsam efter skiftet.
-- **Mörka tonerna** används som accenter i dark mode.
+- **Grå** (`#f4f4f5` → `#121212`, semantiska `primary-*`, `accent-*`,
+  `success-*`, `neutral-*`) bär allt annat: chips, avatars, faser, diagram.
+- **Movexum orange / Mörkorange / Pastell orange** = kräver uppmärksamhet
+  (fel, risk, varning, försenat). Skalan `warning-*` är orange.
+  Vi använder INTE vanlig "röd" — Movexums profil saknar röd helt.
+- **Blått, lila, grönt och gult** — bara som valbar accent där användaren
+  själv väljer färg (dokument, mejl, inloggningssidan, årshjulet,
+  kalkylblad). Aldrig i gränssnittets egna ytor.
 
 ### 2.4 Typografi (BINDANDE)
 
@@ -269,12 +278,12 @@ bg-warning-{50,500,700} bg-error-{50,500,700}  bg-neutral-{50..900}
 - **`dark:` används bara för undantag** — t.ex. när en specifik
   brand-färg ska bytas mot en mörkare/ljusare variant beroende på mode
   (se `Badges.tsx` för exempel).
-- **Fokus-ringar** ska använda `ring-movexum-pastell-lila` i light mode
-  och `dark:ring-movexum-morklila` i dark mode.
+- **Fokus-ringar** ska använda `ring-foreground/15` i light mode
+  och `dark:ring-movexum-vit/30` i dark mode (inga färgade ringar, 2026-12).
 - **Skuggor** använder `shadow-movexum-svart/5` (eller `/10`, `/20`)
   istället för `shadow-slate-900/5`.
-- **Status-/varningsfärger** använder Movexum-paletten (grön/gul/orange),
-  ALDRIG Tailwinds default röd/emerald/amber.
+- **Status-/varningsfärger:** positiv status neutral, varning/fel orange
+  ur Movexum-paletten (§ 2.3) — ALDRIG Tailwinds default röd/emerald/amber.
 
 ---
 
@@ -407,10 +416,10 @@ på den nya staging-hosten; resolutionen är ren och enhetstestad
 | `text-cyan-700`                      | `text-link`                                      |
 | `bg-cyan-600`                        | `bg-brand` + `text-brand-foreground`             |
 | `bg-movexum-pastell-bla text-movexum-djupbla` (info-chip) | `bg-canvas-muted text-foreground` (+ `dark:bg-movexum-vit/10 dark:text-movexum-vit`) |
-| `bg-emerald-50 text-emerald-700`     | `bg-movexum-pastell-gron text-movexum-morkgron` |
-| `bg-amber-50 text-amber-700`         | `bg-movexum-pastell-gul text-movexum-morkgul`   |
+| `bg-emerald-50 text-emerald-700` (positiv status) | `bg-canvas-muted text-foreground` (+ `dark:bg-movexum-vit/8 dark:text-movexum-vit`) |
+| `bg-amber-50 text-amber-700` (varning) | `bg-movexum-pastell-orange text-movexum-morkorange` |
 | `bg-red-50 text-red-700`             | `bg-movexum-pastell-orange text-movexum-morkorange` (Movexum saknar röd) |
-| `focus:ring-cyan-100`                | `focus:ring-movexum-pastell-lila` + `dark:focus:ring-movexum-morklila` |
+| `focus:ring-cyan-100`                | `focus:ring-foreground/15` + `dark:focus:ring-movexum-vit/30` |
 
 ---
 
@@ -12411,20 +12420,20 @@ kodkarta: `docs/integrations/impact-navigator.md`.
   migration **1700000214** backfillar den i sparade sidmenyer (§ 36.3). AI-
   flödet och riskklassen är oförändrade (samma körningar, samma banner,
   människa-i-loopen); `agent_actions`-audit bär medlemmens id som aktör.
-- **Utseende (2026-11):** modulen bär originalets GRÖNA accent och
-  sidomeny — inom profilen: Movexum grön/mörkgrön/ljusgrön/pastell grön
-  (`components/impact/ui.ts`), aldrig emerald/stone; fokusringar § 3.4;
+- **Utseende (2026-11, gråskala sedan 2026-12-16):** modulen bar originalets
+  GRÖNA accent; sedan gråskale-skiftet (§ 2.3) är den svart/grå som resten
+  av systemet (`components/impact/ui.ts`); fokusringar § 3.4;
   per bolag renderar `ImpactSideNav` originalets meny i `lib/impact/shell.tsx`
   (inga flikar). Landningssidan visar bara bolag i Impact Navigator —
   befintliga bolagskort väljs under "Skapa nytt bolag".
-  **Grön zon (2026-11).** Hela modulen (topbar + vy) bär aurora-gradienten i
-  Movexums gröna toner i stället för den blå/lila: `lib/app-zone.ts` (ren,
+  **Egen zon (2026-11).** Hela modulen (topbar + vy) bär en egen
+  aurora-gradient (grafit sedan 2026-12-16, tidigare grön): `lib/app-zone.ts` (ren,
   enhetstestad) mappar `/impactnavigator…` → zonen `impact`, `MainColumn`
   (klient, ersätter den nakna `.mx-main-col`-diven i `ProtoShell`) sätter
   `data-zone` redan vid server-renderingen och `prototype.css` byter
   `--mx-app-gradient` per zon — samma komposition, andra toner, så det känns
-  som samma system men en hållbarhetsdel. Sidomenyn: brand-block i grön
-  gradient, aktiv post Movexum grön med vit text, hover pastell grön. En ny
+  som samma system men en hållbarhetsdel. Sidomenyn: brand-block i svart
+  gradient, aktiv post svart med vit text, hover grå. En ny
   zon = en rad i `ZONE_PREFIXES` + ett CSS-block; aldrig en egen bakgrund i
   sidan.
   **Brödsmulor utan record-id (2026-11).** Topbaren visade

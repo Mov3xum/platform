@@ -177,7 +177,7 @@ export function RegistryPrefillPanel({
         ) : null}
 
         {result?.existing ? (
-          <p className="rounded-xl bg-movexum-pastell-gul px-4 py-2.5 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+          <p className="rounded-xl bg-movexum-pastell-orange px-4 py-2.5 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
             Bolaget finns redan i plattformen:{' '}
             <Link href={`/startups/${result.existing.id}`} className="font-semibold underline">
               {result.existing.name}
@@ -203,7 +203,7 @@ export function RegistryPrefillPanel({
               <p className="mt-1 text-foreground-muted">Namnet som redan står i formuläret är orört.</p>
             ) : null}
             {prefill.missing.length > 0 ? (
-              <p className="mt-1 text-movexum-morkgul dark:text-movexum-pastell-gul">
+              <p className="mt-1 text-movexum-morkorange dark:text-movexum-pastell-orange">
                 Saknas i svaret och fylls i för hand: {prefill.missing.join(', ')}.
               </p>
             ) : null}

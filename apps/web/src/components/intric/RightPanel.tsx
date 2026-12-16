@@ -28,8 +28,8 @@ const kindIcon: Record<KnowledgeItem['kind'], string> = {
 };
 
 const kindIconClass: Partial<Record<KnowledgeItem['kind'], string>> = {
-  tool_run: 'bg-movexum-pastell-lila text-movexum-lila',
-  milestone: 'bg-movexum-pastell-gron text-movexum-gron'
+  tool_run: 'bg-canvas-muted text-foreground',
+  milestone: 'bg-canvas-muted text-foreground'
 };
 
 export function RightPanel({ knowledge, startupId }: Props) {

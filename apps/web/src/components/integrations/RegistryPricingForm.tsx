@@ -35,7 +35,7 @@ interface Props {
 const initialState: RegistryPricingState = {};
 
 const inputCls =
-  'mt-1 block w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila mx-tnum';
+  'mt-1 block w-full rounded-xl border border-default bg-canvas px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 mx-tnum';
 
 const SOURCE_LABEL: Record<RegistryPricing['source'], string> = {
   tenant: 'angivna här',
@@ -173,12 +173,12 @@ export function RegistryPricingForm({ tenantIntegrationId, providerSlug, provide
         </p>
       )}
       {state.warning && (
-        <p className="mt-3 rounded-xl bg-movexum-pastell-gul px-3 py-2 text-xs text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <p className="mt-3 rounded-xl bg-movexum-pastell-orange px-3 py-2 text-xs text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           {state.warning}
         </p>
       )}
       {state.success && !state.error && !state.warning && (
-        <p className="mt-3 rounded-xl bg-movexum-pastell-gron px-3 py-2 text-xs text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron">
+        <p className="mt-3 rounded-xl bg-canvas-muted px-3 py-2 text-xs text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit">
           Priserna är sparade och visas nu vid varje hämtning från {providerName}.
         </p>
       )}

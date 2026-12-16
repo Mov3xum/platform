@@ -185,7 +185,7 @@ export async function loadMiljoView({ rangeParam }: { rangeParam?: string }): Pr
         )}
 
         {degraded && (
-          <div className="rounded-2xl border border-default bg-movexum-pastell-gul p-4 text-[13px] text-movexum-morkgul">
+          <div className="rounded-2xl border border-default bg-movexum-pastell-orange p-4 text-[13px] text-movexum-morkorange">
             created-tidsstämplar saknas på ai_usage_events (PB v0.23 lägger
             inte till autodate-fälten automatiskt) — perioden fönstras i JS
             och rader utan tidsstämpel inkluderas. Redeploya PocketBase så att
@@ -195,7 +195,7 @@ export async function loadMiljoView({ rangeParam }: { rangeParam?: string }): Pr
         )}
 
         {truncated && (
-          <div className="rounded-2xl border border-default bg-movexum-pastell-gul p-4 text-[13px] text-movexum-morkgul">
+          <div className="rounded-2xl border border-default bg-movexum-pastell-orange p-4 text-[13px] text-movexum-morkorange">
             Underlaget kunde inte läsas komplett (fler än{' '}
             {formatTokens(USAGE_EVENTS_MAX_ROWS)} AI-anrop i den del av perioden som
             inte täcks av månadsrollupen) — siffrorna nedan är en{' '}

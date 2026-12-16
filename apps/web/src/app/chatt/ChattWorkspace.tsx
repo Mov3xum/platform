@@ -190,9 +190,9 @@ function statusFor(c?: ConvState): ThreadStatus | null {
 
 const STATUS_DOT: Record<ThreadStatus, { cls: string; label: string }> = {
   working: { cls: 'bg-movexum-svart dark:bg-movexum-vit animate-pulse', label: 'Agenten arbetar' },
-  action: { cls: 'bg-movexum-gul', label: 'Väntar på dig — godkännande eller möte' },
+  action: { cls: 'bg-movexum-orange', label: 'Väntar på dig — godkännande eller möte' },
   error: { cls: 'bg-movexum-orange', label: 'Något gick fel — öppna chatten' },
-  done: { cls: 'bg-movexum-gron', label: 'Klart — nytt svar att läsa' }
+  done: { cls: 'bg-movexum-svart', label: 'Klart — nytt svar att läsa' }
 };
 
 // Dokument i chatten (§ 64): senaste kända läge per dokument. En referens med
@@ -1165,8 +1165,8 @@ export default function ChattWorkspace({
         }`}
       >
         {resumableMeetings.length > 0 && !meetingPanel && (
-          <div className="flex items-center justify-between gap-3 border-b border-default bg-movexum-pastell-gul px-4 py-2">
-            <p className="min-w-0 truncate text-[12.5px] text-movexum-morkgul">
+          <div className="flex items-center justify-between gap-3 border-b border-default bg-movexum-pastell-orange px-4 py-2">
+            <p className="min-w-0 truncate text-[12.5px] text-movexum-morkorange">
               <span className="font-semibold">Oavslutat möte:</span>{' '}
               {resumableMeetings[0].title} ({resumableMeetings[0].segmentCount} transkriberade
               segment). Osparade möten raderas efter 7 dagar.
@@ -1174,7 +1174,7 @@ export default function ChattWorkspace({
             <button
               type="button"
               onClick={() => setMeetingPanel({ resumeMeetingId: resumableMeetings[0].id })}
-              className="shrink-0 rounded-lg bg-movexum-morkgul px-3 py-1 text-[12px] font-medium text-movexum-vit transition hover:opacity-90"
+              className="shrink-0 rounded-lg bg-movexum-morkorange px-3 py-1 text-[12px] font-medium text-movexum-vit transition hover:opacity-90"
             >
               Återuppta granskningen
             </button>
@@ -1320,10 +1320,10 @@ export default function ChattWorkspace({
                 <span className="h-2 w-2 rounded-full bg-movexum-svart dark:bg-movexum-vit" aria-hidden /> Arbetar
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-movexum-gul" aria-hidden /> Väntar på dig
+                <span className="h-2 w-2 rounded-full bg-movexum-orange" aria-hidden /> Väntar på dig
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-movexum-gron" aria-hidden /> Klart
+                <span className="h-2 w-2 rounded-full bg-movexum-svart" aria-hidden /> Klart
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-movexum-orange" aria-hidden /> Fel

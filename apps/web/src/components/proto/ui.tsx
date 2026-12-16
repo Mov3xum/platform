@@ -198,10 +198,10 @@ export function Spark({
 /* ────────── Radar charts ────────── */
 
 const RADAR_COLORS: Record<string, string> = {
-  funding: '#ca9323',
+  funding: '#828282',
   intl: 'var(--mx-ink)',
-  sustain: '#4a7d4a',
-  team: '#6138b5'
+  sustain: '#5d5d5d',
+  team: '#a8a8a8'
 };
 
 export function MiniRadar({ score, size = 44 }: { score: SprintXScore; size?: number }) {
@@ -219,9 +219,9 @@ export function MiniRadar({ score, size = 44 }: { score: SprintXScore; size?: nu
       <circle cx={cx} cy={cy} r={r * 0.5} fill="none" stroke="var(--mx-line-soft)" strokeWidth="1" />
       <polygon
         points={pts}
-        fill="#6138b5"
-        fillOpacity="0.14"
-        stroke="#8e6fd6"
+        fill="var(--mx-ink)"
+        fillOpacity="0.1"
+        stroke="var(--mx-ink)"
         strokeWidth="1.2"
       />
       {SPRINT_X_AXES.map((a, i) => {
@@ -281,9 +281,9 @@ export function BigRadar({ score, size = 360 }: { score: SprintXScore; size?: nu
       })}
       <polygon
         points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
-        fill="#6138b5"
-        fillOpacity="0.14"
-        stroke="#8e6fd6"
+        fill="var(--mx-ink)"
+        fillOpacity="0.1"
+        stroke="var(--mx-ink)"
         strokeWidth="2"
       />
       {pts.map((p, i) => (
@@ -337,12 +337,12 @@ export function BigRadar({ score, size = 360 }: { score: SprintXScore; size?: nu
 
 export function ProgressBar({ pct, accent = 'ink' }: { pct: number; accent?: string }) {
   const colorMap: Record<string, string> = {
-    ink: '#6138b5',
-    green: '#4a7d4a',
-    purple: '#6138b5',
+    ink: 'var(--mx-ink)',
+    green: 'var(--mx-ink)',
+    purple: 'var(--mx-ink)',
     brown: '#4b2718',
     copper: '#d67e47',
-    yellow: '#ca9323',
+    yellow: '#d67e47',
     cyan: 'var(--mx-ink)'
   };
   return (
@@ -400,7 +400,7 @@ export function Toggle({
         width: 32,
         height: 18,
         borderRadius: 999,
-        background: checked ? '#6138b5' : 'var(--mx-line)',
+        background: checked ? 'var(--mx-ink)' : 'var(--mx-line)',
         position: 'relative',
         flexShrink: 0,
         transition: 'background .15s',

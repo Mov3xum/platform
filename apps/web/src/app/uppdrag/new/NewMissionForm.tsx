@@ -39,9 +39,9 @@ interface UserOption {
 }
 
 const LOAD_CHIP_STYLE: Record<LoadLevel, { background: string; color: string }> = {
-  free: { background: 'var(--mx-st-ok-bg, #d9eddd)', color: '#1d3a1f' },
+  free: { background: 'var(--mx-st-ok-bg, #f4f4f5)', color: 'var(--mx-ink)' },
   normal: { background: 'var(--mx-paper-3)', color: 'inherit' },
-  high: { background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' },
+  high: { background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' },
   full: { background: 'var(--mx-st-danger-bg, #f1e5df)', color: '#4b2718' }
 };
 
@@ -338,7 +338,7 @@ export function NewMissionForm({
             {suggestion.needsReview && (
               <div
                 className="mx-card"
-                style={{ padding: 10, background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' }}
+                style={{ padding: 10, background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' }}
               >
                 <div className="mx-t-12 mx-fw-6">
                   AI:n är osäker — granska förslaget noga och välj manuellt.
@@ -427,7 +427,7 @@ export function NewMissionForm({
                         {m.id === currentUserId ? (
                           <span className="mx-mono mx-t-xs mx-muted">Du</span>
                         ) : added ? (
-                          <span className="mx-mono mx-t-xs" style={{ color: '#1d3a1f' }}>
+                          <span className="mx-mono mx-t-xs" style={{ color: 'var(--mx-ink)' }}>
                             <Icon name="check" size={11} /> Tillagd
                           </span>
                         ) : (

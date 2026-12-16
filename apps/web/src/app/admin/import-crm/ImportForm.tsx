@@ -12,10 +12,10 @@ import {
 } from '@/lib/import/mapping';
 
 const fileInputClass =
-  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground file:mr-3 file:rounded-xl file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:bg-brand-hover focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground file:mr-3 file:rounded-xl file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:bg-brand-hover focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 const selectClass =
-  'rounded-xl border border-default bg-surface px-3 py-1.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'rounded-xl border border-default bg-surface px-3 py-1.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 const btnPrimary =
   'rounded-2xl bg-brand px-5 py-2.5 text-sm font-medium text-brand-foreground hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50';
@@ -422,7 +422,7 @@ function SheetCard({
           )}
 
           {unmapped.length > 0 && (
-            <div className="rounded-2xl bg-movexum-pastell-gul px-4 py-3 text-sm text-movexum-morkgul">
+            <div className="rounded-2xl bg-movexum-pastell-orange px-4 py-3 text-sm text-movexum-morkorange">
               <strong>Kommer inte med</strong> ({unmapped.length} kolumner):{' '}
               {unmapped.map((c) => c.label).join(', ')}
             </div>
@@ -453,13 +453,13 @@ function ResultPanel({
   return (
     <div
       className={`space-y-4 rounded-3xl border border-default p-6 ${
-        success ? 'bg-movexum-pastell-gron' : 'bg-surface'
+        success ? 'bg-canvas-muted' : 'bg-surface'
       }`}
     >
       <div className="flex items-center justify-between">
         <h3
           className={`text-base font-semibold ${
-            success ? 'text-movexum-morkgron' : 'text-foreground'
+            success ? 'text-foreground' : 'text-foreground'
           }`}
         >
           {title}
@@ -499,7 +499,7 @@ function SheetResult({ outcome }: { outcome: SheetOutcome }) {
         </p>
       )}
       {outcome.issues.length > 0 && (
-        <details className="mt-2 text-xs text-movexum-morkgul">
+        <details className="mt-2 text-xs text-movexum-morkorange">
           <summary className="cursor-pointer font-medium">
             {outcome.issues.length} anmärkningar
           </summary>

@@ -95,7 +95,7 @@ export async function sendVerificationEmail(to: string, verificationUrl: string)
               </p>
               <table cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
                 <tr>
-                  <td style="background:#6138b5;border-radius:100px;">
+                  <td style="background:#121212;border-radius:100px;">
                     <a
                       href="${verificationUrl}"
                       style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:600;color:#f2f2f2;text-decoration:none;"
@@ -108,13 +108,13 @@ export async function sendVerificationEmail(to: string, verificationUrl: string)
               <p style="margin:0 0 8px;font-size:13px;color:#404040;">
                 Fungerar inte knappen? Kopiera länken till webbläsaren:
               </p>
-              <p style="margin:0;font-size:12px;color:#6138b5;word-break:break-all;">
+              <p style="margin:0;font-size:12px;color:#121212;word-break:break-all;">
                 ${verificationUrl}
               </p>
             </td>
           </tr>
           <tr>
-            <td style="padding-top:32px;border-top:1px solid #e4dbfe;">
+            <td style="padding-top:32px;border-top:1px solid #e5e5e5;">
               <p style="margin:0;font-size:12px;color:#999999;text-align:center;">
                 Om du inte skapade ett Movexum-konto kan du ignorera detta mail.
               </p>
@@ -179,7 +179,7 @@ function row(label: string, value?: string): string {
   if (!value) return '';
   const safe = escapeHtml(value);
   return `<tr>
-    <td style="padding:6px 0;font-size:13px;color:#6138b5;font-weight:600;width:150px;vertical-align:top;">${escapeHtml(
+    <td style="padding:6px 0;font-size:13px;color:#121212;font-weight:600;width:150px;vertical-align:top;">${escapeHtml(
       label
     )}</td>
     <td style="padding:6px 0;font-size:14px;color:#121212;vertical-align:top;">${safe}</td>
@@ -230,7 +230,7 @@ export async function sendInflowNotification(
           <tr>
             <td style="padding-bottom:24px;">
               ${logo}
-              <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#6138b5;font-weight:600;">
+              <div style="margin-top:4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#121212;font-weight:600;">
                 Startupkompassen
               </div>
             </td>
@@ -244,7 +244,7 @@ export async function sendInflowNotification(
                 Ett nytt inflöde kom in via <strong>${escapeHtml(fields.moduleName)}</strong>
                 (${escapeHtml(fields.flowLabel)}).
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4dbfe;">
+              <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e5e5;">
                 ${row('Namn', fields.name)}
                 ${row('E-post', fields.email)}
                 ${row('Telefon', fields.phone)}
@@ -282,7 +282,7 @@ export async function sendInflowNotification(
             </td>
           </tr>
           <tr>
-            <td style="padding-top:32px;border-top:1px solid #e4dbfe;">
+            <td style="padding-top:32px;border-top:1px solid #e5e5e5;">
               <p style="margin:24px 0 0;font-size:12px;color:#999999;">
                 Automatisk notis från Movexum-plattformen. Följ upp leadet i
                 Startupkompassens inflödesvy.
@@ -370,13 +370,13 @@ export async function sendFeedbackNotification(
               <h1 style="margin:0 0 20px;font-size:20px;font-weight:700;color:#121212;line-height:1.3;">
                 ${escapeHtml(fields.title)}
               </h1>
-              <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4dbfe;">
+              <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e5e5;">
                 ${row('Typ', fields.kindLabel)}
                 ${row('Sida', fields.areaLabel)}
                 ${row('Upplagt av', fields.authorName)}
                 ${row('Bilagor', attachments)}
               </table>
-              <p style="margin:20px 0 6px;font-size:13px;color:#6138b5;font-weight:600;">Beskrivning</p>
+              <p style="margin:20px 0 6px;font-size:13px;color:#121212;font-weight:600;">Beskrivning</p>
               <p style="margin:0;font-size:14px;color:#121212;line-height:1.6;">${description}</p>
               ${
                 fields.cardUrl
@@ -395,7 +395,7 @@ export async function sendFeedbackNotification(
             </td>
           </tr>
           <tr>
-            <td style="border-top:1px solid #e4dbfe;">
+            <td style="border-top:1px solid #e5e5e5;">
               <p style="margin:24px 0 0;font-size:12px;color:#999999;">
                 Automatiskt mejl från Movexum-plattformen när ett nytt kort läggs upp
                 under Önskemål &amp; buggar.
@@ -486,7 +486,7 @@ export async function sendChatSummaryEmail(to: string, fields: ChatSummaryEmailF
           <p style="margin:0 0 20px;font-size:14px;color:#404040;line-height:1.7;">${summaryHtml}</p>
           ${
             answers.length > 0
-              ? `<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4dbfe;">${answers
+              ? `<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e5e5;">${answers
                   .map((a) => row(a.question, a.answer))
                   .join('')}</table>`
               : ''

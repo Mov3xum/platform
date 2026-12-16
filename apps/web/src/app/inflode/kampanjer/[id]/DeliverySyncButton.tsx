@@ -42,7 +42,7 @@ export function DeliverySyncButton({ id, unchecked, onChanged }: { id: string; u
         </span>
       )}
       {state && (
-        <span className="mx-t-xs" style={{ color: state.tone === 'gron' ? 'var(--movexum-morkgron)' : state.tone === 'gul' ? 'var(--movexum-morkgul)' : 'var(--movexum-morkorange)' }}>
+        <span className="mx-t-xs" style={{ color: state.tone === 'gron' ? 'var(--color-foreground)' : state.tone === 'gul' ? 'var(--movexum-morkorange)' : 'var(--movexum-morkorange)' }}>
           {state.text}
         </span>
       )}

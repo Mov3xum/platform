@@ -198,7 +198,7 @@ export function LeaveWorkspace({ view, initialKind }: { view: LeaveView; initial
                     if (ABSENCE_KIND_META[k].openEnded && !start) setStart(view.today);
                   }}
                   aria-pressed={selected}
-                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila ${
+                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[13px] font-semibold transition focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30 ${
                     selected ? 'border-brand bg-canvas-subtle text-foreground' : 'border-default text-foreground-muted hover:border-strong'
                   }`}
                 >

@@ -427,7 +427,7 @@ export async function loadIntegrationsCatalog(
                             Öppna
                           </Link>
                           <span className="inline-flex items-center gap-1 text-[11.5px] text-foreground-subtle">
-                            <Check className="h-3 w-3 text-movexum-morkgron" />
+                            <Check className="h-3 w-3 text-foreground" />
                             {row?.account_label || 'Ansluten'}
                           </span>
                         </>
@@ -520,7 +520,7 @@ export async function loadIntegrationsCatalog(
                       idempotent.
                     </p>
                   </div>
-                  <span className="rounded-full bg-movexum-pastell-gron px-3 py-1 text-xs font-medium text-movexum-morkgron">
+                  <span className="rounded-full bg-canvas-muted px-3 py-1 text-xs font-medium text-foreground">
                     Endast admin
                   </span>
                 </div>
@@ -595,21 +595,21 @@ function StatusBadge({
 }) {
   if (tenantStatus === 'connected') {
     return (
-      <span className="shrink-0 rounded-md bg-movexum-pastell-gron px-2 py-0.5 text-[11px] font-medium text-movexum-morkgron dark:bg-[#152916] dark:text-[#88b48b]">
+      <span className="shrink-0 rounded-md bg-canvas-muted px-2 py-0.5 text-[11px] font-medium text-foreground dark:bg-movexum-vit/10 dark:text-movexum-vit">
         Ansluten
       </span>
     );
   }
   if (tenantStatus === 'pilot_requested') {
     return (
-      <span className="shrink-0 rounded-md bg-movexum-pastell-gul px-2 py-0.5 text-[11px] font-medium text-movexum-morkgul dark:bg-[#2e150a] dark:text-[#ca9323]">
+      <span className="shrink-0 rounded-md bg-movexum-pastell-orange px-2 py-0.5 text-[11px] font-medium text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
         Pilot begärd
       </span>
     );
   }
   if (availability === 'beta') {
     return (
-      <span className="shrink-0 rounded-md bg-movexum-pastell-lila px-2 py-0.5 text-[11px] font-medium text-movexum-morklila dark:bg-[#1f1a3d] dark:text-[#c9b6fb]">
+      <span className="shrink-0 rounded-md bg-canvas-muted px-2 py-0.5 text-[11px] font-medium text-foreground dark:bg-movexum-vit/10 dark:text-movexum-vit">
         Beta
       </span>
     );

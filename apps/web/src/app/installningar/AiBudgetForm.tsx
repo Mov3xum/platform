@@ -29,7 +29,7 @@ export function AiBudgetForm({
   // Statusfärg ur Movexum-paletten (ingen röd, § 2.3): brand < 80 %, gul ≥ 80 %,
   // orange ≥ 95 %.
   const barClass =
-    pct >= 95 ? 'bg-movexum-orange' : pct >= 80 ? 'bg-movexum-gul' : 'bg-brand';
+    pct >= 95 ? 'bg-movexum-orange' : pct >= 80 ? 'bg-movexum-orange' : 'bg-brand';
 
   return (
     <div className="space-y-4">
@@ -76,7 +76,7 @@ export function AiBudgetForm({
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder="0"
-              className="w-40 rounded-lg border border-default bg-surface px-3 py-2 font-mono text-[13px] tabular-nums text-foreground outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+              className="w-40 rounded-lg border border-default bg-surface px-3 py-2 font-mono text-[13px] tabular-nums text-foreground outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
             />
           </div>
         </label>
@@ -105,7 +105,7 @@ export function AiBudgetForm({
             <span className="text-[12px] text-movexum-morkorange">{result.error}</span>
           )}
           {result?.success && !isPending && (
-            <span className="text-[12px] text-movexum-morkgron">Sparat!</span>
+            <span className="text-[12px] text-foreground">Sparat!</span>
           )}
         </div>
       </form>

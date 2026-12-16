@@ -55,8 +55,8 @@ export default async function SurveyTemplatesPage({
             marginBottom: 16,
             padding: '8px 12px',
             borderRadius: 10,
-            background: mallfel ? 'var(--movexum-pastell-orange)' : 'var(--movexum-pastell-gron)',
-            color: mallfel ? 'var(--movexum-morkorange)' : 'var(--movexum-morkgron)'
+            background: mallfel ? 'var(--movexum-pastell-orange)' : 'var(--color-canvas-muted)',
+            color: mallfel ? 'var(--movexum-morkorange)' : 'var(--color-foreground)'
           }}
         >
           {mallfel

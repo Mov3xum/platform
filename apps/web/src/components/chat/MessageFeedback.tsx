@@ -20,11 +20,11 @@ export type RateMessage = (
 
 const THUMB_BASE =
   'inline-flex h-7 w-7 items-center justify-center rounded-lg transition ' +
-  'focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila ' +
-  'dark:focus-visible:ring-movexum-morklila disabled:cursor-default disabled:opacity-60';
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 ' +
+  'dark:focus-visible:ring-movexum-vit/30 disabled:cursor-default disabled:opacity-60';
 const THUMB_IDLE = 'text-foreground-subtle hover:bg-canvas-muted hover:text-foreground';
 const THUMB_UP_ON =
-  'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/60 dark:text-movexum-pastell-gron';
+  'bg-canvas-muted text-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit';
 const THUMB_DOWN_ON =
   'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/60 dark:text-movexum-pastell-orange';
 
@@ -148,7 +148,7 @@ export default function MessageFeedback({
               rows={2}
               autoFocus
               placeholder="Vad blev fel? (valfritt)"
-              className="w-full rounded-xl border border-default bg-surface px-3 py-2 text-[13px] text-foreground placeholder:text-foreground-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+              className="w-full rounded-xl border border-default bg-surface px-3 py-2 text-[13px] text-foreground placeholder:text-foreground-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
             />
           </label>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">

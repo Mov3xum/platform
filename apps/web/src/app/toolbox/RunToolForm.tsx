@@ -97,7 +97,7 @@ export function RunToolForm({
             value={startupId}
             onChange={(e) => setStartupId(e.target.value)}
             required
-            className="mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           >
             <option value="">-- Välj bolag --</option>
             {startups.map((s) => (
@@ -118,7 +118,7 @@ export function RunToolForm({
             id="model"
             value={model}
             onChange={(e) => setModel(e.target.value as ToolModel)}
-            className="mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+            className="mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
           >
             {models.map((m) => {
               const disabled = hasImages && !m.supportsVision;

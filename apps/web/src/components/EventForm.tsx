@@ -73,7 +73,7 @@ export function EventForm({ action, initial, submitLabel = 'Spara', wheelItem, e
   const autoName =
     getSurveyStarterTemplate(autoTemplate)?.name ?? evaluationTemplates?.find((t) => t.id === autoTemplate)?.name;
   const inputClass =
-    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
   return (
     <form action={formAction} className="space-y-5">

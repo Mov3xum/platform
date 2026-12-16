@@ -38,11 +38,11 @@ export function PhaseBadge({ phase }: { phase: StartupPhase }) {
  */
 const statusClasses: Record<StartupStatus, string> = {
   active:
-    'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   alumni:
     'bg-canvas-subtle text-foreground-muted ring-default',
   paused:
-    'bg-movexum-pastell-gul text-movexum-morkgul ring-movexum-gul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul dark:ring-movexum-morkgul',
+    'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange dark:ring-movexum-morkorange',
   rejected:
     'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange dark:ring-movexum-orange',
 };
@@ -59,15 +59,15 @@ export function StatusBadge({ status }: { status: StartupStatus }) {
 
 const toolCategoryClasses: Record<ToolCategory, string> = {
   ai_per_startup:
-    'bg-movexum-pastell-lila text-movexum-morklila ring-movexum-ljuslila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila dark:ring-movexum-lila',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   ai_system_wide:
     'bg-canvas-muted text-foreground ring-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit dark:ring-movexum-vit/30',
   education:
-    'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   template:
-    'bg-movexum-pastell-gul text-movexum-morkgul ring-movexum-gul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul dark:ring-movexum-morkgul',
+    'bg-canvas-muted text-foreground ring-default dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/20',
   checklist:
-    'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange dark:ring-movexum-orange'
+    'bg-canvas-muted text-foreground ring-default dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/20'
 };
 
 export function ToolCategoryBadge({ category }: { category: ToolCategory }) {
@@ -85,17 +85,17 @@ const toolRunStatusClasses: Record<ToolRunStatus, string> = {
   running:
     'bg-canvas-muted text-foreground ring-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit dark:ring-movexum-vit/30',
   succeeded:
-    'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   failed:
     'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange dark:ring-movexum-orange',
   assigned:
     'bg-canvas-muted text-foreground ring-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit dark:ring-movexum-vit/30',
   in_progress:
-    'bg-movexum-pastell-gul text-movexum-morkgul ring-movexum-gul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul dark:ring-movexum-morkgul',
+    'bg-canvas-muted text-foreground ring-default dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/20',
   ready_for_review:
-    'bg-movexum-pastell-lila text-movexum-lila ring-movexum-ljuslila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila dark:ring-movexum-lila',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   approved:
-    'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   rejected:
     'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange dark:ring-movexum-orange'
 };
@@ -113,9 +113,9 @@ export function ToolRunStatusBadge({ status }: { status: ToolRunStatus }) {
 const workshopStatusClasses: Record<WorkshopStatus, string> = {
   draft: 'bg-canvas-subtle text-foreground-muted ring-default',
   active:
-    'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   archived:
-    'bg-movexum-pastell-orange text-movexum-morkorange ring-movexum-orange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange dark:ring-movexum-orange'
+    'bg-canvas-muted text-foreground ring-default dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/20'
 };
 
 export function WorkshopStatusBadge({ status }: { status: WorkshopStatus }) {
@@ -132,9 +132,9 @@ const workshopAssignmentStatusClasses: Record<WorkshopAssignmentStatus, string> 
   planned:
     'bg-canvas-muted text-foreground ring-foreground dark:bg-movexum-vit/12 dark:text-movexum-vit dark:ring-movexum-vit/30',
   in_progress:
-    'bg-movexum-pastell-lila text-movexum-morklila ring-movexum-ljuslila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila dark:ring-movexum-lila',
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30',
   done:
-    'bg-movexum-pastell-gron text-movexum-morkgron ring-movexum-ljusgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron dark:ring-movexum-gron'
+    'bg-canvas-muted text-foreground ring-foreground/30 dark:bg-movexum-vit/8 dark:text-movexum-vit dark:ring-movexum-vit/30'
 };
 
 export function WorkshopAssignmentStatusBadge({ status }: { status: WorkshopAssignmentStatus }) {

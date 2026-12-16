@@ -103,7 +103,7 @@ export function DeleteInterviewButton({ interviewId }: { interviewId: string }) 
 
 export function CreateMatchButton({ needId, solutionId, testbedId, semantic, label = 'Skapa matchning' }: { needId?: string; solutionId?: string; testbedId?: string; semantic?: string; label?: string }) {
   const { pending, state, run } = useAction();
-  if (state.ok) return <span className="text-xs font-semibold text-movexum-morkgron dark:text-movexum-pastell-gron">Tillagd som förslag</span>;
+  if (state.ok) return <span className="text-xs font-semibold text-foreground dark:text-movexum-vit">Tillagd som förslag</span>;
   return (
     <span className="inline-flex flex-col items-end gap-1">
       <button type="button" className={btnGhost} disabled={pending} onClick={() => run(() => createSparkMatchAction({ needId, solutionId, testbedId, semantic }))}>
@@ -342,7 +342,7 @@ export function AssessSolutionForm({
           {pending ? 'Sparar …' : 'Spara bedömning'}
         </button>
         {state.error ? <span className="text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">{state.error}</span> : null}
-        {state.ok ? <span className="text-xs font-semibold text-movexum-morkgron dark:text-movexum-pastell-gron">Sparat</span> : null}
+        {state.ok ? <span className="text-xs font-semibold text-foreground dark:text-movexum-vit">Sparat</span> : null}
       </div>
     </form>
   );
@@ -650,7 +650,7 @@ export function OrganizationForm({ initial }: { initial: string }) {
         {pending ? 'Sparar …' : 'Spara'}
       </button>
       {state.error ? <span className="w-full text-xs text-movexum-morkorange dark:text-movexum-pastell-orange">{state.error}</span> : null}
-      {state.ok ? <span className="w-full text-xs font-semibold text-movexum-morkgron dark:text-movexum-pastell-gron">Sparat — företagen ser namnet när de öppnar din länk.</span> : null}
+      {state.ok ? <span className="w-full text-xs font-semibold text-foreground dark:text-movexum-vit">Sparat — företagen ser namnet när de öppnar din länk.</span> : null}
     </form>
   );
 }

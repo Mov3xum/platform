@@ -194,7 +194,7 @@ export async function StartupMissionsSection({
                       {stages.length > 0 ? ` · ${doneStages} av ${stages.length} steg klara` : ''}
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-movexum-pastell-gron px-2.5 py-0.5 text-xs font-medium text-movexum-morkgron">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-canvas-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
                     <Icon name="check" size={11} /> Slutfört
                   </span>
                 </div>

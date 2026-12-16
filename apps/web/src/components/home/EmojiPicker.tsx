@@ -172,7 +172,7 @@ export function EmojiPicker({ onPick, onClose }: Props) {
               aria-label={i === 0 ? 'Standard (gul)' : `Hudton ${i}`}
               onClick={() => chooseTone(i as SkinTone)}
               className={`h-4 w-4 rounded-full border transition ${
-                tone === i ? 'scale-110 border-brand ring-2 ring-movexum-pastell-lila dark:ring-movexum-morklila' : 'border-default'
+                tone === i ? 'scale-110 border-brand ring-2 ring-foreground/15 dark:ring-movexum-vit/30' : 'border-default'
               }`}
               style={{ background: TONE_SWATCH[i] }}
             />

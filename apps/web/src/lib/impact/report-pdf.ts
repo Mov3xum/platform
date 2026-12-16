@@ -12,7 +12,6 @@ import {
   getImpactAreaAssessmentItems,
   getImpactDashboardInformationComment,
   getImpactLevelLabel,
-  movexumPalette,
   type ImpactAreaAssessmentItem,
   type ImpactDashboard
 } from '@platform/shared';
@@ -40,7 +39,7 @@ const A4: [number, number] = [595.28, 841.89];
 const MARGIN = 54;
 // Originalets forest/mint-palett, i Movexums gröna toner.
 const PRIMARY = rgb01(BRAND.success);
-const ACCENT = rgb01(movexumPalette.ljusgron);
+const ACCENT = rgb01('#a8a8a8');
 const INK = rgb01(BRAND.ink);
 const INK_SOFT = rgb01(BRAND.inkSoft);
 const MUTED = rgb01(BRAND.muted);

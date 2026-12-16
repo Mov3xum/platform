@@ -38,7 +38,7 @@ export function WorkshopEditForm({ workshop, areas, imageUrl }: Props) {
   }, [state.workshopId, state.warning, pending, router, workshop.id]);
 
   const inputClass =
-    'mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+    'mt-1 w-full rounded-2xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
   const labelClass = 'block text-sm font-medium text-foreground-muted';
 
   const audienceRoles: Role[] = Array.isArray(workshop.audience_roles)
@@ -217,7 +217,7 @@ export function WorkshopEditForm({ workshop, areas, imageUrl }: Props) {
         </p>
       ) : null}
       {state.warning ? (
-        <div className="space-y-2 rounded-xl bg-movexum-pastell-gul px-3 py-2 text-sm text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul">
+        <div className="space-y-2 rounded-xl bg-movexum-pastell-orange px-3 py-2 text-sm text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange">
           <p>{state.warning}</p>
           <Link href={`/education/workshops/${workshop.id}`} className="inline-block font-medium underline">
             Tillbaka till workshopen →

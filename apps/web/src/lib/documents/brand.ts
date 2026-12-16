@@ -9,8 +9,8 @@ import type { DocumentAccent, CalloutVariant } from './types';
 export const BRAND = {
   // Primär signaturfärg (Movexum svart — inget blått sedan 2026-12).
   primary: movexumPalette.svart,
-  // Sekundär accent (Movexum lila).
-  accent: movexumPalette.lila,
+  // Sekundär accent (grafit — inga färgglada toner sedan 2026-12).
+  accent: '#404040',
   // Info/länk (grafit).
   info: '#5d5d5d',
   deep: '#2a2a2a',
@@ -27,13 +27,14 @@ export const BRAND = {
   surfaceDeep: '#f4f4f5',
   // Pastell-ytor (sparsamt — kort/chips, § 2.3).
   pastellBla: '#f4f4f5',
-  pastellLila: movexumPalette.pastellLila,
-  pastellGron: movexumPalette.pastellGron,
+  pastellLila: '#f4f4f5',
+  pastellGron: '#f4f4f5',
   pastellOrange: movexumPalette.pastellOrange,
-  pastellGul: movexumPalette.pastellGul,
-  // Status (Movexum saknar röd → orange för negativt, § 2.3).
-  success: movexumPalette.gron,
-  warning: movexumPalette.morkgul,
+  pastellGul: movexumPalette.pastellOrange,
+  // Status: positivt är neutralt, varning och fel är orange (§ 2.3 —
+  // orange är enda färgen i gränssnitt och genererade rapporter).
+  success: '#2a2a2a',
+  warning: movexumPalette.orange,
   danger: movexumPalette.orange
 } as const;
 
@@ -65,11 +66,11 @@ export interface CalloutTheme {
 export function calloutTheme(variant?: CalloutVariant): CalloutTheme {
   switch (variant) {
     case 'success':
-      return { bg: BRAND.pastellGron, bar: BRAND.success, ink: movexumPalette.morkgron };
+      return { bg: BRAND.pastellGron, bar: BRAND.success, ink: movexumPalette.svart };
     case 'warning':
       return { bg: BRAND.pastellGul, bar: BRAND.warning, ink: movexumPalette.morkorange };
     case 'accent':
-      return { bg: BRAND.pastellLila, bar: BRAND.accent, ink: movexumPalette.morklila };
+      return { bg: BRAND.pastellLila, bar: BRAND.accent, ink: movexumPalette.svart };
     case 'info':
     default:
       return { bg: BRAND.pastellBla, bar: BRAND.info, ink: BRAND.deep };
@@ -79,13 +80,13 @@ export function calloutTheme(variant?: CalloutVariant): CalloutTheme {
 // Diagram-seriefärger (speglar charts/echarts-theme för visuell konsistens).
 export const CHART_COLORS = [
   movexumPalette.svart,
-  movexumPalette.lila,
   '#828282',
-  movexumPalette.gron,
-  movexumPalette.orange,
-  movexumPalette.gul,
   '#404040',
-  movexumPalette.ljuslila
+  '#a8a8a8',
+  '#5d5d5d',
+  '#cccccc',
+  '#2a2a2a',
+  '#6b6b6b'
 ] as const;
 
 export const FONT_HEADING = 'Sora';

@@ -61,7 +61,7 @@ export function PanelLink({ href, children }: { href: string; children: ReactNod
   return (
     <Link
       href={href}
-      className="group/link inline-flex items-center gap-1 rounded-md text-[12px] font-semibold text-foreground-muted transition hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila"
+      className="group/link inline-flex items-center gap-1 rounded-md text-[12px] font-semibold text-foreground-muted transition hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30"
     >
       {children}
       <Icon name="arrow-up-right" size={11} className="transition group-hover/link:-translate-y-px group-hover/link:translate-x-px" />
@@ -111,7 +111,7 @@ export function Segmented<T extends string | number>({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={`mx-tnum rounded-full font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+            className={`mx-tnum rounded-full font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
               size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-[12px]'
             } ${
               on

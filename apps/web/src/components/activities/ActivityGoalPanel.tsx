@@ -28,7 +28,7 @@ const btn =
 const btnPrimary =
   'inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-[13px] font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60';
 const input =
-  'w-28 rounded-lg border border-default bg-surface px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-28 rounded-lg border border-default bg-surface px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 export interface ActivityGoalPanelProps {
   kind: 'event' | 'annual_wheel';
@@ -158,9 +158,9 @@ export function ActivityGoalPanel(p: ActivityGoalPanelProps) {
             <span
               className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
                 p.outcome === 'on_plan'
-                  ? 'bg-movexum-pastell-gron text-movexum-morkgron'
+                  ? 'bg-canvas-muted text-foreground'
                   : p.outcome === 'below_plan'
-                    ? 'bg-movexum-pastell-gul text-movexum-morkgul'
+                    ? 'bg-movexum-pastell-orange text-movexum-morkorange'
                     : 'bg-canvas-muted text-foreground-muted'
               }`}
             >
@@ -224,7 +224,7 @@ export function ActivityGoalPanel(p: ActivityGoalPanelProps) {
           className={`rounded-lg px-3 py-2 text-[12.5px] ${
             state.error
               ? 'bg-movexum-pastell-orange text-movexum-morkorange'
-              : 'bg-movexum-pastell-gron text-movexum-morkgron'
+              : 'bg-canvas-muted text-foreground'
           }`}
         >
           {state.error ?? state.notice}

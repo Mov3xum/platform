@@ -97,7 +97,7 @@ export function TeamCompetencePanel({
       {heavy.length > 0 && (
         <div
           className="mx-t-12 mx-mb-3"
-          style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--mx-st-warn-bg, #f8f1da)', color: '#4b2718' }}
+          style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--mx-st-warn-bg, #f1e5df)', color: '#4b2718' }}
         >
           <strong>Hög belastning:</strong>{' '}
           {heavy.map((m) => `${m.name} (${describeLoad(m.load!, teamCap).toLowerCase()})`).join(', ')}.

@@ -208,11 +208,11 @@ export function FileDropInput({
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
         className={`flex cursor-pointer flex-col gap-4 rounded-xl border-2 border-dashed px-4 py-5 transition sm:flex-row sm:items-center sm:justify-between ${
-          dragging ? 'border-movexum-gron bg-movexum-pastell-gron/40 dark:bg-movexum-morkgron/20' : hasSelection ? 'border-movexum-gron/40 bg-movexum-pastell-gron/30 dark:bg-movexum-morkgron/20' : 'border-default bg-canvas hover:border-strong hover:bg-canvas-subtle'
+          dragging ? 'border-foreground bg-canvas-muted/40 dark:bg-movexum-vit/5' : hasSelection ? 'border-foreground/40 bg-canvas-muted/30 dark:bg-movexum-vit/5' : 'border-default bg-canvas hover:border-strong hover:bg-canvas-subtle'
         } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
       >
         <div className="flex items-start gap-3">
-          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${hasSelection && !busy ? 'bg-surface text-movexum-gron shadow-sm dark:text-movexum-ljusgron' : 'bg-canvas-muted text-foreground-muted'}`}>
+          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${hasSelection && !busy ? 'bg-surface text-foreground shadow-sm dark:text-movexum-vit' : 'bg-canvas-muted text-foreground-muted'}`}>
             <Icon name={busy ? 'hourglass' : hasSelection ? 'check' : 'upload'} size={18} />
           </span>
           <div className="min-w-0">
@@ -226,7 +226,7 @@ export function FileDropInput({
             </p>
           </div>
         </div>
-        <span className="inline-flex w-fit shrink-0 items-center justify-center rounded-lg border border-default bg-surface px-3 py-2 text-sm font-medium text-movexum-gron shadow-sm dark:text-movexum-ljusgron">
+        <span className="inline-flex w-fit shrink-0 items-center justify-center rounded-lg border border-default bg-surface px-3 py-2 text-sm font-medium text-foreground shadow-sm dark:text-movexum-vit">
           {busy ? 'Laddar upp' : hasSelection ? (multiple ? 'Byt filer' : 'Byt fil') : actionLabel}
         </span>
         <input
@@ -248,7 +248,7 @@ export function FileDropInput({
             <li key={row.key} className="flex items-start justify-between gap-3 rounded-lg bg-canvas-subtle px-3 py-2 text-sm">
               <span className="min-w-0">
                 <span className="block truncate font-medium text-foreground">{row.name}</span>
-                {row.note ? <span className="block text-xs text-movexum-morkgul">{row.note}</span> : null}
+                {row.note ? <span className="block text-xs text-movexum-morkorange">{row.note}</span> : null}
               </span>
               {!disabled ? (
                 <button type="button" onClick={() => void removeAt(i)} className="shrink-0 text-xs font-medium text-foreground-subtle hover:text-foreground" aria-label={`Ta bort ${row.name}`}>

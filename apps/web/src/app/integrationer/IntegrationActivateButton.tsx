@@ -78,9 +78,9 @@ export function IntegrationActivateButton({
     return (
       <Link
         href={`/integrationer/${providerSlug}`}
-        className={`inline-flex w-full items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+        className={`inline-flex w-full items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
           isConnected
-            ? 'bg-movexum-pastell-gron text-movexum-morkgron hover:bg-movexum-pastell-gron/80 dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+            ? 'bg-canvas-muted text-foreground hover:bg-canvas-muted/80 dark:bg-movexum-vit/8 dark:text-movexum-vit'
             : 'bg-brand text-brand-foreground hover:bg-brand-hover'
         }`}
       >
@@ -113,9 +113,9 @@ export function IntegrationActivateButton({
         <button
           type="button"
           disabled={isConnected}
-          className={`inline-flex w-full items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-movexum-pastell-lila dark:focus-visible:ring-movexum-morklila ${
+          className={`inline-flex w-full items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/15 dark:focus-visible:ring-movexum-vit/30 ${
             isConnected
-              ? 'cursor-default bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+              ? 'cursor-default bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
               : 'bg-brand text-brand-foreground hover:bg-brand-hover'
           }`}
         >
@@ -199,8 +199,8 @@ export function IntegrationActivateButton({
                   </ol>
 
                   {state.success ? (
-                    <div className="mt-2 rounded-2xl border border-movexum-ljusgron/40 bg-movexum-pastell-gron px-4 py-3 dark:border-movexum-gron/50 dark:bg-movexum-morkgron/30">
-                      <p className="text-xs text-movexum-morkgron dark:text-movexum-pastell-gron">
+                    <div className="mt-2 rounded-2xl border border-foreground/40 bg-canvas-muted px-4 py-3 dark:border-movexum-vit/30 dark:bg-movexum-vit/6">
+                      <p className="text-xs text-foreground dark:text-movexum-vit">
                         <span className="font-semibold">Tack!</span> Er förfrågan är
                         registrerad. Movexum hör av sig inom ett par arbetsdagar.
                       </p>
@@ -217,7 +217,7 @@ export function IntegrationActivateButton({
                           rows={3}
                           maxLength={2000}
                           placeholder="T.ex. synka kalendrar för coachmöten, eller skicka milstolpenotiser till #portfolio-kanalen."
-                          className="mt-1.5 block w-full rounded-2xl border border-default bg-canvas px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+                          className="mt-1.5 block w-full rounded-2xl border border-default bg-canvas px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-strong focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
                         />
                       </label>
 

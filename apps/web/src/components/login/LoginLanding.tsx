@@ -50,7 +50,7 @@ export function LoginLanding(props: LoginLandingProps) {
 
 function PreviewBanner() {
   return (
-    <div className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 bg-movexum-pastell-gul px-4 py-2 text-xs text-movexum-morkgul shadow-md shadow-movexum-svart/10">
+    <div className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 bg-movexum-pastell-orange px-4 py-2 text-xs text-movexum-morkorange shadow-md shadow-movexum-svart/10">
       <span>
         <strong>Förhandsgranskning</strong> — så här ser inloggningssidan ut för alla användare.
       </span>

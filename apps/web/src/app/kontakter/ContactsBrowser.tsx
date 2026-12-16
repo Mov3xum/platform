@@ -101,7 +101,7 @@ function CategoryCell({
       }}
       className={`${inputClass} w-auto max-w-[180px] py-1 text-xs ${
         value
-          ? 'border-transparent bg-movexum-pastell-lila font-semibold text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila'
+          ? 'border-transparent bg-canvas-muted font-semibold text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
           : 'text-foreground-subtle'
       }`}
     >
@@ -387,7 +387,7 @@ export function ContactsBrowser({
                               <span className="text-[11px] text-foreground-subtle">+{c.groups.length - 2}</span>
                             )}
                             {c.pendingRequests > 0 && (
-                              <span className="inline-flex rounded-full bg-movexum-pastell-gul px-2 py-0.5 text-[11px] font-semibold text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul">
+                              <span className="inline-flex rounded-full bg-movexum-pastell-orange px-2 py-0.5 text-[11px] font-semibold text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange">
                                 {c.pendingRequests} väntar
                               </span>
                             )}

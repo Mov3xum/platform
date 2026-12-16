@@ -106,7 +106,7 @@ export function ContinueChatForm({
         }}
         rows={3}
         placeholder="Fortsätt chatten… (Shift+Enter för ny rad)"
-        className="w-full resize-y rounded-2xl border border-default bg-canvas px-4 py-3 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+        className="w-full resize-y rounded-2xl border border-default bg-canvas px-4 py-3 text-sm text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
       />
 
       {files.length > 0 && (
@@ -171,7 +171,7 @@ export function ContinueChatForm({
         <select
           value={model}
           onChange={(e) => setModel(e.target.value as ToolModel)}
-          className="rounded-full border border-default bg-surface px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila"
+          className="rounded-full border border-default bg-surface px-3 py-2 text-xs text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30"
         >
           {models.map((m) => {
             const optDisabled = hasImages && !m.supportsVision;

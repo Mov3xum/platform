@@ -44,9 +44,9 @@ import {
 const STAGE_ACCENT: Record<EventFunnelStage, string> = {
   signup: '#121212',
   attended: '#828282',
-  meeting: '#6138b5',
-  application: '#d67e47',
-  admitted: '#4a7d4a'
+  meeting: '#5d5d5d',
+  application: '#404040',
+  admitted: '#121212'
 };
 
 /** Alltid svensk tid — servern kör i UTC. */
@@ -187,7 +187,7 @@ export default async function EventDetailPage({
         <div
           role="status"
           className="mx-t-13 mx-flex mx-items-c mx-gap-2"
-          style={{ marginTop: 12, padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-gul)', color: 'var(--movexum-morkgul)' }}
+          style={{ marginTop: 12, padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-orange)', color: 'var(--movexum-morkorange)' }}
         >
           <Icon name="alert" size={13} /> Eventet skapades, men utvärderingen från mallen kunde inte
           skapas. Skapa den under Uppföljning nedan.
@@ -197,7 +197,7 @@ export default async function EventDetailPage({
         <div
           role="status"
           className="mx-t-13 mx-flex mx-items-c mx-gap-2"
-          style={{ marginTop: 12, padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-gul)', color: 'var(--movexum-morkgul)' }}
+          style={{ marginTop: 12, padding: '8px 12px', borderRadius: 10, background: 'var(--movexum-pastell-orange)', color: 'var(--movexum-morkorange)' }}
         >
           <Icon name="alert" size={13} /> Eventet skapades, men kopplingen till årshjulet kunde inte sparas —
           PocketBase saknar fältet. Kör migration 1700000194 (eller &ldquo;Sync PocketBase&rdquo;).

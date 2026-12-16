@@ -13,7 +13,7 @@ import {
 /** Delade presentationsbitar för Studenter & talang (§ 54) — bara semantiska tokens, Movexums statusfärger (aldrig röd). */
 
 export const inputClass =
-  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-strong focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 export const labelClass = 'mb-1 block text-xs font-semibold text-foreground-muted';
 export const btnPrimary =
   'inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover disabled:opacity-60';
@@ -26,10 +26,10 @@ const CHIP = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] fo
 const TONE = {
   neutral: 'border border-default bg-canvas-subtle text-foreground-muted',
   info: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
-  success: 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron',
-  warning: 'bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/40 dark:text-movexum-pastell-gul',
+  success: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit',
+  warning: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
   danger: 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/40 dark:text-movexum-pastell-orange',
-  accent: 'bg-movexum-pastell-lila text-movexum-morklila dark:bg-movexum-morklila/40 dark:text-movexum-pastell-lila'
+  accent: 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
 } as const;
 
 export function Chip({ tone = 'neutral', children }: { tone?: keyof typeof TONE; children: ReactNode }) {
@@ -82,7 +82,7 @@ export function TagChips({ tags, highlight }: { tags: readonly string[]; highlig
           key={t}
           className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
             highlight?.has(t)
-              ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-pastell-gron'
+              ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
               : 'border border-default bg-canvas-subtle text-foreground-muted'
           }`}
         >
@@ -98,8 +98,8 @@ export function Notice({ kind, children }: { kind: 'error' | 'warning' | 'notice
     kind === 'error'
       ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
       : kind === 'warning'
-        ? 'border-movexum-gul/40 bg-movexum-pastell-gul text-movexum-morkgul dark:bg-movexum-morkgul/30 dark:text-movexum-pastell-gul'
-        : 'border-movexum-gron/40 bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/30 dark:text-movexum-pastell-gron';
+        ? 'border-movexum-orange/40 bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/30 dark:text-movexum-pastell-orange'
+        : 'border-foreground/40 bg-canvas-muted text-foreground dark:bg-movexum-vit/6 dark:text-movexum-vit';
   return <div className={`rounded-xl border px-3 py-2 text-sm ${tone}`}>{children}</div>;
 }
 

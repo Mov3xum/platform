@@ -86,10 +86,10 @@ export interface StartupFormProps {
 }
 
 const inputClass =
-  'block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'block w-full rounded-xl border border-default bg-surface px-4 py-2.5 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 const checkboxClass =
-  'h-4 w-4 rounded border-default text-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+  'h-4 w-4 rounded border-default text-brand focus:ring-2 focus:ring-foreground/15 dark:focus:ring-movexum-vit/30';
 
 /** PocketBase lämnar datum som "2024-01-15 00:00:00.000Z" — datumfältet vill ha dagen. */
 function dateValue(v: string | undefined): string {

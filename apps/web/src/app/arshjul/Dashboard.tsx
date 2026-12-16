@@ -76,7 +76,7 @@ export function StatTile({
               <span
                 className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold ${
                   delta.value > 0
-                    ? 'bg-movexum-pastell-gron text-movexum-morkgron dark:bg-movexum-morkgron/40 dark:text-movexum-ljusgron'
+                    ? 'bg-canvas-muted text-foreground dark:bg-movexum-vit/8 dark:text-movexum-vit'
                     : delta.value < 0
                       ? 'bg-movexum-pastell-orange text-movexum-morkorange dark:bg-movexum-morkorange/50 dark:text-movexum-orange'
                       : 'bg-canvas-muted text-foreground-subtle'
