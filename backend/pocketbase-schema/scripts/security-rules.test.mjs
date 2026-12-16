@@ -1,6 +1,7 @@
 // CLAUDE.md § 21.8 — låser paritet mellan migrationerna och security-rules.mjs,
 // och att de härdade reglerna följer § 21.3-invarianterna.
 import { test } from 'node:test';
+import { userDeletionBlockers } from './lib/user-erasure.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -97,6 +98,11 @@ test('API-sync behåller server-only notiser och reparerar äldre createRules id
       hasSuperuserRateLimit: hasSuperuserRateLimitForSync,
       hasUserAuthTokenDuration,
       USER_AUTH_TOKEN_DURATION_S,
+      // § 36.2: inga relationer mot users i fixturen → inga patchar.
+      userDeletionBlockers,
+      async patchCollection() {
+        throw new Error('patchCollection ska inte anropas utan relationer mot users');
+      },
       FORCE_CREATE_RULES: { notifications: '@request.auth.id != ""' },
       pb: {
         collections: {

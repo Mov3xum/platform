@@ -567,12 +567,16 @@ export async function deleteUserAction(
     await loaded.pb.collection('users').delete(userId);
   } catch (err: unknown) {
     const e = err as PbError;
-    console.error('[deleteUser] failed', { status: e.status });
+    console.error('[deleteUser] failed', { status: e.status, reason: e.data?.message ?? e.message });
     if (e.status === 400) {
+      // PocketBase vägrar radera ett konto som refereras av ett obligatoriskt
+      // relationsfält utan kaskad. Migration 1700000242 (och synken) gör alla
+      // sådana fält valfria — då nollas referenserna och kontot kan raderas.
+      // Ett 400 här betyder att PocketBase-schemat inte är synkat.
       return {
         status: 'error',
         message:
-          'Kontot kunde inte raderas eftersom det refereras av annan data (t.ex. körningar eller uppgifter). Ta bort rollerna och bolagskopplingen i stället, eller kontakta administratören för fullständig radering.'
+          'Kontot kunde inte raderas: PocketBase-schemat är inte uppdaterat (ett fält kräver fortfarande en koppling till kontot). Kör "Sync PocketBase" eller migration 1700000242 och försök igen.'
       };
     }
     return { status: 'error', message: 'Kunde inte radera användaren. Försök igen.' };
