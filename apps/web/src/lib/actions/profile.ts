@@ -104,7 +104,7 @@ export async function saveMyProfileAction(
     }
   }
 
-  revalidatePath('/min-profil');
+  revalidatePath('/mina-kompetenser');
   revalidatePath('/uppdrag/new');
   revalidatePath('/konto');
   return warning ? { ok: true, warning } : { ok: true };

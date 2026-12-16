@@ -1461,10 +1461,10 @@ export interface ModuleGroup {
 }
 
 export const RAIL_GROUPS: ModuleGroup[] = [
-  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'mal', 'arshjul', 'personal', 'filer', 'inflode', 'startupkompassen', 'uppdrag'] },
+  { label: 'Översikt', modules: ['hem', 'idag', 'mina_moten', 'min_oversikt', 'inkorg', 'min_profil', 'mal', 'arshjul', 'personal', 'filer', 'inflode', 'startupkompassen', 'uppdrag'] },
   { label: 'Portfölj', modules: ['startups', 'kontakter', 'spark', 'talang', 'de_minimis', 'bedomning_excellens', 'impactnavigator', 'exportlab', 'checkar', 'projekt', 'upphandlingar', 'investerare'] },
   { label: 'Innehåll', modules: ['education', 'kommunikation', 'howspace', 'rapporter'] },
-  { label: 'System', modules: ['agenter', 'kunskapsbas', 'diarium', 'onskemal', 'installningar', 'min_profil'] }
+  { label: 'System', modules: ['agenter', 'kunskapsbas', 'diarium', 'onskemal', 'installningar'] }
 ];
 
 /**
@@ -1599,16 +1599,20 @@ export const coreModules: ModuleDefinition[] = [
     id: 'uppdrag',
     title: 'Tvärfunktionella team',
     description:
-      'Sätt upp tvärfunktionella team runt ett uppdrag eller projekt. AI:n föreslår Movexum-kollegor utifrån de kompetenstaggar de angett under Min profil; bjud in roller, kommentera och följ flöden.',
+      'Sätt upp tvärfunktionella team runt ett uppdrag eller projekt. AI:n föreslår Movexum-kollegor utifrån de kompetenser de angett under Mina kompetenser; bjud in roller, kommentera och följ flöden.',
     rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor', 'partner', 'startup_member', 'observer'],
     route: '/uppdrag'
   },
   {
+    // Id:t är kvar sedan modulen hette "Min profil" — sparade sidmenyer
+    // (users.enabled_modules) bär det, och datamigrationer körs inte i drift
+    // (§ 63). Byt aldrig id:t; byt titel och sökväg.
     id: 'min_profil',
-    title: 'Min profil',
-    description: 'Din yrkestitel och dina kompetenser — driver matchningen av tvärfunktionella team.',
+    title: 'Mina kompetenser',
+    description:
+      'Dina kompetenser som hashtags med nivå, vad du vill utvecklas inom och hur många team du redan ingår i — underlaget när tvärfunktionella team sätts ihop.',
     rolesAllowed: ['admin', 'incubator_lead', 'coach', 'mentor', 'partner'],
-    route: '/min-profil'
+    route: '/mina-kompetenser'
   },
   {
     id: 'inflode',
@@ -1917,6 +1921,7 @@ export * from './file-topics';
 // ─── Kompetenstaxonomi (tvärfunktionella team, ren logik, enhetstestad) ──────
 export * from './competences';
 export * from './competence-tags';
+export * from './competence-profile';
 export * from './survey';
 export * from './survey-starters';
 // ─── AI-miljöpåverkan (tokens → CO₂e/vatten, ren logik, enhetstestad) ────────

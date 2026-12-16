@@ -50,6 +50,17 @@ test('Önskemål & buggar ligger i System-gruppen', () => {
   assert.ok(system.modules.includes('onskemal'));
 });
 
+test('Mina kompetenser är en egen post i Översikt och behåller sitt modul-id (§ 29.7)', () => {
+  const oversikt = RAIL_GROUPS.find((g) => g.label === 'Översikt');
+  assert.ok(oversikt?.modules.includes('min_profil'));
+  const mod = coreModules.find((m) => m.id === 'min_profil');
+  assert.ok(mod);
+  assert.equal(mod.title, 'Mina kompetenser');
+  assert.equal(mod.route, '/mina-kompetenser');
+  // Sparade sidmenyer bär id:t — det får inte bytas.
+  assert.equal(isModuleEnabled(['min_profil'], 'min_profil'), true);
+});
+
 test('Events och Community bor under Marknadsverktyg, inte som egna rail-poster', () => {
   const all = RAIL_GROUPS.flatMap((g) => g.modules);
   assert.ok(all.includes('inflode'));

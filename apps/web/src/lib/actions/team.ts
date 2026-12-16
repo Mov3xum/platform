@@ -31,7 +31,7 @@ import {
 //
 // Kandidater = RIKTIGA användare i systemet (Movexum-personal i tenanten)
 // som angett kompetens-hashtags (eller, för äldre profiler, områden) under
-// /min-profil. Bolagsmedlemmar, observatörer och externa CRM-kontakter är
+// /mina-kompetenser. Bolagsmedlemmar, observatörer och externa CRM-kontakter är
 // ALDRIG kandidater — teamen är interna Movexum-team.
 //
 // Flöde: behov (AI + heuristik) → DETERMINISTISK rankning med hashtag/nivå,
@@ -166,7 +166,7 @@ export async function suggestTeamAction(input: {
       ok: false,
       error:
         'Ingen kollega har angett sina kompetenser ännu. Be teamet fylla i ' +
-        'hashtags under Min profil — AI:n matchar bara mot dem.'
+        'hashtags under Mina kompetenser — AI:n matchar bara mot dem.'
     };
   }
   const profileById = new Map(profiles.map((p) => [p.id, p]));

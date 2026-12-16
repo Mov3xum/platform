@@ -36,7 +36,7 @@ export const MODULE_ICONS: Record<string, string> = {
   integrationer: 'link',
   diarium: 'inbox',
   onskemal: 'help',
-  min_profil: 'user',
+  min_profil: 'idcard',
   anvandare: 'user',
   installningar: 'gear'
 };

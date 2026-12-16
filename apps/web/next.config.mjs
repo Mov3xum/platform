@@ -53,6 +53,8 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Kompetensprofilen är en egen sida i sidmenyn sedan 2026-12 (CLAUDE.md § 29.7).
+      { source: '/min-profil', destination: '/mina-kompetenser', permanent: true },
       // Startupkompassen är en egen sida sedan 2026-12 (CLAUDE.md § 72). Sparade
       // notiser, mejl med länk till ett lead, aktivitetsloggen och bokmärken
       // pekar på de gamla adresserna under /inflode (och ännu äldre /kompassen).

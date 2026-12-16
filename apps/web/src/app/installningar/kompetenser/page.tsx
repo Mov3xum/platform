@@ -71,7 +71,7 @@ export default async function KompetenserPage() {
       roles={user.roles}
       intro={
         <>
-          Vokabulären av kompetens-hashtags som personalen väljer bland under Min profil,
+          Vokabulären av kompetens-hashtags som personalen väljer bland under Mina kompetenser,
           och som teamförslagen rankar på. Här sätter ledningen hur många team en person får
           ingå i samtidigt, godkänner nya förslag, ser hur väl organisationen täcker varje
           kompetens och vilka profiler som behöver uppdateras.

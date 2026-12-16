@@ -5574,7 +5574,8 @@ beskrivning→kompetens→person, (3) team-arbetsyta med kompetenstäckning.
 | `packages/shared/src/competence-tags.ts` (+ `.test.ts`) | **§ 29.7:** hashtags (slug-normalisering, seed-vokabulär, nivåer), belastning (`computeTeamLoads`, `loadLevel`), behov (`inferTeamNeedFromText`, `sanitizeTeamNeed`) och deterministisk rankning (`rankTeamCandidates`, `teamNeedGaps`) — ren, enhetstestad |
 | `backend/pocketbase-schema/migrations/1700000178_extend_users_competence_tags.js` | `users.competence_tags` / `users.development_interests` (json) + collection `competence_tags` (tenant-vokabulär, seedad) |
 | `apps/web/src/lib/team/competence-tags.server.ts` | Enda läsvägen: vokabulär, kollegornas profiler, belastning ur `missions`; registrering av nya taggar |
-| `apps/web/src/lib/actions/profile.ts` + `app/min-profil/**` | Självservice-profil (titel/bio/hashtags med nivå/utvecklingsintressen; områden härleds) |
+| `apps/web/src/lib/actions/profile.ts` + `app/mina-kompetenser/**` | Mina kompetenser — självservice-profil (titel/bio/hashtags med nivå/utvecklingsintressen; områden härleds), § 29.9 |
+| `packages/shared/src/competence-profile.ts` (+ `.test.ts`) | REN: profilens checklista, gruppering per nivå, "Mina pågående team" |
 | `apps/web/src/lib/ai/team-match.ts` | `extractTeamNeed` + `composeTeam` — två isolerade Mistral-körningar runt den deterministiska rankningen (samma mönster som `file-categorize.ts`) |
 | `apps/web/src/lib/actions/team.ts` | `suggestTeamAction` — behov → rankning (hashtag/nivå/relation/belastning) → AI sätter ihop teamet ur shortlistan; loggar usage |
 | `apps/web/src/app/uppdrag/new/NewMissionForm.tsx` | AI-teamförslag inbäddat i nytt-uppdrag-formuläret |
@@ -5597,7 +5598,7 @@ beskrivning→kompetens→person, (3) team-arbetsyta med kompetenstäckning.
 `competences.ts` är källan av sanning (14 id:n, samma mönster som
 `file-topics.ts`). Migration 1700000130 lägger fälten på `users`:
 `competences` (multi-select, MÅSTE spegla `CompetenceId`), `title`, `bio`.
-Användaren sätter dem själv på `/min-profil` (updateRule `@request.auth.id = id`
+Användaren sätter dem själv på `/mina-kompetenser` (updateRule `@request.auth.id = id`
 oförändrad). **Kompetenstaggarna är matchningens enda underlag** (2026-09):
 externa CRM-kontakter (`contacts.skills`) är INTE längre kandidater —
 `inferCompetencesFromText` finns kvar i `competences.ts` som ren helper men
@@ -5619,11 +5620,11 @@ shortlistan). Uppdragsbeskrivningen personnummer-saneras före båda anropen
 och månadstaket (§ 9.6) prövas först.
 `suggestTeamAction` (staff-only) laddar kandidater = **riktiga användare i
 systemet** i tenanten med staff-roll (admin/incubator_lead/coach/mentor) som
-**själva angett minst en kompetenstagg** under Min profil — bolagsmedlemmar,
+**själva angett minst en kompetenstagg** under Mina kompetenser — bolagsmedlemmar,
 observatörer, partners och externa CRM-kontakter är aldrig kandidater (teamen är
 interna Movexum-team; incident 2026-09: alla användare + CRM-kontakter dök upp i
 förslaget). Finns ingen taggad kollega görs inget Mistral-anrop — actionen
-svarar med en tydlig uppmaning att fylla i Min profil. Därefter körs matcharen
+svarar med en tydlig uppmaning att fylla i Mina kompetenser. Därefter körs matcharen
 och usage loggas i `ai_usage_events` (surface `suggestions`). `NewMissionForm`
 visar förslaget (+ hur många kollegor som kan matchas); staff kopplar på
 kandidater med ett klick — **inget tilldelas automatiskt** (människa-i-loopen,
@@ -5730,7 +5731,7 @@ en expert, och någon med fem pågående team föreslogs lika gärna som någon
 ledig. Matchningen gjordes dessutom i ETT AI-anrop som både tolkade behovet
 och valde personer — svårt att förklara och lätt att ifrågasätta.
 
-**Tre lager i profilen (`/min-profil`).**
+**Tre lager i profilen (`/mina-kompetenser`).**
 1. **Områden** (de 14 i `competences.ts`) är rubriker — härleds automatiskt ur
    taggarna (`deriveCompetenceAreas`) och skrivs till `users.competences` så
    alla äldre ytor fungerar oförändrat.
@@ -5866,24 +5867,14 @@ med förhandsvisning innan man sparar. Taket är en **hård gräns**:
   låsta), i teamförslaget, i teampanelen och som mätare på den egna
   kompetensprofilen ("2 av 3 team, 1 ledig plats").
 
-**Mitt konto med kompetensprofil (2026-10).** `/konto` använder hela
-innehållsbredden på desktop (tidigare `max-w-2xl` centrerat + högerpanel):
-kontouppgifter + kontoinfo (roller, organisation, kopplade bolag med namn)
-bredvid lösenord + utloggning, och därunder **Kompetensprofil** — samma
-`MinProfilForm` som `/min-profil` i bred tvåkolumnsvariant (`wide`:
-hashtags i huvudkolumnen; titel/bio, utvecklingsintressen och belastning mot
-taket i sidokolumnen). Visas **alltid för Movexum-personal**
-(admin/incubator_lead/coach/mentor), annars med `canAccessModuleForUser(…,
-'min_profil')` (bolagsmedlemmar ingår inte i team). Incident 2026-10-06:
-sektionen gatades först enbart på modulen, och ett admin-konto vars sparade
-`enabled_modules` saknade `min_profil` (backfill-migration 1700000180 körs
-först när PB-imagen byggs om) såg inga hashtags alls i Mitt konto. Sidhuvudet
-har knappen "Kompetenser & hashtags" (hopp till `#kompetensprofil`), och
-kontomenyn i railens fot heter "Mina kompetenser" och leder dit (samma
-personalvillkor).
-Båda sidorna läser via den delade `loadMyCompetenceProfile`
-(`lib/team/my-competence-profile.server.ts`) — ingen divergerande kopia;
-sparandet går som förut via `saveMyProfileAction` (revaliderar båda).
+**Mitt konto med kompetensprofil (2026-10) — ersatt 2026-12 (§ 29.9).**
+`/konto` bar hela kompetensformuläret i en bred tvåkolumnsvariant. Sedan
+2026-12 visar `/konto` bara en sammanfattning (antal kompetenser, hur komplett
+profilen är, pågående team, de viktigaste hashtagsen) med länk till
+`/mina-kompetenser`. Movexum-personal (admin/incubator_lead/coach/mentor) ser
+den alltid; övriga med modulen `min_profil` (incident 2026-10-06: ett
+admin-konto vars sparade `enabled_modules` saknade modulen såg inga hashtags
+alls).
 
 **Incident 2026-10-08 — "Spara profil" på /konto gav 500.** Grundorsaken var
 inte kompetenskoden: `lib/actions/account.ts` (en `'use server'`-fil)
@@ -5899,8 +5890,8 @@ Exportera aldrig konstanter, synkrona hjälpare eller klasser ur en
 `'use server'`-modul — lägg dem i en vanlig modul (samma läxa som
 client-/server-gränsen i § 37.1).
 
-- **Var hashtags redigeras — "Min profil", inte "Mitt konto" (incident
-  2026-10-04).** Admin hittade inte hashtag-ytan efter mergen: kontomenyn i
+- **Var hashtags redigeras (incident 2026-10-04; platsen är sedan 2026-12
+  `/mina-kompetenser`, § 29.9).** Admin hittade inte hashtag-ytan efter mergen: kontomenyn i
   railens fot (klick på det egna namnet) ledde bara till `/konto` (Mitt konto =
   inloggningsuppgifter/lösenord), medan hashtags bor på `/min-profil` (modul
   `min_profil`, System-railen). Dessutom hade modulen aldrig backfillats i
@@ -5932,7 +5923,7 @@ samma dag).**
   profil-actionen vid varje sparning; `competenceProfileStatus` (ren):
   `missing` (inga taggar) / `stale` (> `COMPETENCE_PROFILE_STALE_DAYS` = 180)
   / `unknown` (taggar utan tidsstämpel, sparade före migrationen) / `fresh`.
-  Min profil visar en gul påminnelse vid `stale`/`missing`.
+  Mina kompetenser visar det i checklistan (`stale`/`missing`).
 - **Inställningar → Kompetenser** (`/installningar/kompetenser`,
   admin/incubator_lead; sektionsregistret § 36.1): godkännandekö för
   `suggested`-taggar (godkänn / justera etikett+område / ta bort), "lägg
@@ -6001,6 +5992,59 @@ visar omvänt vilka team som arbetar med aktiviteten.
 - **GDPR/riskklass:** relationer mellan verksamhetsdata, ingen PII, ingen
   AI-inferens → n/a. Inga nya fält i `lib/ai/context.ts`; `missions` är
   oförändrat läsbar för `query_collection` under RLS.
+
+### 29.9 Mina kompetenser — egen sida i sidmenyn (2026-12)
+
+Kompetensprofilen har en egen sida, **`/mina-kompetenser`** (modul
+`min_profil`, titel **Mina kompetenser**, Översikt-railen efter Mina
+uppgifter). Den aktiveras per person som andra moduler (Inställningar →
+Användare → Moduler i sidofältet, § 36.3) och ingår i rollstandarden för
+admin/incubator_lead/coach/mentor/partner.
+
+| Fil | Syfte |
+|-----|-------|
+| `apps/web/src/app/mina-kompetenser/page.tsx` | Sidan + åtkomst |
+| `apps/web/src/app/mina-kompetenser/CompetenceWorkspace.tsx` | Formuläret (klient) |
+| `packages/shared/src/competence-profile.ts` (+ `.test.ts`) | REN: `competenceProfileChecklist`, `competenceTagsByLevel`, `topCompetenceTags`, `myActiveTeams` |
+| `apps/web/src/lib/team/my-competence-profile.server.ts` | `loadMyCompetenceProfile` + `loadMyActiveTeams` |
+
+- **Modul-id:t är kvar (`min_profil`).** Sparade sidmenyer
+  (`users.enabled_modules`) bär id:t och datamigrationer körs inte i drift
+  (§ 63) — ett nytt id hade tagit bort sidan ur menyn för alla med en sparad
+  lista. Byt titel och sökväg, aldrig id:t (`rail.test.ts` låser det).
+  `/min-profil` 308-omdirigeras (`next.config.mjs`).
+- **Åtkomst:** sidan öppnas för den som har modulen och ALLTID för
+  Movexum-personal (de kan föreslås till team och ska kunna hålla profilen
+  aktuell även när modulen inte är ibockad); övriga skickas till `/konto`.
+  Sidmenyn visar posten bara när modulen är aktiverad. Kontomenyn i railens
+  fot ("Mina kompetenser") och `/konto` länkar hit.
+- **Sidan:** en översiktsrad (kompetenser, expert/stark, områden, pågående
+  team mot taket, hur komplett profilen är); huvudkolumn med **Dina
+  kompetenser** grupperade per nivå (Expert/Stark/Kan bidra) med en
+  nivåväljare per rad, **Lägg till kompetenser** (sök, filter per område,
+  klick lägger till på nivån Kan bidra och klick igen tar bort — den gamla
+  "klicka fyra gånger"-cykeln är borta), egen kompetens och **Vill
+  utvecklas inom**; sidokolumn med checklistan, **Så ser kollegor dig i
+  teamförslaget** (namn, titel, högst sex hashtags med nivå), titel/om dig
+  och **Belastning just nu** med listan över de pågående team man ingår i
+  (länk till `/uppdrag/<id>`, "Ansvarig"). Spara-raden följer med i
+  nederkant när något är osparat, med "Ångra ändringar"; sidan varnar
+  innan den lämnas med osparat.
+- **Checklistan** (`competenceProfileChecklist`): obligatoriskt för
+  teamförslaget = yrkestitel, minst tre kompetenser, minst en på nivån
+  Stark/Expert, sparad det senaste halvåret (§ 29.7 `stale`); valfritt =
+  kort om dig (≥ 20 tecken), utvecklingsintresse. Procenten räknar alla
+  punkter lika. Påverkar inte matchningen — den är vägledning.
+- **"Mina pågående team"** läses med användarens token (RLS § 21) och
+  räknas med samma medlemsregel som belastningen (`missionMembers`, utbruten
+  ur `computeTeamLoads`), så listan och "2 av 3 team" säger samma sak.
+  Kapad eller misslyckad läsning sägs ut. Belastningssiffran räknas som
+  förut över hela tenanten (`loadTeamLoadsForCap`).
+- Samma skrivväg som förut (`saveMyProfileAction`, sanering och härledning
+  på servern). Inga nya fält, kollektioner eller migrationer; riskklass n/a
+  (ingen AI). Verifierat lokalt mot PocketBase 0.39.3 i Chromium: lägga
+  till, byta nivå, spara, team i listan, `/min-profil` → omdirigering,
+  sammanfattningen på `/konto`, ljust och mörkt läge, 390 px utan sidscroll.
 
 ---
 

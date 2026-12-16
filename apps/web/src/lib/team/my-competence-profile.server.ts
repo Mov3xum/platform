@@ -1,7 +1,11 @@
 import 'server-only';
 import type PocketBase from 'pocketbase';
 import {
+  ACTIVE_MISSION_STATUSES,
+  myActiveTeams,
   sanitizeDevelopmentInterests,
+  type MyTeam,
+  type MyTeamRow,
   sanitizeUserCompetenceTags,
   type CompetenceTagDef,
   type TeamMemberLoad,
@@ -14,8 +18,8 @@ import {
 } from '@/lib/team/competence-tags.server';
 
 // CLAUDE.md § 29.7 — den inloggades egen kompetensprofil + belastning mot
-// teamtaket. Delas av /min-profil och /konto så båda visar exakt samma sak
-// (ingen divergerande kopia). Profilfälten läses med användarens egen token;
+// teamtaket. Läses av /mina-kompetenser (och sammanfattningen på /konto) —
+// ingen divergerande kopia. Profilfälten läses med användarens egen token;
 // belastningen räknas över hela tenanten (bara den egna siffran lämnar
 // funktionen), så "2 av 3 team" stämmer även när ett av teamen bara syns för
 // deltagarna. Fail-soft: tomt formulär mot ett omigrerat schema.
@@ -29,6 +33,41 @@ export interface MyCompetenceProfile {
   competenceUpdatedAt: string | null;
   load: TeamMemberLoad;
   teamCap: number;
+}
+
+const TEAM_PAGE = 200;
+const TEAM_MAX_ROWS = 1000;
+
+/**
+ * De pågående team den inloggade ingår i (§ 29.7), med användarens egen token
+ * (RLS § 21: deltagare ser sina uppdrag). Samma medlemsregel som belastningen
+ * (`myActiveTeams` → `missionMembers`). `complete:false` när läsningen
+ * kapades eller misslyckades — sidan säger det i stället för att visa en
+ * kortare lista som hel.
+ */
+export async function loadMyActiveTeams(
+  pb: PocketBase,
+  user: { id: string; tenant: string }
+): Promise<{ teams: MyTeam[]; complete: boolean }> {
+  const statusFilter = ACTIVE_MISSION_STATUSES.map((s) => `status = "${s}"`).join(' || ');
+  const rows: MyTeamRow[] = [];
+  try {
+    let page = 1;
+    for (;;) {
+      const res = await pb.collection('missions').getList<MyTeamRow>(page, TEAM_PAGE, {
+        filter: pb.filter(`tenant = {:tenant} && (${statusFilter})`, { tenant: user.tenant }),
+        fields: 'id,title,status,issuer,mentor,recipients,participants_json',
+        sort: '-updated'
+      });
+      rows.push(...res.items);
+      if (res.items.length < TEAM_PAGE || rows.length >= res.totalItems) break;
+      if (rows.length >= TEAM_MAX_ROWS) return { teams: myActiveTeams(rows, user.id), complete: false };
+      page += 1;
+    }
+    return { teams: myActiveTeams(rows, user.id), complete: true };
+  } catch {
+    return { teams: [], complete: false };
+  }
 }
 
 export async function loadMyCompetenceProfile(

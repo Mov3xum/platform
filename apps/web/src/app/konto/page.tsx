@@ -7,9 +7,14 @@ import type { Role } from '@platform/shared';
 import { LOGOUT_PATH } from '@/lib/auth-paths';
 import { PageShell } from '@/components/PageShell';
 import { loadMyCompetenceProfile } from '@/lib/team/my-competence-profile.server';
-import { MinProfilForm } from '@/app/min-profil/MinProfilForm';
 import { ProfileForm, PasswordForm } from './AccountForms';
-import { groupNotificationKindsByCategory, notificationKindsForRoles } from '@platform/shared';
+import {
+  COMPETENCE_LEVEL_LABELS,
+  competenceProfileChecklist,
+  groupNotificationKindsByCategory,
+  notificationKindsForRoles,
+  topCompetenceTags
+} from '@platform/shared';
 import { loadNotificationPreferences } from '@/lib/notifications/preferences.server';
 import { NotificationPreferencesForm } from '@/components/notifications/NotificationPreferencesForm';
 import { loadMyActivity } from '@/lib/user-activity/data.server';
@@ -30,16 +35,11 @@ const roleLabels: Record<string, string> = {
   partner: 'Partner'
 };
 
-// Mitt konto — inloggningsuppgifter, lösenord och (för Movexum-personal) den
-// egna KOMPETENSPROFILEN som teammatchningen läser (§ 29.7). Sidan använder
-// hela innehållsbredden på desktop: kontouppgifter och lösenord sida vid sida,
-// kompetensprofilen i två kolumner under. Kompetensprofilen visas med samma
-// UI-kurering som "Min profil" i sidmenyn och delar formulär + läsväg med den.
-//
-// Movexum-personal (de som kan ingå i tvärfunktionella team) ser ALLTID
-// kompetensprofilen här, oavsett vilka moduler som är ibockade i sidmenyn:
-// ett konto vars sparade modullista saknar `min_profil` (migration 1700000180
-// körs först när PB-imagen byggs om) dolde annars sektionen helt (2026-10).
+// Mitt konto — inloggningsuppgifter, lösenord, aktivitet och notiser. Den
+// egna kompetensprofilen (§ 29.7) har en egen sida, /mina-kompetenser; här
+// visas bara en sammanfattning med länk dit. Movexum-personal ser alltid
+// sammanfattningen (de kan föreslås till team), övriga bara med modulen
+// `min_profil` aktiverad.
 const TEAM_ROLES: Role[] = ['admin', 'incubator_lead', 'coach', 'mentor'];
 
 export default async function KontoPage() {
@@ -55,6 +55,29 @@ export default async function KontoPage() {
   // Din aktivitet (§ 57): samma uppgifter som ledningen ser under Inställningar →
   // Användare — transparens (GDPR art. 13/15). `now` som ISO för hydreringen.
   const activityNow = new Date().toISOString();
+  const competenceSummary = competence
+    ? (() => {
+        const label = new Map(competence.vocabulary.map((t) => [t.slug, t.label]));
+        const labelOf = (slug: string) => label.get(slug) ?? slug.replace(/-/g, ' ');
+        return {
+          count: competence.tags.length,
+          percent: competenceProfileChecklist({
+            title: competence.title,
+            bio: competence.bio,
+            tags: competence.tags,
+            developmentInterests: competence.developmentInterests,
+            updatedAt: competence.competenceUpdatedAt
+          }).percent,
+          active: competence.load.active,
+          cap: competence.teamCap,
+          top: topCompetenceTags(competence.tags, 6, labelOf).map((t) => ({
+            slug: t.tag,
+            label: labelOf(t.tag),
+            level: COMPETENCE_LEVEL_LABELS[t.level]
+          }))
+        };
+      })()
+    : null;
   const myEnabledModuleIds = toggleableModulesForRoles(user.roles)
     .map((m) => m.id)
     .filter((id) => user.enabledModules.includes(id));
@@ -88,12 +111,12 @@ export default async function KontoPage() {
             Notiser
           </a>
           {showCompetence && (
-            <a
-              href="#kompetensprofil"
+            <Link
+              href="/mina-kompetenser"
               className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-[12.5px] font-semibold text-brand-foreground transition hover:bg-brand-hover"
             >
-              Kompetenser &amp; hashtags
-            </a>
+              Mina kompetenser
+            </Link>
           )}
         </div>
       }
@@ -197,30 +220,38 @@ export default async function KontoPage() {
           />
         </section>
 
-        {competence && (
+        {competenceSummary && (
           <section id="kompetensprofil" aria-labelledby="kompetensprofil-rubrik" className="scroll-mt-6">
-            <div className="mb-4 border-t border-default pt-6">
-              <h2 id="kompetensprofil-rubrik" className="font-heading text-xl font-semibold text-foreground">
-                Kompetensprofil
-              </h2>
-              <p className="mt-1 max-w-3xl text-sm text-foreground-muted">
-                Dina kompetens-hashtags med nivå, vad du vill utvecklas inom och hur många team du
-                redan ingår i. Det är det här som används när tvärfunktionella team sätts ihop — håll
-                det aktuellt så att du föreslås till rätt team. Max {competence.teamCap} pågående
-                team per person.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-4 rounded-3xl border border-default bg-surface p-6 shadow-sm shadow-movexum-svart/5">
+              <div className="min-w-0 flex-1">
+                <h2 id="kompetensprofil-rubrik" className="font-heading text-xl font-semibold text-foreground">
+                  Mina kompetenser
+                </h2>
+                <p className="mt-1 max-w-3xl text-sm text-foreground-muted">
+                  {competenceSummary.count === 0
+                    ? 'Du har inga kompetenser ännu — utan dem föreslås du inte till tvärfunktionella team.'
+                    : `${competenceSummary.count} kompetenser · profilen är ${competenceSummary.percent} % komplett · ${competenceSummary.active} av ${competenceSummary.cap} pågående team.`}
+                </p>
+                {competenceSummary.top.length > 0 && (
+                  <ul className="mt-3 flex flex-wrap gap-1.5">
+                    {competenceSummary.top.map((t) => (
+                      <li
+                        key={t.slug}
+                        className="rounded-full border border-default bg-canvas-subtle px-2.5 py-0.5 text-[12px] text-foreground"
+                      >
+                        #{t.label} <span className="text-foreground-subtle">· {t.level}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <Link
+                href="/mina-kompetenser"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover"
+              >
+                {competenceSummary.count === 0 ? 'Lägg till kompetenser' : 'Öppna Mina kompetenser'}
+              </Link>
             </div>
-            <MinProfilForm
-              initialTitle={competence.title}
-              initialBio={competence.bio}
-              initialTags={competence.tags}
-              initialDevelopmentInterests={competence.developmentInterests}
-              vocabulary={competence.vocabulary}
-              load={competence.load}
-              competenceUpdatedAt={competence.competenceUpdatedAt}
-              teamCap={competence.teamCap}
-              wide
-            />
           </section>
         )}
       </div>
