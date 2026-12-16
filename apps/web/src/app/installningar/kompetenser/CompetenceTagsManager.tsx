@@ -147,7 +147,7 @@ export function CompetenceTagsManager({
           <div className="mx-fw-6 mx-t-14">Föreslagna hashtags ({suggested.length})</div>
         </div>
         <div className="mx-t-12 mx-muted mx-mb-3">
-          Taggar kollegor lagt till under Min profil. Godkänn för att ge dem en riktig etikett
+          Taggar kollegor lagt till under Mina kompetenser. Godkänn för att ge dem en riktig etikett
           och lyfta dem i allas förslagslista — eller ta bort dem (personen behåller taggen på
           sin egen profil). Kontrollera att en tagg beskriver kompetens, inte en person.
         </div>
@@ -477,7 +477,7 @@ export function CompetenceTagsManager({
         <div className="mx-t-12 mx-muted mx-mb-3">
           Movexum-personal och när de senast sparade sina hashtags. Inaktuella eller tomma
           profiler drar ned träffsäkerheten i teamförslagen — påminn kollegan att uppdatera
-          Min profil.
+          Mina kompetenser.
         </div>
         <ul className="mx-flex mx-col mx-gap-1">
           {staff.map((s) => (

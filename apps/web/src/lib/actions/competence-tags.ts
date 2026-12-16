@@ -83,7 +83,7 @@ async function loadTagInTenant(pb: PocketBase, user: SessionUser, id: string): P
 function revalidate() {
   revalidatePath('/installningar/kompetenser');
   revalidatePath('/installningar');
-  revalidatePath('/min-profil');
+  revalidatePath('/mina-kompetenser');
 }
 
 /** Godkänn en föreslagen tagg (eller återställ till föreslagen). */

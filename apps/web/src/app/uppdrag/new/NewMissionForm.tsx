@@ -294,7 +294,7 @@ export function NewMissionForm({
           uppdraget kräver. Kollegorna rankas sedan på hashtag-träff och nivå,
           relation till bolaget och <strong>hur många team de redan ingår i</strong>,
           innan AI:n sätter ihop teamet ur den listan. Bara riktiga användare i
-          systemet som fyllt i <strong>Min profil</strong> kan matchas — inga
+          systemet som fyllt i <strong>Mina kompetenser</strong> kan matchas — inga
           externa kontakter. Du bestämmer — inget tilldelas automatiskt.
           AI-verktyg drivs av Mistral (Frankrike, EU).
         </div>

@@ -147,7 +147,7 @@ export function TeamCompetencePanel({
 
       {!anyTagged && (
         <div className="mx-t-12 mx-muted mx-mt-2">
-          Be teamet fylla i sina kompetenser under <strong>Min profil</strong> så
+          Be teamet fylla i sina kompetenser under <strong>Mina kompetenser</strong> så
           syns täckningen här.
         </div>
       )}

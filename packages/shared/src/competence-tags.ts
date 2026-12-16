@@ -432,6 +432,26 @@ export interface MissionLoadRow {
  * (utfärdare, mottagare, deltagare); ansvarig = `lead` i participants_json
  * eller utfärdare utan deltagarlista.
  */
+/**
+ * Vilka som ingår i ett uppdrag och om de är ansvariga (user-id → ansvarig).
+ * EN regel för belastningen och för listan "Mina pågående team" (§ 29.7):
+ * deltagare ur `participants_json` (ansvarig = `role: 'lead'`), utfärdaren
+ * (ansvarig när deltagarlista saknas), mentorn och mottagarna.
+ */
+export function missionMembers(m: MissionLoadRow): Map<string, boolean> {
+  const members = new Map<string, boolean>();
+  const participants = Array.isArray(m.participants_json) ? m.participants_json : [];
+  for (const p of participants) {
+    if (!p || typeof p.user_id !== 'string' || !p.user_id) continue;
+    const isLead = p.role === 'lead';
+    members.set(p.user_id, (members.get(p.user_id) ?? false) || isLead);
+  }
+  if (m.issuer) members.set(m.issuer, (members.get(m.issuer) ?? false) || participants.length === 0);
+  if (m.mentor) members.set(m.mentor, members.get(m.mentor) ?? false);
+  for (const r of m.recipients ?? []) if (r) members.set(r, members.get(r) ?? false);
+  return members;
+}
+
 export function computeTeamLoads(missions: readonly MissionLoadRow[]): Map<string, TeamMemberLoad> {
   const out = new Map<string, TeamMemberLoad>();
   const bump = (id: string, leading: boolean) => {
@@ -440,17 +460,7 @@ export function computeTeamLoads(missions: readonly MissionLoadRow[]): Map<strin
   };
   for (const m of missions) {
     if (!(ACTIVE_MISSION_STATUSES as readonly string[]).includes(m.status)) continue;
-    const members = new Map<string, boolean>();
-    const participants = Array.isArray(m.participants_json) ? m.participants_json : [];
-    for (const p of participants) {
-      if (!p || typeof p.user_id !== 'string' || !p.user_id) continue;
-      const isLead = p.role === 'lead';
-      members.set(p.user_id, (members.get(p.user_id) ?? false) || isLead);
-    }
-    if (m.issuer) members.set(m.issuer, (members.get(m.issuer) ?? false) || participants.length === 0);
-    if (m.mentor) members.set(m.mentor, members.get(m.mentor) ?? false);
-    for (const r of m.recipients ?? []) if (r) members.set(r, members.get(r) ?? false);
-    for (const [id, leading] of members) bump(id, leading);
+    for (const [id, leading] of missionMembers(m)) bump(id, leading);
   }
   return out;
 }

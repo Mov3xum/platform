@@ -86,8 +86,8 @@ export function RailAccountMenu({ name, email, role, initial, showProfile = fals
       {open && (
         <div className="mx-rail-account-pop" role="menu">
           {showProfile && (
-            <Link href="/konto#kompetensprofil" className="mx-rail-account-item" role="menuitem">
-              <Icon name="user" size={13} />
+            <Link href="/mina-kompetenser" className="mx-rail-account-item" role="menuitem">
+              <Icon name="idcard" size={13} />
               Mina kompetenser
             </Link>
           )}

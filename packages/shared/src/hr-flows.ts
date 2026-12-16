@@ -302,7 +302,7 @@ const SEEDS: TemplateSeed[] = [
       ['Välkomstsamtal med chefen', 'manager', 0, 'Gå igenom rollen, förväntningar och första veckorna.'],
       ['Genomgång av arbetsmiljö, brandskydd och lokaler', 'manager', 3],
       ['Läs och bekräfta policyerna', 'employee', 7, 'Du hittar dem under Policyer.'],
-      ['Fyll i din kompetensprofil', 'employee', 14, 'Mitt konto → Kompetenser.'],
+      ['Fyll i din kompetensprofil', 'employee', 14, 'Mina kompetenser i sidmenyn.'],
       ['Genomgång av friskvård och förmåner', 'hr', 14],
       ['Uppföljning efter en månad', 'manager', 30],
       ['Uppföljning inför provanställningens slut', 'manager', 150]
