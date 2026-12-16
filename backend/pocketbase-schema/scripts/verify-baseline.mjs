@@ -15,6 +15,7 @@ import {
   hasUserAuthTokenDuration,
   USER_AUTH_TOKEN_DURATION_S
 } from './security-rules.mjs';
+import { userDeletionBlockers } from './lib/user-erasure.mjs';
 
 const PB_URL_RAW = process.env.PB_URL;
 const SU_EMAIL = process.env.PB_SU_EMAIL;
@@ -1761,6 +1762,25 @@ function verifyAppWritableFields(collections) {
   }
 }
 
+/**
+ * § 36.2: ett konto kan bara raderas om ingen relation mot `users` är
+ * obligatorisk utan kaskad (PocketBase svarar annars 400 och kontot ligger
+ * kvar). Fäller deployen om en ny kollektion återinför ett sådant fält.
+ */
+async function verifyUsersDeletable() {
+  const usersCol = await pb.collections.getOne('users');
+  const all = await pb.collections.getFullList();
+  const blockers = userDeletionBlockers(all, usersCol.id);
+  if (blockers.length > 0) {
+    fail(
+      `Konton kan inte raderas: obligatoriska relationer till users utan kaskad: ` +
+        `${blockers.map((b) => `${b.collection}.${b.field}`).join(', ')}.\n` +
+        `Gör fälten valfria (migration 1700000242 eller setup-via-api.mjs).`
+    );
+  }
+  ok('inga obligatoriska relationer till users stoppar radering av konton');
+}
+
 async function main() {
   log(`PB: ${PB_URL}`);
   await verifyHealthEndpoint();
@@ -1791,6 +1811,7 @@ async function main() {
   await verifyTenantGuardHook();
   await verifyNoBareMultiValueOperators();
   await verifyAiPiiMasking();
+  await verifyUsersDeletable();
   await verifyAppUser();
   await verifyAppUserCanCreate(pb, APP_USER_EMAIL, APP_USER_PASSWORD);
 

@@ -34,6 +34,7 @@ import {
   USER_AUTH_TOKEN_DURATION_S,
   hasSuperuserRateLimit
 } from './security-rules.mjs';
+import { userDeletionBlockers } from './lib/user-erasure.mjs';
 
 const PB_URL_RAW = process.env.PB_URL;
 const SU_EMAIL = process.env.PB_SU_EMAIL;
@@ -7603,6 +7604,34 @@ log('Lägger flyttlås på update-reglerna...');
     }
     ok(`flyttlås satt: ${collection.name}`);
   }
+}
+
+// 25b. radering av användare (§ 36.2; migration 1700000242). PocketBase vägrar
+// radera ett konto som refereras av ett obligatoriskt relationsfält utan
+// kaskad. Varje relation mot `users` görs därför valfri (kaskaden rörs inte);
+// PB nollar referensen när kontot raderas. Körs sist så att alla kollektioner
+// finns — collection-defs nedan skapar en del av fälten som obligatoriska.
+log('Gör relationer till users valfria så att konton kan raderas...');
+{
+  const usersCol = await pb.collections.getOne('users');
+  const all = await pb.collections.getFullList();
+  const blockers = userDeletionBlockers(all, usersCol.id);
+  const byCollection = new Map();
+  for (const b of blockers) {
+    if (!byCollection.has(b.collection)) byCollection.set(b.collection, []);
+    byCollection.get(b.collection).push(b.field);
+  }
+  for (const [name, fieldNames] of byCollection) {
+    const updates = Object.fromEntries(fieldNames.map((f) => [f, { required: false }]));
+    await patchCollection(name, [], updates);
+  }
+  const after = userDeletionBlockers(await pb.collections.getFullList(), usersCol.id);
+  if (after.length > 0) {
+    throw new Error(
+      `relationer till users är fortfarande obligatoriska: ${after.map((b) => `${b.collection}.${b.field}`).join(', ')}`
+    );
+  }
+  ok(blockers.length ? `${blockers.length} relationer till users gjorda valfria` : 'relationer till users redan valfria');
 }
 
 // 26. inloggningsgräns för superuser direkt mot PocketBase (§ 21.8). PB:s

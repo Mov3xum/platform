@@ -7513,9 +7513,28 @@ Server-actions i `lib/actions/users.ts` (`updateUserRolesAction`,
   tokens (`emailVisibility`), och adressen behövs för administration. Fallback
   till användarens token (RLS) om superuser saknas.
 - **GDPR:** inga nya fält/kollektioner. Radering = art. 17-flöde (typad
-  e-postbekräftelse; PB vägrar radera konton som refereras av obligatoriska
-  relationer → tydligt fel, ingen tyst halvradering). Lösenord loggas aldrig;
-  loggar innehåller bara status/id.
+  e-postbekräftelse). Lösenord loggas aldrig; loggar innehåller bara
+  status/id och PocketBases felorsak.
+- **Radering av konton (incident 2026-12-16, migration 1700000242).**
+  "Radera användaren" svarade alltid med fel: PocketBase vägrar radera en
+  post som refereras av ett OBLIGATORISKT relationsfält utan kaskad, och
+  fjorton fält mot `users` var det (bl.a. `agent_actions.actor`,
+  `notes.author`, `missions.issuer`, `tool_runs.triggered_by`,
+  `agreement_signatures.signer`, `support_check_revisions.signer`). Eftersom
+  `agent_actions` skrivs vid nästan varje ändring kunde i praktiken inget
+  konto som använts raderas. **Regel (bindande):** varje relation mot `users`
+  är antingen `cascadeDelete` (personlig data som ska bort med kontot —
+  chattrådar, Filer, notiser, personalakt) eller valfri. När kontot raderas
+  nollar PocketBase då referensen och posten ligger kvar utan koppling
+  (anteckningen, uppdraget, audit-raden, signeringsbeviset); appen sätter
+  fortfarande fälten vid varje skrivning och createRules som pinnar fältet
+  till den inloggade gäller som förut. Regeln är `userDeletionBlockers`
+  (`scripts/lib/user-erasure.mjs`, enhetstestad): synken gör fälten valfria
+  sist i körningen, `verify-baseline.mjs` fäller deployen om en ny
+  kollektion återinför ett obligatoriskt fält, och migrationen sveper samma
+  regel. Ett 400 vid radering betyder att schemat inte är synkat — felet
+  säger det. Signeringsbevisen behåller `signer_name`/`signer_email` som
+  text (avtalsdata med rättslig grund att behållas).
 - **Riskklass (EU AI Act):** n/a — ren administration, ingen AI-inferens.
 
 ### 36.3 Moduler i sidofältet — per person, med rollstandard
@@ -9392,11 +9411,11 @@ finansieringsblocket. "Ny ansökan" finns för staff och länkad medlem.
   när kontrollen inte kan göras; samma för projekt som belastats av
   beviljade checkar), och eftersom relationen inte är `required` fastnar
   PB:s tenant-kaskad aldrig på den — vid tenant-radering nollas fältet på
-  ansökningar som ännu inte hunnit kaskadraderas. **Känd begränsning:** `signer`-relationen
-  i revisionerna blockerar radering av användarkontot i PB (`required`) —
-  bevisen är avtalsdata med rättslig grund att behållas; ett erasure-flöde
-  som pseudonymiserar `signer_name`/`signer_email` och nollställer `signer`
-  får byggas i användarraderingen, inte genom att bevisen tas bort.
+  ansökningar som ännu inte hunnit kaskadraderas. `signer`-relationen
+  i revisionerna är sedan migration 1700000242 valfri, så ett raderat konto
+  nollar den och beviset ligger kvar med `signer_name`/`signer_email` (avtalsdata
+  med rättslig grund att behållas, § 36.2). En pseudonymisering av de två
+  textfälten är inte byggd.
   `ip_hash` är osaltad SHA-256 av IP (samma modell som `agreement_signatures`
   § 19) — ett svagt skydd mot återidentifiering; saltning kräver ett delat
   hemligt salt och ändras i båda flödena samtidigt.
