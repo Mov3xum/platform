@@ -63,7 +63,7 @@ export default async function PublicSurveyPage({
         </header>
         <div className="mx-compass-head">
           <div className="mx-compass-eyebrow" style={{ color: 'var(--mx-accent)' }}>
-            ENKÄT
+            {survey.audience === 'staff' ? 'INTERN ENKÄT' : 'ENKÄT'}
           </div>
           <h1 className="mx-compass-title">{survey.welcome_title || survey.name}</h1>
           {survey.welcome_body && <p className="mx-compass-body">{survey.welcome_body}</p>}
@@ -76,7 +76,9 @@ export default async function PublicSurveyPage({
           />
         </section>
         <footer className="mx-compass-foot">
-          Svaren är anonyma, hanteras inom EU och delas aldrig vidare.
+          {survey.audience === 'staff'
+            ? 'Svaren är anonyma: inga namn, e-postadresser eller IP-adresser sparas. Resultatet visas först när minst fem har svarat.'
+            : 'Svaren är anonyma, hanteras inom EU och delas aldrig vidare.'}
         </footer>
       </div>
     </main>

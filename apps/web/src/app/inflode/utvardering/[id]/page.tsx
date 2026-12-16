@@ -12,8 +12,16 @@ import { SurveyLinkChip } from '@/components/surveys/SurveyLinkChip';
 import { SurveySendPanel } from '@/components/surveys/SurveySendPanel';
 import { countSurveyRecipients, type SurveyRecipientCounts } from '@/lib/surveys/recipients';
 import { getRecordInTenant } from '@/lib/core/write/helpers';
-import { defaultSurveySendAt, type Role } from '@platform/shared';
+import { StaffSendPanel } from '@/components/surveys/StaffSendPanel';
+import {
+  SURVEY_MANAGE_ROLES,
+  canManageSurveyAudience,
+  defaultSurveySendAt,
+  parseSurveyResultFilter,
+  type Role
+} from '@platform/shared';
 import { buildInflodeTabs } from '../../_tabs';
+import { SurveySectionNav } from '../_nav';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,19 +30,40 @@ export default async function SurveyDetailPage({
   searchParams
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ vy?: string; varning?: string }>;
+  searchParams: Promise<{ vy?: string; varning?: string; fran?: string; till?: string; kanal?: string; urval?: string }>;
 }) {
   const { id } = await params;
-  const { vy, varning } = await searchParams;
+  const { vy, varning, fran, till, kanal, urval } = await searchParams;
   const user = await requireUser();
-  if (!hasRole(user.roles, ['admin', 'incubator_lead', 'coach'])) redirect('/inflode');
+  if (!hasRole(user.roles, [...SURVEY_MANAGE_ROLES])) redirect('/inflode');
   const pb = await getServerPb();
   const survey = await getSurvey(pb, user.tenant, id);
   if (!survey) notFound();
+  // En intern enkät (§ 72) byggs och läses bara av ledningen.
+  if (!canManageSurveyAudience(user.roles, survey.audience)) redirect('/inflode/utvardering/personal');
+  const staff = survey.audience === 'staff';
 
   // En mall (§ 53.3) har inga svar och inget utskick — bara byggaren.
   const showResults = vy === 'resultat' && !survey.is_template;
-  const results = showResults ? await getSurveyResults(pb, survey) : null;
+  // Urvalet: `urval` = "<fråge-id>|<värde>" (värdet kan innehålla "|").
+  const cut = typeof urval === 'string' ? urval.indexOf('|') : -1;
+  const filter = parseSurveyResultFilter(survey.questions, {
+    fran,
+    till,
+    kanal,
+    fraga: cut > 0 ? urval!.slice(0, cut) : undefined,
+    svar: cut > 0 ? urval!.slice(cut + 1) : undefined
+  });
+  const results = showResults ? await getSurveyResults(pb, survey, { filter, viewerRoles: user.roles }) : null;
+  // Antal svar till utskickspanelen för interna enkäter (bara ett tal).
+  let responseCount = 0;
+  if (staff && !showResults && !survey.is_template) {
+    responseCount = await pb
+      .collection('survey_responses')
+      .getList(1, 1, { filter: pb.filter('survey = {:s} && tenant = {:t}', { s: survey.id, t: user.tenant }), fields: 'id' })
+      .then((r) => r.totalItems)
+      .catch(() => 0);
+  }
 
   // Utskick (§ 47.5) — bara för event-kopplade enkäter. Antalet räknas
   // server-side; adresserna når aldrig klienten.
@@ -60,9 +89,11 @@ export default async function SurveyDetailPage({
     <PageShell
       title="Marknadsverktyg"
       tabs={buildInflodeTabs()}
+      activeTabId="utvardering"
       meta={
         <span className="mx-flex mx-items-c mx-gap-2 text-[12px] text-foreground-subtle">
-          Utvärdering / {survey.is_template ? 'Mall / ' : ''}
+          Utvärdering / {staff ? 'Personal / ' : ''}
+          {survey.is_template ? 'Mall / ' : ''}
           {survey.name}
           <SurveyLinkChip kind={survey.link_kind} id={survey.link_id} label={survey.link_label} />
         </span>
@@ -86,6 +117,7 @@ export default async function SurveyDetailPage({
         )
       }
     >
+      <SurveySectionNav active={survey.is_template ? 'mallar' : staff ? 'personal' : 'externa'} />
       {varning === 'koppling' && (
         <div
           role="alert"
@@ -121,11 +153,33 @@ export default async function SurveyDetailPage({
         </div>
       )}
       {results ? (
-        <SurveyResults summary={results.summary} total={results.total} incomplete={results.incomplete} />
+        <SurveyResults
+          surveyId={survey.id}
+          audience={survey.audience}
+          questions={survey.questions}
+          summary={results.summary}
+          total={results.total}
+          selected={results.selected}
+          incomplete={results.incomplete}
+          gate={results.gate}
+          filter={filter}
+          channels={results.channels}
+        />
       ) : (
         <>
           <SurveyBuilder survey={survey} forEvent={survey.link_kind === 'event' && Boolean(survey.link_id)} />
-          {send && (
+          {staff && !survey.is_template && (
+            <div style={{ marginTop: 16, maxWidth: 820 }}>
+              <StaffSendPanel
+                surveyId={survey.id}
+                isActive={survey.is_active}
+                sentAt={survey.sent_at}
+                sentCount={survey.sent_count}
+                responses={responseCount}
+              />
+            </div>
+          )}
+          {send && !staff && (
             <div style={{ marginTop: 16, maxWidth: 820 }}>
               <SurveySendPanel
                 surveyId={survey.id}

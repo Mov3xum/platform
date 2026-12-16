@@ -183,7 +183,7 @@ export function HomeInsights({
         tab: 'Inflöde',
         unit: 'leads',
         phrase: 'nya leads',
-        href: '/inflode/leads',
+        href: '/startupkompassen/leads',
         linkLabel: 'Alla leads',
         series: data.leads
       });
@@ -234,7 +234,7 @@ export function HomeInsights({
         label="Nya leads"
         value={fmtInt(leads.totals.current)}
         hint={HOME_PERIOD_PHRASE[period]}
-        href="/inflode/leads"
+        href="/startupkompassen/leads"
         chip={<DeltaChip totals={leads.totals} phrase={`leads ${prevPhrase}`} />}
         spark={<Sparkline values={leads.buckets.map((b) => b.value)} />}
       />

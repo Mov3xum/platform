@@ -162,7 +162,7 @@ export interface SubmissionEntry {
  * leadet (`ai_summary`, migration 1700000125). Best-effort: returnerar null
  * vid fel och får ALDRIG blockera lead-skapandet (lead-garantin, § 23.6).
  * Riskklass: begränsad — intern sammanfattning av besökarens egna svar,
- * granskas av människa i /inflode/leads (EU AI Act art. 50-disclaimer i UI).
+ * granskas av människa i /startupkompassen/leads (EU AI Act art. 50-disclaimer i UI).
  */
 export async function summarizeSubmission(
   entries: SubmissionEntry[],

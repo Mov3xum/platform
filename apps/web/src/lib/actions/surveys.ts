@@ -12,18 +12,22 @@ import { dispatchSurveyInvites } from '@/lib/surveys/dispatch';
 import { describePbError, pbFieldCodes, pbStatus } from '@/lib/pb-error';
 import { resolveSurveyLink, type ResolvedSurveyLink } from '@/lib/surveys/link';
 import { getRecordInTenant } from '@/lib/core/write/helpers';
-import { resolveSurveySeed } from '@/lib/core/write/surveys';
+import { SURVEY_AUDIENCE_MIGRATION_HINT, resolveSurveySeed, sanitizeQuestions } from '@/lib/core/write/surveys';
+import { notifyStaffAboutSurvey } from '@/lib/surveys/staff-dispatch';
 import { createEmailCampaign } from '@/lib/core/write/email-campaigns';
 import { logAgentAction } from '@/lib/core/write/audit';
 import type { Role } from '@platform/shared';
 import {
+  ALL_SURVEY_STARTER_TEMPLATES,
   SURVEY_LINK_DEFAULT_KIND,
-  SURVEY_STARTER_TEMPLATES,
+  canManageSurveyAudience,
   defaultSurveySendAt,
   isStarterTemplateRef,
   isSurveyKind,
   normalizeSurveyQuestions,
   normalizeSurveyTemplateTargets,
+  starterTemplateAudience,
+  type SurveyAudience,
   parseSurveyLinkRef,
   surveyLinkProblem,
   surveyPublishChecklist,
@@ -36,6 +40,19 @@ import {
 // v0.23.4:s tysta regel-nekande (400/403/404, § 21.3) EFTER den kontrollen.
 
 const MANAGE_ROLES = ['admin', 'incubator_lead', 'coach'] as const;
+
+const STAFF_ONLY_ERROR = 'Interna enkäter till personalen hanteras av ledningen (admin eller inkubatorledare).';
+
+/** Listsidan en enkät hör hemma på — interna enkäter har en egen sida (§ 72). */
+function listPath(audience: SurveyAudience): string {
+  return audience === 'staff' ? '/inflode/utvardering/personal' : '/inflode/utvardering';
+}
+
+function revalidateSurveyLists() {
+  revalidatePath('/inflode/utvardering');
+  revalidatePath('/inflode/utvardering/personal');
+  revalidatePath('/inflode/utvardering/mallar');
+}
 
 async function requireManager() {
   const user = await requireUser();
@@ -71,6 +88,8 @@ export type CreateSurveyErrorCode =
   | 'link_missing'
   | 'template_missing'
   | 'collection_missing'
+  | 'staff_forbidden'
+  | 'audience_missing'
   | 'create_failed';
 
 /**
@@ -92,13 +111,21 @@ export async function createSurveyAction(formData: FormData) {
   // aldrig en tyst fristående enkät när staff trodde den var kopplad.
   // "Skapa som mall" (§ 53.3): en mall följer aldrig upp en källa.
   const asTemplate = formData.get('as_template') === '1';
+  // Målgrupp (§ 72): formulärets val ELLER mallens — en intern mall ger
+  // alltid en intern enkät. Behörigheten prövas när mallen är löst.
+  const wantStaff = formData.get('audience') === 'staff';
+  const newPath = (qs: URLSearchParams) => {
+    if (wantStaff) qs.set('malgrupp', 'personal');
+    if (asTemplate) qs.set('mall', '1');
+    return `/inflode/utvardering/new?${qs.toString()}`;
+  };
   const forRaw = formData.get('for');
   const forParam = !asTemplate && typeof forRaw === 'string' && forRaw ? forRaw : '';
   let link: ResolvedSurveyLink | null = null;
   if (forParam) {
     link = await resolveSurveyLink(pb, user, forParam);
     if (!link) {
-      redirect(`/inflode/utvardering/new?${new URLSearchParams({ error: 'link_missing' })}`);
+      redirect(newPath(new URLSearchParams({ error: 'link_missing' })));
     }
   }
 
@@ -122,10 +149,14 @@ export async function createSurveyAction(formData: FormData) {
   if (!seed.ok) {
     const qs = new URLSearchParams({ error: 'template_missing', detail: seed.error.slice(0, 400) });
     if (forParam) qs.set('for', forParam);
-    redirect(`/inflode/utvardering/new?${qs.toString()}`);
+    redirect(newPath(qs));
   }
   const tpl = seed.value;
   const kind = tpl.kind;
+  const audience: SurveyAudience = wantStaff || tpl.audience === 'staff' ? 'staff' : 'external';
+  if (!canManageSurveyAudience(user.roles, audience)) {
+    redirect(newPath(new URLSearchParams({ error: 'staff_forbidden' })));
+  }
   const defaultName = asTemplate ? `Mall: ${tpl.label}` : link ? `Uppföljning: ${link.label}` : tpl.label;
   const name = cap(formData.get('name'), 160) || defaultName;
   // En mall som kopieras från en standardmall ärver dess eventtyper om inga valts.
@@ -140,6 +171,7 @@ export async function createSurveyAction(formData: FormData) {
       tenant: user.tenant,
       name,
       kind,
+      audience,
       description: tpl.description,
       welcome_title: tpl.welcome_title,
       welcome_body: tpl.welcome_body,
@@ -191,9 +223,19 @@ export async function createSurveyAction(formData: FormData) {
       detail: (createError?.detail ?? '').slice(0, 400)
     });
     if (forParam) qs.set('for', forParam);
-    redirect(`/inflode/utvardering/new?${qs.toString()}`);
+    redirect(newPath(qs));
   }
-  revalidatePath('/inflode/utvardering');
+  revalidateSurveyLists();
+  if (audience === 'staff') {
+    // Schema-drift (§ 24.4): utan migration 1700000239 släpper PocketBase
+    // fältet tyst och raden blir en vanlig enkät — läsbar för fler än
+    // ledningen. Ta bort den hellre än att lämna den kvar.
+    const back = await getSurvey(pb, user.tenant, created.id);
+    if (!back || back.audience !== 'staff') {
+      await writeWithFallback(pb, (c) => c.collection('surveys').delete(created!.id)).catch(() => undefined);
+      redirect(newPath(new URLSearchParams({ error: 'audience_missing', detail: SURVEY_AUDIENCE_MIGRATION_HINT })));
+    }
+  }
   if (asTemplate) {
     // Schema-drift: utan migration 1700000195 blev raden en vanlig enkät.
     const back = await getSurvey(pb, user.tenant, created.id);
@@ -221,9 +263,13 @@ export async function createSurveyAction(formData: FormData) {
 export async function addStarterTemplatesAction(formData: FormData) {
   const user = await requireManager();
   const pb = await getServerPb();
+  const back = '/inflode/utvardering/mallar';
   const keys = new Set(formData.getAll('starter').map((v) => String(v)));
-  const starters = SURVEY_STARTER_TEMPLATES.filter((t) => keys.has(t.key));
-  if (starters.length === 0) redirect('/inflode/utvardering?mallar=0');
+  // Interna mallar (§ 72) läggs bara till av ledningen.
+  const starters = ALL_SURVEY_STARTER_TEMPLATES.filter(
+    (t) => keys.has(t.key) && canManageSurveyAudience(user.roles, starterTemplateAudience(t))
+  );
+  if (starters.length === 0) redirect(`${back}?mallar=0`);
 
   let existing: string[];
   try {
@@ -236,7 +282,7 @@ export async function addStarterTemplatesAction(formData: FormData) {
     existing = rows.map((r) => (r.name || '').trim().toLowerCase());
   } catch (err) {
     console.error('[surveys] template read failed', { status: pbStatus(err) });
-    redirect('/inflode/utvardering?mallfel=las');
+    redirect(`${back}?mallfel=las`);
   }
 
   let added = 0;
@@ -244,12 +290,14 @@ export async function addStarterTemplatesAction(formData: FormData) {
   let schemaDrift = false;
   for (const t of starters) {
     if (existing.includes(t.name.toLowerCase())) continue;
+    const audience = starterTemplateAudience(t);
     try {
       const created = await writeWithFallback(pb, (c) =>
         c.collection('surveys').create<Record<string, unknown>>({
           tenant: user.tenant,
           name: t.name,
           kind: t.kind,
+          audience,
           description: t.description,
           welcome_title: t.welcome_title,
           welcome_body: t.welcome_body,
@@ -263,8 +311,9 @@ export async function addStarterTemplatesAction(formData: FormData) {
         })
       );
       // Schema-drift (§ 24.4): utan migration 1700000195 blev raden en vanlig
-      // enkät — ta bort den hellre än att lämna en publicerbar kopia.
-      if (created.is_template !== true) {
+      // enkät, och utan 1700000239 tappade en intern mall sin målgrupp — ta
+      // bort den hellre än att lämna en publicerbar eller felmärkt kopia.
+      if (created.is_template !== true || (audience === 'staff' && created.audience !== 'staff')) {
         await writeWithFallback(pb, (c) => c.collection('surveys').delete(String(created.id))).catch(() => undefined);
         schemaDrift = true;
         break;
@@ -275,9 +324,9 @@ export async function addStarterTemplatesAction(formData: FormData) {
       console.error('[surveys] starter template create failed', { status: pbStatus(err) });
     }
   }
-  revalidatePath('/inflode/utvardering');
-  if (schemaDrift) redirect('/inflode/utvardering?mallfel=schema');
-  redirect(`/inflode/utvardering?mallar=${added}${failed ? `&mallfel=${failed}` : ''}`);
+  revalidateSurveyLists();
+  if (schemaDrift) redirect(`${back}?mallfel=schema`);
+  redirect(`${back}?mallar=${added}${failed ? `&mallfel=${failed}` : ''}`);
 }
 
 export interface SaveSurveyInput {
@@ -300,13 +349,14 @@ export async function saveSurveyAction(input: SaveSurveyInput): Promise<SaveSurv
   const pb = await getServerPb();
   const existing = await getSurvey(pb, user.tenant, String(input?.id || ''));
   if (!existing) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, existing.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
 
   const name = String(input.name || '').trim().slice(0, 160);
   if (!name) return { ok: false, error: 'Enkäten behöver ett namn.' };
 
   // Frågornas id:n är stabila — svaren lagras under dem. Normaliseringen
   // behåller inskickade id:n; nya frågor får härledda.
-  const questions = normalizeSurveyQuestions(input.questions);
+  const questions = sanitizeQuestions(normalizeSurveyQuestions(input.questions));
   // Publiceringen ändras BARA via setSurveyPublishedAction, efter rutan med
   // kontrollpunkter (§ 47.7) — en vanlig sparning rör den aldrig. En mall
   // publiceras aldrig (§ 53.3).
@@ -331,7 +381,7 @@ export async function saveSurveyAction(input: SaveSurveyInput): Promise<SaveSurv
     console.error('[surveys] update failed', (err as { status?: number })?.status);
     return { ok: false, error: 'Kunde inte spara enkäten.' };
   }
-  revalidatePath('/inflode/utvardering');
+  revalidateSurveyLists();
   revalidatePath(`/inflode/utvardering/${existing.id}`);
   return { ok: true, questions };
 }
@@ -342,6 +392,7 @@ export async function deleteSurveyAction(formData: FormData) {
   const pb = await getServerPb();
   const existing = await getSurvey(pb, user.tenant, id);
   if (existing) {
+    if (!canManageSurveyAudience(user.roles, existing.audience)) throw new Error(STAFF_ONLY_ERROR);
     try {
       await writeWithFallback(pb, (c) => c.collection('surveys').delete(existing.id));
     } catch (err) {
@@ -349,8 +400,8 @@ export async function deleteSurveyAction(formData: FormData) {
       throw new Error('Kunde inte radera enkäten.');
     }
   }
-  revalidatePath('/inflode/utvardering');
-  redirect('/inflode/utvardering');
+  revalidateSurveyLists();
+  redirect(existing?.is_template ? '/inflode/utvardering/mallar' : listPath(existing?.audience ?? 'external'));
 }
 
 // ── Utskick till deltagare (§ 47.5) ──────────────────────────────────────────
@@ -364,6 +415,7 @@ export async function sendSurveyNowAction(formData: FormData): Promise<SendSurve
   const pb = await getServerPb();
   const survey = await getSurvey(pb, user.tenant, id);
   if (!survey) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, survey.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
   const origin = await requestOrigin();
   const res = await dispatchSurveyInvites(survey.id, { baseUrl: origin, force: formData.get('force') === '1' });
   revalidatePath(`/inflode/utvardering/${survey.id}`);
@@ -384,6 +436,7 @@ export async function scheduleSurveySendAction(formData: FormData): Promise<Send
   const pb = await getServerPb();
   const survey = await getSurvey(pb, user.tenant, id);
   if (!survey) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, survey.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
   if (survey.link_kind !== 'event' || !survey.link_id) {
     return { ok: false, error: 'Bara enkäter kopplade till ett event kan schemaläggas.' };
   }
@@ -442,6 +495,7 @@ export async function cancelSurveySendAction(formData: FormData): Promise<SendSu
   const pb = await getServerPb();
   const survey = await getSurvey(pb, user.tenant, id);
   if (!survey) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, survey.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
   try {
     await writeWithFallback(pb, (c) => c.collection('surveys').update(survey.id, { send_at: '' }));
   } catch {
@@ -469,6 +523,7 @@ export async function setSurveyPublishedAction(input: {
   const pb = await getServerPb();
   const existing = await getSurvey(pb, user.tenant, String(input?.id || ''));
   if (!existing) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, existing.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
   const publish = input.publish === true;
   if (publish) {
     if (input.confirmed !== true) return { ok: false, error: 'Bekräfta att du har gått igenom enkäten innan den publiceras.' };
@@ -497,7 +552,7 @@ export async function setSurveyPublishedAction(input: {
     before_value: { is_active: existing.is_active },
     after_value: { name: existing.name, is_active: publish, questions: existing.questions.length }
   });
-  revalidatePath('/inflode/utvardering');
+  revalidateSurveyLists();
   revalidatePath(`/inflode/utvardering/${existing.id}`);
   return { ok: true, isActive: publish };
 }
@@ -516,6 +571,7 @@ export async function createSurveyMailAction(input: { id: string }): Promise<Sur
   const pb = await getServerPb();
   const survey = await getSurvey(pb, user.tenant, String(input?.id || ''));
   if (!survey) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (!canManageSurveyAudience(user.roles, survey.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
   const problem = surveyLinkProblem({
     is_active: survey.is_active,
     is_template: survey.is_template,
@@ -538,4 +594,43 @@ export async function createSurveyMailAction(input: { id: string }): Promise<Sur
   if (!res.ok) return { ok: false, error: res.error };
   revalidatePath('/inflode/kampanjer');
   return { ok: true, path: res.value.path, campaignId: res.value.id };
+}
+
+// ── Interna enkäter: skicka till personalen (§ 72) ───────────────────────────
+
+/**
+ * Skickar en notis om en intern enkät till Movexums personal — i klockan och
+ * under Mina uppgifter. Bara ledningen. Svaren är anonyma, så ingen vet vem som
+ * svarat: en påminnelse går därför till alla (`force`).
+ */
+export async function notifyStaffSurveyAction(formData: FormData): Promise<SendSurveyState> {
+  const user = await requireManager();
+  const id = String(formData.get('id') || '');
+  const pb = await getServerPb();
+  const survey = await getSurvey(pb, user.tenant, id);
+  if (!survey) return { ok: false, error: 'Enkäten hittades inte.' };
+  if (survey.audience !== 'staff') return { ok: false, error: 'Bara interna enkäter skickas till personalen.' };
+  if (!canManageSurveyAudience(user.roles, survey.audience)) return { ok: false, error: STAFF_ONLY_ERROR };
+  if (survey.is_template) return { ok: false, error: 'En mall kan inte skickas.' };
+  if (!survey.is_active) return { ok: false, error: 'Enkäten är stängd — öppna den för svar innan den skickas.' };
+  if (survey.sent_at && formData.get('force') !== '1') {
+    return { ok: false, error: 'Enkäten är redan skickad. Använd "Påminn alla" för att skicka igen.' };
+  }
+  const res = await notifyStaffAboutSurvey(pb, survey, { id: user.id, tenant: user.tenant, reminder: Boolean(survey.sent_at) });
+  if (!res.ok) return res;
+  try {
+    await writeWithFallback(pb, (c) =>
+      c.collection('surveys').update(survey.id, { sent_at: new Date().toISOString(), sent_count: res.recipients })
+    );
+  } catch (err) {
+    console.error('[surveys] could not record staff dispatch', (err as { status?: number })?.status);
+  }
+  revalidatePath(`/inflode/utvardering/${survey.id}`);
+  return {
+    ok: true,
+    message:
+      res.recipients === 0
+        ? 'Det finns ingen annan personal att skicka till.'
+        : `Notis skickad till ${res.recipients} kollegor. Den syns i klockan och under Mina uppgifter.`
+  };
 }

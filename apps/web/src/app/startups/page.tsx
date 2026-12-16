@@ -444,7 +444,7 @@ export default async function StartupsOverviewPage({
                 return (
                   <Link
                     key={status}
-                    href={`/inflode/leads?status=${encodeURIComponent(status)}`}
+                    href={`/startupkompassen/leads?status=${encodeURIComponent(status)}`}
                     className="rounded-xl border border-default bg-canvas-subtle px-3 py-3 transition hover:border-strong"
                   >
                     <div className="mb-1 font-mono text-[10.5px] uppercase tracking-wide text-foreground-subtle">
@@ -463,7 +463,7 @@ export default async function StartupsOverviewPage({
                 {recentLeads.map((lead) => (
                   <Link
                     key={lead.id}
-                    href={`/inflode/leads/${lead.id}`}
+                    href={`/startupkompassen/leads/${lead.id}`}
                     className="flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-canvas-muted"
                   >
                     <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">

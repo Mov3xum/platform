@@ -53,7 +53,7 @@ export default async function NewEventPage({
   // tenant-verifierat och förifyller namn, datum och beskrivning. Kopplingen
   // verifieras igen i createEventAction — det här är bara förifyllning.
   const pb = await getServerPb();
-  const templates = await listSurveyTemplates(pb, user.tenant);
+  const templates = await listSurveyTemplates(pb, user.tenant, { audience: 'external' });
   let wheelItem: WheelItemRow | null = null;
   if (fran && /^[a-zA-Z0-9_-]{1,64}$/.test(fran)) {
     wheelItem = await getRecordInTenant<WheelItemRow>(

@@ -12,6 +12,7 @@ export const MODULE_ICONS: Record<string, string> = {
   uppdrag: 'flow',
   filer: 'doc',
   inflode: 'spark',
+  startupkompassen: 'compass',
   startups: 'people',
   kontakter: 'user',
   de_minimis: 'shield',

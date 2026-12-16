@@ -2,7 +2,14 @@ import 'server-only';
 import type { EmailLogo } from '@platform/shared';
 import { brandLogoRef, EMAIL_LOGO_SLOT_PX } from '@/lib/documents/logos.server';
 import type PocketBase from 'pocketbase';
-import { startOfStockholmDay, toPocketBaseDateTime, type EventType, type SurveyQuestion } from '@platform/shared';
+import {
+  canManageSurveyAudience,
+  startOfStockholmDay,
+  toPocketBaseDateTime,
+  type EventType,
+  type SurveyAudience,
+  type SurveyQuestion
+} from '@platform/shared';
 import { listStaffUsers } from '@/lib/contacts/data';
 import { getCampaign, listCampaignRecipients, type CampaignRow, type RecipientRow } from '@/lib/email/campaign-data';
 import { resolveReplyTo } from '@/lib/mail-sender';
@@ -22,6 +29,8 @@ export interface WorkspaceViewer {
   tenant: string;
   tenantName?: string | null;
   email: string;
+  /** Rollerna avgör om en intern enkät (§ 72) får öppnas. */
+  roles?: readonly string[];
 }
 
 export interface CampaignEditorData {
@@ -93,13 +102,18 @@ export async function loadCampaignWorkspace(pb: PocketBase, viewer: WorkspaceVie
   // Utvärderingar att koppla (§ 47): bara riktiga enkäter, inte mallar.
   const surveys = await pb
     .collection('surveys')
-    .getFullList<{ id: string; name: string; link_kind?: string; link_id?: string }>({
+    .getFullList<{ id: string; name: string; link_kind?: string; link_id?: string; audience?: string }>({
       filter: pb.filter('tenant = {:t} && is_template != true', { t: viewer.tenant }),
-      fields: 'id,name,link_kind,link_id',
+      fields: 'id,name,link_kind,link_id,audience',
       sort: '-created',
       batch: 200
     })
-    .then((rows) => rows.map((sv) => ({ id: sv.id, name: sv.name, event: sv.link_kind === 'event' ? sv.link_id ?? '' : '' })))
+    // Interna enkäter (§ 72) kopplas aldrig till ett utskick.
+    .then((rows) =>
+      rows
+        .filter((sv) => sv.audience !== 'staff')
+        .map((sv) => ({ id: sv.id, name: sv.name, event: sv.link_kind === 'event' ? sv.link_id ?? '' : '' }))
+    )
     .catch(() => [] as Array<{ id: string; name: string; event: string }>);
 
   return {
@@ -128,6 +142,7 @@ export interface SurveyWorkspace {
     public_slug: string;
     is_template: boolean;
     template_for: EventType[];
+    audience: SurveyAudience;
   };
   linkLabel: string;
   /** Enkäten följer upp ett event — utskicket förväljer eventets närvarande (§ 47.7). */
@@ -139,6 +154,8 @@ export async function loadSurveyWorkspace(pb: PocketBase, viewer: WorkspaceViewe
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return null;
   const s = await getSurvey(pb, viewer.tenant, id);
   if (!s) return null;
+  // En intern enkät öppnas bara av ledningen — som på enkätens sida.
+  if (!canManageSurveyAudience(viewer.roles, s.audience)) return null;
   return {
     survey: {
       id: s.id,
@@ -151,7 +168,8 @@ export async function loadSurveyWorkspace(pb: PocketBase, viewer: WorkspaceViewe
       is_active: s.is_active,
       public_slug: s.public_slug,
       is_template: s.is_template,
-      template_for: s.template_for
+      template_for: s.template_for,
+      audience: s.audience
     },
     linkLabel: s.link_label,
     forEvent: s.link_kind === 'event' && Boolean(s.link_id),

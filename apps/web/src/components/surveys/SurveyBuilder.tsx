@@ -11,11 +11,18 @@ import { SurveyPublishBar, SurveyPublishDialog, type PublishIntent } from './Sur
 import {
   EVENT_TYPES,
   EVENT_TYPE_LABEL,
+  SURVEY_DEFAULT_SCALE_MAX,
+  SURVEY_MAX_MATRIX_ROWS,
   SURVEY_MAX_QUESTIONS,
+  SURVEY_MIN_GROUP,
   SURVEY_QUESTION_TYPES,
   SURVEY_QUESTION_TYPE_LABEL,
+  SURVEY_SCALE_MAX_OPTIONS,
+  canControlSurveyVisibility,
+  surveyShowIfValues,
   surveyPublishChecklist,
   type EventType,
+  type SurveyAudience,
   type SurveyQuestion,
   type SurveyQuestionType
 } from '@platform/shared';
@@ -38,6 +45,8 @@ interface Props {
     /** Mall (§ 53.3): ingen publicering/delning, i stället eventtyper den gäller. */
     is_template: boolean;
     template_for: EventType[];
+    /** Målgrupp (§ 72). Sätts när enkäten skapas och ändras inte här. */
+    audience?: SurveyAudience;
   };
   /** Inbäddad i panelen bredvid chatten (§ 65): ingen egen maxbredd. */
   embedded?: boolean;
@@ -55,6 +64,33 @@ interface Props {
 
 function isChoiceType(t: SurveyQuestionType) {
   return t === 'choice' || t === 'multi_choice';
+}
+
+function isScaleType(t: SurveyQuestionType) {
+  return t === 'scale' || t === 'matrix';
+}
+
+/** Fälten som hör till typen — resten tas bort så att inget gammalt följer med vid typbyte. */
+function shapeQuestion(q: SurveyQuestion, choices: string[]): SurveyQuestion {
+  const out: SurveyQuestion = { id: q.id, type: q.type, prompt: q.prompt, required: q.type === 'section' ? false : q.required };
+  if (q.help?.trim()) out.help = q.help;
+  if (isChoiceType(q.type)) out.choices = choices;
+  if (isScaleType(q.type)) {
+    out.scale_max = q.scale_max ?? SURVEY_DEFAULT_SCALE_MAX;
+    if (q.low_label) out.low_label = q.low_label;
+    if (q.high_label) out.high_label = q.high_label;
+  }
+  if (q.type === 'matrix') out.rows = (q.rows ?? []).filter((r) => r.label.trim());
+  if (q.show_if && q.type !== 'section') out.show_if = q.show_if;
+  return out;
+}
+
+/** En fråga som kan förhandsgranskas: har text och det typen kräver. */
+function isComplete(q: SurveyQuestion): boolean {
+  if (!q.prompt.trim()) return false;
+  if (isChoiceType(q.type)) return (q.choices?.length ?? 0) >= 2;
+  if (q.type === 'matrix') return (q.rows?.length ?? 0) >= 1;
+  return true;
 }
 
 export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyChange, forEvent = false, onOpenPath }: Props) {
@@ -93,7 +129,11 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
       type,
       prompt: '',
       required: false,
-      ...(isChoiceType(type) ? { choices: ['Alternativ 1', 'Alternativ 2'] } : {})
+      ...(isChoiceType(type) ? { choices: ['Alternativ 1', 'Alternativ 2'] } : {}),
+      ...(isScaleType(type)
+        ? { scale_max: SURVEY_DEFAULT_SCALE_MAX, low_label: 'Instämmer inte alls', high_label: 'Instämmer helt' }
+        : {}),
+      ...(type === 'matrix' ? { rows: [{ id: `rad-${Date.now().toString(36)}`, label: '' }] } : {})
     };
     setQuestions((qs) => [...qs, q]);
     if (isChoiceType(type)) setChoiceText((c) => ({ ...c, [id]: 'Alternativ 1\nAlternativ 2' }));
@@ -109,18 +149,40 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
     });
   }
 
-  const effective = (): SurveyQuestion[] =>
-    questions.map((q) =>
-      isChoiceType(q.type)
-        ? {
-            ...q,
-            choices: (choiceText[q.id] ?? '')
-              .split('\n')
-              .map((c) => c.trim())
-              .filter(Boolean)
-          }
-        : { ...q, choices: undefined }
+  const choicesOf = (id: string): string[] =>
+    (choiceText[id] ?? '')
+      .split('\n')
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+  const effective = (): SurveyQuestion[] => questions.map((q) => shapeQuestion(q, choicesOf(q.id)));
+
+  const updateRow = (idx: number, rowIdx: number, label: string) =>
+    setQuestions((qs) =>
+      qs.map((q, i) => (i === idx ? { ...q, rows: (q.rows ?? []).map((r, k) => (k === rowIdx ? { ...r, label } : r)) } : q))
     );
+  const addRow = (idx: number) =>
+    setQuestions((qs) =>
+      qs.map((q, i) =>
+        i === idx && (q.rows?.length ?? 0) < SURVEY_MAX_MATRIX_ROWS
+          ? { ...q, rows: [...(q.rows ?? []), { id: `rad-${Date.now().toString(36)}-${q.rows?.length ?? 0}`, label: '' }] }
+          : q
+      )
+    );
+  const removeRow = (idx: number, rowIdx: number) =>
+    setQuestions((qs) => qs.map((q, i) => (i === idx ? { ...q, rows: (q.rows ?? []).filter((_, k) => k !== rowIdx) } : q)));
+
+  // Frågor som kan styra ett villkor för frågan på plats `idx`: tidigare
+  // ja/nej- och val-frågor, med de svarsvärden de har just nu.
+  const controllersBefore = (idx: number) =>
+    questions
+      .slice(0, idx)
+      .filter((c) => canControlSurveyVisibility(c) && c.prompt.trim())
+      .map((c) => ({ id: c.id, prompt: c.prompt, values: surveyShowIfValues(shapeQuestion(c, choicesOf(c.id))) }));
+
+  const staff = survey.audience === 'staff';
+  // Löpande nummer för frågor som besvaras — avsnitt numreras inte.
+  let questionNumber = 0;
 
   // Osparat = innehållet skiljer sig från det senast sparade (§ 65: panelen
   // bredvid chatten sparar det innan chatten ändrar enkäten).
@@ -383,14 +445,24 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
               }}
             >
               <div className="mx-flex mx-items-c mx-gap-2">
-                <span className="mx-mono mx-t-xs mx-muted">{String(i + 1).padStart(2, '0')}</span>
+                <span className="mx-mono mx-t-xs mx-muted">
+                  {q.type === 'section' ? '§' : String(++questionNumber).padStart(2, '0')}
+                </span>
                 <select
                   className="mx-input"
                   style={{ width: 'auto' }}
                   value={q.type}
                   onChange={(e) => {
                     const type = e.target.value as SurveyQuestionType;
-                    update(i, { type });
+                    update(i, {
+                      type,
+                      ...(isScaleType(type) && !q.scale_max
+                        ? { scale_max: SURVEY_DEFAULT_SCALE_MAX, low_label: 'Instämmer inte alls', high_label: 'Instämmer helt' }
+                        : {}),
+                      ...(type === 'matrix' && !(q.rows?.length)
+                        ? { rows: [{ id: `rad-${Date.now().toString(36)}`, label: '' }] }
+                        : {})
+                    });
                     if (isChoiceType(type) && !choiceText[q.id]) {
                       setChoiceText((c) => ({ ...c, [q.id]: 'Alternativ 1\nAlternativ 2' }));
                     }
@@ -427,11 +499,25 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
               </div>
               <input
                 className="mx-input"
-                placeholder="Frågetext"
+                placeholder={q.type === 'section' ? 'Avsnittets rubrik' : 'Frågetext'}
+                aria-label={q.type === 'section' ? 'Avsnittets rubrik' : 'Frågetext'}
                 value={q.prompt}
                 maxLength={300}
                 onChange={(e) => update(i, { prompt: e.target.value })}
               />
+              <input
+                className="mx-input"
+                placeholder={q.type === 'section' ? 'Ingress (valfri)' : 'Hjälptext under frågan (valfri)'}
+                aria-label={q.type === 'section' ? 'Ingress' : 'Hjälptext'}
+                value={q.help ?? ''}
+                maxLength={400}
+                onChange={(e) => update(i, { help: e.target.value })}
+              />
+              {q.type === 'section' && (
+                <div className="mx-t-12 mx-muted">
+                  Ett avsnitt börjar en ny sida i enkäten. Frågorna efter rubriken hamnar på den sidan.
+                </div>
+              )}
               {isChoiceType(q.type) && (
                 <label className="mx-t-12 mx-muted">
                   Alternativ (ett per rad, minst två)
@@ -443,15 +529,144 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
                   />
                 </label>
               )}
-              <label className="mx-t-12 mx-flex mx-items-c mx-gap-2">
-                <input
-                  type="checkbox"
-                  checked={q.required}
-                  onChange={(e) => update(i, { required: e.target.checked })}
-                  style={{ accentColor: 'var(--color-brand)' }}
-                />
-                Obligatorisk
-              </label>
+              {q.type === 'matrix' && (
+                <div style={{ display: 'grid', gap: 6 }}>
+                  <span className="mx-t-12 mx-muted">Påståenden (bedöms på samma skala)</span>
+                  {(q.rows ?? []).map((r, k) => (
+                    <div key={r.id} className="mx-flex mx-gap-2 mx-items-c">
+                      <input
+                        className="mx-input"
+                        placeholder={`Påstående ${k + 1}`}
+                        aria-label={`Påstående ${k + 1}`}
+                        value={r.label}
+                        maxLength={300}
+                        onChange={(e) => updateRow(i, k, e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="mx-btn mx-sm"
+                        onClick={() => removeRow(i, k)}
+                        disabled={(q.rows?.length ?? 0) <= 1}
+                        aria-label={`Ta bort påstående ${k + 1}`}
+                      >
+                        <Icon name="x" size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <div>
+                    <button
+                      type="button"
+                      className="mx-btn mx-sm"
+                      onClick={() => addRow(i)}
+                      disabled={(q.rows?.length ?? 0) >= SURVEY_MAX_MATRIX_ROWS}
+                    >
+                      <Icon name="plus" size={12} /> Påstående
+                    </button>
+                  </div>
+                </div>
+              )}
+              {isScaleType(q.type) && (
+                <div className="mx-flex mx-gap-2 mx-wrap">
+                  <label className="mx-t-12 mx-muted">
+                    Skala
+                    <select
+                      className="mx-input"
+                      value={q.scale_max ?? SURVEY_DEFAULT_SCALE_MAX}
+                      onChange={(e) => update(i, { scale_max: Number(e.target.value) })}
+                    >
+                      {SURVEY_SCALE_MAX_OPTIONS.map((n) => (
+                        <option key={n} value={n}>
+                          1–{n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="mx-t-12 mx-muted" style={{ flex: '1 1 160px' }}>
+                    Text vid 1
+                    <input
+                      className="mx-input"
+                      value={q.low_label ?? ''}
+                      maxLength={40}
+                      onChange={(e) => update(i, { low_label: e.target.value })}
+                    />
+                  </label>
+                  <label className="mx-t-12 mx-muted" style={{ flex: '1 1 160px' }}>
+                    Text vid högsta värdet
+                    <input
+                      className="mx-input"
+                      value={q.high_label ?? ''}
+                      maxLength={40}
+                      onChange={(e) => update(i, { high_label: e.target.value })}
+                    />
+                  </label>
+                </div>
+              )}
+              {q.type !== 'section' && (
+                <label className="mx-t-12 mx-flex mx-items-c mx-gap-2">
+                  <input
+                    type="checkbox"
+                    checked={q.required}
+                    onChange={(e) => update(i, { required: e.target.checked })}
+                    style={{ accentColor: 'var(--color-brand)' }}
+                  />
+                  Obligatorisk
+                </label>
+              )}
+              {q.type !== 'section' &&
+                (() => {
+                  const controllers = controllersBefore(i);
+                  if (controllers.length === 0 && !q.show_if) return null;
+                  const active = controllers.find((c) => c.id === q.show_if?.question);
+                  return (
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <label className="mx-t-12 mx-muted">
+                        Visa frågan
+                        <select
+                          className="mx-input"
+                          value={active ? active.id : ''}
+                          onChange={(e) => {
+                            const c = controllers.find((x) => x.id === e.target.value);
+                            update(i, { show_if: c ? { question: c.id, values: c.values[0] ? [c.values[0].value] : [] } : undefined });
+                          }}
+                        >
+                          <option value="">Alltid</option>
+                          {controllers.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              Bara efter ett visst svar på: {c.prompt.slice(0, 60)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {active && (
+                        <div className="mx-flex mx-gap-3 mx-wrap" role="group" aria-label="Svar som visar frågan">
+                          {active.values.map((v) => {
+                            const on = q.show_if?.values.includes(v.value) ?? false;
+                            return (
+                              <label key={v.value} className="mx-t-12 mx-flex mx-items-c mx-gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={on}
+                                  onChange={(e) => {
+                                    const cur = q.show_if?.values ?? [];
+                                    const values = e.target.checked ? [...cur, v.value] : cur.filter((x) => x !== v.value);
+                                    update(i, { show_if: { question: active.id, values } });
+                                  }}
+                                  style={{ accentColor: 'var(--color-brand)' }}
+                                />
+                                {v.label}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {q.show_if && !active && (
+                        <div className="mx-t-12" style={{ color: 'var(--movexum-morkorange)' }}>
+                          Villkoret pekar på en fråga som inte längre står före den här. Välj en annan eller Alltid.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
             </div>
           ))}
           <div className="mx-flex mx-gap-2 mx-wrap" role="group" aria-label="Lägg till fråga">
@@ -498,6 +713,11 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
             </div>
           </div>
         </Card>
+      ) : staff ? (
+        <div className="mx-t-12 mx-muted">
+          Det här är en intern enkät: bara ledningen ser resultatet, och det visas först när minst{' '}
+          {SURVEY_MIN_GROUP} har svarat.
+        </div>
       ) : null}
 
       {message && (
@@ -540,9 +760,7 @@ export function SurveyBuilder({ survey, embedded = false, registerSave, onDirtyC
             {welcomeBody && <p className="mx-muted mx-t-13" style={{ marginBottom: 18 }}>{welcomeBody}</p>}
             <SurveyRunner
               slug={survey.public_slug}
-              questions={effective().filter(
-                (q) => q.prompt.trim() && (!isChoiceType(q.type) || (q.choices?.length ?? 0) >= 2)
-              )}
+              questions={effective().filter(isComplete)}
               thankYou={thankYou || 'Tack för dina svar!'}
               preview
             />

@@ -81,7 +81,7 @@ export default async function StartupsInflodePage({
           sources.slice(0, 8).map((s) => (
             <Link
               key={s.key}
-              href={`/inflode/leads?src=${encodeURIComponent(s.key)}`}
+              href={`/startupkompassen/leads?src=${encodeURIComponent(s.key)}`}
               className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-canvas-muted"
             >
               <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: s.color || 'var(--mx-ink)' }} />
@@ -103,7 +103,7 @@ export default async function StartupsInflodePage({
               iconTone={m.flow_type === 'chat' ? 'accent' : 'brand'}
               title={m.name}
               meta={FLOW_TYPE_LABEL[m.flow_type]}
-              href={`/inflode/admin/modules/${m.slug}`}
+              href={`/startupkompassen/admin/modules/${m.slug}`}
             />
           ))
         )}
@@ -114,13 +114,13 @@ export default async function StartupsInflodePage({
   const actions = (
     <>
       <Link
-        href="/inflode"
+        href="/startupkompassen"
         className="inline-flex items-center gap-1.5 rounded-lg border border-default bg-surface px-3 py-1.5 text-[12.5px] font-medium text-foreground transition hover:bg-canvas-muted"
       >
         Full inflödesvy →
       </Link>
       <Link
-        href="/inflode/leads/new"
+        href="/startupkompassen/leads/new"
         className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-[12.5px] font-medium text-brand-foreground hover:bg-brand-hover"
       >
         <Icon name="plus" size={12} /> Nytt lead
@@ -186,7 +186,7 @@ export default async function StartupsInflodePage({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
-                            href={`/inflode/leads/${lead.id}`}
+                            href={`/startupkompassen/leads/${lead.id}`}
                             className="truncate text-[14px] font-semibold text-foreground hover:text-link"
                           >
                             {lead.name || 'Anonym'}
@@ -224,7 +224,7 @@ export default async function StartupsInflodePage({
                           />
                         ) : (
                           <Link
-                            href={`/inflode/leads/${lead.id}`}
+                            href={`/startupkompassen/leads/${lead.id}`}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-default bg-surface px-3 py-1.5 text-[12px] text-foreground-muted hover:text-foreground"
                           >
                             Öppna lead →
@@ -246,7 +246,7 @@ export default async function StartupsInflodePage({
               Intag-flöden · egen URL & QR
             </h2>
             <Link
-              href="/inflode/admin/modules/new"
+              href="/startupkompassen/admin/modules/new"
               className="text-[12px] text-foreground-muted hover:text-foreground"
             >
               + Ny modul
@@ -276,17 +276,17 @@ export default async function StartupsInflodePage({
                     )}
                   </div>
                   <div className="text-[15px] font-semibold text-foreground">{m.name}</div>
-                  <div className="font-mono text-[11px] text-foreground-subtle">/inflode/m/{m.slug}</div>
+                  <div className="font-mono text-[11px] text-foreground-subtle">/startupkompassen/m/{m.slug}</div>
                   <span className="flex-1" />
                   <div className="mt-1 flex items-center gap-2">
                     <Link
-                      href={`/inflode/m/${m.slug}`}
+                      href={`/startupkompassen/m/${m.slug}`}
                       className="rounded-lg border border-default bg-canvas-muted px-3 py-1.5 text-[12px] text-foreground hover:bg-canvas-subtle"
                     >
                       Förhandsvisa →
                     </Link>
                     <Link
-                      href={`/inflode/admin/modules/${m.slug}`}
+                      href={`/startupkompassen/admin/modules/${m.slug}`}
                       className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] text-foreground-muted hover:text-foreground"
                     >
                       <Icon name="external" size={12} /> QR & dela

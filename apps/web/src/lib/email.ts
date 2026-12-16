@@ -171,7 +171,7 @@ export interface InflowNotificationFields {
   attachments?: string;
   /** AI-sammanställning av det inskickade (migration 1700000125). */
   aiSummary?: string;
-  /** Direktlänk till leadet i /inflode/leads/<id> (om APP-URL är satt). */
+  /** Direktlänk till leadet i /startupkompassen/leads/<id> (om APP-URL är satt). */
   leadUrl?: string;
 }
 

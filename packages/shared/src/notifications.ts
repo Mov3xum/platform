@@ -151,6 +151,8 @@ export const NOTIFICATION_KINDS = [
   'talent_student_response',
   // SPARK – energimatchning (§ 61)
   'spark_interview_submitted',
+  // Utvärdering — interna enkäter till personalen (§ 72)
+  'survey_invite',
   // Personal (§ 72)
   'hr_absence_request',
   'hr_absence_reported',
@@ -475,6 +477,15 @@ export const NOTIFICATION_CATALOG: Record<NotificationKind, NotificationKindMeta
     priority: 'normal',
     audience: 'staff',
     groupable: true,
+    defaults: NORMAL_DEFAULTS
+  },
+  survey_invite: {
+    label: 'Intern enkät att besvara',
+    description: 'När ledningen skickar en intern enkät till personalen, till exempel en medarbetarenkät eller en pulsmätning. Svaren är anonyma.',
+    icon: 'check',
+    category: 'plattform',
+    priority: 'normal',
+    audience: 'staff',
     defaults: NORMAL_DEFAULTS
   },
   hr_absence_request: {

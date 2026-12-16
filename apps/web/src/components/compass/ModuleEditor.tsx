@@ -350,6 +350,8 @@ export function ModuleEditor({
               {purpose === 'survey' && (
                 <div className="mx-t-12 mx-muted" style={{ marginTop: 6 }}>
                   En enkät skapar aldrig lead. Svaren aggregeras med k-anonymitet och kan kopplas som indikator i Måluppföljning.
+                  Enkäter till deltagare, bolag och personal byggs annars under Marknadsverktyg → Utvärdering — använd
+                  enkätsyftet här bara när svaren ska mata en indikator i Måluppföljning.
                 </div>
               )}
             </div>

@@ -98,6 +98,6 @@ export async function updateLeadFollowUp(
     status,
     statusLabel: LEAD_STATUS_LABEL[status] ?? status,
     noteAdded: patch.notes !== undefined,
-    path: `/inflode/leads/${lead.id}`
+    path: `/startupkompassen/leads/${lead.id}`
   });
 }

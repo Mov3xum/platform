@@ -53,9 +53,18 @@ const nextConfig = {
   },
   async redirects() {
     return [
-      // Inflöde (tidigare Kompassen). Backkompat för gamla länkar.
-      { source: '/kompassen', destination: '/inflode', permanent: true },
-      { source: '/kompassen/:path*', destination: '/inflode/:path*', permanent: true },
+      // Startupkompassen är en egen sida sedan 2026-12 (CLAUDE.md § 72). Sparade
+      // notiser, mejl med länk till ett lead, aktivitetsloggen och bokmärken
+      // pekar på de gamla adresserna under /inflode (och ännu äldre /kompassen).
+      { source: '/kompassen', destination: '/startupkompassen', permanent: true },
+      { source: '/kompassen/:path*', destination: '/startupkompassen/:path*', permanent: true },
+      { source: '/inflode/leads', destination: '/startupkompassen/leads', permanent: true },
+      { source: '/inflode/leads/:path*', destination: '/startupkompassen/leads/:path*', permanent: true },
+      { source: '/inflode/admin', destination: '/startupkompassen/admin', permanent: true },
+      { source: '/inflode/admin/:path*', destination: '/startupkompassen/admin/:path*', permanent: true },
+      { source: '/inflode/analysis', destination: '/startupkompassen/analysis', permanent: true },
+      { source: '/inflode/chat', destination: '/startupkompassen/chat', permanent: true },
+      { source: '/inflode/m/:path*', destination: '/startupkompassen/m/:path*', permanent: true },
       // Events och Community bor som flikar under Marknadsverktyg (2026-10).
       // Sparade notiser, aktivitetslogg och bokmärken pekar på de gamla adresserna.
       { source: '/events', destination: '/inflode/events', permanent: true },

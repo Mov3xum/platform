@@ -110,7 +110,7 @@ export function registerSourceHref(source: string, id: string, startupId?: strin
     case 'procurements':
       return `/upphandlingar/${id}`;
     case 'compass_leads':
-      return `/inflode/leads/${id}`;
+      return `/startupkompassen/leads/${id}`;
     case 'screening_cases':
       return `/bedomning-excellens?arende=${id}`;
     default:

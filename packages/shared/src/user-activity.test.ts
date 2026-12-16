@@ -23,6 +23,7 @@ const MODULES = [
   { id: 'idag', route: '/chatt' },
   { id: 'startups', route: '/startups' },
   { id: 'inflode', route: '/inflode' },
+  { id: 'startupkompassen', route: '/startupkompassen' },
   { id: 'events', route: '/inflode/events' },
   { id: 'installningar', route: '/installningar' },
   { id: 'anvandare', route: '/installningar/anvandare' },
@@ -41,7 +42,9 @@ test('moduleIdForPath: längsta route vinner och alias slås ihop', () => {
   assert.equal(moduleIdForPath('/installningar', MODULES), 'installningar');
   assert.equal(moduleIdForPath('/installningar/utseende', MODULES), 'installningar');
   assert.equal(moduleIdForPath('/inflode/events/abc', MODULES), 'events');
-  assert.equal(moduleIdForPath('/inflode/leads', MODULES), 'inflode');
+  assert.equal(moduleIdForPath('/inflode/kampanjer', MODULES), 'inflode');
+  // Startupkompassen följer Marknadsverktygets aktivering (§ 72) och räknas dit.
+  assert.equal(moduleIdForPath('/startupkompassen/leads', MODULES), 'inflode');
   assert.equal(moduleIdForPath('/startups/abc/ekonomi#de-minimis', MODULES), 'startups');
   // Alias-id:n (toolbox/dashboard) registreras alltid som sitt mål.
   assert.equal(moduleIdForPath('/toolbox/xyz', MODULES), 'agenter');

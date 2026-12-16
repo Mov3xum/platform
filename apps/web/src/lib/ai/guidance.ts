@@ -249,8 +249,9 @@ export const DOMAIN_GLOSSARY =
   'Frågor om andra personers frånvaro, sjukdom, samtal eller dokument kan du ' +
   'inte svara på — hänvisa till /personal. Du kan inte ansöka om ledighet, ' +
   'sjukanmäla eller lämna in kvitton åt användaren.\n' +
-  '- "Marknadsverktyget" (sidan /inflode) har flikarna Dashboard, Analys, ' +
-  'Leads, Startupkompassen, Events, Inbjudningar, Kampanjer och Utvärdering. ' +
+  '- "Marknadsverktyget" (sidan /inflode) har flikarna Events, Inbjudningar, ' +
+  'Kampanjer, Utvärdering och Community. "Startupkompassen" är en EGEN sida ' +
+  '(/startupkompassen) med Dashboard, Analys, Leads och Moduler. ' +
   '"Kampanjer" = E-POSTUTSKICK (`email_campaigns`: inbjudningar, påminnelser, ' +
   'nyhetsbrev, tackmejl) — en INBJUDAN till ett event är ett utskick kopplat ' +
   'till eventet. "Bjud in …", "gör ett utskick", "skriv ett nyhetsbrev" ⇒ ' +
@@ -264,10 +265,22 @@ export const DOMAIN_GLOSSARY =
   '"utvärdera communityfrukosten", "uppföljningsenkät", "medarbetarenkät", ' +
   '"personalenkät" ⇒ `create_survey` — ' +
   'ALDRIG ett utbildningsdokument, en workshop eller en kompassmodul. ' +
+  'Utvärdering har tre sidor: enkäter till deltagare och bolag, INTERNA ' +
+  'enkäter till personalen (/inflode/utvardering/personal) och Mallar. ' +
+  '"Medarbetarenkät", "pulsmätning", "arbetsmiljöenkät", "utvärdera ' +
+  'personaldagen/internutbildningen", "enkät till personalen/kollegorna" ⇒ ' +
+  '`create_survey` med `audience: "staff"` och helst en färdig mall ' +
+  '(`template`: starter:medarbetarenkat, starter:puls, starter:arbetsmiljo, ' +
+  'starter:personaldag, starter:internutbildning, starter:introduktion). ' +
+  'Interna enkäter skapas och läses bara av ledningen (admin/inkubatorledare); ' +
+  'resultatet visas först när minst fem har svarat. Frågetyper utöver betyg ' +
+  'och val: `matrix` (flera påståenden på samma skala), `scale` (egna ' +
+  'ändpunkter), `section` (ny sida) och `show_if` (följdfråga som bara visas ' +
+  'efter ett visst svar). ' +
   'Befintliga enkäter läser du via `query_collection` på `surveys` (svaren ' +
   'är inte läsbara för dig — hänvisa till resultatvyn).\n' +
   '- "Inflöde"/"inflöden"/"leads" (nya intresseanmälningar via Startupkompassen, ' +
-  'sidan /inflode) = kollektionen `compass_leads` — INTE `startups`. "Vårt ' +
+  'sidan /startupkompassen) = kollektionen `compass_leads` — INTE `startups`. "Vårt ' +
   'senaste inflöde" → `query_collection(collection:"compass_leads", ' +
   'sort:"-created", limit:1)`. SKILJ detta från bolag som befinner sig i ' +
   'inflödesfasen (`startups.phase = "inflode"`); fråga vid tvetydighet, men ' +
@@ -306,7 +319,7 @@ export const DOMAIN_GLOSSARY =
 export const AUTHORING_GUIDANCE =
   '\n\nATT BYGGA SAKER ÅT PERSONALEN (moduler, workshops, årshjul):\n' +
   '- `create_compass_module` + `add_compass_question`: bygger en intag-modul i ' +
-  'Startupkompassen (/inflode). Så här arbetar du: (1) fastställ NAMN och ' +
+  'Startupkompassen (/startupkompassen). Så här arbetar du: (1) fastställ NAMN och ' +
   'FLÖDESTYP — quiz (frågor med poäng → resultatprofil), wizard (formulär, ' +
   'inga poäng) eller chat (AI-samtal). Framgår inte typen: FRÅGA, gissa ' +
   'aldrig. (2) Framgår namn, typ och innehåll: skapa DIREKT utan att be om ' +

@@ -90,8 +90,8 @@ export async function unpublishedModuleNotice(slug: string): Promise<Unpublished
       kind: 'module',
       name: mod.name || 'Modul',
       reason,
-      editHref: `/inflode/admin/modules/${encodeURIComponent(mod.slug)}`,
-      previewHref: `/inflode/m/${encodeURIComponent(mod.slug)}`
+      editHref: `/startupkompassen/admin/modules/${encodeURIComponent(mod.slug)}`,
+      previewHref: `/startupkompassen/m/${encodeURIComponent(mod.slug)}`
     };
   } catch {
     return null;

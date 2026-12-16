@@ -5,14 +5,24 @@ import { getSuperuserPb } from '@/lib/integrations/credentials';
 import { errorStatus, isRuleDenialStatus, mapWithConcurrency } from '@/lib/read-scaling';
 import {
   aggregateSurvey,
+  canManageSurveyAudience,
+  filterSurveyResponses,
+  isSurveyKind,
+  isSurveyResultFilterActive,
+  normalizeSurveyAudience,
   normalizeSurveyQuestions,
   normalizeSurveyTemplateTargets,
+  surveyAnonymityGate,
   type EventType,
   type SurveyAnswers,
+  type SurveyAnonymityGate,
+  type SurveyAudience,
   isSurveyLinkKind,
   type SurveyKind,
   type SurveyLinkKind,
   type SurveyQuestion,
+  type SurveyResponseRow,
+  type SurveyResultFilter,
   type SurveySummary
 } from '@platform/shared';
 
@@ -27,6 +37,8 @@ export interface Survey {
   tenant: string;
   name: string;
   kind: SurveyKind;
+  /** Målgrupp (§ 72): `staff` = intern enkät, byggs och läses bara av ledningen. */
+  audience: SurveyAudience;
   description: string;
   welcome_title: string;
   welcome_body: string;
@@ -56,6 +68,7 @@ interface SurveyRecord {
   tenant: string;
   name?: string;
   kind?: string;
+  audience?: string;
   description?: string;
   welcome_title?: string;
   welcome_body?: string;
@@ -81,7 +94,8 @@ export function toSurvey(r: SurveyRecord): Survey {
     id: r.id,
     tenant: r.tenant,
     name: r.name || '',
-    kind: (r.kind as SurveyKind) || 'custom',
+    kind: isSurveyKind(r.kind) ? r.kind : 'custom',
+    audience: normalizeSurveyAudience(r.audience),
     description: r.description || '',
     welcome_title: r.welcome_title || '',
     welcome_body: r.welcome_body || '',
@@ -192,7 +206,16 @@ export async function listSurveys(
  * migration 1700000195 (okänt fält i filtret → 400) ger en tom lista, så
  * inbyggda mallar och eventskapande fungerar som förut.
  */
-export async function listSurveyTemplates(pb: PocketBase, tenant: string): Promise<Survey[]> {
+export async function listSurveyTemplates(
+  pb: PocketBase,
+  tenant: string,
+  opts: { audience?: SurveyAudience } = {}
+): Promise<Survey[]> {
+  const all = await listAllSurveyTemplates(pb, tenant);
+  return opts.audience ? all.filter((t) => t.audience === opts.audience) : all;
+}
+
+async function listAllSurveyTemplates(pb: PocketBase, tenant: string): Promise<Survey[]> {
   try {
     const rows = await withFallback(
       pb,
@@ -258,11 +281,16 @@ export async function getSurvey(
 
 const MAX_RESPONSE_PAGES = 20; // 20 × 500 = 10 000 svar
 
-export async function getSurveyResults(
+/**
+ * Läser enkätens svar (svar, kanal, tid). Anroparen har redan prövat att
+ * användaren får läsa enkätens resultat — superuser-reserven nedan kringgår
+ * PB-regeln för interna enkäter (§ 72), så den kontrollen är gränsen.
+ */
+export async function loadSurveyResponseRows(
   pb: PocketBase,
   survey: Survey
-): Promise<{ summary: SurveySummary; total: number; incomplete: boolean }> {
-  const answers: SurveyAnswers[] = [];
+): Promise<{ rows: SurveyResponseRow[]; total: number; incomplete: boolean }> {
+  const rows: SurveyResponseRow[] = [];
   let total = 0;
   let incomplete = false;
   try {
@@ -270,18 +298,23 @@ export async function getSurveyResults(
       const res = await withFallback(
         pb,
         (c) =>
-          c.collection('survey_responses').getList<{ answers?: SurveyAnswers }>(page, 500, {
-            filter: c.filter('survey = {:s} && tenant = {:t}', {
-              s: survey.id,
-              t: survey.tenant
+          c
+            .collection('survey_responses')
+            .getList<{ answers?: SurveyAnswers; channel?: string; created?: string }>(page, 500, {
+              filter: c.filter('survey = {:s} && tenant = {:t}', {
+                s: survey.id,
+                t: survey.tenant
+              }),
+              sort: '-created',
+              fields: 'id,answers,channel,created'
             }),
-            sort: '-created'
-          }),
         (r) => r.items.length === 0 && page === 1
       );
       total = res.totalItems;
       for (const it of res.items) {
-        if (it.answers && typeof it.answers === 'object') answers.push(it.answers);
+        if (it.answers && typeof it.answers === 'object') {
+          rows.push({ answers: it.answers, channel: it.channel || '', created: it.created || '' });
+        }
       }
       if (page >= res.totalPages) break;
       if (page === MAX_RESPONSE_PAGES) incomplete = true;
@@ -289,5 +322,52 @@ export async function getSurveyResults(
   } catch {
     incomplete = true;
   }
-  return { summary: aggregateSurvey(survey.questions, answers), total, incomplete };
+  return { rows, total, incomplete };
+}
+
+export interface SurveyResults {
+  summary: SurveySummary;
+  /** Alla inskick på enkäten. */
+  total: number;
+  /** Inskick i det valda urvalet (= total utan filter). */
+  selected: number;
+  incomplete: boolean;
+  /** Får resultatet visas? Interna enkäter kräver minst fem svar (§ 72). */
+  gate: SurveyAnonymityGate;
+  /** Kanaler som förekommer bland svaren (för filtret). */
+  channels: string[];
+}
+
+/**
+ * Resultatet för en enkät, ev. avgränsat med ett urval. `viewerRoles` prövas
+ * mot enkätens målgrupp — en intern enkät lämnar aldrig ut något till den som
+ * inte är ledning, oavsett vad sidan redan kontrollerat.
+ */
+export async function getSurveyResults(
+  pb: PocketBase,
+  survey: Survey,
+  opts: { filter?: SurveyResultFilter; viewerRoles: readonly string[] }
+): Promise<SurveyResults> {
+  const empty: SurveySummary = aggregateSurvey(survey.questions, []);
+  if (!canManageSurveyAudience(opts.viewerRoles, survey.audience)) {
+    return { summary: empty, total: 0, selected: 0, incomplete: false, gate: { ok: false, reason: 'Resultatet för interna enkäter läses bara av ledningen.' }, channels: [] };
+  }
+  const { rows, total, incomplete } = await loadSurveyResponseRows(pb, survey);
+  const filter = opts.filter ?? {};
+  const filtered = isSurveyResultFilterActive(filter);
+  const selectedRows = filtered ? filterSurveyResponses(rows, filter) : rows;
+  // Räkna på det som faktiskt lästes: ett kapat underlag får inte ge ett
+  // urval som ser större eller mindre ut än det är.
+  const base = incomplete ? rows.length : total;
+  const gate = surveyAnonymityGate(survey.audience, base, selectedRows.length, filtered);
+  const staff = survey.audience === 'staff';
+  const channels = staff ? [] : Array.from(new Set(rows.map((r) => r.channel || '').filter(Boolean))).sort();
+  return {
+    summary: gate.ok ? aggregateSurvey(survey.questions, selectedRows.map((r) => r.answers), { sortTexts: staff }) : empty,
+    total,
+    selected: selectedRows.length,
+    incomplete,
+    gate,
+    channels
+  };
 }

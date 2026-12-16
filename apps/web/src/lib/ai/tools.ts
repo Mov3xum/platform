@@ -52,9 +52,14 @@ import {
   resolveAgentMemoryCategory,
   type AgentMemoryCategory,
   ORG_POST_AUDIENCE_LABELS,
+  ALL_SURVEY_STARTER_TEMPLATES,
+  starterTemplateRef,
   type OrgPostAudience,
   type OrgPostKind
 } from '@platform/shared';
+
+/** Standardmallarna för enkäter som chatten kan utgå från (§ 53.3, § 72). */
+const SURVEY_STARTER_REFS = ALL_SURVEY_STARTER_TEMPLATES.map((t) => starterTemplateRef(t.key));
 import { validateDocumentSpec } from '@/lib/documents';
 import { validateChart, validateKpis } from '@/lib/documents/validate';
 import { renderInlineVisual } from './visuals';
@@ -1093,7 +1098,7 @@ export function buildChatTools(
       function: {
         name: 'create_compass_module',
         description:
-          'Skapar en ny intag-modul i Startupkompassen (/inflode). Använd när ' +
+          'Skapar en ny intag-modul i Startupkompassen (/startupkompassen). Använd när ' +
           'personalen beskriver en modul de vill ha — t.ex. "gör ett quiz som ' +
           'heter Är du redo för inkubator" eller "ett formulär där folk får ' +
           'berätta om sin idé". Modulen skapas som OPUBLICERAT utkast; lägg ' +
@@ -1332,11 +1337,31 @@ export function buildChatTools(
             name: { type: 'string', description: 'Enkätens namn (max 160 tecken), t.ex. "Utvärdering: Communityfrukost september".' },
             kind: {
               type: 'string',
-              enum: ['course', 'event', 'program', 'followup', 'custom'],
+              enum: ['course', 'event', 'program', 'followup', 'staff', 'custom'],
               description:
                 'Mall: course = utbildning/workshop, event = event/träff, ' +
                 'program = inkubatorprogram, followup = uppföljning (bolag/uppdrag), ' +
-                'custom = egen enkät. Default custom.'
+                'staff = kort intern enkät till personalen, custom = egen enkät. Default custom.'
+            },
+            audience: {
+              type: 'string',
+              enum: ['external', 'staff'],
+              description:
+                'Målgrupp. external (default) = deltagare och bolag. staff = INTERN ' +
+                'enkät till Movexums personal (medarbetarenkät, pulsmätning, ' +
+                'utvärdering av personaldag/internutbildning): byggs och läses bara ' +
+                'av ledningen, och resultatet visas först när minst fem har svarat.'
+            },
+            template: {
+              type: 'string',
+              enum: SURVEY_STARTER_REFS,
+              description:
+                'Färdig standardmall att utgå från i stället för `kind` (frågorna kan ' +
+                'ändå ersättas med `questions`). Till personalen: starter:medarbetarenkat, ' +
+                'starter:puls, starter:arbetsmiljo, starter:personaldag, ' +
+                'starter:internutbildning, starter:introduktion. Till deltagare: ' +
+                'starter:frukost, starter:workshop, starter:pitch, starter:konferens, ' +
+                'starter:hackathon, starter:kort.'
             },
             description: { type: 'string', description: 'Intern beskrivning (max 500 tecken).' },
             welcome_title: { type: 'string', description: 'Rubrik besökaren ser (max 160).' },
@@ -1345,23 +1370,48 @@ export function buildChatTools(
             questions: {
               type: 'array',
               description:
-                'Egna frågor i ordning (max 40). Utelämna för mallens frågor.',
+                'Egna frågor i ordning (max 60). Utelämna för mallens frågor.',
               items: {
                 type: 'object',
                 properties: {
                   type: {
                     type: 'string',
-                    enum: ['rating', 'nps', 'yes_no', 'choice', 'multi_choice', 'short_text', 'long_text'],
+                    enum: ['rating', 'nps', 'scale', 'matrix', 'yes_no', 'choice', 'multi_choice', 'short_text', 'long_text', 'section'],
                     description:
-                      'rating = betyg 1–5, nps = 0–10, yes_no = ja/nej, choice = ' +
-                      'enval, multi_choice = flerval, short_text/long_text = fritext.'
+                      'rating = betyg 1–5, nps = 0–10, scale = skala 1–scale_max med ' +
+                      'egna ändpunkter, matrix = flera påståenden (rows) på samma skala, ' +
+                      'yes_no = ja/nej, choice = enval, multi_choice = flerval, ' +
+                      'short_text/long_text = fritext, section = avsnittsrubrik som ' +
+                      'börjar en ny sida (prompt = rubrik, inget svar).'
                   },
+                  id: { type: 'string', description: 'Valfri kort nyckel (a–z, 0–9, bindestreck). Behövs när en senare fråga har show_if mot den här.' },
                   prompt: { type: 'string', description: 'Frågetexten (max 300 tecken).' },
+                  help: { type: 'string', description: 'Valfri hjälptext under frågan (max 400).' },
                   required: { type: 'boolean', description: 'Obligatorisk? Default false.' },
                   choices: {
                     type: 'array',
                     items: { type: 'string' },
                     description: 'Bara choice/multi_choice: minst två alternativ (max 12).'
+                  },
+                  rows: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description: 'Bara matrix: påståendena som bedöms (1–15).'
+                  },
+                  scale_max: { type: 'number', description: 'Bara scale/matrix: skalans högsta värde — 4, 5, 6, 7 eller 10. Default 5.' },
+                  low_label: { type: 'string', description: 'Bara scale/matrix: text vid lägsta värdet, t.ex. "Instämmer inte alls".' },
+                  high_label: { type: 'string', description: 'Bara scale/matrix: text vid högsta värdet, t.ex. "Instämmer helt".' },
+                  show_if: {
+                    type: 'object',
+                    description:
+                      'Villkor: frågan visas bara när en TIDIGARE yes_no/choice/multi_choice-fråga ' +
+                      'har något av svaren. question = den frågans id, values = svaren ' +
+                      '(för yes_no: "yes" eller "no"; annars alternativens text).',
+                    properties: {
+                      question: { type: 'string' },
+                      values: { type: 'array', items: { type: 'string' } }
+                    },
+                    required: ['question', 'values']
                   }
                 },
                 required: ['type', 'prompt']
@@ -5246,28 +5296,37 @@ async function runCreateSurvey(
     thankYouMessage: typeof args.thank_you_message === 'string' ? args.thank_you_message : undefined,
     questions: args.questions,
     linkKind: typeof args.link_kind === 'string' ? args.link_kind : undefined,
-    linkId: typeof args.link_id === 'string' ? args.link_id : undefined
+    linkId: typeof args.link_id === 'string' ? args.link_id : undefined,
+    audience: typeof args.audience === 'string' ? args.audience : undefined,
+    templateId: typeof args.template === 'string' && args.template.startsWith('starter:') ? args.template : undefined
   });
 
   if (!result.ok) return { ok: false, error: result.error };
+  const internal = result.value.audience === 'staff';
   return {
     ok: true,
     data: {
       survey_id: result.value.surveyId,
       name: result.value.name,
       kind: result.value.kind,
+      audience: result.value.audience,
       question_count: result.value.questionCount,
       admin_path: result.value.adminPath,
       link_kind: result.value.linkKind ?? undefined,
       link_label: result.value.linkLabel || undefined,
       published: false,
-      next_step:
-        'Enkäten är öppen bredvid chatten som ett OPUBLICERAT utkast och kan ' +
-        'ändras där eller med update_survey. Användaren publicerar den med knappen ' +
-        '"Publicera…" (en ruta med kontrollpunkter) och skickar ut den med ' +
-        '"Skicka ut som mejl…" — eller så förbereder du mejlet med create_campaign ' +
-        '(template=survey_invite, survey_id, include_staff för kollegor). Ge aldrig ' +
-        'ut den publika länken innan enkäten är publicerad.',
+      next_step: internal
+        ? 'Enkäten ligger under Marknadsverktyget → Utvärdering → Personal som ett OPUBLICERAT utkast ' +
+          'och kan ändras med update_survey. Ledningen granskar frågorna, publicerar den med ' +
+          'knappen "Publicera…" och skickar den till personalen därifrån. Svaren är anonyma ' +
+          'och resultatet visas när minst fem har svarat. Ge aldrig ut den publika länken ' +
+          'innan enkäten är publicerad.'
+        : 'Enkäten är öppen bredvid chatten som ett OPUBLICERAT utkast och kan ' +
+          'ändras där eller med update_survey. Användaren publicerar den med knappen ' +
+          '"Publicera…" (en ruta med kontrollpunkter) och skickar ut den med ' +
+          '"Skicka ut som mejl…" — eller så förbereder du mejlet med create_campaign ' +
+          '(template=survey_invite, survey_id, include_staff för kollegor). Ge aldrig ' +
+          'ut den publika länken innan enkäten är publicerad.',
       logged_in: 'agent_actions'
     }
   };
