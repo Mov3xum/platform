@@ -48,7 +48,7 @@ export function HrShell({
   const parts = visibleHrParts(access);
   return (
     <PageShell title="Personal" meta={meta} actions={actions}>
-      <div className="mx-auto w-full max-w-[1360px]">
+      <div className="w-full">
         <HrNav parts={parts} badges={{ godkann: access.approvals ?? 0 }} />
         {children}
       </div>
