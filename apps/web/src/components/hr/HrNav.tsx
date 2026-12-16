@@ -13,8 +13,12 @@ export function HrNav({ parts, badges = {} }: { parts: HrPart[]; badges?: Record
   const pathname = usePathname();
   const items = [{ key: 'oversikt', href: '/personal', short: 'Översikt', icon: 'home' }, ...parts];
   return (
-    <nav aria-label="Delar av Personal" className="-mx-1 mb-6 overflow-x-auto pb-1">
-      <ul className="flex min-w-max items-center gap-1.5 px-1">
+    <nav
+      aria-label="Delar av Personal"
+      className="-mx-1 mb-6 overflow-x-auto pb-1 [scrollbar-width:none] sm:overflow-visible [&::-webkit-scrollbar]:hidden"
+    >
+      {/* Mobil: en rad som sveps i sidled (utan synlig scrollbar). Från sm: radbryts — ingen horisontell scroll. */}
+      <ul className="flex min-w-max items-center gap-1.5 px-1 sm:min-w-0 sm:flex-wrap">
         {items.map((item) => {
           const active = item.href === '/personal' ? pathname === '/personal' : pathname.startsWith(item.href);
           const badge = badges[item.key] ?? 0;
