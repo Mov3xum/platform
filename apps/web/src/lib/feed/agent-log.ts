@@ -1349,6 +1349,26 @@ function mapRow(
         icon: 'zap'
       };
     }
+    case 'event_rules': {
+      const name = str(after.name);
+      if (after.deleted === true) return { title: `Eventrutin borttagen: "${name || 'steg'}"`, href: '/inflode/events/rutiner', icon: 'gear' };
+      return {
+        title: action === 'create' ? `Ny eventrutin: "${name || 'steg'}"` : `Eventrutin ${changedVerb}: "${name || 'steg'}"`,
+        href: '/inflode/events/rutiner',
+        icon: 'gear'
+      };
+    }
+    case 'event_followups': {
+      const created = Number(after.created ?? 0);
+      const resolved = Number(after.resolved ?? 0);
+      const bits = [created > 0 ? `${created} nya steg` : null, resolved > 0 ? `${resolved} auto-stängda` : null].filter(Boolean);
+      return {
+        title: `Checklista: ${str(after.event_name) || 'event'}`,
+        detail: bits.join(' · ') || undefined,
+        href: row.record_id ? `/inflode/events/${row.record_id}` : '/inflode/events',
+        icon: 'calendar'
+      };
+    }
     case 'funding_projects': {
       const title = str(after.title);
       if (after.deleted === true) return { title: `Finansieringsprojekt borttaget: "${title || 'projekt'}"`, href: '/projekt', icon: 'graph' };

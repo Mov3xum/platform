@@ -289,6 +289,11 @@ const POLICIES: Record<string, Record<string, FieldPolicy>> = {
     name: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Uppföljningsregler sätts av en människa i /checkar/regler.' } },
     active: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Uppföljningsregler sätts av en människa i /checkar/regler.' } }
   },
+  // Eventchecklistans rutiner (§ 73) — ledningen sätter stegen; agenten läser.
+  event_rules: {
+    name: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Eventrutinerna sätts av en människa under Events → Rutiner.' } },
+    active: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Eventrutinerna sätts av en människa under Events → Rutiner.' } }
+  },
   // Upphandlingar (§ 39). Intern inköps-/avtalsdata utan PII — agenten får
   // uppdatera sakfälten (status, datum, belopp) å den inloggades vägnar.
   // Utvärderingskriterier, avtalskoppling och ansvarig är mänskliga beslut
@@ -658,6 +663,10 @@ const CREATE_POLICIES: Record<
   support_check_rules: {
     user: { kind: 'roles', roles: SCHEDULE_MANAGE },
     agent: { kind: 'deny', reason: 'Uppföljningsregler sätts av en människa i /checkar/regler.' }
+  },
+  event_rules: {
+    user: { kind: 'roles', roles: SCHEDULE_MANAGE },
+    agent: { kind: 'deny', reason: 'Eventrutinerna sätts av en människa under Events → Rutiner.' }
   },
   // Målstyrning (§ 42): år/mål/indikatorer = ledning; kvartalsstatus = staben.
   goal_periods: {

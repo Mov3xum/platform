@@ -6620,6 +6620,36 @@ await ensureCollection({
   updateRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_LEAD_EACH}`,
   deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_LEAD_EACH}`
 });
+// Migration 1700000243 (§ 73): eventchecklistans regler — tredje adaptern till
+// uppföljningsmotorn. Själva korten är `tasks` med link_kind = 'event' (fanns
+// redan i enumet) och rule_key-prefix `ev:`.
+await ensureCollection({
+  id: 'event_rules_collection',
+  name: 'event_rules',
+  type: 'base',
+  fields: [
+    { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
+    { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
+    { name: 'tenant', type: 'relation', required: true, collectionId: 'tenants_collection', cascadeDelete: true, minSelect: 1, maxSelect: 1 },
+    { name: 'name', type: 'text', required: true, min: 1, max: 120 },
+    { name: 'event_type', type: 'select', required: false, maxSelect: 1, values: ['pitch', 'conference', 'matching', 'hack', 'mingle', 'workshop', 'other'] },
+    { name: 'anchor', type: 'select', required: true, maxSelect: 1, values: ['event_start', 'event_end', 'invite_sent'] },
+    { name: 'offset_days', type: 'number', required: false, onlyInt: true, min: -730, max: 730 },
+    { name: 'repeat', type: 'select', required: true, maxSelect: 1, values: ['once', 'monthly', 'quarterly'] },
+    { name: 'condition', type: 'select', required: true, maxSelect: 1, values: ['always', 'save_the_date_not_sent', 'invite_not_sent', 'reminder_not_sent', 'no_evaluation', 'thank_you_not_sent', 'not_completed'] },
+    { name: 'action', type: 'select', required: true, maxSelect: 1, values: ['none', 'save_the_date', 'invite', 'reminder', 'confirmed_reminder', 'program', 'evaluation', 'checkin', 'thank_you', 'post', 'outcome'] },
+    { name: 'task_title', type: 'text', required: true, min: 1, max: 300 },
+    { name: 'task_kind', type: 'select', required: true, maxSelect: 1, values: ['followup', 'meeting', 'admin', 'email', 'call', 'prep', 'other'] },
+    { name: 'active', type: 'bool', required: false },
+    { name: 'created_by', type: 'relation', required: false, collectionId: usersId, cascadeDelete: false, minSelect: 0, maxSelect: 1 }
+  ],
+  indexes: ['CREATE INDEX idx_event_rules_tenant ON event_rules (tenant)'],
+  listRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_EACH}`,
+  viewRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_OBSERVER_EACH}`,
+  createRule: `${ANY_AUTH} && @request.body.tenant = @request.auth.tenant && @request.body.created_by = @request.auth.id`,
+  updateRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_LEAD_EACH}`,
+  deleteRule: `${ANY_AUTH} && ${TENANT_DIRECT} && ${STAFF_OR_LEAD_EACH}`
+});
 // Migration 1700000168: tasks.link_kind += 'support_check' + relation (union
 // över hela values-listan, patchCollection ERSÄTTER values).
 await patchCollection(
@@ -7427,7 +7457,9 @@ const FORCE_CREATE_RULES = {
   support_check_revisions: SC_REVISION_CREATE,
   support_check_comments: SC_COMMENT_CREATE,
   support_check_documents: SC_DOCUMENT_CREATE,
-  support_check_rules: `${ANY_AUTH} && @request.auth.tenant != ""`
+  support_check_rules: `${ANY_AUTH} && @request.auth.tenant != ""`,
+  // Eventchecklistans regler (§ 73, migration 1700000243) — pinnad skapare.
+  event_rules: `${ANY_AUTH} && @request.body.tenant = @request.auth.tenant && @request.body.created_by = @request.auth.id`
 };
 
 // § 21.8: de härdade createRules (skapare/tenant pinnade, globala = null) vinner

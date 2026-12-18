@@ -10,6 +10,7 @@ import { getRecordInTenant } from '@/lib/core/write/helpers';
 import { createSurvey } from '@/lib/core/write/surveys';
 import { recomputeEventCounters } from '@/lib/events/counters';
 import { listSurveyTemplates } from '@/lib/surveys/store';
+import { deleteEventChecklistTasks, syncEventChecklistById } from '@/lib/events/checklist.server';
 import {
   isEventSignupStage,
   isEventType,
@@ -42,6 +43,23 @@ function rsvpSettingsFromForm(formData: FormData) {
     remind_unanswered_days: formData.get('rsvp_remind_unanswered_days'),
     remind_confirmed_days: formData.get('rsvp_remind_confirmed_days')
   });
+}
+
+/**
+ * Eventchecklistan (§ 73): synka stegen efter att eventet skapats/ändrats
+ * (datum, typ eller status kan ha flyttat dem). Fail-soft — ett synkfel
+ * stoppar aldrig mutationen; sidan synkar igen när den öppnas.
+ */
+async function syncChecklistSoft(
+  pb: Awaited<ReturnType<typeof getServerPb>>,
+  user: { id: string; tenant: string; roles: Role[] },
+  eventId: string
+): Promise<void> {
+  try {
+    await syncEventChecklistById(pb, { kind: 'user', id: user.id, tenant: user.tenant, roles: user.roles }, eventId);
+  } catch (err) {
+    console.warn('[events] checklist sync after mutation failed', { eventId, error: err instanceof Error ? err.message : err });
+  }
 }
 
 export type EventCreateWarning = 'arshjul' | 'utvardering';
@@ -143,6 +161,7 @@ export async function createEventAction(
       String(formData.get('evaluation') || 'auto')
     );
     if (!evaluation.ok) warnings.push('utvardering');
+    await syncChecklistSoft(pb, user as { id: string; tenant: string; roles: Role[] }, eventId);
     return { eventId, warnings };
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Kunde inte skapa event.' };
@@ -399,6 +418,7 @@ export async function updateEventAction(
       accent,
       rsvp_settings: rsvpSettingsFromForm(formData)
     });
+    await syncChecklistSoft(pb, user as { id: string; tenant: string; roles: Role[] }, id);
     revalidatePath('/inflode/events');
     revalidatePath(`/inflode/events/${id}`);
     return { eventId: id };
@@ -428,6 +448,8 @@ export async function deleteEventAction(id: string): Promise<EventActionState> {
     for (const s of signups) {
       await pb.collection(PB_COLLECTIONS.eventSignups).delete(s.id);
     }
+    // Checklistans kort (§ 73) vore föräldralösa — tasks.event har ingen kaskad.
+    await deleteEventChecklistTasks(pb, user.tenant, id);
     await pb.collection(PB_COLLECTIONS.events).delete(id);
     revalidatePath('/inflode/events');
     return { eventId: id };

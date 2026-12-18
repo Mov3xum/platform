@@ -174,9 +174,14 @@ const GUIDE: ChatGuideSection[] = [
       {
         title: 'Events',
         description:
-          'Boka ett event i kalendern, ändra tid, plats och svarssidans inställningar (maxantal, väntelista) och fråga hur det går — inbjudna, ja/nej och platser kvar.',
+          'Boka ett event i kalendern, ändra tid, plats och svarssidans inställningar (maxantal, väntelista), fråga hur det går — inbjudna, ja/nej och platser kvar — och vad som återstår i kommunikationen. Chatten kan förbereda hela kommunikationspaketet som utkast: save the date, inbjudan, påminnelse och körschema. Du granskar och skickar.',
         roles: EVENT_MANAGE,
-        examples: ['Boka en pitchträning torsdag 14:00 i Gävle', 'Hur många har tackat ja till frukostmötet?', 'Flytta pitchträningen till 15:00 och sätt max 30 platser']
+        examples: [
+          'Boka en pitchträning torsdag 14:00 i Gävle',
+          'Hur många har tackat ja till frukostmötet?',
+          'Vad återstår att göra inför frukostträffen?',
+          'Förbered hela kommunikationspaketet för frukostträffen 15 januari'
+        ]
       },
       {
         title: 'Utskick och inbjudningar (Marknadsverktyg)',

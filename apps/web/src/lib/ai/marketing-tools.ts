@@ -39,6 +39,7 @@ import { updateEvent } from '@/lib/core/write/events';
 import { updateSurveyContent } from '@/lib/core/write/surveys';
 import { AGENT_LEAD_STATUSES, updateLeadFollowUp } from '@/lib/core/write/leads';
 import { getRecordInTenant } from '@/lib/core/write/helpers';
+import { loadEventChecklist, type EventChecklistEventRow } from '@/lib/events/checklist.server';
 import { getSurvey } from '@/lib/surveys/store';
 import type { Actor } from '@/lib/core/write/types';
 import type { MistralToolDefinition } from './mistral';
@@ -694,9 +695,21 @@ async function runReadEvent(args: Record<string, unknown>, ctx: ToolDispatchCont
     actor,
     'incubator_events',
     id,
-    'id,tenant,name,type,status,starts_at,ends_at,location,description,rsvp_settings'
+    'id,tenant,name,type,status,starts_at,ends_at,location,description,rsvp_settings,completed_at,reminder_unanswered_sent_at,reminder_confirmed_sent_at,owner'
   );
   if (!ev) return { ok: false, error: 'Eventet hittades inte.' };
+
+  // Eventchecklistan (§ 73): kommunikationsstegen med läge — läses bara
+  // (ingen synk från chatten; stegen skapas när eventsidan öppnas).
+  let checklist: Array<{ step: string; state: string; due: string; action: string; auto?: string }> = [];
+  let checklistNote: string | undefined;
+  try {
+    const view = await loadEventChecklist(ctx.pb, actor, ev as unknown as EventChecklistEventRow, { sync: false });
+    checklist = view.steps.map((st) => ({ step: st.ruleName, state: st.state, due: st.dueDate, action: st.action, ...(st.autoNote ? { auto: st.autoNote } : {}) }));
+    checklistNote = view.error ?? (view.rulesMissing ? 'Organisationen har inga eventrutiner — stegen sätts under Events → Rutiner.' : undefined);
+  } catch {
+    checklistNote = 'Checklistan kunde inte läsas.';
+  }
 
   // Bara steg och tidsstämplar läses ur deltagarlistan — aldrig namn/e-post.
   let rows: Array<{ stage?: string; invite_sent_at?: string; invite_opened_at?: string; responded_at?: string; plus_ones?: number }> = [];
@@ -756,6 +769,8 @@ async function runReadEvent(args: Record<string, unknown>, ctx: ToolDispatchCont
             },
             note: 'Bara antal. Vilka som svarat ser användaren på eventsidan.'
           }),
+      checklist,
+      ...(checklistNote ? { checklist_note: checklistNote } : {}),
       path: `/inflode/events/${ev.id}`
     }
   };

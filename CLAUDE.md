@@ -15641,3 +15641,124 @@ Verifierat mot PocketBase 0.39.3 lokalt i Chromium: alla sju roller,
 tillbaka till admin, bolagsmedlem med valt bolag, en coach ser ingen knapp
 och får 404 från routen, mörkt läge och mobilbredd utan sidscroll.
 **Inte verifierat:** staging/produktion.
+
+---
+
+## 73. Eventchecklistan — kommunikationsstegen kring ett event (2026-12)
+
+**Behov (planen `docs/strategy/kommunikation-och-event-plan-2026-12.md`,
+steg 1).** Hela kedjan kring ett event fanns (§ 53, § 55), men ingen höll
+reda på NÄR varje kommunikationssteg skulle vara gjort. Nu får varje event
+en checklista: save the date, inbjudan, påminnelse, utvärdering kopplad,
+körschema, incheckning, tack & utvärdering, inlägg och utfall till målen —
+med datum relativt eventet, ett kort i Mina uppgifter per steg, och knappen
+som gör steget. Stegen stängs av sig själva när plattformen ser att de är
+gjorda. Tredje adaptern till uppföljningsmotorn (§ 40) efter upphandlingar
+(§ 39) och stödcheckar (§ 46).
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/event-checklist.ts` (+ `.test.ts`) | REN: vokabulär (ankare, villkor, åtgärder), `EventRule`, `validateEventRuleInput`, `DEFAULT_EVENT_RULES`, adaptern (`createEventFollowupAdapter`, `planEventFollowups`), checklistans vy (`buildEventChecklist`, `summarizeEventChecklist`, `eventStepDueLabel`) |
+| `backend/pocketbase-schema/migrations/1700000243_create_event_rules.js` | Collection `event_rules` |
+| `apps/web/src/lib/events/rules.ts` | Läsvägen + lazy seed av standardrutinen (`ensureEventRules`) |
+| `apps/web/src/lib/events/checklist.server.ts` | Underlaget per event (utskick, enkäter, inbjudna, kort), synken (`syncEventChecklist`), vyn (`loadEventChecklists`) |
+| `apps/web/src/lib/events/checklist-links.ts` | Vart stegens knappar leder (chatten med rätt agent, enkätbyggaren, incheckningen, målen) |
+| `apps/web/src/lib/core/write/event-rules.ts` | Skrivlagret för rutinerna (ledning; agent nekad) |
+| `apps/web/src/lib/actions/event-rules.ts` | Spara/ta bort rutin, "Uppdatera checklistan" |
+| `apps/web/src/components/events/{EventChecklist,ChecklistDots}.tsx` | Panelen på eventsidan; prickarna i eventlistan |
+| `apps/web/src/app/inflode/events/rutiner/**` | Events → Rutiner |
+
+### 73.1 Modellen
+
+- **`event_rules`** (migration 1700000243): `tenant`, `name`, `event_type`
+  (tom = alla eventtyper, annars en av `EVENT_TYPES`), `anchor`
+  (`event_start` | `event_end` | `invite_sent`), `offset_days`, `repeat`,
+  `condition`, **`action`**, `task_title` (`{{event}}`, `{{date}}`,
+  `{{type}}`), `task_kind`, `active`, `created_by`. Select-värdena MÅSTE
+  spegla `EVENT_RULE_*` i `event-checklist.ts`. Speglad i
+  `setup-via-api.mjs` (+ `FORCE_CREATE_RULES`), asserterad i
+  `verify-baseline.mjs` (must-exist, `MUST_BE_STAFF_OR_OBSERVER`).
+- **Villkoren läser det plattformen redan vet** — aldrig en egen kopia:
+  `save_the_date_not_sent` / `invite_not_sent` / `reminder_not_sent` /
+  `thank_you_not_sent` ur `email_campaigns.event` (ett utskick som är
+  skickat, under sändning eller schemalagt räknas som hanterat; ett utkast
+  inte), inbjudna rader i `event_signups`, påminnelsestämplarna
+  `reminder_*_sent_at` (§ 55.11); `no_evaluation` ur `surveys` med
+  `link_kind = event` (§ 47.4); `not_completed` ur `completed_at` (§ 53.4).
+  `always` håller steget öppet tills en människa markerar det klart. Ett
+  inställt event stänger alla steg.
+- **Åtgärden** (`action`) är knappen: `save_the_date`/`invite`/`reminder`/
+  `confirmed_reminder`/`thank_you` skapar ett utskick från rätt mall med
+  eventets deltagarlista som mottagargrupp och öppnar det i editorn (samma
+  `useCampaignLauncher` som inbjudningsknapparna — EN väg till kampanjmotorn,
+  § 55.3); `program`/`post` öppnar chatten med portalens agent
+  `comm_program`/`comm_sociala_medier` och eventet förifyllt i rutan
+  (§ 62.2, inget skickas); `evaluation` → enkätbyggaren med eventet som
+  källa; `checkin` → incheckningen; `outcome` → målpanelen på eventsidan.
+  **Ingen knapp utför något** — den öppnar rätt yta (§ 65.2).
+- **Korten** är `tasks` med `link_kind = 'event'` + `event` (fanns sedan
+  1700000077), `rule_key`-prefix **`ev:`** (§ 40.2), ägare = eventets
+  `owner`, annars den som utlöste synken. `startup` sätts aldrig (§ 40.2).
+  De syns i Mina uppgifter och stängs/öppnas där eller i panelen
+  (`updateTaskStatusAction` — samma behörighet som andra kort). Raderas
+  eventet raderas korten (`tasks.event` har ingen kaskad).
+- **Standardrutinen** (`DEFAULT_EVENT_RULES`, nio steg: −28 d save the
+  date · −21 d inbjudan · −7 d påminnelse · −7 d utvärdering kopplad · −3 d
+  körschema · −1 d incheckning · +1 d tack & utvärdering · +3 d inlägg ·
+  +7 d utfall) materialiseras per tenant första gången Movexum-personal
+  öppnar ett event eller Rutiner — bara efter en LYCKAD tom läsning (§ 39.5-
+  läxan), aldrig för en token som inte får läsa reglerna. Redigeras under
+  **Events → Rutiner** (admin/incubator_lead; övrig personal och observer
+  läser). Dagarna är Movexums arbetshypotes — justera i Rutiner, inte i kod.
+
+### 73.2 Var den syns och när den synkas
+
+- **Eventsidan** (`/inflode/events/<id>`): panelen **Kommunikation** överst —
+  stegen i tidsordning med läge (klart / i dag / försenat / kommande),
+  förfallodag, "skickas automatiskt N dagar före" när påminnelsen är
+  konfigurerad, knappen för steget, kryssruta för att markera klart/öppna
+  igen, "Uppdatera" och länk till Rutiner. Klara steg är hopfällda.
+- **Eventlistan** (`/inflode/events`): tabellen **Kommande event** med
+  prickar per steg (fylld = klart, orange = försenat, kontur = i dag, grå =
+  kommande), antal och **nästa steg**; kolumnen Efterarbete på avslutade
+  event de senaste 30 dagarna.
+- **Synk** (idempotent via `rule_key`): när personal öppnar eventsidan
+  (eventet) eller listan (kommande + 30 dagar bakåt, högst 60 event), efter
+  `createEventAction`/`updateEventAction` (fail-soft) och på knappen
+  Uppdatera. Observer läser utan synk. Ett läsfel på underlaget (utskick,
+  enkäter, kort) eller rutinerna avbryter synken med ett synligt besked —
+  tolkas aldrig som "inga steg" (det skulle auto-stänga allt).
+  Chattens `createEvent` synkar inte själv; stegen kommer när sidan öppnas.
+- **Chatten:** `read_event` ger stegen med läge (`checklist`), så "vad
+  återstår inför torsdagens event?" går att svara på; "förbered hela
+  kommunikationspaketet" är guidning (`CHAT_WRITE_ACTIONS_GUIDANCE`) som
+  skapar utkasten med befintliga verktyg (`create_campaign`,
+  `generate_document` mall `event_program`) — inget nytt skrivverktyg,
+  inget skickas. Rutinerna är agent-nekade (`writable-fields.ts`).
+- **Feeden:** `event_followups` ("Checklista: <event> · N nya steg") och
+  `event_rules` i `agent-log.ts`.
+
+### 73.3 Regelefterlevnad
+
+- Riskklass (EU AI Act): **n/a** — deterministiska regler; de enda AI-stegen
+  är knappar som öppnar chatten med en redan klassad agent (§ 62).
+- GDPR § 5: korten bär eventets namn och steget, aldrig mottagare; underlaget
+  läses som antal och tidsstämplar. Fritext i rutiner personnummer-saneras.
+  Inga nya fält i `lib/ai/context.ts`; `event_rules` är läsbar för
+  `query_collection` (verksamhetsdata).
+- RLS (§ 21.3): list/view staff/observer; create pinnad (tenant +
+  `created_by`); update/delete ledning med flyttlås på tenant. Korten följer
+  `tasks`-reglerna.
+- Audit: varje synk som ändrade något ger EN rad i `agent_actions`
+  (`collection = 'event_followups'`, PII-fri); rutinändringar loggas som
+  `event_rules`.
+
+**Verifierat:** enhetstester (modell, villkor, ankare, checklistans läge),
+typkontroll, lint. **Inte verifierat:** flödet mot en riktig PocketBase och i
+webbläsaren (byggmiljön har ingen PB), och hur Mistral använder
+`checklist` i `read_event`. **Inte byggt:** villkor för körschema och inlägg
+(plattformen kan inte se dem — stegen markeras klara för hand), synk från
+chattens `create_event`, påminnelsenotis när ett steg blir försenat (korten
+syns i Mina uppgifter; notisen `due_soon` är reserverad, § 50.4), och att en
+rutin per eventtyp ärver/överstyr de tenant-breda stegen (båda gäller
+parallellt).

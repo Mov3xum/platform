@@ -22,6 +22,9 @@ import { listActivityIndicatorOptions } from '@/lib/goals/activities';
 import { ActivityGoalPanel } from '@/components/activities/ActivityGoalPanel';
 import { LinkedTeams } from '@/components/missions/LinkedTeams';
 import { loadMissionsForActivity } from '@/lib/missions/activities.server';
+import { loadEventChecklist, type EventChecklistEventRow } from '@/lib/events/checklist.server';
+import { buildEventStepHrefs } from '@/lib/events/checklist-links';
+import { EventChecklist } from '@/components/events/EventChecklist';
 import {
   rsvpOpen,
   eventSeatsTaken,
@@ -119,6 +122,10 @@ export default async function EventDetailPage({
   const goalOptions = await listActivityIndicatorOptions(pb, user.tenant);
   // Team som arbetar med eventet (§ 29.8) — läses med användarens token.
   const linkedTeams = await loadMissionsForActivity(pb, user.tenant, 'event', event.id);
+  // Eventchecklistan (§ 73): personal synkar stegen när sidan öppnas, observer läser.
+  const actor = { kind: 'user' as const, id: user.id, tenant: user.tenant, roles: user.roles as Role[] };
+  const checklist = await loadEventChecklist(pb, actor, event as unknown as EventChecklistEventRow, { sync: canEdit });
+  const stepHrefs = await buildEventStepHrefs(pb, user.tenant, event, { canChat: canEdit });
 
   const funnelData = eventSignupFunnel(signups).map((f) => ({
     ...f,
@@ -283,6 +290,19 @@ export default async function EventDetailPage({
         </div>
       </Card>
 
+      {/* ── Kommunikation: checklistan (§ 73) ── */}
+      <div style={{ marginTop: 12 }}>
+        <EventChecklist
+          eventId={event.id}
+          steps={checklist.steps}
+          hrefs={stepHrefs}
+          canEdit={canEdit}
+          error={checklist.error}
+          rulesMissing={checklist.rulesMissing}
+          rulesHref="/inflode/events/rutiner"
+        />
+      </div>
+
       {/* ── Svarssida, påminnelser & incheckning (§ 55.11) ── */}
       <Card style={{ padding: 16, marginTop: 12 }}>
         <div className="mx-flex mx-items-c" style={{ flexWrap: 'wrap', gap: 24 }}>
@@ -396,6 +416,7 @@ export default async function EventDetailPage({
         </Card>
       </div>
 
+      <div id="mal" style={{ scrollMarginTop: 96 }}>
       <SectionHead title="Mål & genomförande" label="verksamhetsplan" />
       <Card style={{ padding: 16 }}>
         {linkedTeams.length > 0 ? (
@@ -417,6 +438,7 @@ export default async function EventDetailPage({
           canEdit={canEdit}
         />
       </Card>
+      </div>
 
       <SectionHead title="Uppföljning" label="enkät" />
       <FollowUpSurveys
