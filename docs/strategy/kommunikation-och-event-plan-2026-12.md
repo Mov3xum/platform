@@ -312,7 +312,7 @@ SISP:s "dubbelkolla att skills/automationer är igång" — i dag går det inte.
 | --- | --- | --- | --- |
 | 0 | **Drift, inte kod:** PB-tjänsten kör repots image (§ 63) så tickarna går; e-postdomänen verifierad (§ 55.5); logotyper och bildbank uppladdade; riktlinjer och tonalitet i Kunskapsbasen; portalens agenter provade mot Mistral på ett riktigt underlag | — | — |
 | 1 | **C. Eventpaketet** — `event_rules`, adapter, checklistepanel, kolumn i eventlistan, guidning i chatten. **Byggt 2026-12-18 (CLAUDE.md § 73).** | M | 0 |
-| 2 | **B. Nyhetsbrevsinkorgen** — `content_items`, tips internt + bolag + publikt, notis, Skapa nästa nummer, `read_content_items` | M | — |
+| 2 | **B. Nyhetsbrevsinkorgen** — `content_items`, tips internt + bolag + publikt, notis, Skapa nästa nummer, `read_content_items`. **Byggt 2026-12-18 (CLAUDE.md § 74).** | M | — |
 | 3 | **A1. Bevakningar** — `watch_sources`/`watch_items`, förvaltning, hämtning (RSS + länkdiff), SSRF-vakt, tick | L | 0 |
 | 4 | **A2. Digest** — sammanfattning, Omvärld-flik på anslagstavlan, notis, e-postkanalen i notiserna, "Till nyhetsbrevet" | M | 2, 3 |
 | 5 | **E. Automationsöversikt** — `automation_runs`, sidan, felnotis, health | S–M | 0 |

@@ -158,6 +158,8 @@ export function middleware(req: NextRequest) {
     pathname === '/s' ||
     pathname.startsWith('/s/') ||
     pathname.startsWith('/energi/') ||
+    // Nyhetsbrevsinkorgen (§ 74): publik tipssida /tips/<tenant-slug>.
+    pathname.startsWith('/tips/') ||
     pathname.startsWith('/api/public/') ||
     PWA_PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
 

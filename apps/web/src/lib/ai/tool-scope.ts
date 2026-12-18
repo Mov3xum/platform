@@ -78,8 +78,8 @@ export const TOOL_DOMAINS: readonly ToolDomain[] = [
     // Marknadsverktyget → Kampanjer och Inbjudningar (§ 55, § 65): utskick som
     // UTKAST. "kampanj" träffar även årshjulet (kampanjperioder) — båda laddas.
     id: 'campaigns',
-    tools: ['create_campaign', 'read_campaign', 'edit_campaign'],
-    stems: ['kampanj', 'utskick', 'nyhetsbrev', 'inbjud', 'bjud in', 'bjuda in', 'mejl', 'mail', 'e-post', 'epost', 'påminn', 'paminn', 'save the date', 'ämnesrad', 'amnesrad', 'mottagare', 'marknadsverktyg', 'tackmejl', 'skicka ut']
+    tools: ['create_campaign', 'read_campaign', 'edit_campaign', 'read_content_items'],
+    stems: ['kampanj', 'utskick', 'nyhetsbrev', 'nästa nummer', 'nasta nummer', 'tips', 'inbjud', 'bjud in', 'bjuda in', 'mejl', 'mail', 'e-post', 'epost', 'påminn', 'paminn', 'save the date', 'ämnesrad', 'amnesrad', 'mottagare', 'marknadsverktyg', 'tackmejl', 'skicka ut']
   },
   {
     // Marknadsverktyget → Leads (§ 23, § 65).

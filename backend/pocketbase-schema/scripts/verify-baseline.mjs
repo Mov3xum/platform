@@ -307,6 +307,8 @@ async function verifyCollectionsExist() {
     'support_check_rules',
     // Eventchecklistans regler (§ 73, migration 1700000243).
     'event_rules',
+    // Nyhetsbrevsinkorgen (§ 74, migration 1700000244).
+    'content_items',
     // Oföränderliga bevis-/historikkollektioner (MUST_BE_IMMUTABLE) — måste
     // finnas i kartan för att asserteras, annars hoppas de tyst.
     'agreement_signatures',
@@ -821,6 +823,8 @@ const MUST_BE_STAFF_OR_OBSERVER = [
   'support_check_rules',
   // Eventchecklistans regler (§ 73) — intern rutinstyrning, staff/observer-only.
   'event_rules',
+  // Nyhetsbrevsinkorgen (§ 74) — tips och underlag, staff/observer-only.
+  'content_items',
   // Ägarbild från bolagsregister (§ 11.8, migration 1700000172). Intern
   // bedömningsdata (koncernstruktur, verklig huvudman som anonym andel) →
   // staff/observer-only; en ren startup_member ser sitt team på bolagskortet.

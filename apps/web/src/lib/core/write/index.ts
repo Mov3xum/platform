@@ -218,6 +218,16 @@ export {
   reindexSparkEmbeddings,
   type SparkIntroDraft
 } from './spark-ai';
+export {
+  attachContentItemsToCampaign,
+  deleteContentItem,
+  markContentItemsUsed,
+  pickContentSuggestion,
+  setContentItemStatus,
+  submitContentTip,
+  INBOX_PATH,
+  type SubmitTipParams
+} from './content-items';
 export { logAgentAction } from './audit';
 export {
   canWriteField,

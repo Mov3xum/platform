@@ -26,6 +26,11 @@ import {
   canManageSurveyAudience,
   surveyQuestionsForModel,
   tallyInvites,
+  CONTENT_ITEM_KINDS,
+  CONTENT_ITEM_STATUSES,
+  contentItemForModel,
+  isContentItemKind,
+  isContentItemStatus,
   type EmailBlock
 } from '@platform/shared';
 import { getCampaign, listCampaigns, type CampaignRow } from '@/lib/email/campaign-data';
@@ -35,6 +40,8 @@ import {
   resolveCampaignRecipientKeys,
   type CampaignDraftPatch
 } from '@/lib/core/write/email-campaigns';
+import { attachContentItemsToCampaign } from '@/lib/core/write/content-items';
+import { listContentItems } from '@/lib/content-items/data';
 import { updateEvent } from '@/lib/core/write/events';
 import { updateSurveyContent } from '@/lib/core/write/surveys';
 import { AGENT_LEAD_STATUSES, updateLeadFollowUp } from '@/lib/core/write/leads';
@@ -62,7 +69,7 @@ import type { ToolDispatchContext, ToolResult } from './tools';
 const ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export const MARKETING_WRITE_TOOLS = ['create_campaign', 'edit_campaign', 'update_event', 'update_survey', 'update_lead'] as const;
-export const MARKETING_READ_TOOLS = ['read_campaign', 'read_event', 'read_survey'] as const;
+export const MARKETING_READ_TOOLS = ['read_campaign', 'read_event', 'read_survey', 'read_content_items'] as const;
 export const MARKETING_TOOL_NAMES: readonly string[] = [...MARKETING_WRITE_TOOLS, ...MARKETING_READ_TOOLS];
 
 const TEMPLATE_KEYS = EMAIL_TEMPLATES.map((t) => t.key);
@@ -111,6 +118,14 @@ const RECIPIENT_PROPS = {
   }
 } as const;
 
+const CONTENT_ITEM_IDS_PROP = {
+  type: 'array',
+  items: { type: 'string' },
+  description:
+    'Poster ur nyhetsbrevsinkorgen (content_item_id från read_content_items) som utskicket bygger på. De kopplas till ' +
+    'utskicket, blir valda och märks använda när numret skickats, så nästa nummer börjar tomt.'
+} as const;
+
 const MERGE_HINT = `Platshållare som fylls i per mottagare: ${EMAIL_MERGE_FIELDS.map((f) => f.token).join(', ')}.`;
 
 export function marketingToolDefinitions(): MistralToolDefinition[] {
@@ -151,6 +166,7 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
                 '. Kräver event_id. Påminnelse ⇒ unanswered, "vi ses snart" ⇒ confirmed, tack ⇒ attended.'
             },
             survey_id: { type: 'string', description: 'Enkät under Utvärdering som {{utvärdering.länk}} ska peka på (mallarna thank_you och survey_invite). Enkäten måste vara publicerad innan utskicket kan skickas — det gör användaren med knappen Publicera.' },
+            content_item_ids: CONTENT_ITEM_IDS_PROP,
             ...RECIPIENT_PROPS
           },
           required: ['template', 'title']
@@ -211,9 +227,30 @@ export function marketingToolDefinitions(): MistralToolDefinition[] {
             event_id: { type: 'string', description: 'Koppla utskicket till ett event.' },
             event_group: { type: 'string', enum: [...EMAIL_EVENT_GROUPS, 'none'], description: 'Eventets deltagarlista som mottagargrupp ("none" tar bort gruppen).' },
             survey_id: { type: 'string' },
+            content_item_ids: CONTENT_ITEM_IDS_PROP,
             ...RECIPIENT_PROPS
           },
           required: ['campaign_id']
+        }
+      }
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'read_content_items',
+        description:
+          'Läser NYHETSBREVSINKORGEN (Kommunikation → Nyhetsbrev): tips från kollegor, bolag och den publika tipssidan ' +
+          'samt poster kommunikatören plockat ur plattformen (event, bolagsnytt). Varje post har content_item_id, ' +
+          'rubrik, text, länk och status: new = i inkorgen, picked = VALD till nästa nummer, used = redan använd, ' +
+          'dismissed = avfärdad. "Skriv nästa nyhetsbrev" / "de valda posterna" ⇒ läs status=picked, skriv en notis per ' +
+          'post och skapa utkastet med create_campaign (template=newsletter) med content_item_ids. Vem som tipsat visas ' +
+          'med namn, aldrig e-post. Du kan inte välja eller avfärda poster — det gör människan i inkorgen.',
+        parameters: {
+          type: 'object',
+          properties: {
+            status: { type: 'string', enum: [...CONTENT_ITEM_STATUSES], description: 'Utelämnad = new och picked.' },
+            kind: { type: 'string', enum: [...CONTENT_ITEM_KINDS] }
+          }
         }
       }
     },
@@ -353,6 +390,8 @@ export function marketingToolLabel(name: string, args: Record<string, unknown>):
       return 'Ändrar utskicket';
     case 'read_event':
       return 'Läser eventets läge';
+    case 'read_content_items':
+      return 'Läser nyhetsbrevsinkorgen';
     case 'update_event':
       return 'Uppdaterar eventet';
     case 'read_survey':
@@ -469,6 +508,41 @@ async function recipientKeys(
   };
 }
 
+/** Kopplar valda poster ur nyhetsbrevsinkorgen (§ 74) till utskicket — tom karta när inga angetts. */
+async function attachContentItems(ctx: ToolDispatchContext, actor: Actor, campaignId: string, raw: unknown): Promise<Record<string, unknown>> {
+  const ids = cleanRecordIds(raw, 40);
+  if (ids.length === 0) return {};
+  const res = await attachContentItemsToCampaign(ctx.pb, actor, campaignId, ids);
+  if (!res.ok) return { content_items_error: res.error };
+  return {
+    content_items_attached: res.value.attached,
+    ...(res.value.skipped.length ? { content_items_skipped: res.value.skipped, content_items_note: 'Dessa poster finns inte, hör till en annan organisation eller är redan använda.' } : {})
+  };
+}
+
+async function runReadContentItems(args: Record<string, unknown>, ctx: ToolDispatchContext): Promise<ToolResult> {
+  const actor = agent(ctx);
+  if (!actor) return NOT_INTERACTIVE;
+  const status = isContentItemStatus(args.status) ? [args.status] : (['new', 'picked'] as const);
+  const kind = isContentItemKind(args.kind) ? args.kind : null;
+  const list = await listContentItems(ctx.pb, actor.tenant, { statuses: status, limit: 200 });
+  if (list.error) return { ok: false, error: list.error };
+  const items = list.items.filter((it) => !kind || it.kind === kind);
+  return {
+    ok: true,
+    data: {
+      count: items.length,
+      status_filter: status,
+      items: items.map(contentItemForModel),
+      inbox_path: '/kommunikation/nyhetsbrev',
+      note:
+        items.length === 0
+          ? 'Inga poster med den statusen. Människan väljer poster i inkorgen (Kommunikation → Nyhetsbrev); du kan inte välja åt henne.'
+          : 'Skriv en notis per post. Koppla posterna till utskicket med content_item_ids i create_campaign så att de märks använda när numret skickats.'
+    }
+  };
+}
+
 const HUMAN_SENDS =
   'Utkastet är öppet bredvid chatten. Användaren granskar mejlet, kontrollerar mottagarna och klickar själv på Skicka ' +
   'eller Schemalägg — du kan inte skicka. Säg det, och påstå aldrig att något är skickat.';
@@ -519,6 +593,7 @@ async function runCreateCampaign(args: Record<string, unknown>, ctx: ToolDispatc
     audienceKeys: recipients.keys
   });
   if (!res.ok) return { ok: false, error: res.error };
+  const attached = await attachContentItems(ctx, actor, res.value.id, args.content_item_ids);
   const campaign = await getCampaign(ctx.pb, actor.tenant, res.value.id);
   return {
     ok: true,
@@ -531,6 +606,7 @@ async function runCreateCampaign(args: Record<string, unknown>, ctx: ToolDispatc
       path: res.value.path,
       ...(campaign ? { subject: campaign.subject, block_count: campaign.blocks.length, recipients: summarizeEmailAudience(campaign.audience) } : {}),
       ...(recipients.summary ?? {}),
+      ...attached,
       ...(res.value.warning ? { warning: res.value.warning } : {}),
       next_step: HUMAN_SENDS,
       logged_in: 'agent_actions'
@@ -646,10 +722,13 @@ async function runEditCampaign(args: Record<string, unknown>, ctx: ToolDispatchC
     patch.addAudienceKeys = recipients.keys;
     changes.push('mottagare lades till');
   }
-  if (changes.length === 0) return { ok: false, error: 'Inget att ändra angavs.' };
+  const wantsItems = cleanRecordIds(args.content_item_ids, 40).length > 0;
+  if (changes.length === 0 && !wantsItems) return { ok: false, error: 'Inget att ändra angavs.' };
 
   const res = await patchEmailCampaignDraft(ctx.pb, actor, id, patch);
   if (!res.ok) return { ok: false, error: res.error };
+  const attached = wantsItems ? await attachContentItems(ctx, actor, id, args.content_item_ids) : {};
+  if (attached.content_items_attached) changes.push(`kopplade ${attached.content_items_attached} poster ur nyhetsbrevsinkorgen`);
   const c = res.value.campaign;
   return {
     ok: true,
@@ -663,6 +742,7 @@ async function runEditCampaign(args: Record<string, unknown>, ctx: ToolDispatchC
       block_count: c.blocks.length,
       recipients: summarizeEmailAudience(c.audience),
       ...(recipients.summary ?? {}),
+      ...attached,
       path: res.value.path,
       ...(res.value.warning ? { warning: res.value.warning } : {}),
       next_step: HUMAN_SENDS,
@@ -923,6 +1003,8 @@ export function dispatchMarketingTool(name: string, args: Record<string, unknown
       return runEditCampaign(args, ctx);
     case 'read_event':
       return runReadEvent(args, ctx);
+    case 'read_content_items':
+      return runReadContentItems(args, ctx);
     case 'update_event':
       return runUpdateEvent(args, ctx);
     case 'read_survey':

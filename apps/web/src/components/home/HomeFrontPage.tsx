@@ -10,6 +10,7 @@ import { HomeCalendar } from '@/components/home/HomeCalendar';
 import { MyDay } from '@/components/home/MyDay';
 import { HomeInsights } from '@/components/home/insights/HomeInsights';
 import { Panel } from '@/components/home/insights/Panel';
+import { TipNewsletterButton } from '@/components/content/TipNewsletterButton';
 import type { DashboardActivity } from '@/components/DashboardChat';
 import type { HomeAgendaEntry, HomeInsightsData, HomeWheel } from '@/lib/home/types';
 import type { HomeWindowDays, OmvarldItem, OrgPostTab, Role } from '@platform/shared';
@@ -114,7 +115,12 @@ export function HomeFrontPage({
                           ? 'Inget på anslagstavlan än. Skriv det första inlägget — en nyhet, praktisk info eller något att fira.'
                           : 'Inget på anslagstavlan än.'
                       }
-                    />
+                    >
+                      {/* Nyhetsbrevsinkorgen (§ 74): tipsa direkt från anslagstavlan. */}
+                      <div className="mb-4 text-[12.5px]">
+                        <TipNewsletterButton variant="link" />
+                      </div>
+                    </OrgPostList>
                   ),
                   training: (
                     <OrgPostList

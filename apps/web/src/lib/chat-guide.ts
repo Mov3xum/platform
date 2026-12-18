@@ -186,13 +186,13 @@ const GUIDE: ChatGuideSection[] = [
       {
         title: 'Utskick och inbjudningar (Marknadsverktyg)',
         description:
-          'Skapa inbjudningar, påminnelser, nyhetsbrev och tackmejl som utkast. Mejlet öppnas bredvid chatten där du ser det, ändrar, kontrollerar mottagarna och skickar själv — chatten skickar aldrig. Be chatten ändra texten så uppdateras mejlet.',
+          'Skapa inbjudningar, påminnelser, nyhetsbrev och tackmejl som utkast. Mejlet öppnas bredvid chatten där du ser det, ändrar, kontrollerar mottagarna och skickar själv — chatten skickar aldrig. Be chatten ändra texten så uppdateras mejlet. Nyhetsbrevet byggs av det som valts i nyhetsbrevsinkorgen (Kommunikation → Nyhetsbrev).',
         roles: EVENT_MANAGE,
         examples: [
           'Skapa en inbjudan till frukostmötet 12 december och lägg till gruppen Frukostgänget',
           'Gör ämnesraden kortare och tonen lite varmare',
           'Skapa en påminnelse till dem som inte svarat',
-          'Skriv ett nyhetsbrev om höstens program'
+          'Skriv nästa nyhetsbrev av de valda posterna i inkorgen'
         ]
       },
       {

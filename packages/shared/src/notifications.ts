@@ -153,6 +153,8 @@ export const NOTIFICATION_KINDS = [
   'spark_interview_submitted',
   // Utvärdering — interna enkäter till personalen (§ 72)
   'survey_invite',
+  // Nyhetsbrevsinkorgen (§ 74)
+  'content_tip',
   // Personal (§ 72)
   'hr_absence_request',
   'hr_absence_reported',
@@ -486,6 +488,16 @@ export const NOTIFICATION_CATALOG: Record<NotificationKind, NotificationKindMeta
     category: 'plattform',
     priority: 'normal',
     audience: 'staff',
+    defaults: NORMAL_DEFAULTS
+  },
+  content_tip: {
+    label: 'Nytt tips till nyhetsbrevet',
+    description: 'När en kollega, ett bolag eller någon på tipssidan skickat in ett tips till nyhetsbrevet. Går till dem som har Kommunikation i sin meny.',
+    icon: 'inbox',
+    category: 'plattform',
+    priority: 'normal',
+    audience: 'staff',
+    groupable: true,
     defaults: NORMAL_DEFAULTS
   },
   hr_absence_request: {

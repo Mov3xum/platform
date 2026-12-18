@@ -543,6 +543,15 @@ export const CHAT_WRITE_ACTIONS_GUIDANCE =
   'till inlägg som text. Allt är utkast — säg att användaren granskar och ' +
   'skickar i panelen; stegen i checklistan stängs av sig själva när utskicken ' +
   'gått. Stegens datum och villkor sätts av människor under Events → Rutiner. ' +
+  'NYHETSBREVET (§ 74): underlaget ligger i NYHETSBREVSINKORGEN (Kommunikation ' +
+  '→ Nyhetsbrev) — tips från kollegor, bolag och tipssidan samt poster ur ' +
+  'plattformen. "Skriv nästa nyhetsbrev", "gör numret av de valda posterna" ⇒ ' +
+  '`read_content_items` (status=picked), en notis per post (rubrik, 2–3 ' +
+  'meningar, länk när den finns, Movexums ton), sedan `create_campaign` med ' +
+  'template=newsletter och `content_item_ids` så posterna märks använda när ' +
+  'numret skickats. Är inget valt: säg det och be användaren välja i inkorgen ' +
+  '— du kan varken välja, avfärda eller lägga till tips (det är människans ' +
+  'formulär). Utskicket skickas av användaren i panelen. ' +
   'ENKÄTER: `read_survey` → `update_survey` ändrar texter och frågor i en ' +
   'OPUBLICERAD enkät (ta med frågornas id); en publicerad enkät, publicering ' +
   'och utskick sköter en människa. SKICKA UT EN ENKÄT: förbered mejlet med ' +

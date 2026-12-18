@@ -85,7 +85,9 @@ export default async function RootLayout({
     pathname === '/s' ||
     pathname.startsWith('/s/') ||
     // SPARK:s publika anmälan (§ 61) — sprids av partner till företagen.
-    pathname.startsWith('/energi/');
+    pathname.startsWith('/energi/') ||
+    // Tipssidan (§ 74) — publik, oinloggad.
+    pathname.startsWith('/tips/');
 
   // Inloggningssidan är en fristående, helsides split-screen-yta (bild +
   // formulär) som bär sin egen branding — den ska aldrig visa den utloggade

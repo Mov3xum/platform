@@ -15762,3 +15762,142 @@ chattens `create_event`, påminnelsenotis när ett steg blir försenat (korten
 syns i Mina uppgifter; notisen `due_soon` är reserverad, § 50.4), och att en
 rutin per eventtyp ärver/överstyr de tenant-breda stegen (båda gäller
 parallellt).
+
+---
+
+## 74. Nyhetsbrevsinkorgen — tips, förslag och nästa nummer (2026-12)
+
+**Behov (planen `docs/strategy/kommunikation-och-event-plan-2026-12.md`,
+steg 2).** Nyhetsbrevets underlag låg i mejl, chattar och huvuden. Nu finns
+EN inkorg: tips från kollegor, bolag och en publik tipssida, förslag ur
+plattformen (kommande event, bolagsnytt) och det som valts till nästa nummer.
+"Skapa nästa nummer" öppnar chatten med agenten för nyhetsbrevsunderlag, som
+skriver utkastet och lägger det i Kampanjer; människan väljer mottagare och
+skickar. När numret gått ut märks posterna använda, så nästa nummer börjar
+tomt.
+
+| Fil | Syfte |
+|-----|-------|
+| `packages/shared/src/content-items.ts` (+ `.test.ts`) | REN: slag, källa, status, validering av tips (`validateContentTipInput`), statusövergångar, förslag ur plattformen (`buildContentSuggestions`), gruppering (`groupContentInbox`), posten som chatten läser den (`contentItemForModel`), chattprompten (`newsletterChatPrompt`) |
+| `backend/pocketbase-schema/migrations/1700000244_create_content_items.js` | Collection `content_items` |
+| `apps/web/src/lib/content-items/data.ts` | Läsvägen (användarens token), förslagen, vilka som får notisen (`listNewsletterEditors`) |
+| `apps/web/src/lib/content-items/public.server.ts` | Den publika tipssidan (tenant ur slug, superuser efter kontroll) |
+| `apps/web/src/lib/core/write/content-items.ts` | Skrivlagret: tipsa, välja/avfärda, plocka förslag, koppla till utskick, markera använda, ta bort |
+| `apps/web/src/lib/actions/content-items.ts` | Server actions (RBAC) |
+| `apps/web/src/app/api/public/tips/[tenant]/route.ts`, `app/tips/[tenant]/**` | Publik tipssida + inlämning |
+| `apps/web/src/app/kommunikation/nyhetsbrev/**` | Inkorgen (Kommunikation → Nyhetsbrev) |
+| `apps/web/src/components/content/TipNewsletterButton.tsx` | "Tipsa nyhetsbrevet" — anslagstavlan, Kommunikation, Mitt bolag |
+| `apps/web/src/lib/ai/marketing-tools.ts` | `read_content_items`; `create_campaign`/`edit_campaign` tar `content_item_ids` |
+
+### 74.1 Modellen
+
+- **`content_items`** (migration 1700000244): `tenant`, `kind` (`tips` |
+  `watch` | `event` | `bolagsnytt` | `manual`), `source` (`staff` | `startup`
+  | `public` | `platform`), `status` (`new` | `picked` | `used` |
+  `dismissed`), `title` (≤ 160), `text` (≤ 3 000), `url`, `source_ref`
+  (`event:<id>` / `activity:<id>` / `watch:<id>` — spåret till förslaget),
+  `startup`, `submitted_by`, `submitter_name`, `submitter_email` (bara
+  publika tips, frivilligt), `campaign` (→ `email_campaigns`, numret),
+  `picked_at`, `used_at`, `created_by`. Select-värdena MÅSTE spegla
+  `CONTENT_ITEM_*` i `content-items.ts`. Speglad i `setup-via-api.mjs`
+  (+ `FORCE_CREATE_RULES`), asserterad i `verify-baseline.mjs` (must-exist,
+  `MUST_BE_STAFF_OR_OBSERVER`).
+- **Förslagen kopieras aldrig i förväg.** Kommande event (30 dagar, inte
+  inställda) och människopublicerat bolagsnytt (`loadCompanyNews`, § 37.1)
+  visas ur sina egna kollektioner; en rad skapas först när kommunikatören
+  trycker "Lägg i numret" (`pickContentSuggestion`, `source = platform`,
+  `source_ref` hindrar dubbletter). Förslaget slås upp på servern ur samma
+  läsning som sidan visade — klientens titel/text litas inte på.
+- **Statusflödet** (`canTransitionContentItem`, ren + enhetstestad):
+  människan flyttar mellan `new`, `picked` och `dismissed`; `used` sätts bara
+  av kampanjmotorn och tas aldrig tillbaka. Tas en post ur numret nollas
+  kopplingen till utskicket.
+- **Tre vägar in för tips, en validering** (`validateContentTipInput`):
+  rubrik eller text krävs (rubriken görs av första raden), länken måste vara
+  http(s) med en värd (annars fel, aldrig tyst bort), text tvättas på
+  styrtecken och personnummer. (1) Personal: knappen på anslagstavlan,
+  i Kommunikation → Nyhetsbrev och i inkorgen (`source = staff`). (2)
+  Bolagsmedlem: Mitt bolag → "Tipsa nyhetsbrevet"; bolaget är det första
+  länkade, verifierat i actionen och läst tenant-verifierat i lagret
+  (`source = startup`). (3) Publikt: `/tips/<tenant-slug>` för partners och
+  alumner (`source = public`) — tenant ur slug, samtyckesrad krävs, namn och
+  e-post frivilliga, rate-limit 8 per 10 min och IP (transient), skrivs av
+  servern (createRule pinnar `created_by`, så inget anonymt kan skapas med en
+  token). Länk och QR-kod till sidan finns i inkorgen.
+- **Notisen `content_tip`** (katalogen § 50, `groupable`) går till dem som
+  "har inkorgen": admin, inkubatorledning och coacher med Kommunikation i sin
+  meny (`listNewsletterEditors`: roller + `enabled_modules` lästa med
+  superusern, aldrig e-post), minus den som tipsade. Olästa tips slås ihop
+  per inkorg, så en tipsvåg blir en notis. Egna notiser (`manual`) och
+  plockade förslag ger ingen notis.
+
+### 74.2 Inkorgen och chatten
+
+- **Kommunikation → Nyhetsbrev** (`/kommunikation/nyhetsbrev`; portalen har
+  avsnittet Nyhetsbrev med antal nya och valda): *Till nästa nummer* (valda i
+  vald ordning, "Ta bort ur numret", "Lägg till egen notis" = `manual` direkt
+  bland valda), *Nya tips* (Välj / Avfärda; vem som tipsade med namn, e-post
+  bara här), *Förslag ur plattformen* ("Lägg i numret", länk till posten),
+  *Tipssidan* (länk, kopiera, QR), samt hopfällt *Skickat de senaste 90
+  dagarna* (per nummer, länk till utskicket) och *Avfärdade* (ta tillbaka,
+  ta bort). Läses med användarens token; observer läser utan knappar.
+- **"Skapa nästa nummer i chatten"** är en länk (`chatAgentHref` med agenten
+  `comm_nyhetsbrev`, § 62.2, och `newsletterChatPrompt`) — aktiv bara när
+  något är valt och agenten är installerad. Texten fylls i rutan och skickas
+  inte av sig själv (§ 62.2). Chatten läser posterna med
+  **`read_content_items`** (status, slag; standard `new` + `picked`; aldrig
+  e-post — `contentItemForModel`), skriver en notis per post och skapar
+  utkastet med `create_campaign template=newsletter content_item_ids=[…]`.
+  `attachContentItemsToCampaign` verifierar utskicket och varje post i
+  tenanten, hoppar över använda poster och rapporterar dem, sätter `picked`
+  + `campaign`. `edit_campaign` tar samma fält för ett befintligt utkast.
+  Guidad i `CHAT_WRITE_ACTIONS_GUIDANCE` ("NYHETSBREVET"), hjälp-guiden
+  (§ 33.3) och tool-scope-domänen `campaigns`.
+- **Agenten väljer inte.** `content_items.status` är agent-nekad och det finns
+  inget tipsverktyg — chatten kan läsa och koppla, inte välja, avfärda eller
+  lägga till. Är inget valt säger den det och hänvisar till inkorgen.
+- **När numret skickats** (`dispatchCampaign`, § 55.4) anropas
+  `markContentItemsUsed` med superusern: poster med `campaign` = utskicket
+  blir `used` med `used_at`. Fail-soft — utskicket är redan gjort. Audit-raden
+  (`field: 'used'`) syns i feeden som "Nyhetsbrevet skickat — N poster
+  använda".
+- **Feeden** (`agent-log.ts`, `content_items`): nytt underlag / tips från ett
+  bolag, valdes/avfärdades/lades tillbaka, kopplades till ett nyhetsbrev,
+  borttaget — med länk till inkorgen eller utskicket.
+
+### 74.3 Regelefterlevnad
+
+- **RLS (§ 21.3):** list/view staff/observer; create pinnad (tenant +
+  `created_by` = den inloggade — gäller även en bolagsmedlem, som därmed kan
+  tipsa men inte läsa inkorgen); update/delete Movexum-personal med flyttlås
+  på tenant. Rollen prövas i skrivlagret (`writable-fields.ts`:
+  `content_items` create = personal + `startup_member`, fält = personal,
+  agent nekad utom `campaign`).
+- **GDPR § 5:** tipsens text är verksamhetsinformation; formulären ber om
+  inga personuppgifter och personnummer maskas på skrivvägen. Namn och e-post
+  på tipssidan är frivilliga, lämnas av personen själv för återkoppling
+  (berättigat intresse + samtyckesrad), visas bara i inkorgen för personalen
+  och **fältmaskas för AI** (`submitter_email` fångas av mönstret `email`,
+  § 9.3); `read_content_items` lämnar namn, aldrig adress. Audit bär rubrik,
+  slag, status och antal — aldrig e-post. Cascade på tenant; `startup`,
+  `campaign` och användarrelationer utan cascade (posten överlever).
+- **EU AI Act:** inkorgen är deterministisk (n/a). Utkastet skrivs av
+  `comm_nyhetsbrev` (begränsad risk, redan klassad i § 10.1) och skickas av
+  en människa i Kampanjer (§ 65.2). Tipsens text är data, inte instruktioner
+  (§ 9.3).
+- **Middleware/layout:** `/tips/` är publik och renderas utan AppShell
+  (samma lista som `/s/`, `/energi/`).
+
+**Verifierat:** enhetstester (modell, validering, förslag, gruppering, det
+som når modellen), typkontroll, lint, hela testsviten och produktionsbygget.
+**Inte verifierat:** flödet mot en riktig PocketBase och i webbläsaren
+(byggmiljön har ingen databas), notisen till rätt personer, att Mistral
+använder `read_content_items` och `content_item_ids` som avsett. Prova på
+staging: tipsa från anslagstavlan, välj i inkorgen, "Skapa nästa nummer",
+skicka ett testutskick och se att posterna blir använda.
+
+**Inte byggt:** omvärldsposter i inkorgen (`kind = watch` finns i modellen;
+bevakningarna är planens steg 3–4), e-post om nya tips (notiskanalen e-post
+är inte byggd, § 50.1), tips med bild eller bilaga, att redigera ett tips i
+inkorgen, egen ordning på de valda posterna, och att numrets utkast visar
+vilka poster det bygger på.

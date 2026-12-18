@@ -1358,6 +1358,24 @@ function mapRow(
         icon: 'gear'
       };
     }
+    case 'content_items': {
+      const title = str(after.title);
+      const field = str(row.field);
+      if (after.deleted === true) return { title: `Tips borttaget ur nyhetsbrevsinkorgen: "${title || 'tips'}"`, href: '/kommunikation/nyhetsbrev', icon: 'inbox' };
+      if (field === 'campaign') return { title: `${Number(after.attached ?? 0)} poster kopplades till ett nyhetsbrev`, href: row.record_id ? `/inflode/kampanjer/${row.record_id}` : '/kommunikation/nyhetsbrev', icon: 'inbox' };
+      if (field === 'used') return { title: `Nyhetsbrevet skickat — ${Number(after.used ?? 0)} poster använda`, href: row.record_id ? `/inflode/kampanjer/${row.record_id}` : '/kommunikation/nyhetsbrev', icon: 'send' };
+      if (field === 'status') {
+        const status = str(after.status);
+        const verb = status === 'picked' ? 'valdes till nästa nummer' : status === 'dismissed' ? 'avfärdades' : 'lades tillbaka i inkorgen';
+        return { title: `Nyhetsbrevstips ${verb}: "${title || 'tips'}"`, href: '/kommunikation/nyhetsbrev', icon: 'inbox' };
+      }
+      const source = str(after.source);
+      return {
+        title: source === 'startup' ? `Tips från ett bolag till nyhetsbrevet: "${title || 'tips'}"` : `Nytt underlag till nyhetsbrevet: "${title || 'tips'}"`,
+        href: row.record_id ? `/kommunikation/nyhetsbrev#tips-${row.record_id}` : '/kommunikation/nyhetsbrev',
+        icon: 'inbox'
+      };
+    }
     case 'event_followups': {
       const created = Number(after.created ?? 0);
       const resolved = Number(after.resolved ?? 0);
