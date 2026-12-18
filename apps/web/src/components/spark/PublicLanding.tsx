@@ -108,7 +108,7 @@ export function SparkPublicLanding({ tenantName, endpoint, via, referrerLabel }:
         </div>
       </section>
 
-      <section id="anmalan" className="mx-auto max-w-3xl scroll-mt-6 px-5 py-12 sm:py-16">
+      <section id="anmalan" className="mx-auto max-w-5xl scroll-mt-6 px-5 py-12 sm:py-16">
         <h2 className="font-heading text-2xl font-semibold">Berätta om ert företag</h2>
         <p className="mb-6 mt-2 text-sm text-foreground-muted">Välj om ni har ett behov, en lösning eller båda. Ni får bara de frågor som gäller er, och bara det viktigaste är obligatoriskt.</p>
         <SparkInterviewForm mode="public" initialAnswers={emptySparkAnswers()} publicEndpoint={endpoint} via={via} referrerLabel={referrerLabel} />
