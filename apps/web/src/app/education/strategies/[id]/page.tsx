@@ -71,7 +71,7 @@ export default async function StrategyPage({
     : null;
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-10 lg:px-8">
+    <main className="mx-auto max-w-6xl px-6 py-10 lg:px-8">
       <div className="mb-6 flex items-center gap-4">
         <Link href="/education" className="text-sm text-foreground-muted hover:text-foreground">
           ← Till utbildning

@@ -19,7 +19,7 @@ export default async function NyttProjektPage() {
   const people = (await listAssignableResourcesForTenant(pb, user.tenant)).map((r) => ({ id: r.id, label: r.name }));
   return (
     <PageShell title="Nytt finansieringsprojekt" meta={<BackLink href="/projekt" label="Projekt" />}>
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto w-full max-w-5xl">
         <ProjectForm mode="create" people={people} />
       </div>
     </PageShell>

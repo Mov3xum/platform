@@ -19,7 +19,7 @@ export default async function NyCheckTypPage() {
   const [workshops, funding] = await Promise.all([loadWorkshopOptions(pb, user.tenant), loadFundingOptions(pb, user.tenant)]);
   return (
     <PageShell title="Ny checktyp" meta={<BackLink href="/checkar/typer" label="Checktyper" />}>
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="mx-auto w-full max-w-6xl">
         <CheckTypeForm mode="create" workshops={workshops} funding={funding} />
       </div>
     </PageShell>

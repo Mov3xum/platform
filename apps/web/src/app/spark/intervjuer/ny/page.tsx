@@ -17,7 +17,7 @@ export default async function NewSparkInterviewPage() {
   }
   return (
     <PageShell title="Ny intervju" tabs={sparkTabs(staff)}>
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-5xl">
         <SparkInterviewForm mode={canManage ? 'staff' : 'partner'} initialAnswers={emptySparkAnswers()} initialInterviewerOrg={canManage ? user.tenantName ?? '' : ''} initialInterviewedAt={new Date().toISOString().slice(0, 10)} />
       </div>
     </PageShell>

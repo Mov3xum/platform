@@ -23,7 +23,7 @@ export default async function RedigeraCheckTypPage({ params }: { params: Promise
   const [workshops, funding] = await Promise.all([loadWorkshopOptions(pb, user.tenant), loadFundingOptions(pb, user.tenant)]);
   return (
     <PageShell title={`Redigera: ${type.title}`} meta={<BackLink href="/checkar/typer" label="Checktyper" />}>
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="mx-auto w-full max-w-6xl">
         <CheckTypeForm
           mode="edit"
           typeId={type.id}

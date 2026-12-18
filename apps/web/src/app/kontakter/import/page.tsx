@@ -26,7 +26,7 @@ export default async function ImporteraKontakterPage() {
         { id: 'import', label: 'Importera', href: '/kontakter/import' }
       ]}
     >
-      <div className="mx-auto w-full max-w-4xl space-y-4">
+      <div className="mx-auto w-full max-w-6xl space-y-4">
         <p className="text-sm text-foreground-muted">
           Ladda upp befintliga kontakter från Excel, CSV eller en export från Outlook/Google Kontakter. Kontakter som
           redan finns (samma e-post, annars samma namn + organisation) uppdateras i stället för att dubbleras.

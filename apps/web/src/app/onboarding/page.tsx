@@ -77,7 +77,7 @@ export default async function OnboardingPage() {
 
   return (
     <PageShell title="Onboarding">
-      <main className="mx-auto w-full max-w-4xl space-y-6 py-6">
+      <main className="mx-auto w-full max-w-6xl space-y-6 py-6">
         <header className="rounded-3xl border border-default bg-gradient-to-br from-canvas-muted/50 to-surface p-6 dark:from-brand/10">
           <h1 className="font-heading text-2xl font-semibold text-foreground">{flow.title}</h1>
           {flow.intro ? (

@@ -21,7 +21,7 @@ export default async function NyUpphandlingPage() {
 
   return (
     <PageShell title="Ny upphandling" meta={<BackLink href="/upphandlingar" label="Alla upphandlingar" />}>
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="mx-auto w-full max-w-6xl">
         <ProcurementForm
           mode="create"
           people={options.people}

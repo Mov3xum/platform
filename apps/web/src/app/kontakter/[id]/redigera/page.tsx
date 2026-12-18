@@ -21,7 +21,7 @@ export default async function RedigeraKontaktPage({ params }: { params: Promise<
 
   return (
     <PageShell title={`Redigera ${contactDisplayName(contact)}`} meta={<BackLink href={`/kontakter/${id}`} label="Kontaktkortet" />}>
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto w-full max-w-5xl">
         <ContactForm
           mode="edit"
           initial={{

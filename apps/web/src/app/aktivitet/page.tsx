@@ -239,7 +239,7 @@ export default async function AktivitetPage({
       }
       rightPanel={rail}
     >
-      <div className="mx-auto w-full max-w-4xl py-6">
+      <div className="mx-auto w-full max-w-6xl py-6">
         {(activitiesLoadFailed || systemRunsLoadFailed || syncRunsLoadFailed) && (
           <div className="mb-5 rounded-xl border border-default bg-surface p-3 text-[13px] text-foreground-muted">
             Vissa aktiviteter kunde inte laddas just nu. Försök igen om en stund.

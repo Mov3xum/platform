@@ -33,7 +33,7 @@ export default async function EventRutinerPage() {
       tabs={buildInflodeTabs({ canAccess: (id) => canAccessModuleForUser(user.roles, id, user.enabledModules) })}
       meta={<BackLink href="/inflode/events" label="Events" />}
     >
-      <div className="mx-auto w-full max-w-4xl space-y-4 py-6">
+      <div className="mx-auto w-full max-w-6xl space-y-4 py-6">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Eventrutiner</h1>
           <p className="mt-1 text-sm text-foreground-muted">

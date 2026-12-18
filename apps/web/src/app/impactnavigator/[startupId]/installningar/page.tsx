@@ -20,7 +20,7 @@ export default async function CompanySettingsPage({ params }: { params: Promise<
 
   return (
     <ImpactCompanyShell ctx={ctx}>
-      <div className="mx-auto w-full max-w-4xl space-y-5">
+      <div className="mx-auto w-full max-w-6xl space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className={eyebrow}>Bolagsuppgifter</p>

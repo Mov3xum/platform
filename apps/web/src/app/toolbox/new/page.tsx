@@ -11,7 +11,7 @@ export default async function NewToolPage() {
   const models = await listPersistableToolModels();
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10 lg:px-8">
+    <main className="mx-auto max-w-5xl px-6 py-10 lg:px-8">
       <div className="mb-6">
         <a href="/toolbox" className="text-sm text-foreground-muted hover:text-foreground">
           ← Tillbaka till AI-agenter

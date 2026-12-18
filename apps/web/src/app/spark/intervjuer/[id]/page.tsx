@@ -47,7 +47,7 @@ export default async function SparkInterviewPage({ params }: { params: Promise<{
       }
     >
       <CrumbLabels labels={{ [`/spark/intervjuer/${interview.id}`]: interview.company_name || 'Intervju' }} />
-      <div className="mx-auto max-w-3xl space-y-4">
+      <div className="mx-auto max-w-5xl space-y-4">
         {interview.status === 'applied' && !canManage ? <Notice kind="notice">Intervjun är införd i registret. Hör av dig till Movexum om något behöver ändras.</Notice> : null}
         {interview.status === 'applied' && canManage ? <Notice kind="notice">Införd i registret. Ändrar du svaren och sparar förs de in på nytt.</Notice> : null}
         {interview.status === 'submitted' && !canManage ? <Notice kind="notice">Inskickad till Movexum. Du kan fortfarande komplettera tills den förts in i registret.</Notice> : null}

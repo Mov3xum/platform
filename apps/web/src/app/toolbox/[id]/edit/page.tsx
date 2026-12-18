@@ -49,7 +49,7 @@ export default async function EditToolPage({ params }: { params: Promise<{ id: s
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10 lg:px-8">
+    <main className="mx-auto max-w-5xl px-6 py-10 lg:px-8">
       <div className="mb-6">
         <a href={`/toolbox/${id}`} className="text-sm text-foreground-muted hover:text-foreground">
           ← {tool.name}

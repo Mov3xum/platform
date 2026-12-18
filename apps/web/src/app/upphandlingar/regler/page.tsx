@@ -30,7 +30,7 @@ export default async function ReglerPage({
 
   return (
     <PageShell title="Uppföljningsregler" meta={<BackLink href="/upphandlingar" label="Upphandlingar" />}>
-      <div className="mx-auto w-full max-w-4xl space-y-4">
+      <div className="mx-auto w-full max-w-6xl space-y-4">
         <p className="text-sm text-foreground-muted">
           Reglerna styr vad systemet gör själv: vilka uppgifter som skapas, när, till vem och så länge vilket villkor
           gäller. Standardreglerna speglar Movexums upphandlingsbeskrivning (milstolpar, slutrapport,

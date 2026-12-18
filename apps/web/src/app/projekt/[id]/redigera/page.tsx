@@ -23,7 +23,7 @@ export default async function RedigeraProjektPage({ params }: { params: Promise<
   const people = (await listAssignableResourcesForTenant(pb, user.tenant)).map((r) => ({ id: r.id, label: r.name }));
   return (
     <PageShell title={`Redigera: ${project.title}`} meta={<BackLink href={`/projekt/${project.id}`} label="Projektet" />}>
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto w-full max-w-5xl">
         <ProjectForm
           mode="edit"
           projectId={project.id}

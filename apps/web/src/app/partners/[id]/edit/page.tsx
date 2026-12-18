@@ -38,7 +38,7 @@ export default async function EditPartnerPage({ params }: { params: Promise<{ id
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10 lg:px-8">
+    <main className="mx-auto max-w-5xl px-6 py-10 lg:px-8">
       <div className="mb-6">
         <Link href={`/partners/${id}`} className="text-sm text-foreground-muted hover:text-foreground">
           ← Tillbaka till {partner.name}

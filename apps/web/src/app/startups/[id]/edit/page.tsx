@@ -89,7 +89,7 @@ export default async function EditStartupPage({ params }: { params: Promise<{ id
   const canDelete = hasRole(user.roles, ['admin', 'incubator_lead']);
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-10 lg:px-8">
+    <main className="mx-auto max-w-6xl px-6 py-10 lg:px-8">
       <div className="mb-6">
         <Link href={`/startups/${id}`} className="text-sm text-foreground-muted hover:text-foreground">
           ← Tillbaka till {startup.name}
