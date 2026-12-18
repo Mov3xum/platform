@@ -65,6 +65,9 @@ function toLocalDateTimeValue(iso?: string): string {
   return toStockholmDateTimeInputValue(iso);
 }
 
+const inputClass =
+  'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
+
 export function EventForm({ action, initial, submitLabel = 'Spara', wheelItem, evaluationTemplates }: Props) {
   const [state, formAction, pending] = useActionState(action, {} as EventActionState);
   const [type, setType] = useState<EventType>(initial?.type ?? 'other');
@@ -72,9 +75,6 @@ export function EventForm({ action, initial, submitLabel = 'Spara', wheelItem, e
   const autoTemplate = evaluationTemplates ? defaultEvaluationTemplateRef(evaluationTemplates, type) : null;
   const autoName =
     getSurveyStarterTemplate(autoTemplate)?.name ?? evaluationTemplates?.find((t) => t.id === autoTemplate)?.name;
-  const inputClass =
-    'block w-full rounded-xl border border-default bg-surface px-3 py-2 text-sm text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-movexum-pastell-lila dark:focus:ring-movexum-morklila';
-
   return (
     <form action={formAction} className="space-y-5">
       {wheelItem ? (
@@ -183,46 +183,7 @@ export function EventForm({ action, initial, submitLabel = 'Spara', wheelItem, e
         </div>
       ) : null}
 
-      {(() => {
-        const r = initial?.rsvp_settings ?? DEFAULT_EVENT_RSVP_SETTINGS;
-        return (
-          <fieldset className="rounded-2xl border border-default p-4">
-            <legend className="px-1 text-sm font-semibold text-foreground">Svarssidan — gästfrågor, platser och påminnelser</legend>
-            <p className="mb-3 text-xs text-foreground-subtle">
-              Det gästen ser när hen tackar ja via inbjudan. Kost/allergi är frivilligt för gästen, visas bara för er
-              och raderas med eventet — fråga bara när ni behöver det för maten.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-sm font-medium text-foreground-muted">Medföljande gäster per svar (0 = fråga inte)</label>
-                <input name="rsvp_plus_ones_max" type="number" min={0} max={10} defaultValue={r.plus_ones_max} className={`mt-1 ${inputClass}`} />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground-muted">Maxantal platser (0 = obegränsat)</label>
-                <input name="rsvp_capacity" type="number" min={0} max={100000} defaultValue={r.capacity} className={`mt-1 ${inputClass}`} />
-              </div>
-              <label className="flex items-center gap-2 text-sm text-foreground-muted">
-                <input type="checkbox" name="rsvp_ask_diet" defaultChecked={r.ask_diet} /> Fråga om kost/allergi
-              </label>
-              <label className="flex items-center gap-2 text-sm text-foreground-muted">
-                <input type="checkbox" name="rsvp_waitlist" defaultChecked={r.waitlist} /> Erbjud väntelista när det är fullt
-              </label>
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-foreground-muted">Egen fråga till gästen (frivillig)</label>
-                <input name="rsvp_custom_question" maxLength={200} defaultValue={r.custom_question} placeholder="T.ex. Vad hoppas du få ut av träffen?" className={`mt-1 ${inputClass}`} />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground-muted">Påminn dem som inte svarat, dagar före (0 = av)</label>
-                <input name="rsvp_remind_unanswered_days" type="number" min={0} max={30} defaultValue={r.remind_unanswered_days} className={`mt-1 ${inputClass}`} />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-foreground-muted">Påminn dem som tackat ja, dagar före (0 = av)</label>
-                <input name="rsvp_remind_confirmed_days" type="number" min={0} max={30} defaultValue={r.remind_confirmed_days} className={`mt-1 ${inputClass}`} />
-              </div>
-            </div>
-          </fieldset>
-        );
-      })()}
+      <RsvpSettingsFields initial={initial?.rsvp_settings ?? DEFAULT_EVENT_RSVP_SETTINGS} />
 
       <div>
         <label className="block text-sm font-medium text-foreground-muted">Accent</label>
@@ -249,5 +210,132 @@ export function EventForm({ action, initial, submitLabel = 'Spara', wheelItem, e
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Svarssidans inställningar i tre delar: platser, vad gästen får svara på,
+ * påminnelser. Ett tal som betyder "av" när det är 0 visas som en kryssruta;
+ * talfältet visas först när rutan är ibockad, annars skickas 0 i ett dolt fält.
+ * Fältnamnen (rsvp_*) är oförändrade mot servern.
+ */
+function RsvpSettingsFields({ initial }: { initial: EventRsvpSettings }) {
+  const [plusOnes, setPlusOnes] = useState(initial.plus_ones_max > 0);
+  const [remindUnanswered, setRemindUnanswered] = useState(initial.remind_unanswered_days > 0);
+  const [remindConfirmed, setRemindConfirmed] = useState(initial.remind_confirmed_days > 0);
+  const numClass = 'w-20 rounded-lg border border-default bg-surface px-2 py-1 text-sm text-foreground';
+  const checkRow = 'flex flex-wrap items-center gap-2 text-sm text-foreground';
+  const groupTitle = 'text-xs font-semibold uppercase tracking-wide text-foreground-subtle';
+
+  return (
+    <fieldset className="rounded-2xl border border-default p-4">
+      <legend className="px-1 text-sm font-semibold text-foreground">När gästen svarar på inbjudan</legend>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-3">
+          <p className={groupTitle}>Platser</p>
+          <label className="block text-sm text-foreground">
+            Antal platser
+            <input
+              name="rsvp_capacity"
+              type="number"
+              min={0}
+              max={100000}
+              defaultValue={initial.capacity || ''}
+              placeholder="Obegränsat"
+              className={`mt-1 ${inputClass}`}
+            />
+            <span className="mt-1 block text-xs text-foreground-subtle">Lämna tomt om alla får plats.</span>
+          </label>
+          <label className={checkRow}>
+            <input type="checkbox" name="rsvp_waitlist" defaultChecked={initial.waitlist} />
+            Väntelista när det är fullt
+          </label>
+        </div>
+
+        <div className="space-y-3">
+          <p className={groupTitle}>Vad gästen får svara på</p>
+          <label className={checkRow}>
+            <input type="checkbox" checked={plusOnes} onChange={(e) => setPlusOnes(e.target.checked)} />
+            Gästen får ta med sällskap
+          </label>
+          {plusOnes ? (
+            <label className={`${checkRow} pl-6`}>
+              högst
+              <input
+                name="rsvp_plus_ones_max"
+                type="number"
+                min={1}
+                max={10}
+                defaultValue={initial.plus_ones_max > 0 ? initial.plus_ones_max : 1}
+                className={numClass}
+              />
+              personer per svar
+            </label>
+          ) : (
+            <input type="hidden" name="rsvp_plus_ones_max" value="0" />
+          )}
+          <label className={checkRow}>
+            <input type="checkbox" name="rsvp_ask_diet" defaultChecked={initial.ask_diet} />
+            Fråga om kost och allergier
+          </label>
+          <label className="block text-sm text-foreground">
+            Egen fråga (frivillig)
+            <input
+              name="rsvp_custom_question"
+              maxLength={200}
+              defaultValue={initial.custom_question}
+              placeholder="T.ex. Vad hoppas du få ut av träffen?"
+              className={`mt-1 ${inputClass}`}
+            />
+          </label>
+        </div>
+
+        <div className="space-y-3">
+          <p className={groupTitle}>Påminnelser</p>
+          <label className={checkRow}>
+            <input type="checkbox" checked={remindUnanswered} onChange={(e) => setRemindUnanswered(e.target.checked)} />
+            Påminn dem som inte svarat
+          </label>
+          {remindUnanswered ? (
+            <label className={`${checkRow} pl-6`}>
+              <input
+                name="rsvp_remind_unanswered_days"
+                type="number"
+                min={1}
+                max={30}
+                defaultValue={initial.remind_unanswered_days > 0 ? initial.remind_unanswered_days : 7}
+                className={numClass}
+              />
+              dagar före eventet
+            </label>
+          ) : (
+            <input type="hidden" name="rsvp_remind_unanswered_days" value="0" />
+          )}
+          <label className={checkRow}>
+            <input type="checkbox" checked={remindConfirmed} onChange={(e) => setRemindConfirmed(e.target.checked)} />
+            Påminn dem som tackat ja
+          </label>
+          {remindConfirmed ? (
+            <label className={`${checkRow} pl-6`}>
+              <input
+                name="rsvp_remind_confirmed_days"
+                type="number"
+                min={1}
+                max={30}
+                defaultValue={initial.remind_confirmed_days > 0 ? initial.remind_confirmed_days : 1}
+                className={numClass}
+              />
+              dagar före eventet
+            </label>
+          ) : (
+            <input type="hidden" name="rsvp_remind_confirmed_days" value="0" />
+          )}
+          <p className="text-xs text-foreground-subtle">Skickas automatiskt som mejl till de inbjudna.</p>
+        </div>
+      </div>
+      <p className="mt-4 text-xs text-foreground-subtle">
+        Svaren om kost och sällskap syns bara för er och tas bort när eventet tas bort.
+      </p>
+    </fieldset>
   );
 }
