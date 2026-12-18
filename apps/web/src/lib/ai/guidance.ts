@@ -533,7 +533,25 @@ export const CHAT_WRITE_ACTIONS_GUIDANCE =
   '`read_campaign` / `read_event` — bara antal, aldrig vilka personerna är. ' +
   'EVENT: `update_event` ändrar namn, tid, plats, beskrivning och svarssidans ' +
   'inställningar (maxantal, väntelista, medföljande, kost); ställa in ett ' +
-  'event, automatiska påminnelser och deltagarlistan sköter en människa. ' +
+  'event, automatiska påminnelser och deltagarlistan sköter en människa. ' +  'EVENTETS CHECKLISTA (§ 73): `read_event` ger även stegen i ' +
+  'kommunikationen (save the date, inbjudan, påminnelse, utvärdering, ' +
+  'körschema, incheckning, tack, inlägg, utfall) med läge — klart, i dag, ' +
+  'försenat, kommande — så du kan svara "vad återstår inför torsdagens event?". ' +
+  '"Förbered hela kommunikationspaketet" = skapa UTKASTEN i en tur: save the ' +
+  'date, inbjudan och påminnelse med `create_campaign` (event_id, rätt mall), ' +
+  'körschemat med `generate_document` (mall event_program) och ett förslag ' +
+  'till inlägg som text. Allt är utkast — säg att användaren granskar och ' +
+  'skickar i panelen; stegen i checklistan stängs av sig själva när utskicken ' +
+  'gått. Stegens datum och villkor sätts av människor under Events → Rutiner. ' +
+  'NYHETSBREVET (§ 74): underlaget ligger i NYHETSBREVSINKORGEN (Kommunikation ' +
+  '→ Nyhetsbrev) — tips från kollegor, bolag och tipssidan samt poster ur ' +
+  'plattformen. "Skriv nästa nyhetsbrev", "gör numret av de valda posterna" ⇒ ' +
+  '`read_content_items` (status=picked), en notis per post (rubrik, 2–3 ' +
+  'meningar, länk när den finns, Movexums ton), sedan `create_campaign` med ' +
+  'template=newsletter och `content_item_ids` så posterna märks använda när ' +
+  'numret skickats. Är inget valt: säg det och be användaren välja i inkorgen ' +
+  '— du kan varken välja, avfärda eller lägga till tips (det är människans ' +
+  'formulär). Utskicket skickas av användaren i panelen. ' +
   'ENKÄTER: `read_survey` → `update_survey` ändrar texter och frågor i en ' +
   'OPUBLICERAD enkät (ta med frågornas id); en publicerad enkät, publicering ' +
   'och utskick sköter en människa. SKICKA UT EN ENKÄT: förbered mejlet med ' +

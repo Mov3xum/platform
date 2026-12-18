@@ -14,6 +14,9 @@ import {
 import { COMM_AGENTS, type CommAgentDef } from '@/lib/communication/agents';
 import { PROMPT_FORMULA } from '@/lib/communication/prompt-guide';
 import { ensureCommAgents, listCommResources, loadCommAgents, type InstalledCommAgent } from '@/lib/communication/data';
+import { listContentItems } from '@/lib/content-items/data';
+import { TipNewsletterButton } from '@/components/content/TipNewsletterButton';
+import { summarizeContentInbox } from '@platform/shared';
 import { ResourceSection } from './ResourceSection';
 import { SectionDeck, type DeckSection } from './SectionDeck';
 import { CopyHex, InstallAgentsButton } from './PortalButtons';
@@ -34,6 +37,7 @@ const SECTION_IDS = {
   bildbank: 'bildbank',
   mallar: 'mallar',
   skriv: 'skriv',
+  nyhetsbrev: 'nyhetsbrev',
   kanaler: 'kanaler',
   riktlinjer: 'riktlinjer'
 } as const;
@@ -259,6 +263,8 @@ export default async function KommunikationPage() {
   }
   const missingAgents = COMM_AGENTS.length - agents.size;
   const resources = await listCommResources(pb, user.tenant);
+  // Nyhetsbrevsinkorgen (§ 74): bara räknare här — inkorgen har sin egen sida.
+  const inbox = canChat ? summarizeContentInbox((await listContentItems(pb, user.tenant)).items) : { fresh: 0, picked: 0 };
 
   const rows = (s: CommResourceSection) => resources.bySection[s];
   const mallAgents = COMM_AGENTS.filter((a) => a.group === 'mallar');
@@ -355,6 +361,10 @@ export default async function KommunikationPage() {
     [SECTION_IDS.skriv]: {
       meta: `${skrivAgents.length} agenter`,
       accent: 'gron'
+    },
+    [SECTION_IDS.nyhetsbrev]: {
+      meta: inbox.fresh > 0 ? `${inbox.fresh} nya tips · ${inbox.picked} valda` : `${inbox.picked} valda till nästa nummer`,
+      accent: 'morkgul'
     },
     [SECTION_IDS.kanaler]: {
       meta: `${channels.length} kanaler`,
@@ -582,6 +592,43 @@ export default async function KommunikationPage() {
                 canEditAgents={canEditAgents}
               />
             ))}
+          </ul>
+        </>
+      )
+    },
+
+    {
+      id: SECTION_IDS.nyhetsbrev,
+      title: 'Nyhetsbrev',
+      text: 'Inkorgen för underlag: tips från kollegor, bolag och tipssidan samt förslag ur plattformen. Välj, så skriver chatten utkastet.',
+      ...extra[SECTION_IDS.nyhetsbrev],
+      content: (
+        <>
+          <ul className={CELL_GRID.three}>
+            <Cell
+              title="Inkorgen"
+              text="Nya tips, förslag ur plattformen (kommande event, bolagsnytt) och det som valts till nästa nummer. Skapa nästa nummer i chatten därifrån."
+              meta={inbox.fresh > 0 ? `${inbox.fresh} nya` : undefined}
+              action={
+                <Link href="/kommunikation/nyhetsbrev" className={LINK}>
+                  Öppna inkorgen
+                </Link>
+              }
+            />
+            <Cell
+              title="Tipsa nyhetsbrevet"
+              text="Något som borde med? Tipsa direkt här, på anslagstavlan eller från Mitt bolag — kommunikatören väljer vad som går ut."
+              action={<TipNewsletterButton variant="link" />}
+            />
+            <Cell
+              title="Tipssidan"
+              text="En publik sida där partners och alumner kan tipsa utan konto. Länk och QR-kod finns i inkorgen."
+              action={
+                <Link href="/kommunikation/nyhetsbrev#tipssidan" className={LINK}>
+                  Hämta länken
+                </Link>
+              }
+            />
           </ul>
         </>
       )

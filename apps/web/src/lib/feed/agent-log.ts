@@ -1349,6 +1349,44 @@ function mapRow(
         icon: 'zap'
       };
     }
+    case 'event_rules': {
+      const name = str(after.name);
+      if (after.deleted === true) return { title: `Eventrutin borttagen: "${name || 'steg'}"`, href: '/inflode/events/rutiner', icon: 'gear' };
+      return {
+        title: action === 'create' ? `Ny eventrutin: "${name || 'steg'}"` : `Eventrutin ${changedVerb}: "${name || 'steg'}"`,
+        href: '/inflode/events/rutiner',
+        icon: 'gear'
+      };
+    }
+    case 'content_items': {
+      const title = str(after.title);
+      const field = str(row.field);
+      if (after.deleted === true) return { title: `Tips borttaget ur nyhetsbrevsinkorgen: "${title || 'tips'}"`, href: '/kommunikation/nyhetsbrev', icon: 'inbox' };
+      if (field === 'campaign') return { title: `${Number(after.attached ?? 0)} poster kopplades till ett nyhetsbrev`, href: row.record_id ? `/inflode/kampanjer/${row.record_id}` : '/kommunikation/nyhetsbrev', icon: 'inbox' };
+      if (field === 'used') return { title: `Nyhetsbrevet skickat — ${Number(after.used ?? 0)} poster använda`, href: row.record_id ? `/inflode/kampanjer/${row.record_id}` : '/kommunikation/nyhetsbrev', icon: 'send' };
+      if (field === 'status') {
+        const status = str(after.status);
+        const verb = status === 'picked' ? 'valdes till nästa nummer' : status === 'dismissed' ? 'avfärdades' : 'lades tillbaka i inkorgen';
+        return { title: `Nyhetsbrevstips ${verb}: "${title || 'tips'}"`, href: '/kommunikation/nyhetsbrev', icon: 'inbox' };
+      }
+      const source = str(after.source);
+      return {
+        title: source === 'startup' ? `Tips från ett bolag till nyhetsbrevet: "${title || 'tips'}"` : `Nytt underlag till nyhetsbrevet: "${title || 'tips'}"`,
+        href: row.record_id ? `/kommunikation/nyhetsbrev#tips-${row.record_id}` : '/kommunikation/nyhetsbrev',
+        icon: 'inbox'
+      };
+    }
+    case 'event_followups': {
+      const created = Number(after.created ?? 0);
+      const resolved = Number(after.resolved ?? 0);
+      const bits = [created > 0 ? `${created} nya steg` : null, resolved > 0 ? `${resolved} auto-stängda` : null].filter(Boolean);
+      return {
+        title: `Checklista: ${str(after.event_name) || 'event'}`,
+        detail: bits.join(' · ') || undefined,
+        href: row.record_id ? `/inflode/events/${row.record_id}` : '/inflode/events',
+        icon: 'calendar'
+      };
+    }
     case 'funding_projects': {
       const title = str(after.title);
       if (after.deleted === true) return { title: `Finansieringsprojekt borttaget: "${title || 'projekt'}"`, href: '/projekt', icon: 'graph' };

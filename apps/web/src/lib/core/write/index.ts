@@ -37,6 +37,8 @@ export {
 export { assignWorkshop, assignEducationDocument } from './assignments';
 export { createTask, moveTask, TASK_KINDS } from './tasks';
 export { createEvent, EVENT_TYPES } from './events';
+// Eventchecklistans regler (§ 73)
+export { upsertEventRule, deleteEventRule } from './event-rules';
 export { createMissionDraft, MISSION_TYPES } from './missions';
 export { addStartupKpi, addCapitalRound, createStartupNote, CAPITAL_TYPES } from './crm';
 export { registerDeMinimisSupport, FORORDNINGAR } from './de-minimis';
@@ -216,6 +218,16 @@ export {
   reindexSparkEmbeddings,
   type SparkIntroDraft
 } from './spark-ai';
+export {
+  attachContentItemsToCampaign,
+  deleteContentItem,
+  markContentItemsUsed,
+  pickContentSuggestion,
+  setContentItemStatus,
+  submitContentTip,
+  INBOX_PATH,
+  type SubmitTipParams
+} from './content-items';
 export { logAgentAction } from './audit';
 export {
   canWriteField,

@@ -1966,6 +1966,8 @@ export function resolveUserModules(input: {
 }
 export * from './event-time';
 export * from './event-participants';
+export * from './event-checklist';
+export * from './content-items';
 export * from './event-invitations';
 export * from './event-rsvp';
 export * from './email-campaigns';

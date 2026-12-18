@@ -8,6 +8,8 @@ import { Chip } from '@/components/proto';
 import { PageShell } from '@/components/PageShell';
 import { buildInflodeTabs } from '../_tabs';
 import { RailSection, RailStat, RailItem } from '@/components/PageRail';
+import { ChecklistDots } from '@/components/events/ChecklistDots';
+import { loadEventChecklists, type EventChecklistEventRow } from '@/lib/events/checklist.server';
 import {
   EVENT_SIGNUP_STAGE_LABEL,
   eventPhase,
@@ -15,7 +17,8 @@ import {
   stockholmWallClock,
   type EventFunnelStage,
   type EventSignup,
-  type IncubatorEvent
+  type IncubatorEvent,
+  type Role
 } from '@platform/shared';
 
 const STAGE_ACCENT: Record<EventFunnelStage, string> = {
@@ -79,6 +82,24 @@ export default async function EventsPage() {
   const past = events.filter((e) => phaseOf(e) === 'completed').slice(0, 12);
 
   const funnelEvent = liveEvent || upcoming[0] || null;
+
+  // Eventchecklistan (§ 73): kommande event + de 30 senaste dagarna. Personal
+  // synkar stegen här (lazy), observer läser.
+  const canManage = hasRole(user.roles, ['admin', 'incubator_lead', 'coach']);
+  const recentCutoff = now.getTime() - 30 * 86_400_000;
+  const checklistEvents = [
+    ...(liveEvent ? [liveEvent] : []),
+    ...upcoming,
+    ...past.filter((e) => new Date(e.ends_at || e.starts_at).getTime() >= recentCutoff)
+  ];
+  const checklists = await loadEventChecklists(
+    pb,
+    { kind: 'user', id: user.id, tenant: user.tenant, roles: user.roles as Role[] },
+    checklistEvents as unknown as EventChecklistEventRow[],
+    { sync: canManage, now }
+  );
+  const checklistError = Array.from(checklists.values()).find((c) => c.error)?.error;
+  const nextUp = [...(liveEvent ? [liveEvent] : []), ...upcoming];
 
   if (funnelEvent) {
     try {
@@ -150,8 +171,6 @@ export default async function EventsPage() {
     </>
   );
 
-  const canManage = hasRole(user.roles, ['admin', 'incubator_lead', 'coach']);
-
   return (
     <PageShell
       title="Marknadsverktyg"
@@ -162,16 +181,86 @@ export default async function EventsPage() {
       rightPanel={rail}
       actions={
         canManage ? (
-          <Link
-            href="/inflode/events/new"
-            className="inline-flex items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover"
-          >
-            + Nytt event
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/inflode/events/rutiner" className="inline-flex items-center justify-center rounded-full border border-default px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-canvas-subtle">
+              Rutiner
+            </Link>
+            <Link
+              href="/inflode/events/new"
+              className="inline-flex items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition hover:bg-brand-hover"
+            >
+              + Nytt event
+            </Link>
+          </div>
         ) : undefined
       }
     >
       <div className="space-y-6 py-6">
+        <section>
+          <h2 className="mb-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-foreground-subtle">
+            Kommande event — kommunikationen steg för steg
+          </h2>
+          {checklistError && (
+            <p className="mb-2 text-[12px]" style={{ color: 'var(--movexum-morkorange)' }} role="alert">
+              {checklistError}
+            </p>
+          )}
+          <div className="rounded-2xl border border-default bg-surface">
+            {nextUp.length === 0 ? (
+              <div className="px-5 py-8 text-center text-[13px] text-foreground-muted">
+                Inga kommande events. {canManage && <Link href="/inflode/events/new" className="underline">Skapa ett</Link>}
+              </div>
+            ) : (
+              <table className="w-full text-[13px]">
+                <thead className="text-left">
+                  <tr className="text-[10.5px] font-semibold uppercase tracking-wide text-foreground-subtle">
+                    <th className="px-5 py-3">Event</th>
+                    <th className="px-2 py-3">När</th>
+                    <th className="px-2 py-3">Kommunikation</th>
+                    <th className="px-2 py-3">Nästa steg</th>
+                    <th className="px-2 py-3 text-right">Anmälda</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nextUp.map((e) => {
+                    const c = checklists.get(e.id);
+                    const next = c?.summary.next ?? null;
+                    return (
+                      <tr key={e.id} className="border-t border-default">
+                        <td className="px-5 py-3 font-medium text-foreground">
+                          <Link href={`/inflode/events/${e.id}`} className="hover:underline">
+                            {e.name}
+                          </Link>
+                          {phaseOf(e) === 'live' && (
+                            <Chip variant="active" mono dot>
+                              LIVE
+                            </Chip>
+                          )}
+                        </td>
+                        <td className="px-2 py-3 font-mono text-[12px] text-foreground-muted">{shortDate(e.starts_at)}</td>
+                        <td className="px-2 py-3">{c ? <ChecklistDots steps={c.steps} summary={c.summary} /> : <span className="text-foreground-subtle">—</span>}</td>
+                        <td className="px-2 py-3 text-[12px] text-foreground-muted">
+                          {next ? (
+                            <span className={next.state === 'late' ? 'text-movexum-morkorange' : undefined}>
+                              {next.ruleName}
+                              {next.state === 'late' ? ` · ${-next.daysLeft} d sen` : next.state === 'today' ? ' · i dag' : ` · om ${next.daysLeft} d`}
+                            </span>
+                          ) : c && c.steps.length > 0 ? (
+                            'Allt klart'
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="px-2 py-3 text-right font-mono">{e.signups_count || 0}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+
         {funnelEvent && (
           <section className="rounded-2xl border border-default bg-surface">
             <div className="flex items-center justify-between border-b border-default px-5 py-3">
@@ -231,6 +320,7 @@ export default async function EventsPage() {
                     <th className="px-2 py-3 text-right">Leads</th>
                     <th className="px-2 py-3 text-right">Antagna</th>
                     <th className="px-2 py-3 text-right">CR</th>
+                    <th className="px-2 py-3">Efterarbete</th>
                     <th className="px-5 py-3">Senast</th>
                   </tr>
                 </thead>
@@ -254,6 +344,13 @@ export default async function EventsPage() {
                           </Chip>
                         </td>
                         <td className="px-2 py-3 text-right font-mono">{cr}%</td>
+                        <td className="px-2 py-3">
+                          {checklists.get(e.id) ? (
+                            <ChecklistDots steps={checklists.get(e.id)!.steps} summary={checklists.get(e.id)!.summary} />
+                          ) : (
+                            <span className="text-[11px] text-foreground-subtle">—</span>
+                          )}
+                        </td>
                         <td className="px-5 py-3 font-mono text-[11px] text-foreground-subtle">
                           {ageString(e.starts_at)}
                         </td>

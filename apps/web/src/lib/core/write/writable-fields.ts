@@ -289,6 +289,18 @@ const POLICIES: Record<string, Record<string, FieldPolicy>> = {
     name: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Uppföljningsregler sätts av en människa i /checkar/regler.' } },
     active: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Uppföljningsregler sätts av en människa i /checkar/regler.' } }
   },
+  // Eventchecklistans rutiner (§ 73) — ledningen sätter stegen; agenten läser.
+  event_rules: {
+    name: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Eventrutinerna sätts av en människa under Events → Rutiner.' } },
+    active: { user: { kind: 'roles', roles: SCHEDULE_MANAGE }, agent: { kind: 'deny', reason: 'Eventrutinerna sätts av en människa under Events → Rutiner.' } }
+  },
+  // Nyhetsbrevsinkorgen (§ 74) — kommunikatören väljer och avfärdar; `used`
+  // sätts bara av kampanjmotorn. Agenten läser (read_content_items) och
+  // kopplar valda poster till numret via create_campaign — skriver inget här.
+  content_items: {
+    status: { user: { kind: 'roles', roles: STAFF_FULL }, agent: { kind: 'deny', reason: 'Vad som ska med i nyhetsbrevet väljer en människa i inkorgen.' } },
+    campaign: { user: { kind: 'roles', roles: STAFF_FULL }, agent: { kind: 'allow' } }
+  },
   // Upphandlingar (§ 39). Intern inköps-/avtalsdata utan PII — agenten får
   // uppdatera sakfälten (status, datum, belopp) å den inloggades vägnar.
   // Utvärderingskriterier, avtalskoppling och ansvarig är mänskliga beslut
@@ -658,6 +670,16 @@ const CREATE_POLICIES: Record<
   support_check_rules: {
     user: { kind: 'roles', roles: SCHEDULE_MANAGE },
     agent: { kind: 'deny', reason: 'Uppföljningsregler sätts av en människa i /checkar/regler.' }
+  },
+  event_rules: {
+    user: { kind: 'roles', roles: SCHEDULE_MANAGE },
+    agent: { kind: 'deny', reason: 'Eventrutinerna sätts av en människa under Events → Rutiner.' }
+  },
+  // Tips till nyhetsbrevet (§ 74): personalen och bolagsmedlemmar (det egna
+  // bolaget stämplas i skrivlagret); det publika formuläret skrivs av servern.
+  content_items: {
+    user: { kind: 'roles', roles: [...STAFF_FULL, 'startup_member'] },
+    agent: { kind: 'deny', reason: 'Tips till nyhetsbrevet lämnas av människor via formuläret.' }
   },
   // Målstyrning (§ 42): år/mål/indikatorer = ledning; kvartalsstatus = staben.
   goal_periods: {

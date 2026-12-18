@@ -17,7 +17,8 @@ function isShellLess(pathname: string): boolean {
     pathname.startsWith('/u/') ||
     pathname.startsWith('/e/') ||
     pathname.startsWith('/s/') ||
-    pathname.startsWith('/energi/')
+    pathname.startsWith('/energi/') ||
+    pathname.startsWith('/tips/')
   );
 }
 

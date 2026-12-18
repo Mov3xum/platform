@@ -14,6 +14,29 @@ import type { EmailEventGroup } from '@platform/shared';
  * Där väljs/kompletteras mottagarna, mejlet förhandsgranskas och skickas.
  * Ingen knapp här skickar något.
  */
+/**
+ * Startar ett utskick från en mall för ett event och öppnar det i editorn.
+ * Delas av inbjudningsknapparna och eventchecklistan (§ 73) så det bara finns
+ * EN väg från "knapp på eventet" till kampanjmotorn — ingen av dem skickar.
+ */
+export function useCampaignLauncher(eventId: string) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const launch = (templateKey: string, eventGroup?: EmailEventGroup | string) =>
+    start(async () => {
+      setError(null);
+      try {
+        const res = await createCampaignAction({ templateKey, eventId, eventGroup });
+        if (res.ok && res.path) router.push(res.path);
+        else setError(res.error ?? 'Kunde inte skapa utskicket.');
+      } catch (err) {
+        setError(actionErrorMessage(err, 'Kunde inte skapa utskicket. Ladda om sidan och försök igen.'));
+      }
+    });
+  return { launch, busy, error };
+}
+
 export function InviteLauncher({
   eventId,
   open,
@@ -26,21 +49,7 @@ export function InviteLauncher({
   counts: { unsent?: number; unanswered?: number; confirmed?: number; attended?: number };
   compact?: boolean;
 }) {
-  const router = useRouter();
-  const [busy, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-
-  const launch = (templateKey: string, eventGroup?: EmailEventGroup) =>
-    start(async () => {
-      setError(null);
-      try {
-        const res = await createCampaignAction({ templateKey, eventId, eventGroup });
-        if (res.ok && res.path) router.push(res.path);
-        else setError(res.error ?? 'Kunde inte skapa utskicket.');
-      } catch (err) {
-        setError(actionErrorMessage(err, 'Kunde inte skapa utskicket. Ladda om sidan och försök igen.'));
-      }
-    });
+  const { launch, busy, error } = useCampaignLauncher(eventId);
 
   const n = (v: number | undefined) => (typeof v === 'number' ? ` (${v})` : '');
   return (

@@ -21,6 +21,7 @@ import { ScreeningRequestsCard } from './ScreeningRequestsCard';
 import { StartupSupportChecksSection } from '@/app/startups/[id]/StartupSupportChecksSection';
 import { DocumentCompleteButton } from '@/app/education/documents/DocumentCompleteButton';
 import { OrgPostList, type BoardPost } from '@/components/home/OrgPostList';
+import { TipNewsletterButton } from '@/components/content/TipNewsletterButton';
 import { chatMarkdownToHtml } from '@/lib/safe-html';
 import { listOrgPosts } from '@/lib/org-posts/data';
 import {
@@ -341,6 +342,20 @@ export default async function MinOversiktPage() {
             description="Nyheter och information till alla bolag i programmet"
             emptyText="Inget att visa just nu."
           />
+        ) : null}
+
+        {/* Tipsa nyhetsbrevet (§ 74) — bolaget tipsar Movexums kommunikatör; bolaget stämplas på tipset. */}
+        {isPureMember ? (
+          <section className="rounded-3xl border border-default bg-surface p-6">
+            <h2 className="font-heading text-lg font-semibold text-foreground">Tipsa nyhetsbrevet</h2>
+            <p className="mt-1 max-w-prose text-sm text-foreground-muted">
+              Har ni en nyhet, ett event eller något annat som borde nå de andra bolagen och Movexums nätverk? Tipsa
+              här — kommunikatören väljer vad som går ut.
+            </p>
+            <div className="mt-4">
+              <TipNewsletterButton />
+            </div>
+          </section>
         ) : null}
 
         {/* De minimis */}

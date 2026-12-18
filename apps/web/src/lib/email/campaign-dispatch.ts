@@ -32,6 +32,7 @@ import { CAMPAIGNS, CAMPAIGN_RECIPIENTS, getCampaign, normalizeCampaign, type Ca
 import { sendEmailBatch, sendOne, type OutgoingEmail } from './send-batch';
 import { emailLinkSecret, hashEmail, signCalendarKey, signClickToken } from './signed-tokens';
 import { loadSuppressedHashes } from './suppression';
+import { markContentItemsUsed } from '@/lib/core/write/content-items';
 
 /**
  * Utskickskärnan för kampanjer (CLAUDE.md § 55.4) — delad av "Skicka nu"
@@ -760,6 +761,9 @@ async function dispatchLocked(campaignId: string, opts: { baseUrl?: string; acto
   if (ev) await recomputeEventCounters(pb, campaign.tenant, ev.id);
 
   const actorId = opts.actorId || campaign.created_by;
+  // Nyhetsbrevsinkorgen (§ 74): posterna som kopplats till numret är nu använda
+  // — nästa nummer börjar tomt. Fail-soft: utskicket är redan gjort.
+  if (!everythingFailed) await markContentItemsUsed(pb, campaign.tenant, campaign.id, actorId).catch(() => 0);
   if (actorId) {
     await logAgentAction(pb, {
       actor: { kind: 'user', id: actorId, tenant: campaign.tenant, roles: [] },
