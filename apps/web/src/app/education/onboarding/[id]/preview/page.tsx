@@ -30,7 +30,7 @@ export default async function OnboardingPreviewPage({
   const modules = (flow.modules as OnboardingModule[] | undefined) ?? [];
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-10 lg:px-8">
+    <main className="mx-auto max-w-6xl px-6 py-10 lg:px-8">
       <div className="mb-6 flex items-center justify-between">
         <Link href="/education/onboarding" className="text-sm text-foreground-muted hover:text-foreground">
           ← Till onboarding

@@ -22,7 +22,7 @@ export default async function RedigeraAnsokanPage({ params }: { params: Promise<
 
   return (
     <PageShell title={`Redigera: ${app.title || type?.title || 'Ansökan'}`} meta={<BackLink href={`/checkar/${app.id}`} label="Tillbaka till ärendet" />}>
-      <div className="mx-auto w-full max-w-4xl space-y-4">
+      <div className="mx-auto w-full max-w-6xl space-y-4">
         {!EDITABLE_SUPPORT_CHECK_STATUSES.includes(app.status) ? (
           <Notice kind="warning">Ansökan kan bara redigeras som utkast eller när komplettering begärts.</Notice>
         ) : (

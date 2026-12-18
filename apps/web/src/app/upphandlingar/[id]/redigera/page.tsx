@@ -26,7 +26,7 @@ export default async function RedigeraUpphandlingPage({ params }: { params: Prom
 
   return (
     <PageShell title={`Redigera: ${p.title}`} meta={<BackLink href={`/upphandlingar/${p.id}`} label="Tillbaka" />}>
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="mx-auto w-full max-w-6xl">
         <ProcurementForm
           mode="edit"
           procurementId={p.id}

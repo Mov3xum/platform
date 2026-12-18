@@ -18,7 +18,7 @@ export default async function NyKontaktPage() {
 
   return (
     <PageShell title="Ny kontakt" meta={<BackLink href="/kontakter" label="Kontaktboken" />}>
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto w-full max-w-5xl">
         <ContactForm
           mode="create"
           owners={staff.map((s) => ({ id: s.id, name: s.name }))}

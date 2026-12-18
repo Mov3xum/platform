@@ -53,7 +53,7 @@ export default async function EducationAreasPage() {
 
   return (
     <PageShell title="Utbildning" tabs={EDUCATION_TABS}>
-      <div className="mx-auto w-full max-w-2xl py-6">
+      <div className="mx-auto w-full max-w-6xl py-6">
         <AreaManager areas={areasWithCount} />
       </div>
     </PageShell>

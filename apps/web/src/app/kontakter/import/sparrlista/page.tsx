@@ -28,7 +28,7 @@ export default async function ImportSuppressionsPage() {
       ]}
       activeTabId="import"
     >
-      <div className="mx-auto w-full max-w-3xl space-y-4">
+      <div className="mx-auto w-full max-w-5xl space-y-4">
         <p className="text-sm text-foreground-muted">
           Exportera <strong>Unsubscribed</strong> och <strong>Cleaned</strong> (studsade) ur Mailchimp (Audience → Export) och ladda upp filerna här — en i taget eller alla kontakter med statuskolumnen. Vi läser kolumnen med e-post (och MEMBER_RATING/status om den finns), sparar bara en hash och spärrar adressen för alla framtida utskick.{' '}
           <Link href="/installningar/e-post" className="text-link">

@@ -26,7 +26,7 @@ export default async function ImportVinnovaPage() {
         </Link>
       }
     >
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="mx-auto max-w-5xl space-y-6">
         <section className="rounded-3xl border border-default bg-surface p-6">
           <h2 className="text-base font-semibold text-foreground">Vad gör importen?</h2>
           <p className="mt-2 text-sm text-foreground-muted">

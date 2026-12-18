@@ -24,7 +24,7 @@ export default async function NyAnsokanPage({ searchParams }: { searchParams: Pr
 
   return (
     <PageShell title="Ny ansökan om stödcheck" meta={<BackLink href={isMember ? '/min-oversikt' : '/checkar'} label={isMember ? 'Min översikt' : 'Alla ansökningar'} />}>
-      <div className="mx-auto w-full max-w-4xl">
+      <div className="mx-auto w-full max-w-6xl">
         {types.length === 0 ? (
           <p className="text-sm text-foreground-muted">Det finns inga öppna stödcheckar att söka just nu.</p>
         ) : startups.length === 0 ? (

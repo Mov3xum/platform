@@ -35,7 +35,7 @@ export default async function ImporteraMalPage({
         { id: 'import', label: 'Importera', href: '/mal/import' }
       ]}
     >
-      <div className="mx-auto w-full max-w-4xl space-y-4">
+      <div className="mx-auto w-full max-w-6xl space-y-4">
         <p className="text-sm text-foreground-muted">
           Ladda upp mål från Excel eller CSV — t.ex. verksamhetsplanens Key Results-fil med ett blad per team. En rad per mål,
           eller en rad per indikator med målet upprepat. Nivå, team/delteam, ansvarig, överliggande mål, målvärde och status
